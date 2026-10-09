@@ -11,6 +11,7 @@ import {
   registerables,
   type ChartConfiguration,
   type ChartDataset,
+  type ChartType,
   type Plugin,
 } from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
@@ -24,12 +25,11 @@ import type {
 
 /** Neutral tint that reads on light and dark surfaces alike. */
 const BAND_FILL = 'rgba(128, 128, 128, 0.18)'
-const BANDS_PLUGIN_ID = 'spanBands'
 
 /** Shades the stretches listed in `options.plugins.spanBands.bands` behind the series. */
-const bandsPlugin: Plugin = {
-  id: BANDS_PLUGIN_ID,
-  beforeDatasetsDraw(chart, _args, options: { bands?: ChartSpan[] }) {
+const bandsPlugin: Plugin<ChartType, { bands?: ChartSpan[] }> = {
+  id: 'spanBands',
+  beforeDatasetsDraw(chart, _args, options) {
     const x = chart.scales.x
     const { top, bottom, left, right } = chart.chartArea
     if (!x || !options.bands?.length) {
@@ -49,6 +49,12 @@ const bandsPlugin: Plugin = {
 }
 
 Chart.register(...registerables, zoomPlugin, bandsPlugin)
+
+declare module 'chart.js' {
+  interface PluginOptionsByType<TType extends ChartType> {
+    spanBands?: { bands?: ChartSpan[] }
+  }
+}
 
 /** Design-token-aligned series palette, brand teal first. */
 export const DEFAULT_CHART_PALETTE: readonly string[] = [
@@ -193,7 +199,7 @@ export function buildChartConfiguration(
               pan: { enabled: true, mode: 'x', modifierKey: 'shift' },
             }
           : undefined,
-        [BANDS_PLUGIN_ID]: { bands: options.bands ?? [] },
+        spanBands: { bands: options.bands ?? [] },
       },
       scales: {
         x: {
@@ -292,9 +298,8 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
             return
           }
           chart.data = nextConfig.data
-          const plugins = chart.options.plugins as Record<string, unknown> | undefined
-          if (plugins) {
-            plugins[BANDS_PLUGIN_ID] = { bands: next.bands ?? [] }
+          if (chart.options.plugins) {
+            chart.options.plugins.spanBands = { bands: next.bands ?? [] }
           }
           chart.update()
           applyWindow(next)
