@@ -93,7 +93,10 @@
     "elevation": "Elevation",
     "speed": "Speed",
     "pace": "Pace",
-    "temperature": "Temperature"
+    "temperature": "Temperature",
+    "resetZoom": "Reset zoom",
+    "zoomHint": "Drag across a chart to zoom every chart on that part. Double-click to see everything again.",
+    "scopeZoom": "Zoom"
   },
   "hrZones": {
     "title": "Heart rate zones",

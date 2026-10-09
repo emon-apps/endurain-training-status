@@ -93,7 +93,10 @@
     "elevation": "Altitude",
     "speed": "Vitesse",
     "pace": "Allure",
-    "temperature": "Température"
+    "temperature": "Température",
+    "resetZoom": "Réinitialiser le zoom",
+    "zoomHint": "Glissez sur un graphique pour zoomer tous les graphiques sur cette portion. Double-clic pour tout revoir.",
+    "scopeZoom": "Zoom"
   },
   "hrZones": {
     "title": "Zones de fréquence cardiaque",

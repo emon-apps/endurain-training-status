@@ -31,6 +31,11 @@ const props = defineProps<{
   fastPace?: number | null
 }>()
 
+const emit = defineEmits<{
+  /** Laps to point out elsewhere on the page: the picked ones, else those of the kind on screen. */
+  highlight: [ids: number[]]
+}>()
+
 const { t, te } = useI18n()
 
 const isSwimming = computed(() => activityTypeIsSwimming(props.activity.activityType))
@@ -218,6 +223,14 @@ const rows = computed(() => {
   }
   return allRows.value.filter((row) => row.intensity === view.value)
 })
+
+const highlighted = computed(() => {
+  if (picked.value.size > 0) {
+    return allRows.value.filter((row) => picked.value.has(row.id)).map((row) => row.id)
+  }
+  return view.value === null ? [] : rows.value.map((row) => row.id)
+})
+watch(highlighted, (ids) => emit('highlight', ids), { immediate: true })
 
 const allShownPicked = computed(
   () => rows.value.length > 0 && rows.value.every((row) => picked.value.has(row.id)),

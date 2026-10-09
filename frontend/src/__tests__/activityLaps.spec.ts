@@ -12,6 +12,7 @@ import {
 function makeLap(overrides: Partial<ActivityLap> = {}): ActivityLap {
   return {
     id: 1,
+    startTime: null,
     totalDistance: 1000,
     totalElapsedTime: 300,
     totalTimerTime: 300,

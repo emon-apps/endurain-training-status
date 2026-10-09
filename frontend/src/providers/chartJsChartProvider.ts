@@ -6,16 +6,49 @@
  * The pure {@link buildChartConfiguration} helper is exported so the seam →
  * Chart.js translation can be unit-tested without a canvas.
  */
-import { Chart, registerables, type ChartConfiguration, type ChartDataset } from 'chart.js'
+import {
+  Chart,
+  registerables,
+  type ChartConfiguration,
+  type ChartDataset,
+  type Plugin,
+} from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
 
 import type {
   ChartInstance,
   ChartProvider,
   ChartRenderOptions,
+  ChartSpan,
 } from '@/composables/useChartProvider'
 
-Chart.register(...registerables, zoomPlugin)
+/** Neutral tint that reads on light and dark surfaces alike. */
+const BAND_FILL = 'rgba(128, 128, 128, 0.18)'
+const BANDS_PLUGIN_ID = 'spanBands'
+
+/** Shades the stretches listed in `options.plugins.spanBands.bands` behind the series. */
+const bandsPlugin: Plugin = {
+  id: BANDS_PLUGIN_ID,
+  beforeDatasetsDraw(chart, _args, options: { bands?: ChartSpan[] }) {
+    const x = chart.scales.x
+    const { top, bottom, left, right } = chart.chartArea
+    if (!x || !options.bands?.length) {
+      return
+    }
+    chart.ctx.save()
+    chart.ctx.fillStyle = BAND_FILL
+    for (const band of options.bands) {
+      const from = Math.max(x.getPixelForValue(band.from), left)
+      const to = Math.min(x.getPixelForValue(band.to), right)
+      if (to > from) {
+        chart.ctx.fillRect(from, top, to - from, bottom - top)
+      }
+    }
+    chart.ctx.restore()
+  },
+}
+
+Chart.register(...registerables, zoomPlugin, bandsPlugin)
 
 /** Design-token-aligned series palette, brand teal first. */
 export const DEFAULT_CHART_PALETTE: readonly string[] = [
@@ -146,21 +179,28 @@ export function buildChartConfiguration(
             },
           },
         },
-        // Interactive pan/zoom along the distance axis; wheel + drag on
-        // desktop, pinch on touch (the v2 plugin handles pinch natively).
+        // Zoom along the x-axis: wheel or a dragged zone with a mouse, pinch on
+        // touch. Dragging selects, so panning with a mouse takes Shift; a
+        // finger still pans freely (the plugin only asks mice for the key).
         zoom: options.zoom
           ? {
               zoom: {
                 wheel: { enabled: true },
                 pinch: { enabled: true },
+                drag: { enabled: true, backgroundColor: BAND_FILL },
                 mode: 'x',
               },
-              pan: { enabled: true, mode: 'x' },
+              pan: { enabled: true, mode: 'x', modifierKey: 'shift' },
             }
           : undefined,
+        [BANDS_PLUGIN_ID]: { bands: options.bands ?? [] },
       },
       scales: {
-        x: { display: true },
+        x: {
+          display: true,
+          min: options.zoom ? options.window?.from : undefined,
+          max: options.zoom ? options.window?.to : undefined,
+        },
         y: {
           display: true,
           reverse: options.invertY ?? false,
@@ -188,13 +228,61 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
       const canvas = document.createElement('canvas')
       target.replaceChildren(canvas)
 
-      const initialConfig = buildChartConfiguration(options, palette)
+      let current = options
+      // Set while the window is applied from outside, so that it is not reported back as a user gesture.
+      let applying = false
+
+      const report = (): void => {
+        const x = chart.scales.x
+        if (applying || !x) {
+          return
+        }
+        const last = (chart.data.labels?.length ?? 0) - 1
+        const whole = x.min <= 0 && x.max >= last
+        current.onWindowChange?.(whole ? null : { from: x.min, to: x.max })
+      }
+
+      const configure = (next: ChartRenderOptions): ChartConfiguration<'line' | 'bar'> => {
+        const config = buildChartConfiguration(next, palette)
+        const zoom = config.options?.plugins?.zoom
+        if (zoom?.zoom && zoom.pan) {
+          zoom.zoom.onZoomComplete = report
+          zoom.pan.onPanComplete = report
+        }
+        return config
+      }
+
+      const applyWindow = (next: ChartRenderOptions): void => {
+        const x = chart.scales.x
+        if (!next.zoom || !x) {
+          return
+        }
+        const last = (chart.data.labels?.length ?? 0) - 1
+        const from = next.window?.from ?? 0
+        const to = next.window?.to ?? last
+        if (x.min === from && x.max === to) {
+          return
+        }
+        applying = true
+        if (next.window) {
+          chart.zoomScale('x', { min: from, max: to }, 'none')
+        } else {
+          chart.resetZoom('none')
+        }
+        applying = false
+      }
+
+      const initialConfig = configure(options)
       let currentType = initialConfig.type
       let chart = new Chart(canvas, initialConfig)
+      if (options.zoom) {
+        canvas.addEventListener('dblclick', () => current.onWindowChange?.(null))
+      }
 
       return {
         update(next: ChartRenderOptions): void {
-          const nextConfig = buildChartConfiguration(next, palette)
+          current = next
+          const nextConfig = configure(next)
           // Chart.js can't swap a chart's geometry in place, so recreate when
           // the kind changes; otherwise patch the data and re-render.
           if (currentType !== nextConfig.type) {
@@ -204,7 +292,12 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
             return
           }
           chart.data = nextConfig.data
+          const plugins = chart.options.plugins as Record<string, unknown> | undefined
+          if (plugins) {
+            plugins[BANDS_PLUGIN_ID] = { bands: next.bands ?? [] }
+          }
           chart.update()
+          applyWindow(next)
         },
         destroy(): void {
           chart.destroy()

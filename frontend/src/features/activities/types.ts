@@ -56,6 +56,8 @@ export type StreamMetric = keyof typeof STREAM_TYPE
  * Every field is optional because the present keys depend on the stream type.
  */
 export interface StreamWaypoint {
+  /** When the sample was taken (ISO, UTC when no offset is given). */
+  time?: string | null
   /** Heart rate in bpm. */
   hr?: number | null
   /** Power in watts. */
@@ -100,6 +102,8 @@ export interface ActivityStream {
 /** A single lap/split within an activity. */
 export interface ActivityLap {
   id: number
+  /** When the lap started (ISO). */
+  startTime: string | null
   /** Distance in metres. */
   totalDistance: number | null
   /** Elapsed (wall-clock) time in seconds. */

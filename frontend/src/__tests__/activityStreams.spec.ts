@@ -3,8 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { ActivityStream } from '@/features/activities/types'
 
 import {
+  buildSpanStats,
   buildStreamChart,
   buildStreamCharts,
+  indicesToSpan,
+  lapSpan,
+  spanToIndices,
+  toEpochSeconds,
   extractTrackPoints,
   isMetricRelevantForType,
   METRIC_PRIVACY_FIELD,
@@ -188,5 +193,59 @@ describe('METRIC_PRIVACY_FIELD', () => {
     expect(METRIC_PRIVACY_FIELD.hr).toBe('hideHr')
     expect(METRIC_PRIVACY_FIELD.velocity).toBe('hideSpeed')
     expect(METRIC_PRIVACY_FIELD.temperature).toBeNull()
+  })
+})
+
+describe('time spans', () => {
+  const t0 = Date.UTC(2026, 9, 9, 10, 0, 0) / 1000
+  const iso = (offset: number): string => new Date((t0 + offset) * 1000).toISOString().slice(0, 19)
+
+  it('reads a timestamp without offset as UTC', () => {
+    expect(toEpochSeconds('2026-10-09T10:00:00')).toBe(t0)
+    expect(toEpochSeconds('2026-10-09T12:00:00+02:00')).toBe(t0)
+    expect(toEpochSeconds(null)).toBeNaN()
+  })
+
+  it('places a lap by its offset from the activity start, whatever the time zone', () => {
+    // Lap and activity in local time (UTC+2), samples in UTC.
+    const lap = { startTime: '2026-10-09T12:05:00', totalElapsedTime: 60, totalTimerTime: 58 }
+    expect(lapSpan(lap as never, '2026-10-09T12:00:00', t0)).toEqual({
+      start: t0 + 300,
+      end: t0 + 360,
+    })
+    expect(lapSpan({ ...lap, startTime: null } as never, '2026-10-09T12:00:00', t0)).toBeNull()
+    expect(lapSpan(lap as never, null, t0)).toBeNull()
+  })
+
+  it('maps a stretch to the samples inside it and back', () => {
+    const times = [0, 10, 20, 30, 40].map((offset) => t0 + offset)
+    expect(spanToIndices(times, { start: t0 + 5, end: t0 + 30 })).toEqual({ from: 1, to: 3 })
+    expect(spanToIndices(times, { start: t0 + 100, end: t0 + 200 })).toBeNull()
+    expect(indicesToSpan(times, { from: 1, to: 3 })).toEqual({ start: t0 + 10, end: t0 + 30 })
+  })
+
+  it('works out the stats of a chart over the given stretches only', () => {
+    const chart = buildStreamChart(
+      stream(
+        1,
+        [100, 150, 170, 120, 160].map((hr, i) => ({ hr, time: iso(i * 10) })),
+      ),
+      makeActivity({ activityType: 1, distance: 10000 }),
+      'metric',
+    )
+    expect(chart).not.toBeNull()
+    if (!chart) {
+      return
+    }
+    const activity = makeActivity({ activityType: 1 })
+    const spans = [
+      { start: t0 + 10, end: t0 + 20 },
+      { start: t0 + 40, end: t0 + 40 },
+    ]
+    expect(buildSpanStats(chart, spans, activity, 'metric')).toEqual([
+      { labelKey: 'activities.metrics.avgHr', value: '160', unit: 'bpm' },
+      { labelKey: 'activities.metrics.maxHr', value: '170', unit: 'bpm' },
+    ])
+    expect(buildSpanStats(chart, [{ start: 0, end: 1 }], activity, 'metric')).toEqual([])
   })
 })

@@ -141,11 +141,43 @@ describe('buildChartConfiguration', () => {
       series: [{ label: 'HR', data: [1] }],
       zoom: true,
     })
-    const zoom = zoomed.options?.plugins?.zoom as { pan?: { enabled?: boolean } } | undefined
+    const zoom = zoomed.options?.plugins?.zoom as
+      | {
+          pan?: { enabled?: boolean; modifierKey?: string }
+          zoom?: { drag?: { enabled?: boolean } }
+        }
+      | undefined
     expect(zoom?.pan?.enabled).toBe(true)
+    // Dragging selects a zone, so a mouse pans with Shift.
+    expect(zoom?.zoom?.drag?.enabled).toBe(true)
+    expect(zoom?.pan?.modifierKey).toBe('shift')
 
     const plain = buildChartConfiguration({ kind: 'line', series: [{ label: 'A', data: [1] }] })
     expect(plain.options?.plugins?.zoom).toBeUndefined()
+  })
+})
+
+describe('bands and window', () => {
+  it('passes the bands to the shading plugin and opens on the given window', () => {
+    const config = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'HR', data: [1, 2, 3, 4] }],
+      zoom: true,
+      bands: [{ from: 1, to: 2 }],
+      window: { from: 1, to: 3 },
+    })
+    const plugins = config.options?.plugins as Record<string, unknown> | undefined
+    expect(plugins?.spanBands).toEqual({ bands: [{ from: 1, to: 2 }] })
+    expect(config.options?.scales?.x).toMatchObject({ min: 1, max: 3 })
+  })
+
+  it('shows everything without a window', () => {
+    const config = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'HR', data: [1, 2] }],
+      zoom: true,
+    })
+    expect(config.options?.scales?.x?.min).toBeUndefined()
   })
 })
 

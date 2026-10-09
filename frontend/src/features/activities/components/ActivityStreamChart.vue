@@ -3,10 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { ChartInstance, ChartRenderOptions } from '@/composables/useChartProvider'
-import type { StreamStat } from '@/features/activities/utils/streams'
+import type { StreamStat, TimeSpan } from '@/features/activities/utils/streams'
 
 import { Card } from '@/components/ui/card'
 import { useChartProvider } from '@/composables/useChartProvider'
+import { indicesToSpan, spanToIndices } from '@/features/activities/utils/streams'
 import { useRenderProvidersReady } from '@/providers'
 
 const props = withDefaults(
@@ -17,9 +18,22 @@ const props = withDefaults(
     render: ChartRenderOptions
     /** Summary stats shown beneath the chart. */
     stats?: StreamStat[]
+    /** What the stats cover when it is not the whole activity (e.g. "Zoom"). */
+    scope?: string | null
+    /** When each sample was taken (epoch seconds), to place stretches of the activity. */
+    times?: number[]
+    /** Stretches to shade, e.g. the laps picked in the table. */
+    bands?: TimeSpan[]
+    /** The stretch on screen, shared by every chart of the page. */
+    zoomSpan?: TimeSpan | null
   }>(),
-  { stats: () => [] },
+  { stats: () => [], scope: null, times: () => [], bands: () => [], zoomSpan: null },
 )
+
+const emit = defineEmits<{
+  /** The user zoomed this chart: the stretch now on screen, `null` for everything. */
+  'update:zoomSpan': [span: TimeSpan | null]
+}>()
 
 const { t } = useI18n()
 
@@ -40,6 +54,10 @@ const swatchColor = computed(() => props.render.series[0]?.color ?? 'var(--color
 const chartRender = computed<ChartRenderOptions>(() => ({
   ...props.render,
   series: props.render.series.map((series) => ({ ...series, label: t(series.label) })),
+  bands: props.bands.flatMap((band) => spanToIndices(props.times, band) ?? []),
+  window: props.zoomSpan ? spanToIndices(props.times, props.zoomSpan) : null,
+  onWindowChange: (window) =>
+    emit('update:zoomSpan', window ? indicesToSpan(props.times, window) : null),
 }))
 
 /** Mounts the chart once the provider is ready and the container exists. */
@@ -78,6 +96,7 @@ onBeforeUnmount(() => {
         aria-hidden="true"
       />
       <h3 class="text-card-heading">{{ title }}</h3>
+      <span v-if="scope" class="text-hint ms-auto">{{ scope }}</span>
     </div>
     <div ref="container" class="relative h-56 w-full min-w-0" />
     <dl v-if="props.stats.length > 0" class="flex flex-wrap gap-x-6 gap-y-2">

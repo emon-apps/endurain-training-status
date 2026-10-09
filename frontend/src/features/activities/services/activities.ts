@@ -161,6 +161,7 @@ export function mapActivityStream(dto: ActivityStreamDto): ActivityStream {
 export function mapActivityLap(dto: ActivityLapDto): ActivityLap {
   return {
     id: dto.id,
+    startTime: dto.start_time ?? null,
     totalDistance: dto.total_distance ?? null,
     totalElapsedTime: dto.total_elapsed_time ?? null,
     totalTimerTime: dto.total_timer_time ?? null,

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 
 import type { ActivityOwner, HrZoneBucket } from '@/features/activities/types'
-import type { StreamChart } from '@/features/activities/utils/streams'
+import type { StreamChart, StreamStat, TimeSpan } from '@/features/activities/utils/streams'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -42,7 +42,13 @@ import {
 import { activityTypeIsRunning } from '@/features/activities/utils/activityType'
 import { extractHrZones } from '@/features/activities/utils/hrZones'
 import { labelFastLaps } from '@/features/activities/utils/laps'
-import { buildStreamCharts, extractTrackPoints } from '@/features/activities/utils/streams'
+import {
+  buildSpanStats,
+  buildStreamCharts,
+  extractTrackPoints,
+  firstSampleTime,
+  lapSpan,
+} from '@/features/activities/utils/streams'
 import { fetchLapLabels } from '@/features/trainingStatus/services/trainingStatus'
 import { queryKeys } from '@/services/queryKeys'
 
@@ -171,6 +177,38 @@ const showHrZones = computed(
     canViewField(activity.value, 'hideHr', currentUserId.value) &&
     (hrZones.value?.length ?? 0) > 0,
 )
+
+// Laps pointed out by the table, shaded on every chart.
+const highlightedLaps = ref<number[]>([])
+const lapBands = computed<TimeSpan[]>(() => {
+  const ids = new Set(highlightedLaps.value)
+  const start = activity.value?.startTime ?? null
+  const first = firstSampleTime(streamCharts.value)
+  return shownLaps.value
+    .filter((lap) => ids.has(lap.id))
+    .flatMap((lap) => lapSpan(lap, start, first) ?? [])
+})
+// The stretch every chart is zoomed on, null for the whole activity.
+const zoomSpan = ref<TimeSpan | null>(null)
+watch(activityId, () => {
+  zoomSpan.value = null
+  highlightedLaps.value = []
+})
+
+// Figures under a chart follow what is looked at: the zoom, else the laps pointed out, else everything.
+function chartStats(chart: StreamChart): { stats: StreamStat[]; scope: string | null } {
+  if (activity.value && (zoomSpan.value || lapBands.value.length > 0)) {
+    const spans = zoomSpan.value ? [zoomSpan.value] : lapBands.value
+    const stats = buildSpanStats(chart, spans, activity.value, units.value)
+    if (stats.length > 0) {
+      const scope = zoomSpan.value
+        ? t('activities.streams.scopeZoom')
+        : t('activities.laps.summary', { count: spans.length }, spans.length)
+      return { stats, scope }
+    }
+  }
+  return { stats: chart.stats, scope: null }
+}
 
 // One chart-grid panel: either a metric chart or the HR-zones card. The HR
 // zones are inserted immediately after the HR chart so they sit side by side
@@ -324,13 +362,24 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
 
       <ActivityGearCard v-if="isOwner" :activity="activity" />
 
+      <div v-if="streamCharts.length > 0" class="flex min-h-8 items-center justify-between gap-3">
+        <p class="text-hint">{{ t('activities.streams.zoomHint') }}</p>
+        <Button v-if="zoomSpan" variant="outline" size="sm" @click="zoomSpan = null">
+          {{ t('activities.streams.resetZoom') }}
+        </Button>
+      </div>
+
       <div v-if="chartPanels.length > 0" class="grid gap-3 lg:grid-cols-2">
         <template v-for="panel in chartPanels" :key="panel.key">
           <ActivityStreamChart
             v-if="panel.kind === 'chart'"
             :title="t(panel.chart.titleKey)"
+            v-model:zoom-span="zoomSpan"
             :render="panel.chart.render"
-            :stats="panel.chart.stats"
+            :stats="chartStats(panel.chart).stats"
+            :scope="chartStats(panel.chart).scope"
+            :times="panel.chart.times"
+            :bands="lapBands"
           />
           <Card v-else class="flex min-w-0 flex-col gap-3">
             <div class="flex items-center gap-2">
@@ -357,6 +406,7 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
               :activity="activity"
               :units="units"
               :fast-pace="fastPace"
+              @highlight="highlightedLaps = $event"
             />
           </TabsContent>
           <TabsContent value="sets">
@@ -376,6 +426,7 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
             :activity="activity"
             :units="units"
             :fast-pace="fastPace"
+            @highlight="highlightedLaps = $event"
           />
         </template>
         <template v-else>

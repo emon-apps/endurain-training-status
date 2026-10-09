@@ -29,6 +29,12 @@ export interface ChartSeries {
   dashed?: boolean
 }
 
+/** A stretch of the x-axis, as sample indices (both ends included). */
+export interface ChartSpan {
+  from: number
+  to: number
+}
+
 /** Options controlling a single chart render. */
 export interface ChartRenderOptions {
   /** Chart geometry. */
@@ -60,6 +66,18 @@ export interface ChartRenderOptions {
    * pinch on touch). Providers without zoom support ignore this.
    */
   zoom?: boolean
+  /** Stretches shaded behind the series, e.g. the laps picked in a table. */
+  bands?: ChartSpan[]
+  /**
+   * The stretch on screen; `null` or omitted shows everything. Lets several
+   * charts follow the same zoom. Only honoured with {@link zoom}.
+   */
+  window?: ChartSpan | null
+  /**
+   * Called when the user zooms, pans or drags a zone on the chart, with the
+   * stretch now on screen (`null` once everything is back in view).
+   */
+  onWindowChange?: (window: ChartSpan | null) => void
 }
 
 /** Imperative handle to a mounted chart, returned by {@link ChartProvider.mount}. */
