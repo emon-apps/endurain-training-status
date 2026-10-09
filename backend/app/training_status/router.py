@@ -147,3 +147,17 @@ def read_activity_detail(
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity analysis not found")
     return detail
+
+
+@router.get("/activities/{activity_id}/laps", status_code=status.HTTP_200_OK, response_model=ts_schema.LapLabels)
+def read_lap_labels(
+    activity_id: int,
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    db: Annotated[Session, Depends(core_database.get_db)],
+) -> dict:
+    """Laps run fast, for a run without a programmed workout."""
+    labels = ts_service.lap_labels(token_user_id, activity_id, db)
+    if labels is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity analysis not found")
+    return labels

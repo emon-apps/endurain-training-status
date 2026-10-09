@@ -1,6 +1,7 @@
 import type {
   ActivityDetail,
   ActivitySummary,
+  LapLabels,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
@@ -50,4 +51,8 @@ export function fetchActivityDetail(
   signal?: AbortSignal,
 ): Promise<ActivityDetail> {
   return apiFetch<ActivityDetail>(`/training_status/activities/${activityId}`, { signal })
+}
+
+export function fetchLapLabels(activityId: number, signal?: AbortSignal): Promise<LapLabels> {
+  return apiFetch<LapLabels>(`/training_status/activities/${activityId}/laps`, { signal })
 }

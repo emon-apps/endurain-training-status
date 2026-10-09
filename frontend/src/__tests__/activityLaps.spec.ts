@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ActivityLap } from '@/features/activities/types'
-import { normalizeLaps, summarizeActiveLaps } from '@/features/activities/utils/laps'
+import {
+  labelFastLaps,
+  lapIntensities,
+  normalizeLaps,
+  summarizeActiveLaps,
+  summarizeLaps,
+} from '@/features/activities/utils/laps'
 
 function makeLap(overrides: Partial<ActivityLap> = {}): ActivityLap {
   return {
@@ -13,6 +19,7 @@ function makeLap(overrides: Partial<ActivityLap> = {}): ActivityLap {
     enhancedAvgSpeed: 3.3,
     totalAscent: 10,
     avgHeartRate: 150,
+    maxHeartRate: 160,
     avgCadence: 80,
     totalCycles: null,
     intensity: null,
@@ -143,5 +150,86 @@ describe('summarizeActiveLaps', () => {
       1,
     )
     expect(summary).toBeNull()
+  })
+})
+
+describe('lapIntensities', () => {
+  it('lists distinct intensities in order of first appearance', () => {
+    const laps = ['warmup', 'interval', 'recovery', 'interval', null, 'cooldown'].map(
+      (intensity, index) => makeLap({ id: index, intensity }),
+    )
+    expect(lapIntensities(laps)).toEqual(['warmup', 'interval', 'recovery', 'cooldown'])
+  })
+})
+
+describe('summarizeLaps', () => {
+  it('sums distance and time and weights averages by lap time', () => {
+    const summary = summarizeLaps([
+      makeLap({
+        totalDistance: 300,
+        totalElapsedTime: 60,
+        totalTimerTime: 60,
+        avgHeartRate: 170,
+        maxHeartRate: 176,
+        avgCadence: 94,
+      }),
+      makeLap({
+        totalDistance: 600,
+        totalElapsedTime: 180,
+        totalTimerTime: 180,
+        avgHeartRate: 150,
+        maxHeartRate: 172,
+        avgCadence: 86,
+      }),
+    ])
+    expect(summary.totalDistance).toBe(900)
+    expect(summary.totalElapsedTime).toBe(240)
+    expect(summary.avgSpeed).toBeCloseTo(3.75)
+    expect(summary.avgPace).toBeCloseTo(240 / 900)
+    expect(summary.avgHeartRate).toBeCloseTo(155)
+    expect(summary.maxHeartRate).toBe(176)
+    expect(summary.avgCadence).toBeCloseTo(88)
+  })
+
+  it('returns nulls when the laps carry nothing', () => {
+    const summary = summarizeLaps([
+      makeLap({
+        totalDistance: null,
+        totalElapsedTime: null,
+        totalTimerTime: null,
+        totalAscent: null,
+        avgHeartRate: null,
+        maxHeartRate: null,
+        avgCadence: null,
+      }),
+    ])
+    expect(summary).toEqual({
+      totalDistance: null,
+      totalElapsedTime: null,
+      avgSpeed: null,
+      avgPace: null,
+      totalAscent: null,
+      avgHeartRate: null,
+      maxHeartRate: null,
+      avgCadence: null,
+      totalCycles: null,
+    })
+  })
+})
+
+describe('labelFastLaps', () => {
+  it('labels the fast laps and calls the rest "other"', () => {
+    const laps = [makeLap({ id: 1 }), makeLap({ id: 2 }), makeLap({ id: 3 })]
+    expect(labelFastLaps(laps, [2]).map((lap) => lap.intensity)).toEqual(['other', 'fast', 'other'])
+  })
+
+  it('leaves the laps alone when none is fast', () => {
+    const laps = [makeLap({ id: 1 }), makeLap({ id: 2 })]
+    expect(labelFastLaps(laps, [])).toBe(laps)
+  })
+
+  it('never replaces labels given by the device', () => {
+    const laps = [makeLap({ id: 1, intensity: 'warmup' }), makeLap({ id: 2 })]
+    expect(labelFastLaps(laps, [2])).toBe(laps)
   })
 })

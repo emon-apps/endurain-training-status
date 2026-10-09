@@ -138,3 +138,109 @@ export function summarizeActiveLaps(
     avgPace: 1 / avgSpeed,
   }
 }
+
+/** Totals and averages over a set of laps, for the table footer. */
+export interface LapSummary {
+  totalDistance: number | null
+  totalElapsedTime: number | null
+  /** Distance over moving time, in metres per second. */
+  avgSpeed: number | null
+  /** Moving time over distance, in seconds per metre. */
+  avgPace: number | null
+  totalAscent: number | null
+  /** Time-weighted average heart rate in bpm. */
+  avgHeartRate: number | null
+  maxHeartRate: number | null
+  /** Time-weighted average cadence (raw). */
+  avgCadence: number | null
+  totalCycles: number | null
+}
+
+/** Distinct lap intensities, in order of first appearance. */
+export function lapIntensities(laps: ActivityLap[]): string[] {
+  const seen: string[] = []
+  for (const lap of laps) {
+    if (lap.intensity !== null && !seen.includes(lap.intensity)) {
+      seen.push(lap.intensity)
+    }
+  }
+  return seen
+}
+
+function lapSeconds(lap: ActivityLap): number {
+  return lap.totalTimerTime ?? lap.totalElapsedTime ?? 0
+}
+
+function sumOf(values: (number | null)[]): number | null {
+  const present = values.filter((value): value is number => value !== null)
+  return present.length > 0 ? present.reduce((total, value) => total + value, 0) : null
+}
+
+function weightedMean(
+  laps: ActivityLap[],
+  pick: (lap: ActivityLap) => number | null,
+): number | null {
+  let total = 0
+  let seconds = 0
+  for (const lap of laps) {
+    const value = pick(lap)
+    const weight = lapSeconds(lap)
+    if (value !== null && weight > 0) {
+      total += value * weight
+      seconds += weight
+    }
+  }
+  return seconds > 0 ? total / seconds : null
+}
+
+/**
+ * Totals and averages over the given laps. Heart rate and cadence are
+ * weighted by lap time so short laps do not skew them.
+ *
+ * @param laps - The laps to aggregate.
+ * @returns The summary, with `null` for anything the laps do not carry.
+ */
+export function summarizeLaps(laps: ActivityLap[]): LapSummary {
+  const paced = laps.filter((lap) => (lap.totalDistance ?? 0) > 0 && lapSeconds(lap) > 0)
+  const distance = paced.reduce((total, lap) => total + (lap.totalDistance ?? 0), 0)
+  const seconds = paced.reduce((total, lap) => total + lapSeconds(lap), 0)
+  const hasPace = distance > 0 && seconds > 0
+  const maxima = laps
+    .map((lap) => lap.maxHeartRate)
+    .filter((value): value is number => value !== null)
+
+  return {
+    totalDistance: sumOf(laps.map((lap) => lap.totalDistance)),
+    totalElapsedTime: sumOf(laps.map((lap) => lap.totalElapsedTime)),
+    avgSpeed: hasPace ? distance / seconds : null,
+    avgPace: hasPace ? seconds / distance : null,
+    totalAscent: sumOf(laps.map((lap) => lap.totalAscent)),
+    avgHeartRate: weightedMean(laps, (lap) => lap.avgHeartRate),
+    maxHeartRate: maxima.length > 0 ? Math.max(...maxima) : null,
+    avgCadence: weightedMean(laps, (lap) => lap.avgCadence),
+    totalCycles: sumOf(laps.map((lap) => lap.totalCycles)),
+  }
+}
+
+/** Intensity given to laps found fast from their pace, and to the other laps of the same activity. */
+export const FAST_INTENSITY = 'fast'
+export const OTHER_INTENSITY = 'other'
+
+/**
+ * Labels the laps of an activity the device left unlabelled: the fast ones
+ * and, once there is at least one, the rest. Device labels are never replaced.
+ *
+ * @param laps - The activity's laps.
+ * @param fastIds - Ids of the laps found fast.
+ * @returns The laps, labelled when it applies.
+ */
+export function labelFastLaps(laps: ActivityLap[], fastIds: number[]): ActivityLap[] {
+  const fast = new Set(fastIds)
+  if (laps.some((lap) => lap.intensity !== null) || !laps.some((lap) => fast.has(lap.id))) {
+    return laps
+  }
+  return laps.map((lap) => ({
+    ...lap,
+    intensity: fast.has(lap.id) ? FAST_INTENSITY : OTHER_INTENSITY,
+  }))
+}

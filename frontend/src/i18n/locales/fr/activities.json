@@ -109,7 +109,22 @@
     "elevation": "Dénivelé",
     "strokeRate": "Cadence de nage",
     "cycles": "Cycles",
-    "hr": "Fréquence cardiaque"
+    "hr": "Fréquence cardiaque",
+    "cadence": "Cadence",
+    "maxHr": "FC max",
+    "allLaps": "Tout",
+    "summary": "{count} tours",
+    "intensities": {
+      "warmup": "Échauffement",
+      "interval": "Intervalle",
+      "active": "Actif",
+      "recovery": "Récupération",
+      "rest": "Repos",
+      "cooldown": "Retour au calme",
+      "fast": "Rapide",
+      "other": "Autre"
+    },
+    "fastNote": "Tours rapides repérés d'après l'allure : plus vite que {pace}, pente neutralisée."
   },
   "workout": {
     "title": "Séance",

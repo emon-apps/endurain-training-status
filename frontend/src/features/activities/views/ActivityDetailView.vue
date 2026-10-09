@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
@@ -38,8 +39,12 @@ import {
   isActivityOwner,
   streamMetricVisibility,
 } from '@/features/activities/utils/privacy'
+import { activityTypeIsRunning } from '@/features/activities/utils/activityType'
 import { extractHrZones } from '@/features/activities/utils/hrZones'
+import { labelFastLaps } from '@/features/activities/utils/laps'
 import { buildStreamCharts, extractTrackPoints } from '@/features/activities/utils/streams'
+import { fetchLapLabels } from '@/features/trainingStatus/services/trainingStatus'
+import { queryKeys } from '@/services/queryKeys'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -64,6 +69,28 @@ const currentUserId = computed(() => currentUser.value?.id ?? null)
 const isOwner = computed(
   () => !!activity.value && isActivityOwner(activity.value, currentUserId.value),
 )
+
+// Runs without a programmed workout: the laps run fast for the level of that day.
+const lapLabels = useQuery({
+  queryKey: computed(() => queryKeys.trainingStatus.laps(activityId.value ?? 0)),
+  queryFn: ({ signal }) => fetchLapLabels(activityId.value ?? 0, signal),
+  enabled: computed(
+    () =>
+      isOwner.value &&
+      activityTypeIsRunning(activity.value?.activityType ?? 0) &&
+      (laps.value?.length ?? 0) > 1 &&
+      !laps.value?.some((lap) => lap.intensity !== null),
+  ),
+  retry: false,
+  staleTime: 5 * 60_000,
+})
+const shownLaps = computed(() =>
+  labelFastLaps(
+    laps.value ?? [],
+    (lapLabels.data.value?.laps ?? []).filter((lap) => lap.fast).map((lap) => lap.lap_id),
+  ),
+)
+const fastPace = computed(() => lapLabels.data.value?.fast_pace ?? null)
 
 const ownerQuery = useActivityOwnerQuery(activity)
 const owner = computed<ActivityOwner | null>(() => {
@@ -325,7 +352,12 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
             <TabsTrigger value="sets">{{ t('activities.workout.title') }}</TabsTrigger>
           </TabsList>
           <TabsContent value="laps">
-            <ActivityLapsTable :laps="laps ?? []" :activity="activity" :units="units" />
+            <ActivityLapsTable
+              :laps="shownLaps"
+              :activity="activity"
+              :units="units"
+              :fast-pace="fastPace"
+            />
           </TabsContent>
           <TabsContent value="sets">
             <ActivityWorkoutSets
@@ -339,7 +371,12 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
         <!-- Only one available → a plain titled table. -->
         <template v-else-if="showLaps">
           <h2 class="text-card-heading">{{ t('activities.laps.title') }}</h2>
-          <ActivityLapsTable :laps="laps ?? []" :activity="activity" :units="units" />
+          <ActivityLapsTable
+            :laps="shownLaps"
+            :activity="activity"
+            :units="units"
+            :fast-pace="fastPace"
+          />
         </template>
         <template v-else>
           <h2 class="text-card-heading">{{ t('activities.workout.title') }}</h2>

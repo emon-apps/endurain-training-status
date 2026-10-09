@@ -336,3 +336,9 @@ export interface ActivityDetail extends ActivitySummary {
   fast_min_seconds: number
   bouts: FastBout[]
 }
+
+export interface LapLabels {
+  /** Pace on the flat (s/km) from which a lap counts as fast, null when the level is unknown. */
+  fast_pace: number | null
+  laps: { lap_id: number; flat_pace: number | null; fast: boolean }[]
+}

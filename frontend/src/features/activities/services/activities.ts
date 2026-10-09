@@ -168,6 +168,7 @@ export function mapActivityLap(dto: ActivityLapDto): ActivityLap {
     enhancedAvgSpeed: dto.enhanced_avg_speed ?? null,
     totalAscent: dto.total_ascent ?? null,
     avgHeartRate: dto.avg_heart_rate ?? null,
+    maxHeartRate: dto.max_heart_rate ?? null,
     avgCadence: dto.avg_cadence ?? null,
     totalCycles: dto.total_cycles ?? null,
     intensity: dto.intensity ?? null,

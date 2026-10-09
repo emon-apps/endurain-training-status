@@ -10,6 +10,7 @@ from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
 import activities.activity.models as activity_models
+import activities.activity_laps.models as lap_models
 import activities.activity_streams.constants as stream_constants
 import activities.activity_streams.models as stream_models
 import core.config as core_config
@@ -18,7 +19,7 @@ import health.health_sleep.models as sleep_models
 import training_status.models as ts_models
 import users.users.models as users_models
 from core.database import SessionLocal
-from training_status.engine import analysis, efforts, load, predict, status, track
+from training_status.engine import analysis, efforts, laps, load, predict, status, track
 
 # Endurain activity type to (sport, sub sport)
 SPORTS = {
@@ -584,7 +585,11 @@ def compute_status(
 
     ordered = sorted(activities, key=lambda a: (a.day, a.activity_id), reverse=True)
     summaries = {a.activity_id: describe(a) for a in activities}
-    context = {"critical_speed": critical_speed, "hr_max": hr_max}
+    context = {
+        "critical_speed": critical_speed,
+        "hr_max": hr_max,
+        "levels": {d.day: d.level for d in [*history.days, current]},
+    }
     index = comp.fitness_index()
     balance = comp.balance(thresholds, current.level, history.gamma)
 
@@ -781,4 +786,66 @@ def activity_detail(user_id: int, activity_id: int, db: Session) -> dict | None:
     loaded = load_track(activity, fit_index(), db)
     if loaded is not None and loaded.is_run:
         out["bouts"] = finite(analysis.fast_bouts(loaded, context["hr_max"], context["critical_speed"]))
+    return out
+
+
+def lap_flat_speeds(activity: activity_models.Activity, rows: list, db: Session) -> dict[str, float | None]:
+    loaded = load_track(activity, fit_index(), db)
+    if loaded is None:
+        return {}
+    origin = loaded.start.astimezone(UTC)
+    bounds = []
+    for lap in rows:
+        start = int((lap.start_time.astimezone(UTC) - origin).total_seconds())
+        seconds = float(lap.total_timer_time or lap.total_elapsed_time or 0)
+        end = start + int(float(lap.total_elapsed_time or seconds))
+        bounds.append((start, end, float(lap.total_distance or 0), seconds))
+    return {str(lap.id): speed for lap, speed in zip(rows, laps.flat_speeds(loaded, bounds), strict=True)}
+
+
+def lap_labels(user_id: int, activity_id: int, db: Session) -> dict | None:
+    """For a run the watch did not split into steps: the laps run fast for the level of that day."""
+    get_status(user_id, db)
+    activity = db.get(activity_models.Activity, activity_id)
+    row = db.execute(
+        select(ts_models.TrainingStatusActivity).where(
+            ts_models.TrainingStatusActivity.user_id == user_id,
+            ts_models.TrainingStatusActivity.activity_id == activity_id,
+        )
+    ).scalar_one_or_none()
+    if activity is None or row is None or activity.user_id != user_id:
+        return None
+    out = {"fast_pace": None, "laps": []}
+    level = _context.get(user_id, {}).get("levels", {}).get(row.day.toordinal())
+    if row.sport != "running" or level is None:
+        return out
+    rows = (
+        db.execute(
+            select(lap_models.ActivityLaps)
+            .where(lap_models.ActivityLaps.activity_id == activity_id)
+            .order_by(lap_models.ActivityLaps.start_time)
+        )
+        .scalars()
+        .all()
+    )
+    if not rows or any(lap.intensity for lap in rows):
+        return out
+    details = row.details or {}
+    speeds = details.get("lap_speeds") or {}
+    if any(str(lap.id) not in speeds for lap in rows):
+        # Needs the whole recording, so it is worked out on first view and kept.
+        speeds = finite(lap_flat_speeds(activity, rows, db))
+        row.details = {**details, "lap_speeds": speeds}
+        db.commit()
+    hour_speed = float(np.exp(level))
+    out["fast_pace"] = 1000.0 / (laps.FAST_SHARE * hour_speed)
+    for lap in rows:
+        speed = speeds.get(str(lap.id))
+        out["laps"].append(
+            {
+                "lap_id": lap.id,
+                "flat_pace": 1000.0 / speed if speed else None,
+                "fast": laps.is_fast(speed, float(lap.total_distance or 0), hour_speed),
+            }
+        )
     return out

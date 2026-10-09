@@ -114,7 +114,22 @@
     "strides": "Strides",
     "jumps": "Jumps",
     "hr": "Heart rate",
-    "activeSummary": "Active total"
+    "activeSummary": "Active total",
+    "cadence": "Cadence",
+    "maxHr": "Max HR",
+    "allLaps": "All",
+    "summary": "{count} laps",
+    "intensities": {
+      "warmup": "Warm-up",
+      "interval": "Interval",
+      "active": "Active",
+      "recovery": "Recovery",
+      "rest": "Rest",
+      "cooldown": "Cool-down",
+      "fast": "Fast",
+      "other": "Other"
+    },
+    "fastNote": "Fast laps are worked out from pace: quicker than {pace} once hills are levelled out."
   },
   "workout": {
     "title": "Workout",

@@ -435,3 +435,14 @@ class ActivityDetail(ActivitySummary):
     critical_pace: float
     fast_min_seconds: int
     bouts: list[FastBout]
+
+
+class LapLabel(BaseModel):
+    lap_id: int
+    flat_pace: float | None
+    fast: bool
+
+
+class LapLabels(BaseModel):
+    fast_pace: float | None
+    laps: list[LapLabel]

@@ -521,3 +521,30 @@ class TestParseFrameLap:
         lap = utils_fit.parse_frame_lap(_MockFrame(total_distance=0, total_timer_time=0))
         assert lap["enhanced_avg_speed"] is None
         assert lap.get("enhanced_avg_pace") is None
+
+
+class TestLabelLapsFromSteps:
+    """Tests for label_laps_from_steps."""
+
+    def test_lap_takes_the_intensity_of_its_step(self):
+        steps = [
+            SimpleNamespace(message_index=0, intensity="warmup"),
+            SimpleNamespace(message_index=1, intensity="interval"),
+        ]
+        laps = [
+            {"intensity": None, "wkt_step_index": 0},
+            {"intensity": None, "wkt_step_index": 1},
+        ]
+        utils_fit.label_laps_from_steps(laps, steps)
+        assert laps == [{"intensity": "warmup"}, {"intensity": "interval"}]
+
+    def test_recorded_intensity_is_kept(self):
+        steps = [SimpleNamespace(message_index=0, intensity="warmup")]
+        laps = [{"intensity": "rest", "wkt_step_index": 0}]
+        utils_fit.label_laps_from_steps(laps, steps)
+        assert laps == [{"intensity": "rest"}]
+
+    def test_lap_without_workout_stays_unlabelled(self):
+        laps = [{"intensity": None, "wkt_step_index": None}, {"intensity": None}]
+        utils_fit.label_laps_from_steps(laps, [])
+        assert laps == [{"intensity": None}, {"intensity": None}]

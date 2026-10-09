@@ -506,6 +506,7 @@ class FitParseState:
 
     def to_payload(self) -> dict:
         """Return the parser output dict expected by downstream callers."""
+        label_laps_from_steps(self.laps, self.workout_steps)
         return {
             "sessions": self.sessions,
             "time_offset": self.time_offset,
@@ -854,6 +855,15 @@ def parse_frame_record(frame):
     return latitude, longitude, elevation, time, heart_rate, cadence, power, temperature
 
 
+def label_laps_from_steps(laps: list[dict], workout_steps: list) -> None:
+    """Give each lap the intensity of the workout step it was run in when the lap carries none."""
+    by_index = {step.message_index: step.intensity for step in workout_steps}
+    for lap in laps:
+        step_index = lap.pop("wkt_step_index", None)
+        if lap.get("intensity") is None and step_index is not None:
+            lap["intensity"] = by_index.get(step_index)
+
+
 def parse_frame_lap(frame):
     keys = [
         "start_time",
@@ -894,6 +904,7 @@ def parse_frame_lap(frame):
 
     lap_data = tuple(get_value_from_frame(frame, key) for key in keys)
     lap_dict = dict(zip(keys, lap_data, strict=False))
+    lap_dict["wkt_step_index"] = get_value_from_frame(frame, "wkt_step_index")
 
     (
         lap_dict["start_position_lat"],
