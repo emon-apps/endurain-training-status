@@ -365,6 +365,9 @@ def fetch_and_process_sleep_by_dates(
                 else None
             ),
             resting_heart_rate=garmin_sleep.get("restingHeartRate"),
+            avg_overnight_hrv=(
+                round(garmin_sleep.get("avgOvernightHrv")) if garmin_sleep.get("avgOvernightHrv") else None
+            ),
             avg_skin_temp_deviation=garmin_sleep.get("avgSkinTempDeviationC"),
             awake_count_score=(
                 health_sleep_schema.SleepScore(awake_count_score.get("qualifierKey"))

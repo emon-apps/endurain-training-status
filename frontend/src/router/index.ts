@@ -101,6 +101,50 @@ const router = createRouter({
       meta: { requiresAuth: false, cardless: true },
     },
     {
+      path: '/training-status',
+      component: () => import('@/features/trainingStatus/views/TrainingStatusView.vue'),
+      meta: { requiresAuth: true, cardless: true },
+      children: [
+        { path: '', name: 'training-status', redirect: { name: 'training-status-overview' } },
+        {
+          path: 'overview',
+          name: 'training-status-overview',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusOverviewView.vue'),
+        },
+        {
+          path: 'load',
+          name: 'training-status-load',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusLoadView.vue'),
+        },
+        {
+          path: 'predictions',
+          name: 'training-status-predictions',
+          component: () =>
+            import('@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'),
+        },
+        {
+          path: 'fitness',
+          name: 'training-status-fitness',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusFitnessView.vue'),
+        },
+        {
+          path: 'recovery',
+          name: 'training-status-recovery',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusRecoveryView.vue'),
+        },
+        {
+          path: 'activity/:id',
+          name: 'training-status-activity',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusActivityView.vue'),
+        },
+        {
+          path: 'data',
+          name: 'training-status-data',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusDataView.vue'),
+        },
+      ],
+    },
+    {
       path: '/health',
       component: () => import('@/features/health/views/HealthView.vue'),
       // Cardless: the health shell supplies its own sidebar + content surfaces.

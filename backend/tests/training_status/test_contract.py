@@ -1,0 +1,154 @@
+"""The response schema describes what the engine sends: nothing dropped, nothing added, nothing altered."""
+
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from typing import get_args
+
+import numpy as np
+import pytest
+
+from training_status import schema, service
+from training_status.engine import analysis, load, status
+
+from . import frozen, histories
+from .helpers import track
+
+HEAD = {
+    "generated_at": "2026-06-01T08:00:00+00:00",
+    "activities_total": 150,
+    "activities_pending": 0,
+    "analysing": False,
+    "engine_version": analysis.ENGINE_VERSION,
+}
+
+
+def sent(model, payload):
+    """What the route sends for a payload, checked to be the payload itself."""
+    out = model.model_validate(payload).model_dump(mode="json", by_alias=True, exclude_unset=True)
+    found = frozen.differences(frozen.as_json(payload), out)
+    assert not found, "\n".join(found[:40])
+    return out
+
+
+def synthetic(activities, day: date = histories.END) -> dict:
+    body, _, _ = service.compute_status(
+        histories.until(activities, day), histories.health(day), 190.0, "profile", "male", day
+    )
+    return {**HEAD, **body}
+
+
+def saved(name: str, payload: dict) -> None:
+    """Kept beside the frozen fixtures, where contract.sh checks them against the types of the screens."""
+    if frozen.FOLDER.is_dir():
+        frozen.check(name, payload)
+
+
+def test_steady_training():
+    saved("contract_steady.json", sent(schema.TrainingStatus, synthetic(histories.constant(race_days_ago=100))))
+
+
+def test_after_a_stop():
+    activities, stop, back = histories.with_break()
+    saved("contract_stop.json", sent(schema.TrainingStatus, synthetic(activities, stop + timedelta(days=18))))
+    sent(schema.TrainingStatus, synthetic(activities, back + timedelta(days=24)))
+
+
+def test_new_user():
+    activities = histories.newcomer(60)
+    first = activities[0].day
+    out = sent(schema.TrainingStatus, synthetic(activities, first + timedelta(days=10)))
+    assert "rules" not in out["status"] and "basis" not in out["status"]
+    saved("contract_new_user.json", out)
+    sent(schema.TrainingStatus, synthetic(activities))
+
+
+def test_without_health_data():
+    body, _, _ = service.compute_status(histories.constant(), [], 190.0, "age", "female", histories.END)
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    assert out["recovery"]["hrv"] is None and out["recovery"]["tracked"] == 0
+
+
+def test_easy_threshold_entered():
+    activities = histories.constant(race_days_ago=100)
+    body, _, _ = service.compute_status(activities, histories.health(), 190.0, "profile", "male", histories.END, 150)
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    assert out["balance"]["easy_hr_entered"] and out["balance"]["verdict"] is not None
+    saved("contract_easy_threshold.json", out)
+
+
+@pytest.mark.parametrize("reason", ["no_activity", "analysis_running"])
+def test_nothing_to_show_yet(reason):
+    label = {"code": "insufficient_data", "reasons": [reason], "confidence": "low", "caution": False, "tone": "ok"}
+    out = sent(schema.TrainingStatus, {**HEAD, "status": label})
+    assert set(out) == {*HEAD, "status"}
+
+
+def test_activity_detail():
+    activities = histories.constant(race_days_ago=100)
+    _, summaries, context = service.compute_status(
+        activities, histories.health(), 190.0, "profile", "male", histories.END
+    )
+    recording = track(1800, speed=3.0)
+    recording.speed[600:720] = 5.0
+    recording.dist = np.cumsum(recording.speed)
+    recording.cad[:] = np.nan
+    bouts = service.finite(analysis.fast_bouts(recording, context["hr_max"], context["critical_speed"]))
+    assert len(bouts) == 1 and bouts[0]["cadence"] is None
+    detail = {
+        **summaries[activities[0].activity_id],
+        "critical_pace": 1000.0 / context["critical_speed"],
+        "fast_min_seconds": analysis.FAST_MIN_SECONDS,
+        "bouts": bouts,
+    }
+    saved("contract_activity_detail.json", sent(schema.ActivityDetail, detail))
+    for summary in summaries.values():
+        sent(schema.ActivitySummary, summary)
+
+
+def test_small_answers():
+    sent(schema.FatigueRating, {"date": "2026-06-01", "rating": 4})
+    sent(schema.FatigueRating, {"date": "2026-06-01", "rating": None})
+    sent(schema.Settings, {"easy_hr": 150})
+    sent(schema.RaceFlagResult, {"activity_id": 3, "is_race": None})
+    sent(schema.EffortFlagResult, {"activity_id": 3, "ignored": True})
+
+
+def test_every_status_the_engine_can_give_is_in_the_schema():
+    source = Path(status.__file__).read_text()
+    given = set(re.findall(r'code, reasons = "(\w+)"', source)) | set(re.findall(r'"code": "(\w+)"', source))
+    given -= {v for v in get_args(schema.LevelVerdict.model_fields["code"].annotation)}
+    assert given == set(get_args(schema.StatusCode))
+    assert set(status.ALERTS) <= given
+
+
+def test_every_load_method_is_in_the_schema():
+    assert set(load.UNCERTAINTY) == set(get_args(schema.LoadMethod))
+
+
+@frozen.needs_fixtures
+@pytest.mark.parametrize("day", [None, "2026-09-15", "2026-04-13", "2025-12-31"])
+def test_real_history(day):
+    inputs = frozen.load_status_inputs()
+    today = date.fromisoformat(day) if day else inputs["today"]
+    body, summaries, _ = service.compute_status(
+        [a for a in inputs["activities"] if a.day <= today],
+        [h for h in inputs["health"] if h.day <= today],
+        inputs["hr_max"],
+        inputs["hr_max_source"],
+        inputs["sex"],
+        today,
+        inputs["easy_hr"],
+    )
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    if day is None:
+        saved("contract_real.json", out)
+        for summary in summaries.values():
+            sent(schema.ActivitySummary, summary)
+
+
+def test_a_field_missing_from_the_schema_is_noticed():
+    payload = synthetic(histories.constant(race_days_ago=100))
+    payload["balance"]["new_figure"] = 1.0
+    with pytest.raises(AssertionError, match="new_figure"):
+        sent(schema.TrainingStatus, payload)

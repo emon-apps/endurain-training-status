@@ -54,6 +54,7 @@ class TestReadHealthSleepAll:
         mock_sleep1.sleep_stages = None
         mock_sleep1.source = None
         mock_sleep1.hrv_status = None
+        mock_sleep1.avg_overnight_hrv = None
         mock_sleep1.resting_heart_rate = 50
         mock_sleep1.avg_skin_temp_deviation = None
         mock_sleep1.awake_count_score = None
@@ -149,6 +150,7 @@ class TestReadHealthSleepAllPagination:
         mock_sleep1.sleep_stages = None
         mock_sleep1.source = None
         mock_sleep1.hrv_status = None
+        mock_sleep1.avg_overnight_hrv = None
         mock_sleep1.resting_heart_rate = None
         mock_sleep1.avg_skin_temp_deviation = None
         mock_sleep1.awake_count_score = None

@@ -1,0 +1,175 @@
+"""Everything worth keeping from one activity, in a form that does not depend on the athlete's settings."""
+
+from dataclasses import asdict, dataclass, field
+
+import numpy as np
+
+from . import efforts, hrspeed, quality, terrain
+from .load import fill_short_gaps
+from .signal import runs, sustained
+from .track import Track
+
+ENGINE_VERSION = 7
+# Bins of the stored histograms. Definition.
+HR_BINS = (30, 231)
+SPEED_BIN = 0.1
+# Judgement.
+FAST_FROM = 3.5
+SPRINT_LIMIT = 10.5
+MAX_SPRINT_GRADE = 0.10
+# Fast running counts when held this long, which also leaves out GPS jumps. Judgement.
+FAST_MIN_SECONDS = 10
+FAST_MERGE_GAP = 3
+# Multiple of the 30-minute speed that cannot be held ten seconds: beyond it, a GPS fault. Judgement; a real
+# sprint of the reference athlete reached 1.5.
+FAST_SPEED_CAP = 2.0
+
+
+@dataclass
+class ActivityAnalysis:
+    sport: str
+    sub_sport: str
+    hr_source: str
+    minutes: float
+    moving_seconds: int
+    distance: float
+    ascent: float
+    hr_score: float
+    speed_score: float
+    gap_factor: float
+    stopped_share: float
+    hr_seconds: dict[int, int] = field(default_factory=dict)  # seconds spent at each heart rate
+    gap_seconds: dict[int, int] = field(default_factory=dict)  # seconds per 0.1 m/s of grade-adjusted speed
+    # seconds per 0.1 m/s of the flat-equivalent speed held for ten seconds or more, fast end only
+    fast_seconds: dict[int, int] = field(default_factory=dict)
+    efforts: dict[int, float] = field(default_factory=dict)
+    effort_hr: dict[int, float] = field(default_factory=dict)  # mean heart rate over each best effort
+    blocks: list[list[float]] = field(default_factory=list)  # elapsed min, speed, hr, temp
+    hr_flags: dict[str, int] = field(default_factory=dict)
+    speed_flags: dict[str, int] = field(default_factory=dict)
+    sharp_turns: int = 0
+    temperature: float | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def histogram(values: np.ndarray, low: int, high: int) -> dict[int, int]:
+    values = values[~np.isnan(values)]
+    if len(values) == 0:
+        return {}
+    counts = np.bincount(np.clip(np.round(values).astype(int), low, high - 1) - low, minlength=high - low)
+    return {int(i + low): int(c) for i, c in enumerate(counts) if c}
+
+
+def covered_distance(dist: np.ndarray) -> float:
+    """Distance of this recording alone: a segment of a multisport file starts at the distance of the whole file."""
+    valid = dist[~np.isnan(dist)]
+    return float(valid[-1] - valid[0]) if len(valid) else 0.0
+
+
+def credible_speed(track: Track, q: quality.Quality) -> np.ndarray:
+    """Seconds whose speed can be trusted for fast running."""
+    # Sprints trip the speed checks meant for GPS faults, so a clear rise in cadence also vouches for them.
+    usual_cadence = np.nanmedian(track.cad[q.moving])
+    with np.errstate(invalid="ignore"):
+        return q.moving & (track.speed < SPRINT_LIMIT) & (q.speed_ok | (track.cad >= usual_cadence + 5))
+
+
+def effort_speed(track: Track) -> np.ndarray:
+    """Flat-equivalent speed per second, left unsmoothed so that short sprints keep their peak."""
+    # On steeper slopes the result depends more on the gradient error than on the speed itself.
+    grade = np.minimum(terrain.gradient(track.ele, track.dist), MAX_SPRINT_GRADE)
+    return terrain.grade_adjusted_speed(track.speed, grade)
+
+
+def held_speed(track: Track, q: quality.Quality) -> np.ndarray:
+    """Flat-equivalent speed each second is part of holding for FAST_MIN_SECONDS, zero where it cannot be trusted."""
+    effort = effort_speed(track)
+    with np.errstate(invalid="ignore"):
+        usable = credible_speed(track, q) & (effort > 0)
+    return sustained(np.where(usable, effort, 0.0), FAST_MIN_SECONDS, FAST_MERGE_GAP)
+
+
+def fast_range(critical_speed: float) -> tuple[float, float]:
+    return critical_speed, FAST_SPEED_CAP * critical_speed
+
+
+def fast_bouts(track: Track, hr_max: float, critical_speed: float) -> list:
+    """Each stretch run faster than the 30-minute speed."""
+    q = quality.assess(track, hr_max)
+    if not q.moving.any():
+        return []
+    held = held_speed(track, q)
+    low, high = fast_range(critical_speed)
+    bouts = []
+    for start, end in runs((held > low) & (held <= high)):
+        speed = track.speed[start:end]
+        bouts.append(
+            {
+                # counted on the timer, like the duration shown for the activity
+                "start": int(track.recorded[:start].sum()),
+                "seconds": int(end - start),
+                "mean_speed": float(np.nanmean(speed)),
+                "max_speed": float(np.nanmax(speed)),
+                "metres": float(np.nansum(speed)),
+                "cadence": float(np.nanmean(track.cad[start:end])),
+                "max_hr": None if np.isnan(track.hr[start:end]).all() else float(np.nanmax(track.hr[start:end])),
+            }
+        )
+    return bouts
+
+
+def analyse(track: Track, hr_max: float) -> ActivityAnalysis:
+    q = quality.assess(track, hr_max)
+    recorded = track.recorded
+    hr = fill_short_gaps(track.hr, q.hr_ok, recorded)
+    has_distance = not np.isnan(track.dist).all()
+    has_elevation = not np.isnan(track.ele).all()
+
+    gap_factor = 1.0
+    gap_seconds: dict[int, int] = {}
+    blocks: list[list[float]] = []
+    if track.is_run and has_distance:
+        gap = hrspeed.gap_speed(track)
+        usable = q.moving & q.speed_ok & q.grade_ok & ~np.isnan(gap)
+        if usable.sum() > 300:
+            gap_factor = float(np.nanmean(gap[usable]) / np.nanmean(track.speed[usable]))
+        gap_seconds = histogram(gap[usable] / SPEED_BIN, 0, 120)
+        if track.hr_source == "strap":
+            blocks = [
+                [round(b.elapsed_min, 1), round(b.speed, 3), round(b.hr, 1), b.temp]
+                for b in hrspeed.steady_blocks(track, q)
+            ]
+
+    fast_seconds: dict[int, int] = {}
+    if track.is_run and has_distance and q.moving.any():
+        held = held_speed(track, q)
+        fast_seconds = histogram(held[held >= FAST_FROM] / SPEED_BIN, 0, 110)
+
+    best, best_hr = efforts.best_efforts(track, q, hr) if has_distance else ({}, {})
+    moving = int(q.moving.sum())
+    after_start = q.moving[60:]
+    return ActivityAnalysis(
+        sport=track.sport,
+        sub_sport=track.sub_sport,
+        hr_source=track.hr_source,
+        minutes=float(recorded.sum() / 60.0),
+        moving_seconds=moving,
+        distance=covered_distance(track.dist),
+        ascent=terrain.ascent(track.ele) if has_elevation else 0.0,
+        hr_score=q.hr_score,
+        speed_score=q.speed_score,
+        gap_factor=gap_factor,
+        stopped_share=float(1 - after_start.mean()) if len(after_start) else 0.0,
+        hr_seconds=histogram(hr[recorded], *HR_BINS),
+        gap_seconds=gap_seconds,
+        fast_seconds=fast_seconds,
+        efforts=best,
+        effort_hr=best_hr,
+        blocks=blocks,
+        hr_flags=q.hr_flags,
+        speed_flags=q.speed_flags,
+        sharp_turns=q.sharp_turns,
+        temperature=None if np.isnan(track.temp).all() else float(np.nanmedian(track.temp)),
+    )

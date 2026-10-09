@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Gauge, Loader } from '@lucide/vue'
+
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { EmptyState } from '@/components/ui/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
+
+defineProps<{ title: string; subtitle: string }>()
+
+const { t } = useI18n()
+const query = useTrainingStatusQuery()
+const data = computed(() => query.data.value)
+const ready = computed(() => Boolean(data.value?.load))
+const pending = computed(() => data.value?.activities_pending ?? 0)
+</script>
+
+<template>
+  <section class="flex min-w-0 flex-col gap-3">
+    <header class="flex flex-col gap-1">
+      <h2 class="text-section-heading lg:text-page-title">{{ title }}</h2>
+      <p class="hidden text-body lg:block">{{ subtitle }}</p>
+    </header>
+
+    <Card v-if="pending > 0" padding="sm" class="flex items-center gap-2 text-hint">
+      <Loader class="size-4 shrink-0 animate-spin" aria-hidden="true" />
+      <span>
+        {{
+          t('trainingStatus.pending', {
+            done: (data?.activities_total ?? 0) - pending,
+            total: data?.activities_total ?? 0,
+          })
+        }}
+      </span>
+    </Card>
+
+    <div v-if="query.isPending.value" class="flex flex-col gap-3" aria-busy="true">
+      <Skeleton class="h-28 w-full" />
+      <Skeleton class="h-64 w-full" />
+    </div>
+    <ErrorState
+      v-else-if="query.isError.value"
+      :title="t('trainingStatus.error.title')"
+      :description="t('trainingStatus.error.description')"
+      @retry="query.refetch()"
+    >
+      <template #action="{ retry }">
+        <Button variant="outline" @click="retry">{{ t('trainingStatus.error.retry') }}</Button>
+      </template>
+    </ErrorState>
+    <Card v-else-if="!ready && pending > 0" class="text-body">
+      {{ t('trainingStatus.analysing') }}
+    </Card>
+    <EmptyState
+      v-else-if="!ready"
+      :title="t('trainingStatus.empty.title')"
+      :description="t('trainingStatus.empty.description')"
+      variant="first-time"
+    >
+      <template #icon>
+        <Gauge class="size-8" aria-hidden="true" />
+      </template>
+    </EmptyState>
+    <slot v-else :data="data!" />
+  </section>
+</template>

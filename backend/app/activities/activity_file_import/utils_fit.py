@@ -1040,7 +1040,7 @@ def parse_frame_workout_step(frame):
         message_index=workout_set_data[0] if workout_set_data[0] else 0,
         duration_type=workout_set_data[1],
         duration_value=workout_set_data[2],
-        target_type=workout_set_data[3],
+        target_type=str(workout_set_data[3]) if workout_set_data[3] is not None else None,
         target_value=workout_set_data[4] if workout_set_data[4] else None,
         intensity=workout_set_data[5] if isinstance(workout_set_data[5], str) else None,
         notes=workout_set_data[6],

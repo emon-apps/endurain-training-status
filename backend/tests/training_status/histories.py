@@ -1,0 +1,88 @@
+"""
+Synthetic training histories of an athlete whose level is known. They cover what one real history cannot:
+a complete stop, and the first weeks of a new user.
+"""
+
+import math
+from datetime import date, timedelta
+
+from training_status.engine import predict, status
+
+from .helpers import activity, nights
+
+END = date(2026, 6, 1)
+GAMMA = predict.GAMMA_PRIOR[0]
+HOUR_SPEED = 4.0  # m/s the athlete holds for one hour
+LEVEL = math.log(HOUR_SPEED)
+RACE_SECONDS = predict.race_time(LEVEL, 10000.0, GAMMA)
+
+
+def easy_run(day: date, activity_id: int) -> status.Activity:
+    return activity(day, activity_id, minutes=50, bpm=140, distance=50 * 60 * 3.2)
+
+
+def tempo(day: date, activity_id: int) -> status.Activity:
+    """Twenty minutes a little under the level, among easy running: never an all-out effort."""
+    speed = 0.97 * HOUR_SPEED * predict.endurance_ratio(1200.0, GAMMA)
+    return activity(
+        day,
+        activity_id,
+        minutes=50,
+        distance=30 * 60 * 3.2 + 1200 * speed,
+        hr_seconds={140: 1800, 165: 1200},
+        efforts={1200: speed},
+        effort_hr={1200: 165.0},
+    )
+
+
+def race(day: date, activity_id: int) -> status.Activity:
+    """A flat 10 km run exactly at the level, confirmed by the athlete."""
+    return activity(
+        day,
+        activity_id,
+        minutes=RACE_SECONDS / 60,
+        moving_seconds=int(RACE_SECONDS),
+        distance=10000.0,
+        hr_seconds={176: int(RACE_SECONDS)},
+        is_race=True,
+    )
+
+
+def training(first: date, last: date, start_id: int = 1) -> list[status.Activity]:
+    """A run every other day, one in four of them a tempo."""
+    out = []
+    day, n = first, 0
+    while day <= last:
+        make = tempo if n % 4 == 3 else easy_run
+        out.append(make(day, start_id + n))
+        day += timedelta(days=2)
+        n += 1
+    return out
+
+
+def constant(days: int = 300, race_days_ago: int = 30) -> list[status.Activity]:
+    runs = training(END - timedelta(days=days - 1), END)
+    race_day = END - timedelta(days=race_days_ago)
+    return [a for a in runs if a.day != race_day] + [race(race_day, 9000)]
+
+
+def with_break(break_days: int = 21, back_days: int = 60) -> tuple[list[status.Activity], date, date]:
+    """Constant training with a race, a complete stop, then the same training again. Also the two turning days."""
+    stop = END - timedelta(days=back_days + break_days)
+    back = stop + timedelta(days=break_days + 1)
+    before = training(stop - timedelta(days=299), stop)
+    race_day = stop - timedelta(days=30)
+    before = [a for a in before if a.day != race_day] + [race(race_day, 9000)]
+    return before + training(back, END, start_id=5000), stop, back
+
+
+def newcomer(days: int = 60) -> list[status.Activity]:
+    return training(END - timedelta(days=days - 1), END)
+
+
+def until(activities: list[status.Activity], day: date) -> list[status.Activity]:
+    return [a for a in activities if a.day <= day]
+
+
+def health(day: date = END, days: int = 120) -> list[status.HealthDay]:
+    return nights(days, today=day)

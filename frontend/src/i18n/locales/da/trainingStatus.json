@@ -1,0 +1,453 @@
+{
+  "title": "Training status",
+  "subtitle": "Load, form and race predictions from your own data",
+  "pending": "Analysing your activities: {done} of {total} done. Figures will settle once all are processed.",
+  "nav": {
+    "label": "Training status sections",
+    "overview": "Overview",
+    "load": "Load",
+    "predictions": "Predictions",
+    "fitness": "Fitness",
+    "recovery": "Recovery",
+    "data": "Data"
+  },
+  "error": {
+    "title": "Training status unavailable",
+    "description": "The status could not be computed. Try again in a moment.",
+    "retry": "Retry"
+  },
+  "empty": {
+    "title": "Nothing to analyse yet",
+    "description": "Import or record activities to see your training status."
+  },
+  "confidence": {
+    "low": "Limited data",
+    "medium": "Partial data",
+    "high": "Reliable data"
+  },
+  "status": {
+    "insufficient_data": {
+      "label": "Not enough data",
+      "description": "At least six weeks of regular activity are needed before a status means anything."
+    },
+    "possible_illness": {
+      "label": "Possible illness",
+      "description": "Resting pulse well above your usual for two nights.",
+      "action": "Ease off until it comes back down."
+    },
+    "detraining": {
+      "label": "Losing fitness",
+      "description": "Hardly any training in recent weeks.",
+      "action": "Restart with easy runs."
+    },
+    "returning": {
+      "label": "Returning",
+      "description": "You are coming back after a break.",
+      "action": "Build up gradually."
+    },
+    "strain_signals": {
+      "label": "Watch your fatigue",
+      "description": "You are doing more than usual and recovering less well.",
+      "action": "Back off for a few days."
+    },
+    "recovery": {
+      "label": "Light week",
+      "description": "A much lighter week than usual: ideal to recover or before a race."
+    },
+    "productive": {
+      "label": "Improving",
+      "description": "You are training more and your times follow."
+    },
+    "building": {
+      "label": "Load rising",
+      "description": "You are training more than a month ago.",
+      "action": "A race or an all-out session will tell whether you are improving."
+    },
+    "easing": {
+      "label": "Load falling",
+      "description": "You have been training less for a month.",
+      "action": "If that is not intended, build back up gradually."
+    },
+    "maintaining": {
+      "label": "Steady",
+      "description": "Same training as a month ago."
+    }
+  },
+  "reasons": {
+    "short_history": "Less than six weeks of history, or too few recent activities.",
+    "no_activity": "No activity has been analysed yet.",
+    "resting_hr_acute": "Resting pulse far above your usual two nights in a row.",
+    "load_very_low": "Less than {share} of your usual load for {lowDays} days, or no activity for {days} days.",
+    "after_break": "A break of {days} days or more in the last eight weeks, and load is coming back up.",
+    "load_above_usual": "Load of the last 7 days {percent} above that of your previous 4 weeks.",
+    "resting_hr_elevated": "7-night resting pulse higher than usual.",
+    "fatigue_reported": "You rated your fatigue as high in the last few days.",
+    "sleep_below_usual": "At least {minutes} minutes less sleep per night this week.",
+    "load_below_usual": "Load of the last 7 days {percent} below that of your previous 4 weeks.",
+    "load_rising": "Usual load up {percent} in 4 weeks.",
+    "performance_rising": "A recent reference time shows you have improved over 6 weeks.",
+    "load_falling": "Usual load down {percent} in 4 weeks.",
+    "load_stable": "Usual load about the same as 4 weeks ago.",
+    "analysis_running": "Your activities are still being analysed.",
+    "status_held": "The very last days say otherwise: the status only changes if that holds for {days} days.",
+    "hrv_below_range": "7-night HRV below your usual range.",
+    "hrv_above_range": "7-night HRV above your usual range."
+  },
+  "overview": {
+    "title": "Overview",
+    "subtitle": "Where your training stands today",
+    "why": "Why?",
+    "cautionAction": "One sign of fatigue has appeared: keep the next few days easy.",
+    "disclaimer": "A landmark drawn from your data, not a diagnosis. Overtraining can only be established from a measured drop in performance once other causes are ruled out.",
+    "weekLoad": "Load, last 7 days",
+    "weekLoadHint": "up to yesterday, against your previous 4 weeks",
+    "longLoad": "4-week trend",
+    "longLoadHint": "change in your usual load",
+    "recovery": "Recovery",
+    "hrMaxWarning": "Your chest strap recorded {observed} bpm, above the {configured} bpm in your profile. If the reading is right, raise your max heart rate: all load figures depend on it.",
+    "details": "Details",
+    "loadChart": "Load, last 4 months"
+  },
+  "races": {
+    "5k": "5 km",
+    "10k": "10 km",
+    "half": "Half marathon",
+    "marathon": "Marathon"
+  },
+  "racesShort": {
+    "5k": "5 km",
+    "10k": "10 km",
+    "half": "Half",
+    "marathon": "Marathon"
+  },
+  "range": {
+    "label": "Period",
+    "90": "3 months",
+    "180": "6 months",
+    "365": "1 year",
+    "730": "2 years",
+    "all": "All time"
+  },
+  "load": {
+    "title": "Training load",
+    "subtitle": "What you did, all sports together",
+    "daily": "Daily load",
+    "short": "Recent load (7 days)",
+    "long": "Usual load (6 weeks)",
+    "thisWeek": "Last 7 days",
+    "vsHabit": "up to yesterday · load {load}",
+    "habitRange": "Your previous 4 weeks: {low} to {high}",
+    "trend": "4-week trend",
+    "trendHint": "Usual load: {load} a day",
+    "weeklyKm": "Running",
+    "weeklyKmHint": "per week, averaged over 8 weeks",
+    "chartTitle": "Load day by day",
+    "chartHint": "The two lines are your average load per day, over one week and over six weeks. The band shows the uncertainty on the usual load.",
+    "estimatedShare": "{share} of the last 4 weeks' load is estimated from pace, for lack of reliable heart rate.",
+    "spike": "Run on {day}: {distance} km, {change} against your longest run of the previous {days} days. Such a jump raises injury risk.",
+    "recent": "Latest activities",
+    "allActivities": "All"
+  },
+  "intensity": {
+    "z1": "Easy",
+    "z2": "Moderate",
+    "z3": "Hard",
+    "window": "Time per heart rate zone, last {weeks} weeks · {hours}",
+    "thresholds": "Easy up to {lt1} bpm, hard above {lt2} bpm.",
+    "personal": "Upper limit estimated from your races.",
+    "default": "Default upper limit, not personalised."
+  },
+  "predictions": {
+    "title": "Predicted times",
+    "subtitle": "What you could run today on a flat course in cool weather",
+    "range": "{low} to {high}",
+    "basis": "What this rests on",
+    "keyTitle": "Your key sessions",
+    "keyHint": "What your best sessions of the last 8 weeks show. Your level does not go below what they show.",
+    "keyEffort": "{duration} at {pace} /km",
+    "keyWorth": "worth at least {time} over 5 km",
+    "keyNone": "No sustained session of 12 minutes or more in the last 8 weeks.",
+    "evidenceAge": "Latest reference time {days} days ago.",
+    "gammaPersonal": "Your endurance profile (how much pace you lose as the distance grows) is estimated from your confirmed races on flat courses.",
+    "gammaDefault": "Your endurance profile (how much pace you lose as the distance grows) is that of an average runner for now. It becomes personal with two confirmed races, on flat courses and of clearly different durations.",
+    "marathonParts": "Marathon, three estimates combined: your curve {own}, volume-based model {vickers}, training-based model {tanda}.",
+    "historyTitle": "Prediction over time",
+    "distance": "Distance",
+    "historyHint": "The band is the likely range (8 chances in 10).",
+    "racesTitle": "Times taken into account",
+    "racesHint": "Races and runs done almost all-out. Confirm your races: only confirmed ones feed your endurance profile.",
+    "racesMore": "A confirmed race counts fully and feeds your endurance profile. A run that is only detected counts a little less. A dismissed run goes back to being plain training. Any run can be marked as a race from the Data page. When a training session sets your level it is shown first: leave it out if it was badly measured (treadmill, GPS fault).",
+    "confirmed": "Race",
+    "detected": "Detected",
+    "confirm": "Mark as a race",
+    "notARace": "Not a race",
+    "dismissed": "“{name}” dismissed.",
+    "addTitle": "Add a race",
+    "addHint": "Find an older race by its name or date (2026-04-12).",
+    "addPlaceholder": "Name or date",
+    "addNone": "No run found.",
+    "referenceBadge": "Hard session",
+    "referenceHint": "This session sets your level for now.",
+    "referenceEffort": "best stretch: {duration} at {pace} /km, gradient included",
+    "ignore": "Leave it out",
+    "ignoredTitle": "Sessions left out",
+    "restore": "Count it again",
+    "unconfirm": "Remove the confirmation",
+    "detectedTitle": "{n} unconfirmed detection | {n} unconfirmed detections",
+    "verdict": {
+      "fresh": "Predictions backed by a recent time",
+      "stale": "Predictions to be confirmed",
+      "none": "No reference time yet"
+    },
+    "verdictLine": {
+      "fresh": "Last reference time {days} days ago.",
+      "stale": "Last reference time {days} days ago: the ranges are wide."
+    }
+  },
+  "fitness": {
+    "title": "Fitness",
+    "subtitle": "The paces you can hold, and how they change",
+    "series": "Aerobic base pace",
+    "indexNow": "Aerobic base pace",
+    "runs": "At {hr} bpm · from {runs} runs over 6 weeks",
+    "noIndex": "Needs regular easy runs with a chest strap.",
+    "anchors": "This is the pace you hold at {hr} bpm after 30 minutes of running, gradient taken into account. {hr} bpm is {share} of your heart rate reserve (between {rest} and {max} bpm). Only running done near that heart rate counts: fast sessions are left out. On trails the pace is slower than on the road at the same heart rate.",
+    "restMeasured": "Resting heart rate from your last 28 nights.",
+    "restDefault": "Resting heart rate assumed, for lack of night data.",
+    "chartTitle": "Aerobic base pace, at {hr} bpm",
+    "chartHint": "A faster pace at the same heart rate usually means better fitness, but heat, fatigue and terrain move it too. Look at the trend over several months.",
+    "threshold30": "30-min pace",
+    "threshold60": "1-hour pace",
+    "thresholdHint": "The best pace you can hold for {minutes} minutes",
+    "thresholdRange": "{low} to {high} /km",
+    "thresholdHrValue": "around {hr} bpm",
+    "thresholdsChart": "Your one-hour pace over time",
+    "thresholdsChartHint": "It comes from your races and best efforts: it jumps after a good time and holds while you keep training; it eases slowly after weeks at a clearly reduced load. The band is its likely range; it widens away from a reference time. The 30-minute pace follows the same curve, a little faster.",
+    "trendTitle": "Between two reference times",
+    "trendIntro": "Your easy runs with a strap show which way your fitness is heading, without a test.",
+    "verdict": {
+      "stable": "Level stable | Level stable for {weeks} week | Level stable for {weeks} weeks",
+      "rising": "Level rising over {weeks} weeks",
+      "uncertain": "Level uncertain | Level uncertain for {weeks} week | Level uncertain for {weeks} weeks"
+    },
+    "verdictPace": "One-hour pace: {pace} (between {low} and {high})",
+    "verdictLine": {
+      "stable": "No recent effort has moved it.",
+      "rising": "Your latest efforts are faster than before.",
+      "uncertain": "Without a recent reference time the range widens. A race or an all-out test would narrow it."
+    }
+  },
+  "recovery": {
+    "title": "Recovery",
+    "subtitle": "Your nights, to read alongside your load",
+    "nightly": "Single night",
+    "mean7": "7-night average",
+    "hrv": "HRV, 7 nights",
+    "hrvRange": "Your usual range: {low} to {high} ms",
+    "missing": "Not enough nights recorded",
+    "inside": "Within your range",
+    "restingHr": "Resting pulse, 7 nights",
+    "baseline": "Usually: {value}",
+    "elevated": "Higher than usual",
+    "usual": "As usual",
+    "sleep": "Sleep, 7 nights",
+    "belowUsual": "Less than usual",
+    "short": "Under {hours} hours",
+    "hrvChart": "Overnight HRV (heart rate variability)",
+    "hrvHint": "The band is your usual range, drawn from your last two months. Only a value below it counts as a sign of fatigue.",
+    "restingChart": "Resting pulse",
+    "sleepChart": "Sleep duration",
+    "allNormal": "Everything is as usual",
+    "someOff": "{n} unusual marker | {n} unusual markers",
+    "markersChecked": "{n} marker tracked | {n} markers tracked",
+    "names": {
+      "hrv": "HRV",
+      "resting_hr": "resting pulse",
+      "sleep": "sleep",
+      "fatigue": "how you feel"
+    },
+    "below": "Below your range",
+    "above": "Above your range",
+    "hrvNoRange": "Not enough nights yet to set your range",
+    "noAdvice": "Nothing here calls for a change of plans.",
+    "off": {
+      "hrv": "HRV below your range",
+      "hrvAbove": "HRV above your range",
+      "resting_hr": "Resting heart rate higher than usual",
+      "sleep": "Shorter sleep than usual",
+      "fatigue": "High reported fatigue"
+    }
+  },
+  "fatigue": {
+    "title": "How do you feel today?",
+    "hint": "Optional. Rate before training, thinking of your legs and energy rather than your mood. Tap the same level again to clear it.",
+    "levels": {
+      "1": {
+        "label": "Fresh",
+        "description": "Rested, legs light, eager to train."
+      },
+      "2": {
+        "label": "Good",
+        "description": "Normal energy, no heaviness."
+      },
+      "3": {
+        "label": "Average",
+        "description": "Some tiredness that fades once warmed up."
+      },
+      "4": {
+        "label": "Tired",
+        "description": "Heavy legs, low drive, sessions feel harder than they should."
+      },
+      "5": {
+        "label": "Exhausted",
+        "description": "Drained since waking, or sore enough to change how you move."
+      }
+    },
+    "how": "How to rate"
+  },
+  "data": {
+    "title": "Data quality",
+    "subtitle": "What each figure is built on",
+    "analysed": "Activities analysed",
+    "analysedHint": "Out of {total}",
+    "strap": "Chest strap",
+    "strapHint": "Reference-grade heart rate",
+    "optical": "Wrist sensor",
+    "opticalHint": "Fine for steady efforts, weaker on intervals",
+    "estimated": "Load estimated",
+    "estimatedHint": "From pace or from your usual load",
+    "recent": "Recent activities",
+    "recentHint": "Load, where the measure came from, and what was set aside.",
+    "race": "Race",
+    "methods": {
+      "strap": "Chest strap",
+      "optical": "Wrist sensor",
+      "repaired": "Heart rate repaired",
+      "pace": "From pace",
+      "typical": "From usual load"
+    },
+    "flags": {
+      "hr": {
+        "range": "Impossible heart rate ({time})",
+        "spike": "Heart rate spikes ({time})",
+        "flat": "Frozen heart rate ({time})",
+        "cadence_lock": "Heart rate locked on cadence ({time})",
+        "start_spike": "Strap misreading at the start ({time})",
+        "missing": "No heart rate ({time})"
+      },
+      "speed": {
+        "range": "Impossible speed ({time})",
+        "jump": "Speed jumps ({time})",
+        "spike": "Speed spikes ({time})",
+        "no_fix": "No satellite position ({time})",
+        "stride": "Speed inconsistent with stride ({time})",
+        "no_speed": "Running without recorded speed ({time})",
+        "turn": "Sharp turns ({time})",
+        "grade": "Slope too steep to correct the pace ({time})"
+      }
+    },
+    "showMore": "Show more"
+  },
+  "sports": {
+    "running": "Running",
+    "cycling": "Cycling",
+    "swimming": "Swimming",
+    "walking": "Walking",
+    "hiking": "Hiking",
+    "rowing": "Rowing",
+    "strength": "Strength",
+    "cross_country_skiing": "Nordic skiing",
+    "other": "Other"
+  },
+  "method": {
+    "title": "How this is calculated",
+    "load1": "Each session's load is Banister's training impulse: every second is weighted by how far your heart rate sits between rest and maximum, with an exponential weight for high intensities. It needs only your resting and maximum heart rate, both measured, and no threshold estimate.",
+    "load2": "When heart rate is missing or unreliable, the load is estimated from grade-adjusted pace through your own heart rate to pace relation (margin assumed: {pace}), or failing that from your usual load per minute for that sport ({typical}). These margins are orders of magnitude, not measurements.",
+    "load3": "The two curves are exponentially weighted averages over about one and six weeks. They summarise what you did; they are not measures of fitness or fatigue. The status compares your last seven finished days with your previous four weeks: a marker against your own habit, not an injury risk indicator. The current day only counts from the next day, and a new status has to hold for {days} days before it replaces the previous one.",
+    "intensity": "Zones follow the three-zone model. A second counts as hard if heart rate is above your threshold or grade-adjusted pace is above your one-hour pace, because heart rate lags in short intervals. The lower limit cannot be estimated reliably from heart rate and pace alone and is a default. You can replace it with your first threshold (VT1), in the Balance card.",
+    "predict1": "Predictions use a model in which sustainable speed falls with the logarithm of duration, fitted to large sets of runners. Your level is the speed you can hold for one hour; the endurance profile sets how fast you slow down as races get longer.",
+    "predict2": "Your level is tracked through time. A race moves it at once. A training effort only counts when it shows you are better than assumed; unless your chest strap heart rate shows it was all-out, it only proves you are at least that good, and the fast side of the range stays open. A disappointing race counts for little, since hills, heat or tactics can explain it. As long as you keep training the level does not fall by itself: with no new evidence the range widens, more on the slow side when your usual load has clearly dropped. The level only falls after about ten days of near rest, or slowly after about six weeks at a clearly reduced load. A hilly race or a trail race can only raise your level, never lower it: hills slow you beyond what the gradient correction can account for.",
+    "predict3": "The marathon combines your own curve with two published models that account for weekly distance and training pace, because short races alone make marathon predictions too fast for most runners.",
+    "predict4": "A prediction is most reliable just after a reference time over a similar distance. The range widens as that time gets older and as the distance moves away from it.",
+    "predictAccuracySlow": "Over your {n} confirmed races, the prediction of the day before was off by about {error} % on average, usually too slow.",
+    "predictAccuracyFast": "Over your {n} confirmed races, the prediction of the day before was off by about {error} % on average, usually too fast.",
+    "fitness1": "From runs recorded with a chest strap, two-minute stretches at an even pace are kept, corrected for gradient and for heart rate drift over the run. The chart shows the pace you would run at a fixed share of your heart rate reserve.",
+    "fitness2": "This index follows your form between hard efforts but does not set the race predictions: on your data it drifts by several percent with season and conditions.",
+    "recovery1": "Heart rate variability is read as a seven-night average, compared with your own range over the two months before. A single night says little. Only a value below the range counts as a sign of fatigue; a value above it is shown, but only counts when another marker is unusual too.",
+    "recovery2": "Resting heart rate is a good marker of illness and a poor marker of chronic overload. For sleep, only total duration is used: watches measure it acceptably but are unreliable for sleep stages, so stages and sleep scores are ignored.",
+    "recovery3": "Your own feeling is the most sensitive marker according to research, ahead of any sensor. It is optional and nothing breaks without it. A rating of {rating} or more calls for easy days; when your load is also well above your usual, it is enough to show “Watch your fatigue”.",
+    "data1": "Every activity is checked second by second. Heart rate is set aside when it leaves the possible range, jumps, freezes, or reads far too high at the start of a run with a dry strap. A check also looks for a wrist sensor locking onto your cadence, but it does not catch every case. Speed is set aside without a satellite fix, on jumps and spikes, and when it contradicts your stride; the gradient correction is dropped where the altitude is implausible.",
+    "data2": "A faulty stretch is removed or rebuilt, not averaged in: gaps of up to {seconds} seconds are interpolated; beyond that, the load of the session is completed by assuming the same intensity as the rest of it. Best efforts ignore any window with more than {percent} of unusable speed, or run mostly on a slope steeper than {grade}.",
+    "data3": "Distances within {percent} of an official race distance are snapped to it, since watches tend to read slightly long on races.",
+    "data4": "A session's load is taken to be right within {strap} with a chest strap and within {optical} with the wrist sensor. These margins are orders of magnitude, not measurements; they give the band around the load curves.",
+    "fitness0": "Your 1-hour pace is the level tracked by the prediction model, set by your races and best efforts. The 30-minute pace follows from your endurance profile. The heart rates shown are estimates drawn from those of your races.",
+    "spike": "Long runs: in a study of 5,205 runners, a run more than {percent} longer than the longest of the previous {days} days went with more overuse injuries."
+  },
+  "balance": {
+    "title": "Balance · 4 weeks",
+    "low": "Easy",
+    "lowHint": "easy runs, long runs",
+    "high": "Sustained",
+    "highHint": "tempo, threshold, long intervals",
+    "fast": "Fast",
+    "fastHint": "short reps, strides",
+    "describe": "{low} to {high} of your load was easy",
+    "verdict": {
+      "mostly_easy": "Almost all easy",
+      "mixed": "Mostly easy, with some sustained work",
+      "much_sustained": "A lot of sustained work"
+    },
+    "neutral": "How your last 4 weeks were split",
+    "range": "between {low} and {high}",
+    "usual": "usually {time}",
+    "sessions": "Runs: {low} easy · {high} sustained · {anaerobic} fast.",
+    "other": "Other activities (outside endurance sports) make {share} of your total load. They are not split here.",
+    "explainDefault": "Easy and sustained: share of the load of your endurance sports below and above your first threshold (VT1), the heart rate up to which you can hold a conversation. That threshold is not measured: it defaults to {hr} bpm, and the range shows what {margin} bpm less or more would give. Until then the card judges nothing.",
+    "explainEntered": "Easy and sustained: share of the load of your endurance sports below and above your first threshold (VT1) ({hr} bpm, entered by you).",
+    "explainFast": "Fast: time run faster than your 30-minute pace ({pace} /km), slope taken into account, in stretches of at least {seconds} seconds. Each minute counts more the faster it is: in full from {fullPace} /km, for half midway, next to nothing just under {pace}. A tempo run a little too fast therefore weighs little. Without this weighting: {plain}. Heart rate reacts too slowly to see it. The yardstick is your average over the last twelve months: a habit, not a target.",
+    "disclaimer": "This card describes what you did. What you should do depends on your goal, which it does not know.",
+    "easy": {
+      "label": "Your first threshold (VT1)",
+      "hint": "The heart rate up to which you can hold a conversation while running.",
+      "unit": "bpm",
+      "save": "Save",
+      "clear": "Back to the default",
+      "entered": "Entered by you: {hr} bpm.",
+      "default": "Not set: {hr} bpm by default, hence the range.",
+      "ignored": "{hr} bpm is not between your resting heart rate and your one-hour heart rate: the value is ignored.",
+      "error": "Value refused. Enter a heart rate in beats per minute."
+    }
+  },
+  "activity": {
+    "title": "Activity analysis",
+    "back": "Back",
+    "open": "Open activity",
+    "analyse": "Analysis",
+    "load": "Load",
+    "low": "Easy",
+    "high": "Sustained",
+    "share": "{share} of the load",
+    "boutsTitle": "Fast stretches",
+    "boutsHint": "Each stretch faster than your 30-minute pace ({pace} /km), slope taken into account.",
+    "boutsMore": "A stretch counts when held for at least {seconds} seconds, which leaves out GPS jumps. In the “Fast” line of the Balance card, each stretch weighs more the faster it is.",
+    "noBouts": "Nothing in this activity was run faster than your 30-minute pace.",
+    "col": {
+      "start": "At",
+      "duration": "Duration",
+      "pace": "Average pace",
+      "best": "Peak",
+      "distance": "Distance",
+      "cadence": "Cadence",
+      "hr": "Max HR"
+    },
+    "row": "Easy {low} · sustained {high}",
+    "rowFast": "{time} fast",
+    "flagsTitle": "Set aside in this activity",
+    "noFlags": "Nothing notable was set aside.",
+    "fast": "Fast",
+    "fastHint": "faster than {pace} /km"
+  },
+  "more": "Learn more",
+  "undo": "Undo",
+  "analysing": "Your training status will show once nearly all your activities are analysed."
+}

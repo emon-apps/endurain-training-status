@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type { Balance } from '@/features/trainingStatus/types'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useSettingsMutation } from '@/features/trainingStatus/composables/useTrainingStatus'
+
+const props = defineProps<{ balance: Balance }>()
+const { t } = useI18n()
+const settings = useSettingsMutation()
+
+const given = computed(() => props.balance.easy_hr_given)
+const value = ref(given.value === null ? '' : String(given.value))
+watch(given, (hr) => (value.value = hr === null ? '' : String(hr)))
+
+const note = computed(() => {
+  const { easy_hr: hr, easy_hr_entered: entered } = props.balance
+  if (settings.isError.value) return t('trainingStatus.balance.easy.error')
+  if (entered) return t('trainingStatus.balance.easy.entered', { hr: Math.round(hr) })
+  if (given.value !== null) return t('trainingStatus.balance.easy.ignored', { hr: given.value })
+  return t('trainingStatus.balance.easy.default', { hr: Math.round(hr) })
+})
+
+function save(): void {
+  const hr = Number(value.value)
+  if (String(value.value).trim() && Number.isFinite(hr))
+    settings.mutate({ easy_hr: Math.round(hr) })
+}
+</script>
+
+<template>
+  <form class="flex flex-col gap-1.5 border-t border-border pt-3" @submit.prevent="save">
+    <label for="training-status-easy-hr" class="text-caption font-medium text-foreground">
+      {{ t('trainingStatus.balance.easy.label') }}
+    </label>
+    <p class="text-hint">{{ t('trainingStatus.balance.easy.hint') }}</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <Input
+        id="training-status-easy-hr"
+        v-model="value"
+        type="number"
+        inputmode="numeric"
+        class="w-24"
+        :placeholder="String(Math.round(balance.easy_hr))"
+      />
+      <span class="text-hint">{{ t('trainingStatus.balance.easy.unit') }}</span>
+      <Button type="submit" size="sm" variant="outline" :disabled="settings.isPending.value">
+        {{ t('trainingStatus.balance.easy.save') }}
+      </Button>
+      <Button
+        v-if="given !== null"
+        type="button"
+        size="sm"
+        variant="ghost"
+        :disabled="settings.isPending.value"
+        @click="settings.mutate({ easy_hr: null })"
+      >
+        {{ t('trainingStatus.balance.easy.clear') }}
+      </Button>
+    </div>
+    <p class="text-hint" :class="settings.isError.value ? 'text-destructive' : ''">{{ note }}</p>
+  </form>
+</template>

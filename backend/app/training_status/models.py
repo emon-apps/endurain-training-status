@@ -1,0 +1,92 @@
+from datetime import date as date_type
+from datetime import datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, false
+from sqlalchemy.orm import Mapped, mapped_column
+
+from core.database import Base
+
+
+class TrainingStatusActivity(Base):
+    """Analysis of one activity: data quality, load and the efforts it contains."""
+
+    __tablename__ = "training_status_activities"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    activity_id: Mapped[int] = mapped_column(
+        ForeignKey("activities.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="Activity the analysis belongs to",
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID that the analysis belongs",
+    )
+    engine_version: Mapped[int] = mapped_column(Integer, nullable=False, comment="Version of the analysis engine")
+    analysed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    day: Mapped[date_type] = mapped_column(nullable=False, index=True, comment="Local date of the activity")
+    sport: Mapped[str] = mapped_column(String(50), nullable=False)
+    sub_sport: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    hr_source: Mapped[str] = mapped_column(String(20), nullable=False, comment="strap, optical or none")
+    minutes: Mapped[float] = mapped_column(Float, nullable=False, comment="Recorded duration in minutes")
+    moving_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    distance: Mapped[float] = mapped_column(Float, nullable=False, comment="Distance in meters")
+    ascent: Mapped[float] = mapped_column(Float, nullable=False, comment="Elevation gain in meters")
+    hr_score: Mapped[float] = mapped_column(Float, nullable=False, comment="Share of moving time with valid HR")
+    speed_score: Mapped[float] = mapped_column(Float, nullable=False, comment="Share of moving time with valid speed")
+    gap_factor: Mapped[float] = mapped_column(Float, nullable=False, comment="Grade adjusted speed over raw speed")
+    is_race: Mapped[bool | None] = mapped_column(Boolean, nullable=True, comment="Set by the user, null if unknown")
+    ignore_effort: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+        comment="Set by the user: do not use as a reference effort",
+    )
+    failed_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Analyses that failed in a row; retried a few times on later days",
+    )
+    details: Mapped[dict | None] = mapped_column(JSON, nullable=True, comment="Flags, best efforts and steady blocks")
+
+
+class TrainingStatusSettings(Base):
+    """What the athlete tells the module about themselves."""
+
+    __tablename__ = "training_status_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the settings belong",
+    )
+    easy_hr: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="Heart rate up to which the athlete can hold a conversation (bpm)"
+    )
+
+
+class TrainingStatusFatigue(Base):
+    """Optional daily self-rating of fatigue."""
+
+    __tablename__ = "training_status_fatigue"
+    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_training_status_fatigue_user_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID that the rating belongs",
+    )
+    date: Mapped[date_type] = mapped_column(nullable=False, index=True)
+    rating: Mapped[int] = mapped_column(Integer, nullable=False, comment="1 (fresh) to 5 (exhausted)")

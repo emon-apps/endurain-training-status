@@ -1,0 +1,963 @@
+"""Training status of an athlete, computed from analysed activities and daily health markers."""
+
+from bisect import bisect_left
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from itertools import pairwise
+
+import numpy as np
+
+from . import analysis, predict
+from . import load as load_model
+from .hrspeed import HrSpeedModel, SteadyBlock, fit
+from .load import Athlete
+from .signal import mad_sigma, robust_line
+
+# Usual convention; no primary source was found for 42 and 7 days.
+LONG_TAU = 42
+SHORT_TAU = 7
+BAND_Z = predict.BAND_Z
+# Judgement from here on, unless a line says otherwise.
+MODEL_WINDOW_DAYS = 90
+TYPICAL_WINDOW_DAYS = 180
+INDEX_FRACTION = 0.59  # easy running; 130 bpm for the athlete the module was tuned on
+INDEX_NEAR = 0.07  # only running done this close to it counts
+INDEX_WINDOW_DAYS = 42
+# Training efforts listed under the predictions: how recent, how close to the level, how many.
+KEY_SESSION_DAYS = 56
+KEY_SESSION_MARGIN = 0.06
+KEY_SESSION_MAX = 5
+DEFAULT_HR_REST = 50.0
+LT2_DEFAULT = 0.87
+LT1_DEFAULT = 0.72  # share of the heart rate reserve, a usual default, not measured on the athlete
+EASY_HR_MARGIN = 5  # beats either side of a default easy threshold, shown as a range
+BALANCE_DAYS = 28
+USUAL_BLOCKS = 3  # four-week blocks before the current one needed to say what is usual
+USUAL_BLOCKS_MAX = 13  # and the most that are read: a year
+# Share faster than the 30-minute speed from which a second of fast running counts in full. Below, it counts
+# in proportion, so that a tempo a little too fast weighs little. Judgement.
+FAST_FULL_GAIN = 0.10
+# Shares of easy load that word the split once the athlete has given the easy threshold. Judgement.
+MOSTLY_EASY = 0.80
+MUCH_SUSTAINED = 0.60
+FAST_SESSION_METRES = 60.0  # gained on the 30-minute speed for a run to count as a fast session, judgement
+# Status rules. Judgement, none of these is published.
+# Last seven days over the weekly mean of the four weeks before. Calibrated on a replay from 2025-09 to 2026-10
+# to be passed about 10 % and 18 % of days, as the former rules were.
+LOAD_HIGH = 1.55
+LOAD_LOW = 0.65
+LOAD_VERY_LOW = 0.3
+VERY_LOW_DAYS = 14
+TREND_UP = 0.05  # change of the usual load in four weeks
+TREND_DOWN = -0.10
+IDLE_DAYS = 14
+BREAK_DAYS = 10
+MIN_HISTORY_DAYS = 42
+SUBMAXIMAL_MARGIN = 5  # beats under the expected heart rate below which an effort was not all-out
+REFERENCE_MAX_AGE = 42  # days after which a reference effort no longer proves progress
+PROGRESS_DAYS = 42
+LEVEL_STEP = 0.005  # change of the level that counts as a move, judgement
+HOLD_DAYS = 3  # days a new status must last before it replaces the one shown
+ALERT_CLEAR_DAYS = 2
+REPLAY_DAYS = 30
+ALERTS = ("possible_illness", "strain_signals")
+STRAP_SHARE_HIGH = 0.5  # share of the load measured with a chest strap for the data to count as reliable
+SLEEP_DEFICIT_S = 2700
+SLEEP_SHORT_S = 7 * 3600
+FATIGUE_HIGH = 4
+FATIGUE_DAYS = 3
+# Usual HRV range: mean and one standard deviation of the nights, in logarithm. A compromise measured on a
+# replay of 2026-06 to 2026-10, not a validated threshold.
+HRV_BASE_NIGHTS = 60
+HRV_MIN_NIGHTS = 14
+HRV_BAND_SD = 1.0
+ILLNESS_LOOKBACK_DAYS = 90
+ENDURANCE_SPORTS = {"running", "cycling", "walking", "hiking", "swimming", "rowing", "cross_country_skiing"}
+
+
+@dataclass
+class Activity:
+    activity_id: int
+    day: date
+    name: str
+    sport: str
+    sub_sport: str
+    hr_source: str
+    minutes: float
+    moving_seconds: int
+    distance: float
+    ascent: float
+    hr_score: float
+    speed_score: float
+    gap_factor: float
+    stopped_share: float
+    hr_seconds: dict[int, int]
+    gap_seconds: dict[int, int]
+    efforts: dict[int, float]
+    blocks: list[list[float]]
+    hr_flags: dict[str, int] = field(default_factory=dict)
+    speed_flags: dict[str, int] = field(default_factory=dict)
+    is_race: bool | None = None
+    fast_seconds: dict[int, int] = field(default_factory=dict)
+    effort_hr: dict[int, float] = field(default_factory=dict)
+    # Filled in by the computation
+    trimp: float = 0.0
+    method: str = "typical"
+    uncertainty: float = 0.4
+    hard: bool = False
+    race: bool = False
+    ignored: bool = False  # set by the athlete: not to be used as a reference effort
+    source: str | None = None  # recording the activity comes from, shared by the segments of a multisport file
+
+
+@dataclass
+class HealthDay:
+    day: date
+    resting_hr: float | None = None
+    hrv: float | None = None
+    sleep_seconds: float | None = None
+    fatigue: int | None = None
+
+
+def rolling_median(by_day: dict[date, float], day: date, window: int, minimum: int = 3) -> float | None:
+    values = [by_day[d] for i in range(1, window + 1) if (d := day - timedelta(days=i)) in by_day]
+    return float(np.median(values)) if len(values) >= minimum else None
+
+
+def trimp_from_histogram(hr_seconds: dict[int, int], athlete: Athlete) -> float:
+    if not hr_seconds:
+        return 0.0
+    bpm = np.array(list(hr_seconds.keys()), dtype=float)
+    seconds = np.array(list(hr_seconds.values()), dtype=float)
+    rate = load_model.trimp_rate(load_model.reserve_fraction(bpm, athlete), athlete.sex)
+    return float((rate * seconds).sum() / 60.0)
+
+
+def share_above(hr_seconds: dict[int, int], bpm: float) -> float:
+    total = sum(hr_seconds.values())
+    return sum(s for b, s in hr_seconds.items() if b > bpm) / total if total else 0.0
+
+
+def mean_hr(hr_seconds: dict[int, int]) -> float | None:
+    total = sum(hr_seconds.values())
+    return sum(b * s for b, s in hr_seconds.items()) / total if total else None
+
+
+def weighted_median(hr_seconds: dict[int, int]) -> float | None:
+    if not hr_seconds:
+        return None
+    items = sorted(hr_seconds.items())
+    half = sum(s for _, s in items) / 2
+    running = 0
+    for bpm, seconds in items:
+        running += seconds
+        if running >= half:
+            return float(bpm)
+    return float(items[-1][0])
+
+
+def sustained_max(hr_seconds: dict[int, int], seconds: int = 20) -> int | None:
+    """Highest heart rate held for a meaningful time, ignoring isolated spikes."""
+    running = 0
+    for bpm in sorted(hr_seconds, reverse=True):
+        running += hr_seconds[bpm]
+        if running >= seconds:
+            return bpm
+    return None
+
+
+def race_hr_offset(minutes: float) -> float:
+    """Beats to add to the heart rate of an all-out effort of this length to get the one-hour heart rate."""
+    return float(np.interp(minutes, [20, 45, 60, 100, 180], [-5, -2, 0, 3, 12]))
+
+
+def hard_threshold(minutes: float) -> float:
+    """Reserve fraction above which a whole run counts as near maximal; lower for very long efforts."""
+    return float(np.interp(minutes, [90, 150], [0.84, 0.78]))
+
+
+def strain_reasons(recovery: dict) -> list[str]:
+    """Recovery markers that are off. The status and the recovery summary both read this list."""
+    out = []
+    if recovery["hrv"] and recovery["hrv"]["below"]:
+        out.append("hrv_below_range")
+    if recovery["resting_hr"] and recovery["resting_hr"]["elevated"]:
+        out.append("resting_hr_elevated")
+    if recovery["fatigue"] and recovery["fatigue"]["high"]:
+        out.append("fatigue_reported")
+    if recovery["sleep"] and recovery["sleep"]["below_usual"]:
+        out.append("sleep_below_usual")
+    # A high HRV alone is no sign of fatigue. It only counts next to another marker.
+    if out and recovery["hrv"] and recovery["hrv"]["above"]:
+        out.insert(0, "hrv_above_range")
+    return out
+
+
+def unusual_markers(recovery: dict) -> list[str]:
+    names = {
+        "hrv_below_range": "hrv",
+        "hrv_above_range": "hrv",
+        "resting_hr_elevated": "resting_hr",
+        "fatigue_reported": "fatigue",
+        "sleep_below_usual": "sleep",
+    }
+    out = [names[reason] for reason in strain_reasons(recovery)]
+    if recovery["resting_hr"] and recovery["resting_hr"]["acute"] and "resting_hr" not in out:
+        out.append("resting_hr")
+    return out
+
+
+def held_status(codes: list[str]) -> str:
+    """
+    Status to show after a run of daily raw statuses, oldest first. A new one must last HOLD_DAYS to replace
+    the one shown. Alerts show at once and leave after ALERT_CLEAR_DAYS days without any.
+    """
+    shown = codes[0]
+    previous = None
+    streak = calm = 0
+    for code in codes:
+        streak = streak + 1 if code == previous else 1
+        calm = 0 if code in ALERTS else calm + 1
+        previous = code
+        if code in ALERTS or shown == "insufficient_data" or code == "insufficient_data":
+            shown = code
+        elif shown in ALERTS:
+            if calm >= ALERT_CLEAR_DAYS:
+                shown = code
+        elif streak >= HOLD_DAYS:
+            shown = code
+    return shown
+
+
+def reference_age(levels: list[predict.DayLevel]) -> int | None:
+    """Days since the last effort that set the level."""
+    now = levels[-1]
+    return None if now.evidence_day is None else now.day - now.evidence_day
+
+
+def level_verdict(levels: list[predict.DayLevel]) -> dict:
+    """The level in words: uncertain without a recent reference effort, else rising or stable."""
+    age = reference_age(levels)
+    if age is None or age > REFERENCE_MAX_AGE:
+        return {"code": "uncertain", "weeks": None if age is None else age // 7}
+    now = levels[-1]
+    before = levels[max(0, len(levels) - 1 - PROGRESS_DAYS)]
+    if now.level - before.level > now.sd_slow:
+        return {"code": "rising", "weeks": PROGRESS_DAYS // 7}
+    held = 0
+    for day_level in reversed(levels):
+        if abs(day_level.level - now.level) > LEVEL_STEP:
+            break
+        held += 1
+    return {"code": "stable", "weeks": held // 7}
+
+
+def recorded_share(i: int, tau: float) -> float:
+    """
+    Weight of the days recorded so far in a moving average on day i of the history. Dividing by it gives the
+    average of those days alone: nothing says the athlete did not train before the first one.
+    """
+    return float(1 - np.exp(-(i + 1) / tau))
+
+
+def fast_work(fast_seconds: dict[int, int], critical_speed: float | None) -> tuple[int, float]:
+    """Seconds run faster than the 30-minute speed, and the metres gained on it."""
+    if not critical_speed:
+        return 0, 0.0
+    low, high = analysis.fast_range(critical_speed)
+    fast = [(b * analysis.SPEED_BIN, sec) for b, sec in fast_seconds.items() if low < b * analysis.SPEED_BIN <= high]
+    return sum(sec for _, sec in fast), sum((speed - low) * sec for speed, sec in fast)
+
+
+def fast_weighted(fast_seconds: dict[int, int], critical_speed: float | None) -> float:
+    """Seconds run faster than the 30-minute speed, each weighted by how much faster it was."""
+    if not critical_speed:
+        return 0.0
+    low, high = analysis.fast_range(critical_speed)
+    total = 0.0
+    for b, sec in fast_seconds.items():
+        speed = b * analysis.SPEED_BIN
+        if low < speed <= high:
+            total += sec * min(1.0, (speed / low - 1) / FAST_FULL_GAIN)
+    return total
+
+
+class StatusComputation:
+    def __init__(
+        self,
+        activities: list[Activity],
+        health: list[HealthDay],
+        hr_max: float,
+        sex: str,
+        today: date,
+        hr_rest_fallback: float | None = None,
+        easy_hr: float | None = None,
+    ):
+        self.activities = sorted(activities, key=lambda a: (a.day, a.activity_id))
+        self.health = {h.day: h for h in health}
+        self.hr_max = hr_max
+        self.sex = sex
+        self.today = today
+        self.hr_rest_fallback = hr_rest_fallback or DEFAULT_HR_REST
+        self.easy_hr = easy_hr
+        self.resting = {h.day: h.resting_hr for h in health if h.resting_hr}
+        self.hrv_values = {h.day: h.hrv for h in health if h.hrv}
+        self.sleep_values = {h.day: h.sleep_seconds for h in health if h.sleep_seconds}
+        self.fatigue_values = {h.day: h.fatigue for h in health if h.fatigue}
+        self._illness: tuple[set[date], set[date]] | None = None
+        self.first_day = self.activities[0].day if self.activities else today
+        self.n_days = (today - self.first_day).days + 1
+        self.activity_days = [a.day for a in self.activities]
+        self._models: dict[int, HrSpeedModel | None] = {}
+
+    def athlete(self, day: date) -> Athlete:
+        hr_rest = rolling_median(self.resting, day + timedelta(days=1), 28) or self.hr_rest_fallback
+        return Athlete(hr_max=self.hr_max, hr_rest=hr_rest, sex=self.sex)
+
+    def index(self, day: date) -> int:
+        return (day - self.first_day).days
+
+    def blocks_between(self, start: date, end: date) -> list[SteadyBlock]:
+        out = []
+        for a in self.activities:
+            if start <= a.day < end:
+                out.extend(SteadyBlock(a.day.toordinal(), b[0], b[1], b[2], b[3]) for b in a.blocks)
+        return out
+
+    def model(self, day: date) -> HrSpeedModel | None:
+        key = day.toordinal() // 14
+        if key not in self._models:
+            anchor = date.fromordinal(key * 14)
+            blocks = self.blocks_between(anchor - timedelta(days=MODEL_WINDOW_DAYS), anchor)
+            self._models[key] = fit(blocks, self.athlete(anchor))
+        return self._models[key]
+
+    def compute_loads(self):
+        rates: dict[str, list[tuple[date, float]]] = {}
+        for a in self.activities:
+            athlete = self.athlete(a.day)
+            seconds = a.minutes * 60
+            covered = sum(a.hr_seconds.values()) / seconds if seconds else 0.0
+            measured = trimp_from_histogram(a.hr_seconds, athlete)
+            if covered >= load_model.MIN_HR_SCORE:
+                a.trimp = measured / covered if covered < 1 else measured
+                a.method = a.hr_source if covered > 0.97 and a.hr_source in ("strap", "optical") else "repaired"
+                rates.setdefault(a.sport, []).append((a.day, a.trimp / a.minutes if a.minutes else 0.0))
+            else:
+                model = self.model(a.day)
+                gap_total = sum(a.gap_seconds.values())
+                if model and gap_total >= 0.7 * seconds:
+                    speeds = np.array(list(a.gap_seconds.keys()), dtype=float) * 0.1
+                    weights = np.array(list(a.gap_seconds.values()), dtype=float)
+                    fraction = model.fraction(speeds, np.full(len(speeds), min(a.minutes / 2, 120)))
+                    rate = float((load_model.trimp_rate(fraction, self.sex) * weights).sum() / weights.sum())
+                    a.trimp, a.method = rate * a.minutes, "pace"
+                else:
+                    recent = [r for d, r in rates.get(a.sport, []) if a.day - timedelta(days=TYPICAL_WINDOW_DAYS) <= d]
+                    a.trimp = float(np.median(recent)) * a.minutes if recent else 0.0
+                    a.method = "typical"
+            a.uncertainty = load_model.UNCERTAINTY[a.method]
+            threshold = athlete.hr_rest + hard_threshold(a.minutes) * (athlete.hr_max - athlete.hr_rest)
+            a.hard = (
+                a.sport == "running"
+                and a.minutes >= 15
+                and a.stopped_share < 0.03
+                and share_above(a.hr_seconds, threshold) > 0.8
+            )
+            a.race = a.is_race if a.is_race is not None else (a.hard and a.sub_sport != "trail")
+
+    def daily_series(self) -> dict[str, np.ndarray]:
+        daily = np.zeros(self.n_days)
+        variance = np.zeros(self.n_days)
+        estimated = np.zeros(self.n_days)
+        strap = np.zeros(self.n_days)
+        for a in self.activities:
+            i = self.index(a.day)
+            if 0 <= i < self.n_days:
+                daily[i] += a.trimp
+                variance[i] += (a.trimp * a.uncertainty) ** 2
+                if a.method in ("pace", "typical"):
+                    estimated[i] += a.trimp
+                elif a.method == "strap":
+                    strap[i] += a.trimp
+        sigma = np.sqrt(variance)
+        return {
+            "daily": daily,
+            "estimated": estimated,
+            "strap": strap,
+            "long": load_model.ewma(daily, LONG_TAU),
+            "short": load_model.ewma(daily, SHORT_TAU),
+            "long_sd": load_model.ewma_sigma(sigma, LONG_TAU),
+            "short_sd": load_model.ewma_sigma(sigma, SHORT_TAU),
+        }
+
+    def race_hr(self) -> list[tuple[date, float]]:
+        """One-hour heart rate suggested by each race."""
+        out = []
+        for a in self.activities:
+            median = weighted_median(a.hr_seconds) if a.race else None
+            if median:
+                # Shorter races are run above the threshold heart rate, longer ones below it.
+                out.append((a.day, median + race_hr_offset(a.minutes)))
+        return out
+
+    def lt2_hr(self, day: date, races: list[tuple[date, float]] | None = None) -> tuple[float, bool]:
+        """One-hour heart rate from the races of the two years before a day, and whether races gave it."""
+        races = self.race_hr() if races is None else races
+        estimates = [bpm for d, bpm in races if 0 <= (day - d).days <= 730]
+        if len(estimates) >= 2:
+            return float(np.median(estimates)), True
+        athlete = self.athlete(day)
+        return athlete.hr_rest + LT2_DEFAULT * (athlete.hr_max - athlete.hr_rest), False
+
+    def efforts(self) -> list[predict.Effort]:
+        races = self.race_hr()
+        lt2: dict[date, float] = {}
+
+        def all_out(a: Activity, seconds: float, bpm: float | None) -> bool:
+            """Whether the heart rate held over an effort is what an all-out effort of that length gives."""
+            # The wrist sensor is not trusted for this, so such an effort counts as a lower bound.
+            if bpm is None or a.hr_source != "strap":
+                return False
+            if a.day not in lt2:
+                lt2[a.day] = self.lt2_hr(a.day, races)[0]
+            return bpm >= lt2[a.day] - race_hr_offset(seconds / 60) - SUBMAXIMAL_MARGIN
+
+        out = []
+        for a in self.activities:
+            if a.sport != "running" or a.ignored:
+                continue
+            ordinal = a.day.toordinal()
+            if a.race and a.distance > 0 and a.moving_seconds > 0:
+                seconds = a.minutes * 60
+                factor = min(max(a.gap_factor, 0.98), 1.12)
+                speed = predict.official_distance(a.distance) / seconds * factor
+                confirmed = a.is_race is True
+                # A detected race counts as a training effort until the athlete confirms it.
+                maximal = not confirmed and all_out(a, seconds, mean_hr(a.hr_seconds))
+                out.append(
+                    predict.Effort(
+                        ordinal,
+                        [(seconds, speed)],
+                        race=True,
+                        confirmed=confirmed,
+                        flat=a.sub_sport != "trail" and a.ascent <= predict.FLAT_CLIMB * a.distance,
+                        activity_id=a.activity_id,
+                        maximal={seconds} if maximal else set(),
+                    )
+                )
+            elif a.speed_score >= 0.8 and a.efforts:
+                points = [(float(d), v) for d, v in a.efforts.items()]
+                maximal = {float(d) for d, bpm in a.effort_hr.items() if all_out(a, d, bpm)}
+                out.append(predict.Effort(ordinal, points, activity_id=a.activity_id, maximal=maximal))
+        return out
+
+    def training_summary(self, weeks: int = 8, day: date | None = None) -> tuple[float, float | None, float]:
+        """Weekly distance, mean pace and longest run over the weeks before a day (today by default)."""
+        end = day or self.today
+        start = end - timedelta(days=7 * weeks)
+        runs = [a for a in self.activities if a.sport == "running" and start < a.day <= end]
+        km = sum(a.distance for a in runs) / 1000
+        seconds = sum(a.moving_seconds for a in runs)
+        longest = max((a.distance for a in runs), default=0.0) / 1000
+        return km / weeks, (seconds / km if km > 0 else None), longest
+
+    def fitness_index(self) -> list[dict]:
+        """Pace at an easy share of heart rate reserve, from steady running done near it with a chest strap."""
+        out = []
+        slopes: dict[int, tuple[float, float] | None] = {}
+        day = self.first_day + timedelta(days=INDEX_WINDOW_DAYS)
+        while day <= self.today:
+            key = day.toordinal() // 30
+            if key not in slopes:
+                year = self.blocks_between(day - timedelta(days=365), day)
+                slopes[key] = None
+                if len(year) >= 200:
+                    athlete = self.athlete(day)
+                    fraction = (np.array([b.hr for b in year]) - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
+                    x = np.column_stack([[b.speed for b in year], [min(b.elapsed_min, 120) for b in year]])
+                    coef, _ = robust_line(x, fraction)
+                    if coef[1] > 0:
+                        slopes[key] = (float(coef[1]), float(coef[2]))
+            blocks = self.blocks_between(day - timedelta(days=INDEX_WINDOW_DAYS), day + timedelta(days=1))
+            if slopes[key] and len(blocks) >= 30:
+                slope, drift = slopes[key]
+                athlete = self.athlete(day)
+                span = athlete.hr_max - athlete.hr_rest
+                per_run: dict[int, list[float]] = {}
+                for b in blocks:
+                    fraction = (b.hr - athlete.hr_rest) / span
+                    if abs(fraction - INDEX_FRACTION) > INDEX_NEAR:
+                        continue
+                    speed = b.speed + (INDEX_FRACTION - fraction + drift * (min(b.elapsed_min, 120) - 30)) / slope
+                    per_run.setdefault(b.day, []).append(speed)
+                runs = np.array([np.median(v) for v in per_run.values()])
+                if len(runs) >= 4:
+                    centre = float(np.median(runs))
+                    spread = mad_sigma(runs) / np.sqrt(len(runs))
+                    out.append({"day": day, "speed": centre, "sd": float(spread), "runs": len(runs)})
+            day += timedelta(days=7)
+        return out
+
+    def thresholds(self, level: float | None) -> dict:
+        athlete = self.athlete(self.today)
+        span = athlete.hr_max - athlete.hr_rest
+        lt2, personal = self.lt2_hr(self.today)
+        # The heart rate up to which the athlete can talk, when given and plausible.
+        entered = self.easy_hr is not None and athlete.hr_rest < self.easy_hr < lt2
+        return {
+            "lt1_hr": float(self.easy_hr) if entered else athlete.hr_rest + LT1_DEFAULT * span,
+            "lt1_entered": entered,
+            "lt2_hr": lt2,
+            "lt2_personal": personal,
+            "lt2_speed": float(np.exp(level)) if level is not None else None,
+            "hr_rest": athlete.hr_rest,
+            "hr_rest_measured": rolling_median(self.resting, self.today + timedelta(days=1), 28) is not None,
+            "hr_max": athlete.hr_max,
+        }
+
+    def split(self, a: Activity, thresholds: dict, critical_speed: float | None) -> dict:
+        """One activity's easy and sustained load, and what it ran faster than the 30-minute speed."""
+        seconds_fast, metres = fast_work(a.fast_seconds, critical_speed)
+        part = {"low": 0.0, "high": 0.0, "fast_seconds": seconds_fast, "fast_metres": metres}
+        if not a.hr_seconds:
+            part["low"] = a.trimp
+            return part
+        low = self.easy_load(a, thresholds["lt1_hr"])
+        measured = trimp_from_histogram(a.hr_seconds, self.athlete(a.day))
+        part["low"], part["high"] = low, measured - low
+        return part
+
+    def easy_load(self, a: Activity, easy_hr: float) -> float:
+        return trimp_from_histogram({b: sec for b, sec in a.hr_seconds.items() if b <= easy_hr}, self.athlete(a.day))
+
+    def balance(self, thresholds: dict, level: float | None, gamma: float, days: int = BALANCE_DAYS) -> dict:
+        """
+        Last four weeks of endurance sports, described: share of the load below and above the easy threshold,
+        and time run faster than the 30-minute speed, weighted by pace, against the year before. While the threshold is a
+        default, the shares come with the range a few beats either way give, and nothing is judged.
+        """
+        start = self.today - timedelta(days=days)
+        critical_speed = None
+        if level is not None:
+            critical_speed = float(np.exp(level)) * predict.endurance_ratio(1800.0, gamma)
+        entered = thresholds["lt1_entered"]
+        easy_hr = thresholds["lt1_hr"]
+        loads = {"low": 0.0, "high": 0.0}
+        easy_range = [0.0, 0.0]
+        other = 0.0
+        runs: dict[str | int, dict] = {}
+        fast = plain = 0.0
+        for a in self.activities:
+            if not (start < a.day <= self.today):
+                continue
+            if a.sport not in ENDURANCE_SPORTS:
+                other += a.trimp
+                continue
+            part = self.split(a, thresholds, critical_speed)
+            fast += fast_weighted(a.fast_seconds, critical_speed)
+            plain += part["fast_seconds"]
+            loads["low"] += part["low"]
+            loads["high"] += part["high"]
+            for k, shift in enumerate((-EASY_HR_MARGIN, EASY_HR_MARGIN)):
+                easy_range[k] += self.easy_load(a, easy_hr + shift) if a.hr_seconds else a.trimp
+            # Sessions are runs. The segments of one multisport file make one session.
+            if a.sport == "running":
+                session = runs.setdefault(a.source or a.activity_id, dict.fromkeys(("low", "high", "fast_metres"), 0.0))
+                for key in session:
+                    session[key] += part[key]
+
+        sessions = {"low": 0, "high": 0, "anaerobic": 0}
+        for session in runs.values():
+            if session["fast_metres"] >= FAST_SESSION_METRES:
+                sessions["anaerobic"] += 1
+            elif session["high"] >= 0.3 * (session["low"] + session["high"]):
+                sessions["high"] += 1
+            else:
+                sessions["low"] += 1
+        total = loads["low"] + loads["high"]
+
+        def share(value: float) -> float | None:
+            return value / total if total else None
+
+        def part_of(key: str) -> dict:
+            out = {"value": loads[key], "share": share(loads[key]), "share_low": None, "share_high": None}
+            if not entered and total:
+                low, high = (share(v) for v in easy_range)
+                out["share_low"], out["share_high"] = (low, high) if key == "low" else (1 - high, 1 - low)
+            return out
+
+        usual = None
+        blocks = min(USUAL_BLOCKS_MAX, (start - self.first_day).days // days)
+        if critical_speed and blocks >= USUAL_BLOCKS:
+            before = sum(
+                fast_weighted(a.fast_seconds, critical_speed)
+                for a in self.activities
+                if a.sport in ENDURANCE_SPORTS and 0 < (start - a.day).days + 1 <= blocks * days
+            )
+            usual = before / blocks / 60.0
+        verdict = None
+        if entered and total:
+            easy = loads["low"] / total
+            verdict = "mostly_easy" if easy >= MOSTLY_EASY else "much_sustained" if easy < MUCH_SUSTAINED else "mixed"
+        return {
+            "days": days,
+            "total": total,
+            "other_share": other / (total + other) if total + other else 0.0,
+            "sessions": sessions,
+            "parts": {
+                "low": part_of("low"),
+                "high": part_of("high"),
+                "fast": {
+                    "minutes": fast / 60.0 if critical_speed else None,
+                    "usual_minutes": usual,
+                    "plain_minutes": plain / 60.0 if critical_speed else None,
+                    "usual_weeks": blocks * days // 7 if usual is not None else None,
+                },
+            },
+            "easy_hr": easy_hr,
+            "easy_hr_entered": entered,
+            # A value given but out of the plausible range is not used: the screen says so.
+            "easy_hr_given": self.easy_hr,
+            "easy_hr_margin": EASY_HR_MARGIN,
+            "fast_min_seconds": analysis.FAST_MIN_SECONDS,
+            "critical_pace": 1000.0 / critical_speed if critical_speed else None,
+            "fast_full_pace": 1000.0 / (critical_speed * (1 + FAST_FULL_GAIN)) if critical_speed else None,
+            "verdict": verdict,
+        }
+
+    def intensity(self, thresholds: dict, weeks: int) -> dict:
+        start = self.today - timedelta(days=7 * weeks)
+        zones = np.zeros(3)
+        sessions = {"easy": 0, "threshold": 0, "hard": 0}
+        for a in self.activities:
+            if not (start < a.day <= self.today) or a.sport not in ENDURANCE_SPORTS or not a.hr_seconds:
+                continue
+            total = sum(a.hr_seconds.values())
+            z3 = sum(s for b, s in a.hr_seconds.items() if b > thresholds["lt2_hr"])
+            z2 = sum(s for b, s in a.hr_seconds.items() if thresholds["lt1_hr"] < b <= thresholds["lt2_hr"])
+            if a.sport == "running" and thresholds["lt2_speed"] and a.gap_seconds:
+                fast = sum(s for b, s in a.gap_seconds.items() if b * 0.1 > thresholds["lt2_speed"])
+                if fast > z3:
+                    z2 = max(0, z2 - (fast - z3))
+                    z3 = fast
+            z1 = max(0, total - z2 - z3)
+            zones += (z1, z2, z3)
+            if z3 >= 300:
+                sessions["hard"] += 1
+            elif z2 >= 0.4 * total and z2 >= 900:
+                sessions["threshold"] += 1
+            else:
+                sessions["easy"] += 1
+        total = zones.sum()
+        return {
+            "weeks": weeks,
+            "seconds": [float(z) for z in zones],
+            "share": [float(z / total) for z in zones] if total else [0.0, 0.0, 0.0],
+            "sessions": sessions,
+        }
+
+    def hrv_band(self, day: date) -> tuple[float, float] | None:
+        """Usual range of the logarithm of HRV on a day, from the nights that end a week before it."""
+        base = [
+            np.log(self.hrv_values[d])
+            for i in range(7, 7 + HRV_BASE_NIGHTS)
+            if (d := day - timedelta(days=i)) in self.hrv_values
+        ]
+        if len(base) < HRV_MIN_NIGHTS:
+            return None
+        mean, sd = float(np.mean(base)), float(np.std(base))
+        return mean - HRV_BAND_SD * sd, mean + HRV_BAND_SD * sd
+
+    def resting_limit(self, day: date, excluded: set[date]) -> tuple[float, float, float] | None:
+        """Usual resting heart rate, its spread and the limit of an acute rise. Nights under alert are left out."""
+        base = [
+            self.resting[d]
+            for i in range(7, 35)
+            if (d := day - timedelta(days=i)) in self.resting and d not in excluded
+        ]
+        if len(base) < 10:
+            return None
+        mean, sd = float(np.mean(base)), float(np.std(base))
+        return mean, sd, mean + 2 * max(sd, 1.5)
+
+    def illness(self) -> tuple[set[date], set[date]]:
+        """
+        Days under a possible illness alert and the nights it leaves out of the usual resting heart rate.
+        The alert starts after two nights above the limit and holds until two nights in a row are back under it.
+        """
+        if self._illness is None:
+            alert: set[date] = set()
+            excluded: set[date] = set()
+            ill = False
+            for k in range(ILLNESS_LOOKBACK_DAYS, -1, -1):
+                day = self.today - timedelta(days=k)
+                base = self.resting_limit(day, excluded)
+                if base is None:
+                    ill = False
+                    continue
+                limit = base[2]
+                last_two = [self.resting.get(day - timedelta(days=i)) for i in range(2)]
+                if all(v is not None and v > limit for v in last_two):
+                    ill = True
+                    excluded.update(day - timedelta(days=i) for i in range(2))
+                elif ill:
+                    week = [v for i in range(7) if (v := self.resting.get(day - timedelta(days=i))) is not None]
+                    if len(week) < 2 or all(v is not None and v <= limit for v in last_two):
+                        ill = False
+                    elif last_two[0] is not None and last_two[0] > limit:
+                        excluded.add(day)
+                if ill:
+                    alert.add(day)
+            self._illness = (alert, excluded)
+        return self._illness
+
+    def markers(self, day: date) -> dict:
+        """Recovery markers as they stood on the morning of a day."""
+
+        def recent_nights(values: dict[date, float], transform=lambda v: v) -> list[float]:
+            return [transform(values[d]) for i in range(7) if (d := day - timedelta(days=i)) in values]
+
+        hrv = None
+        nights = recent_nights(self.hrv_values, np.log)
+        if len(nights) >= 3:
+            band = self.hrv_band(day)
+            low, high = band or (None, None)
+            recent = float(np.mean(nights))
+            hrv = {
+                "recent": recent,
+                "low": low,
+                "high": high,
+                "below": band is not None and recent < low,
+                "above": band is not None and recent > high,
+                "nights": len(nights),
+            }
+
+        resting = None
+        alert, excluded = self.illness()
+        nights = recent_nights(self.resting)
+        base = self.resting_limit(day, excluded)
+        if len(nights) >= 3 and base:
+            mean, sd, _ = base
+            recent = float(np.mean(nights))
+            resting = {
+                "recent": recent,
+                "baseline": mean,
+                "sd": sd,
+                "nights": len(nights),
+                "acute": day in alert,
+                "elevated": recent > mean + max(sd, 2.0),
+            }
+
+        sleep = None
+        nights = recent_nights(self.sleep_values)
+        base = [self.sleep_values[d] for i in range(7, 35) if (d := day - timedelta(days=i)) in self.sleep_values]
+        if len(nights) >= 3 and len(base) >= 10:
+            # Median, so that a month of long holiday nights does not raise what counts as usual.
+            usual = float(np.median(base))
+            recent = float(np.mean(nights))
+            sleep = {
+                "recent": recent,
+                "baseline": usual,
+                "nights": len(nights),
+                "short": recent < SLEEP_SHORT_S,
+                "below_usual": recent < usual - SLEEP_DEFICIT_S,
+                "short_hours": SLEEP_SHORT_S / 3600,
+            }
+
+        fatigue = None
+        ratings = [
+            self.fatigue_values[d] for i in range(FATIGUE_DAYS) if (d := day - timedelta(days=i)) in self.fatigue_values
+        ]
+        if ratings:
+            today = self.fatigue_values.get(day)
+            recent = float(np.mean(ratings))
+            fatigue = {
+                "recent": recent,
+                "today": today,
+                "days": len(ratings),
+                "high": recent >= FATIGUE_HIGH or (today is not None and today >= FATIGUE_HIGH),
+            }
+        return {"hrv": hrv, "resting_hr": resting, "sleep": sleep, "fatigue": fatigue}
+
+    def recovery(self) -> dict:
+        def series(values: dict[date, float], days: int = 120) -> list[dict]:
+            return [
+                {"day": d.isoformat(), "value": float(values[d])}
+                for i in range(days, -1, -1)
+                if (d := self.today - timedelta(days=i)) in values
+            ]
+
+        # The range as it was on each night, so that the chart shows it moving.
+        hrv_series = series(self.hrv_values)
+        for point in hrv_series:
+            band = self.hrv_band(date.fromisoformat(point["day"]))
+            point["low"], point["high"] = (float(np.exp(band[0])), float(np.exp(band[1]))) if band else (None, None)
+
+        out = self.markers(self.today)
+        return {
+            **out,
+            "unusual": unusual_markers(out),
+            "tracked": sum(1 for marker in out.values() if marker),
+            "series": {
+                "hrv": hrv_series,
+                "resting_hr": series(self.resting),
+                "sleep": series(self.sleep_values),
+                "fatigue": series(self.fatigue_values),
+            },
+        }
+
+    def week_load(self, daily: np.ndarray, i: int | None = None) -> tuple[float, float | None]:
+        """
+        Load of the seven days before day i (today by default) and weekly mean of the four weeks before them.
+        Finished days only: the current day judges nothing before midnight.
+        """
+        i = self.n_days - 1 if i is None else i
+        week = float(daily[max(0, i - 7) : i].sum())
+        before = daily[max(0, i - 35) : max(0, i - 7)]
+        return week, float(before.sum()) * 7 / len(before) if len(before) >= 7 else None
+
+    def week_ratio(self, daily: np.ndarray, i: int) -> float:
+        week, usual = self.week_load(daily, i)
+        return week / usual if usual else 0.0
+
+    def raw_status(self, series: dict, levels: list[predict.DayLevel], day: date) -> dict:
+        """Status from the history up to a day, without memory. Activities count up to the day before."""
+        i = self.index(day)
+        first = bisect_left(self.activity_days, day - timedelta(days=MIN_HISTORY_DAYS))
+        last = bisect_left(self.activity_days, day)
+        if i < MIN_HISTORY_DAYS or last - first < 6:
+            return {"code": "insufficient_data", "reasons": ["short_history"], "strain": []}
+
+        long, daily = series["long"], series["daily"]
+        long_change = 0.0
+        if long[i - 29] > 0:
+            before = long[i - 29] / recorded_share(i - 29, LONG_TAU)
+            long_change = long[i - 1] / recorded_share(i - 1, LONG_TAU) / before - 1
+        short_ratio = self.week_ratio(daily, i)
+        idle_days = (day - self.activity_days[last - 1]).days - 1
+        # With the last activity before these eight weeks, so that a longer break is seen too.
+        window = bisect_left(self.activity_days, day - timedelta(days=56))
+        recent = sorted(set(self.activity_days[max(0, window - 1) : last]))
+        had_break = any((b - a).days >= BREAK_DAYS for a, b in pairwise(recent))
+        # Back at it: the week is above the four before it, which hold the break.
+        week, usual = self.week_load(daily, i)
+        resumed = week > (usual or 0.0)
+        very_low = all(self.week_ratio(daily, j) < LOAD_VERY_LOW for j in range(i - VERY_LOW_DAYS + 1, i + 1))
+
+        level_change = None
+        progress = False
+        if i > 43 and len(levels) >= i:
+            now = levels[i - 1]
+            level_change = now.level - levels[i - 43].level
+            # Progress needs a recent reference effort and a gain larger than what the level is known to.
+            fresh = now.evidence_day is not None and day.toordinal() - now.evidence_day <= REFERENCE_MAX_AGE
+            progress = fresh and level_change > now.sd_slow
+
+        recovery = self.markers(day)
+        strain = strain_reasons(recovery)
+
+        if recovery["resting_hr"] and recovery["resting_hr"]["acute"]:
+            code, reasons = "possible_illness", ["resting_hr_acute"]
+        elif idle_days >= IDLE_DAYS or very_low:
+            code, reasons = "detraining", ["load_very_low"]
+        elif had_break and (resumed or long_change > 0):
+            code, reasons = "returning", ["after_break"]
+        elif short_ratio > LOAD_HIGH and (len(strain) >= 2 or "fatigue_reported" in strain):
+            code, reasons = "strain_signals", ["load_above_usual", *strain]
+        elif short_ratio < LOAD_LOW:
+            code, reasons = "recovery", ["load_below_usual"]
+        elif long_change > TREND_UP:
+            if progress:
+                code, reasons = "productive", ["load_rising", "performance_rising"]
+            else:
+                code, reasons = "building", ["load_rising"]
+        elif long_change < TREND_DOWN:
+            code, reasons = "easing", ["load_falling"]
+        else:
+            code, reasons = "maintaining", ["load_stable"]
+        return {
+            "code": code,
+            "reasons": reasons,
+            "strain": strain,
+            "day": day,
+            "long_change": float(long_change),
+            "short_ratio": float(short_ratio),
+            "level_change": None if level_change is None else float(level_change),
+        }
+
+    def label(self, series: dict, levels: list[predict.DayLevel]) -> dict:
+        """
+        Status shown today. The raw status of each of the last days is replayed so that a new one has to last
+        before it replaces the one shown, without storing anything.
+        """
+        days = [self.today - timedelta(days=k) for k in range(REPLAY_DAYS - 1, -1, -1)]
+        raws = [self.raw_status(series, levels, day) for day in days]
+        today = raws[-1]
+        code = held_status([raw["code"] for raw in raws])
+        if code == "insufficient_data":
+            return {
+                "code": code,
+                "reasons": ["short_history"],
+                "confidence": "low",
+                "caution": False,
+                "tone": "ok",
+            }
+        # The last day that gave this status explains it.
+        basis = next(raw for raw in reversed(raws) if raw["code"] == code)
+        reasons = list(basis["reasons"])
+        if today["code"] != code:
+            reasons.append("status_held")
+        # One marker off is enough to replace the advice of any other status by a call for easy days.
+        caution = bool(today["strain"]) and code not in ALERTS
+        if caution:
+            reasons.extend(today["strain"])
+        if code == "possible_illness":
+            tone = "alert"
+        elif caution or code in ("strain_signals", "detraining"):
+            tone = "watch"
+        else:
+            tone = "ok"
+
+        last = self.n_days - 1
+        window = slice(max(0, last - 28), last)
+        total = series["daily"][window].sum()
+        estimated_share = series["estimated"][window].sum() / total if total else 0.0
+        strap_share = series["strap"][window].sum() / total if total else 0.0
+        recovery = self.markers(self.today)
+        markers = sum(1 for k in ("hrv", "resting_hr", "sleep") if recovery[k])
+        if estimated_share > 0.3 or markers == 0:
+            confidence = "low"
+        elif markers >= 2 and estimated_share < 0.1 and strap_share >= STRAP_SHARE_HIGH:
+            confidence = "high"
+        else:
+            confidence = "medium"
+        return {
+            "code": code,
+            "reasons": reasons,
+            "confidence": confidence,
+            "caution": caution,
+            "tone": tone,
+            "rules": {
+                "load_high": LOAD_HIGH - 1,
+                "load_low": 1 - LOAD_LOW,
+                "load_very_low": LOAD_VERY_LOW,
+                "very_low_days": VERY_LOW_DAYS,
+                "trend_up": TREND_UP,
+                "trend_down": -TREND_DOWN,
+                "idle_days": IDLE_DAYS,
+                "break_days": BREAK_DAYS,
+                "hold_days": HOLD_DAYS,
+                "sleep_deficit_minutes": SLEEP_DEFICIT_S // 60,
+                "fatigue_high": FATIGUE_HIGH,
+            },
+            "long_change": today["long_change"],
+            "short_ratio": today["short_ratio"],
+            "level_change": today["level_change"],
+            # Figures of the day that gave the status, quoted by its reasons.
+            "basis": {
+                "day": basis["day"].isoformat(),
+                "long_change": basis["long_change"],
+                "short_ratio": basis["short_ratio"],
+            },
+        }

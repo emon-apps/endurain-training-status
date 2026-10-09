@@ -51,6 +51,7 @@ class HealthSleep(Base):
         source: Data source.
         hrv_status: HRV status.
         resting_heart_rate: Resting heart rate.
+        avg_overnight_hrv: Average overnight heart rate variability.
         avg_skin_temp_deviation: Skin temp deviation.
         awake_count_score: Awake count score.
         rem_percentage_score: REM percentage score.
@@ -211,6 +212,10 @@ class HealthSleep(Base):
     resting_heart_rate: Mapped[int | None] = mapped_column(
         nullable=True,
         comment="Resting heart rate during sleep",
+    )
+    avg_overnight_hrv: Mapped[int | None] = mapped_column(
+        nullable=True,
+        comment="Average overnight heart rate variability (RMSSD, ms)",
     )
     avg_skin_temp_deviation: Mapped[Decimal | None] = mapped_column(
         Numeric(precision=10, scale=2),

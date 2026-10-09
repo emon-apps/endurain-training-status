@@ -1,0 +1,784 @@
+import math
+import os
+import threading
+import zlib
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import numpy as np
+from sqlalchemy import and_, func, not_, select
+from sqlalchemy.orm import Session
+
+import activities.activity.models as activity_models
+import activities.activity_streams.constants as stream_constants
+import activities.activity_streams.models as stream_models
+import core.config as core_config
+import core.logger as core_logger
+import health.health_sleep.models as sleep_models
+import training_status.models as ts_models
+import users.users.models as users_models
+from core.database import SessionLocal
+from training_status.engine import analysis, efforts, load, predict, status, track
+
+# Endurain activity type to (sport, sub sport)
+SPORTS = {
+    1: ("running", "generic"),
+    2: ("running", "trail"),
+    3: ("running", "virtual"),
+    34: ("running", "track"),
+    40: ("running", "treadmill"),
+    4: ("cycling", "road"),
+    5: ("cycling", "gravel"),
+    6: ("cycling", "mountain"),
+    7: ("cycling", "virtual"),
+    27: ("cycling", "commute"),
+    28: ("cycling", "indoor"),
+    29: ("cycling", "mixed"),
+    35: ("cycling", "e_bike"),
+    36: ("cycling", "e_mountain"),
+    8: ("swimming", "lap"),
+    9: ("swimming", "open_water"),
+    11: ("walking", "generic"),
+    31: ("walking", "indoor"),
+    12: ("hiking", "generic"),
+    13: ("rowing", "generic"),
+    16: ("cross_country_skiing", "generic"),
+    19: ("strength", "generic"),
+    20: ("strength", "crossfit"),
+}
+STREAM_CHANNELS = {
+    stream_constants.STREAM_TYPE_HR: ("hr",),
+    stream_constants.STREAM_TYPE_CADENCE: ("cad",),
+    stream_constants.STREAM_TYPE_ELEVATION: ("ele",),
+    stream_constants.STREAM_TYPE_SPEED: ("vel",),
+    stream_constants.STREAM_TYPE_MAP: ("lat", "lon"),
+    stream_constants.STREAM_TYPE_TEMPERATURE: ("temp",),
+}
+BATCH = 25
+MAX_ATTEMPTS = 3
+# Share of activities still to analyse above which a status would rest on too partial a history.
+MAX_PENDING_SHARE = 0.05
+RECENT_NIGHTS = 35
+# Seconds set aside below which a data fault is not worth showing. Judgement.
+FLAG_MIN_SECONDS = {"hr": 20, "speed": 60, "stride": 180}
+HR_MAX_MARGIN = 2  # beats above the profile value before suggesting to raise it
+# A long run more than a tenth longer than any of the month before. Judgement.
+SPIKE_RATIO = 1.1
+SPIKE_DAYS = 30
+
+_running: set[int] = set()
+_lock = threading.Lock()
+_cache: dict[int, tuple[tuple, dict]] = {}
+_summaries: dict[int, dict[int, dict]] = {}
+_context: dict[int, dict] = {}
+
+
+def hr_max_for(user: users_models.Users) -> tuple[float, str]:
+    if user.max_heart_rate:
+        return float(user.max_heart_rate), "profile"
+    if user.birthdate:
+        age = (date.today() - user.birthdate).days / 365.25
+        return 208 - 0.7 * age, "age"  # Tanaka 2001
+    return 185.0, "default"
+
+
+def fit_index() -> dict[int, str]:
+    """Original files kept by the importer, by activity id. Multisport files carry several ids."""
+    index = {}
+    folder = core_config.FILES_PROCESSED_DIR
+    if not os.path.isdir(folder):
+        return index
+    for name in os.listdir(folder):
+        stem, ext = os.path.splitext(name)
+        if ext.lower() != ".fit":
+            continue
+        for part in stem.split("_"):
+            if part.isdigit():
+                index[int(part)] = os.path.join(folder, name)
+    return index
+
+
+def load_track(activity: activity_models.Activity, files: dict[int, str], db: Session) -> track.Track | None:
+    sport, sub_sport = SPORTS.get(activity.activity_type, ("other", "generic"))
+    path = files.get(activity.id)
+    loaded = None
+    if path:
+        multi = "_" in os.path.basename(path)
+        start = activity.start_time.astimezone(UTC) if multi else None
+        end = activity.end_time.astimezone(UTC) if multi and activity.end_time else None
+        loaded = track.read_fit(path, start, end)
+    else:
+        rows = db.execute(
+            select(stream_models.ActivityStreams).where(stream_models.ActivityStreams.activity_id == activity.id)
+        ).scalars()
+        origin = activity.start_time.replace(tzinfo=None)
+        streams: dict[str, dict[float, float]] = {}
+        for row in rows:
+            for key in STREAM_CHANNELS.get(row.stream_type, ()):
+                channel = "speed" if key == "vel" else key
+                values = streams.setdefault(channel, {})
+                for point in row.stream_waypoints or []:
+                    if point.get(key) is None or not point.get("time"):
+                        continue
+                    stamp = datetime.fromisoformat(str(point["time"])).replace(tzinfo=None)
+                    values[(stamp - origin).total_seconds()] = float(point[key])
+        streams = {k: {t: v for t, v in values.items() if t >= 0} for k, values in streams.items() if values}
+        if streams:
+            loaded = track.from_streams(activity.start_time, sport, sub_sport, streams)
+    if loaded is not None:
+        loaded.sport, loaded.sub_sport = sport, sub_sport
+    return loaded
+
+
+def local_day(activity: activity_models.Activity) -> date:
+    try:
+        zone = ZoneInfo(activity.timezone) if activity.timezone else UTC
+    except Exception:
+        zone = UTC
+    return activity.start_time.astimezone(zone).date()
+
+
+def empty_analysis(activity: activity_models.Activity) -> analysis.ActivityAnalysis:
+    """Activity without any recording (manual entry): keep its duration so it can still receive a typical load."""
+    sport, sub_sport = SPORTS.get(activity.activity_type, ("other", "generic"))
+    seconds = float(activity.total_timer_time or 0)
+    return analysis.ActivityAnalysis(
+        sport=sport,
+        sub_sport=sub_sport,
+        hr_source="none",
+        minutes=seconds / 60.0,
+        moving_seconds=int(seconds),
+        distance=float(activity.distance or 0),
+        ascent=float(activity.elevation_gain or 0),
+        hr_score=0.0,
+        speed_score=0.0,
+        gap_factor=1.0,
+        stopped_share=0.0,
+    )
+
+
+def finite(value):
+    """Same structure with every NaN or infinite number replaced by None, which JSON columns accept."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: finite(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [finite(item) for item in value]
+    return value
+
+
+def pending_ids(user_id: int, db: Session) -> list[int]:
+    row = ts_models.TrainingStatusActivity
+    # A failed analysis is tried again on a later day, a few times at most.
+    midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
+    retry = and_(row.failed_attempts > 0, row.failed_attempts < MAX_ATTEMPTS, row.analysed_at < midnight)
+    done = select(row.activity_id).where(
+        row.user_id == user_id,
+        row.engine_version == analysis.ENGINE_VERSION,
+        not_(retry),
+    )
+    query = (
+        select(activity_models.Activity.id)
+        .where(activity_models.Activity.user_id == user_id, activity_models.Activity.id.not_in(done))
+        .order_by(activity_models.Activity.start_time.desc())
+    )
+    return list(db.execute(query).scalars())
+
+
+def analyse_pending(user_id: int) -> None:
+    """Analyse every activity that has no up to date analysis. Runs in the background."""
+    with _lock:
+        if user_id in _running:
+            return
+        _running.add(user_id)
+    try:
+        with SessionLocal() as db:
+            user = db.get(users_models.Users, user_id)
+            if user is None:
+                return
+            hr_max, _ = hr_max_for(user)
+            files = fit_index()
+            ids = pending_ids(user_id, db)
+            for position, activity_id in enumerate(ids):
+                activity = db.get(activity_models.Activity, activity_id)
+                if activity is None:
+                    continue
+                try:
+                    loaded = load_track(activity, files, db)
+                    result = analysis.analyse(loaded, hr_max) if loaded is not None else empty_analysis(activity)
+                    # Written inside the try, so that one activity the database refuses does not lose the batch.
+                    with db.begin_nested():
+                        store_analysis(activity, result, db)
+                        db.flush()
+                except Exception as err:
+                    core_logger.print_to_log(f"Training status: activity {activity_id} not analysed: {err}", "warning")
+                    store_analysis(activity, empty_analysis(activity), db, failed=True)
+                if position % BATCH == BATCH - 1:
+                    db.commit()
+            db.commit()
+    except Exception as err:
+        core_logger.print_to_log(f"Error in training status analysis: {err}", "error", exc=err)
+    finally:
+        with _lock:
+            _running.discard(user_id)
+
+
+def store_analysis(
+    activity: activity_models.Activity, result: analysis.ActivityAnalysis, db: Session, failed: bool = False
+) -> None:
+    row = db.execute(
+        select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity.id)
+    ).scalar_one_or_none()
+    if row is None:
+        row = ts_models.TrainingStatusActivity(activity_id=activity.id, user_id=activity.user_id)
+        db.add(row)
+    row.engine_version = analysis.ENGINE_VERSION
+    row.analysed_at = datetime.now(UTC)
+    row.failed_attempts = (row.failed_attempts or 0) + 1 if failed else 0
+    row.day = local_day(activity)
+    row.sport = result.sport
+    row.sub_sport = result.sub_sport
+    row.hr_source = result.hr_source
+    row.minutes = result.minutes
+    row.moving_seconds = result.moving_seconds
+    row.distance = result.distance
+    row.ascent = result.ascent
+    row.hr_score = result.hr_score
+    row.speed_score = result.speed_score
+    row.gap_factor = result.gap_factor
+    row.details = finite(
+        {
+            "stopped_share": result.stopped_share,
+            "hr_seconds": result.hr_seconds,
+            "gap_seconds": result.gap_seconds,
+            "fast_seconds": result.fast_seconds,
+            "efforts": result.efforts,
+            "effort_hr": result.effort_hr,
+            "blocks": result.blocks,
+            "hr_flags": result.hr_flags,
+            "speed_flags": result.speed_flags,
+            "sharp_turns": result.sharp_turns,
+            "temperature": result.temperature,
+        }
+    )
+
+
+def int_keys(mapping: dict | None) -> dict[int, float]:
+    return {int(k): v for k, v in (mapping or {}).items()}
+
+
+def load_inputs(user_id: int, db: Session) -> tuple[list[status.Activity], list[status.HealthDay]]:
+    rows = db.execute(
+        select(ts_models.TrainingStatusActivity, activity_models.Activity.name)
+        .join(activity_models.Activity, activity_models.Activity.id == ts_models.TrainingStatusActivity.activity_id)
+        .where(
+            ts_models.TrainingStatusActivity.user_id == user_id,
+            ts_models.TrainingStatusActivity.engine_version == analysis.ENGINE_VERSION,
+        )
+    ).all()
+    files = fit_index()
+    items = []
+    for row, name in rows:
+        details = row.details or {}
+        items.append(
+            status.Activity(
+                activity_id=row.activity_id,
+                day=row.day,
+                name=name or "",
+                sport=row.sport,
+                sub_sport=row.sub_sport or "generic",
+                hr_source=row.hr_source,
+                minutes=row.minutes,
+                moving_seconds=row.moving_seconds,
+                distance=row.distance,
+                ascent=row.ascent,
+                hr_score=row.hr_score,
+                speed_score=row.speed_score,
+                gap_factor=row.gap_factor,
+                stopped_share=details.get("stopped_share", 0.0),
+                hr_seconds=int_keys(details.get("hr_seconds")),
+                gap_seconds=int_keys(details.get("gap_seconds")),
+                fast_seconds=int_keys(details.get("fast_seconds")),
+                efforts=int_keys(details.get("efforts")),
+                effort_hr=int_keys(details.get("effort_hr")),
+                blocks=details.get("blocks") or [],
+                hr_flags=details.get("hr_flags") or {},
+                speed_flags=details.get("speed_flags") or {},
+                is_race=row.is_race,
+                ignored=row.ignore_effort,
+                source=files.get(row.activity_id),
+            )
+        )
+    health: dict[date, status.HealthDay] = {}
+    for night in db.execute(
+        select(sleep_models.HealthSleep).where(sleep_models.HealthSleep.user_id == user_id)
+    ).scalars():
+        health[night.date] = status.HealthDay(
+            day=night.date,
+            resting_hr=float(night.resting_heart_rate) if night.resting_heart_rate else None,
+            hrv=float(night.avg_overnight_hrv) if night.avg_overnight_hrv else None,
+            sleep_seconds=float(night.total_sleep_seconds) if night.total_sleep_seconds else None,
+        )
+    for rating in db.execute(
+        select(ts_models.TrainingStatusFatigue).where(ts_models.TrainingStatusFatigue.user_id == user_id)
+    ).scalars():
+        health.setdefault(rating.date, status.HealthDay(day=rating.date)).fatigue = rating.rating
+    return items, list(health.values())
+
+
+def pace(seconds: float, metres: float) -> float:
+    return seconds / (metres / 1000.0)
+
+
+def notable_flags(a: status.Activity) -> list[dict]:
+    """Data faults long enough to matter, the same list on every screen."""
+    out = []
+    for channel, flags in (("hr", a.hr_flags), ("speed", a.speed_flags)):
+        for name, seconds in flags.items():
+            if seconds >= FLAG_MIN_SECONDS.get(name, FLAG_MIN_SECONDS[channel]):
+                out.append({"channel": channel, "name": name, "seconds": seconds})
+    return out
+
+
+def build_status(user_id: int, db: Session) -> dict:
+    user = db.get(users_models.Users, user_id)
+    hr_max, hr_max_source = hr_max_for(user)
+    total = db.scalar(
+        select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
+    )
+    pending = len(pending_ids(user_id, db))
+    activities, health = load_inputs(user_id, db)
+    out: dict = {
+        "generated_at": datetime.now(UTC).isoformat(),
+        "activities_total": total,
+        "activities_pending": pending,
+        "analysing": user_id in _running,
+        "engine_version": analysis.ENGINE_VERSION,
+    }
+    if not activities:
+        out["status"] = {
+            "code": "insufficient_data",
+            "reasons": ["no_activity"],
+            "confidence": "low",
+            "caution": False,
+            "tone": "ok",
+        }
+        return out
+    if total and pending > MAX_PENDING_SHARE * total:
+        # Typically after an engine upgrade: wait rather than show a verdict built on part of the history.
+        out["status"] = {
+            "code": "insufficient_data",
+            "reasons": ["analysis_running"],
+            "confidence": "low",
+            "caution": False,
+            "tone": "ok",
+        }
+        return out
+
+    sex = "female" if str(user.gender) in ("female", "2") else "male"
+    easy_hr = db.scalar(
+        select(ts_models.TrainingStatusSettings.easy_hr).where(ts_models.TrainingStatusSettings.user_id == user_id)
+    )
+    body, _summaries[user_id], _context[user_id] = compute_status(
+        activities, health, hr_max, hr_max_source, sex, date.today(), easy_hr
+    )
+    out.update(body)
+    return out
+
+
+def compute_status(
+    activities: list[status.Activity],
+    health: list[status.HealthDay],
+    hr_max: float,
+    hr_max_source: str,
+    sex: str,
+    today: date,
+    easy_hr: float | None = None,
+) -> tuple[dict, dict[int, dict], dict]:
+    """
+    Everything shown for one day from loaded inputs alone, without database or clock. Also returns the summary
+    of each activity and what the detail of one activity needs.
+    """
+    comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr)
+    comp.compute_loads()
+    series = comp.daily_series()
+    first_ordinal, last_ordinal = comp.first_day.toordinal(), today.toordinal()
+
+    level_efforts = comp.efforts()
+    history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"])
+    current = history.days[-1]
+    weekly_km, _, longest_km = comp.training_summary()
+
+    def blend(day_level: predict.DayLevel, levels: predict.LevelHistory, day: date) -> predict.MarathonEstimate:
+        """Marathon of a day, blended with the training volume of that day."""
+        return predict.marathon(
+            day_level.level,
+            day_level.sd,
+            levels.gamma,
+            levels.gamma_personal,
+            *comp.training_summary(day=day),
+            sd_slow=day_level.sd_slow,
+        )
+
+    marathon = blend(current, history, today)
+
+    def predict_races(day_level: predict.DayLevel, estimate: predict.MarathonEstimate) -> dict:
+        out = {}
+        for name, metres in predict.RACE_DISTANCES.items():
+            if name == "marathon":
+                seconds, low, high = estimate.seconds, estimate.low, estimate.high
+            else:
+                seconds, low, high = predict.race_prediction(day_level, name, history)
+            out[name] = {"seconds": seconds, "low": low, "high": high, "pace": pace(seconds, metres)}
+        return out
+
+    races = predict_races(current, marathon)
+
+    # What the eve's prediction was worth at each confirmed race, with only what was known that day.
+    errors = []
+    for a in activities:
+        eve = a.day.toordinal() - 1
+        if a.sport != "running" or a.is_race is not True or a.distance <= 0 or eve <= first_ordinal:
+            continue
+        distance = predict.official_distance(a.distance)
+        n = eve - first_ordinal + 1
+        before = predict.track_level(
+            [e for e in level_efforts if e.day <= eve], first_ordinal, eve, series["long"][:n], series["daily"][:n]
+        )
+        if distance == predict.RACE_DISTANCES["marathon"]:
+            predicted = blend(before.days[-1], before, a.day - timedelta(days=1)).seconds
+        else:
+            predicted = predict.race_time(before.days[-1].level, distance, before.gamma)
+        errors.append(predicted / (a.minutes * 60) - 1)
+    accuracy = {
+        "races": len(errors),
+        "mean_error": float(np.mean(np.abs(errors))) if errors else None,
+        "too_slow": sum(1 for e in errors if e > 0),
+    }
+
+    # The marathon of a past day is blended with the training volume of that day, as the card does today.
+    prediction_history = []
+    for day_level in [*history.days[::7], current]:
+        day = date.fromordinal(day_level.day)
+        past = blend(day_level, history, day)
+        entry: dict = {"day": day.isoformat(), "low": {}, "high": {}}
+        for name, race in predict_races(day_level, past).items():
+            entry[name] = race["seconds"]
+            entry["low"][name] = race["low"]
+            entry["high"][name] = race["high"]
+        prediction_history.append(entry)
+
+    recovery = comp.recovery()
+    thresholds = comp.thresholds(current.level)
+    label = comp.label(series, history.days)
+    band = status.BAND_Z
+
+    days = [
+        {
+            "day": (comp.first_day + timedelta(days=i)).isoformat(),
+            "load": round(float(series["daily"][i]), 1),
+            "estimated": round(float(series["estimated"][i]), 1),
+            "short": round(float(series["short"][i]) / status.recorded_share(i, status.SHORT_TAU), 2),
+            "long": round(float(series["long"][i]) / share, 2),
+            "long_low": round(max(0.0, float(series["long"][i] - band * series["long_sd"][i])) / share, 2),
+            "long_high": round(float(series["long"][i] + band * series["long_sd"][i]) / share, 2),
+        }
+        for i in range(comp.n_days)
+        # Averages of the days recorded so far, as the status reads them.
+        for share in [status.recorded_share(i, status.LONG_TAU)]
+    ]
+    # Finished days only, as the status reads them.
+    week, usual = comp.week_load(series["daily"])
+    finished = series["daily"][:-1]
+    previous = [float(finished[-7 * (k + 1) : -7 * k].sum()) for k in range(1, 5) if len(finished) >= 7 * (k + 1)]
+    last_week = series["daily"][-7:]
+    monotony = float(last_week.mean() / last_week.std()) if last_week.std() > 0 else None
+    window = series["daily"][-28:].sum()
+
+    runs = [a for a in activities if a.sport == "running"]
+    recent_runs = [a for a in runs if (today - a.day).days < 7]
+    spikes = []
+    for a in recent_runs:
+        before = [b.distance for b in runs if 0 < (a.day - b.day).days <= SPIKE_DAYS]
+        if before and a.distance > SPIKE_RATIO * max(before):
+            spikes.append(
+                {
+                    "activity_id": a.activity_id,
+                    "day": a.day.isoformat(),
+                    "distance": a.distance,
+                    "previous_longest": max(before),
+                }
+            )
+
+    observed = [
+        status.sustained_max(a.hr_seconds)
+        for a in activities
+        if a.sport == "running" and a.hr_source == "strap" and a.hr_score > 0.98 and (today - a.day).days <= 730
+    ]
+    observed_max = max((bpm for bpm in observed if bpm), default=None)
+    sources: dict[str, int] = {}
+    methods: dict[str, int] = {}
+    for a in activities:
+        sources[a.hr_source] = sources.get(a.hr_source, 0) + 1
+        methods[a.method] = methods.get(a.method, 0) + 1
+
+    critical_speed = float(np.exp(current.level)) * predict.endurance_ratio(1800.0, history.gamma)
+
+    def describe(a: status.Activity) -> dict:
+        part = comp.split(a, thresholds, critical_speed)
+        return {
+            "activity_id": a.activity_id,
+            "day": a.day.isoformat(),
+            "name": a.name,
+            "sport": a.sport,
+            "sub_sport": a.sub_sport,
+            "minutes": round(a.minutes, 1),
+            "distance": round(a.distance),
+            "ascent": round(a.ascent),
+            "load": round(a.trimp, 1),
+            "method": a.method,
+            "uncertainty": a.uncertainty,
+            "hr_source": a.hr_source,
+            "hr_score": round(a.hr_score, 3),
+            "speed_score": round(a.speed_score, 3),
+            "flags": notable_flags(a),
+            "hard": a.hard,
+            "race": a.race,
+            "is_race": a.is_race,
+            "ignored": a.ignored,
+            **{key: round(value, 1) for key, value in part.items()},
+        }
+
+    def sustained_pace(level: float, minutes: int) -> float:
+        return 1000.0 / (float(np.exp(level)) * predict.endurance_ratio(minutes * 60.0, history.gamma))
+
+    def pace_range(day_level: predict.DayLevel, minutes: int) -> tuple[float, float]:
+        seconds = minutes * 60.0
+        extra = predict.profile_sd(
+            seconds, predict.reference_duration(day_level, history.gamma), history.gamma, history.gamma_sd
+        )
+        return predict.interval(sustained_pace(day_level.level, minutes), day_level.sd, day_level.sd_slow, extra)
+
+    sustained = {}
+    for minutes in (30, 60):
+        low, high = pace_range(current, minutes)
+        sustained[str(minutes)] = {
+            "pace": sustained_pace(current.level, minutes),
+            "pace_low": low,
+            "pace_high": high,
+            "hr": thresholds["lt2_hr"] - status.race_hr_offset(minutes),
+        }
+    sustained_history = []
+    for d in [*history.days[::7], current]:
+        low, high = pace_range(d, 60)
+        sustained_history.append(
+            {
+                "day": date.fromordinal(d.day).isoformat(),
+                "30": sustained_pace(d.level, 30),
+                "60": sustained_pace(d.level, 60),
+                "60_low": low,
+                "60_high": high,
+            }
+        )
+
+    ordered = sorted(activities, key=lambda a: (a.day, a.activity_id), reverse=True)
+    summaries = {a.activity_id: describe(a) for a in activities}
+    context = {"critical_speed": critical_speed, "hr_max": hr_max}
+    index = comp.fitness_index()
+    balance = comp.balance(thresholds, current.level, history.gamma)
+
+    # The effort that currently sets the level, when it is a training session: races are listed anyway.
+    by_id = {a.activity_id: a for a in activities}
+    reference = None
+    evidence = current.evidence
+    if evidence and not evidence.race and evidence.activity_id in by_id:
+        _, seconds, speed = evidence.best(history.gamma)
+        reference = {
+            **describe(by_id[evidence.activity_id]),
+            "effort_seconds": seconds,
+            "effort_pace": 1000.0 / speed,
+        }
+    key_sessions = []
+    for effort in sorted(level_efforts, key=lambda e: e.day, reverse=True):
+        best = effort.best(history.gamma)
+        if effort.race or best is None or effort.activity_id not in by_id:
+            continue
+        if effort.day <= last_ordinal - status.KEY_SESSION_DAYS or len(key_sessions) == status.KEY_SESSION_MAX:
+            break
+        value, seconds, speed = best
+        if value < current.level - status.KEY_SESSION_MARGIN:
+            continue
+        key_sessions.append(
+            {
+                "activity_id": effort.activity_id,
+                "day": date.fromordinal(effort.day).isoformat(),
+                "name": by_id[effort.activity_id].name,
+                "effort_seconds": seconds,
+                "effort_pace": 1000.0 / speed,
+                "worth_5k": predict.race_time(value, predict.RACE_DISTANCES["5k"], history.gamma),
+                "sets_level": effort is evidence,
+            }
+        )
+    body = {
+        "status": label,
+        "athlete": {
+            "hr_max": hr_max,
+            "hr_max_source": hr_max_source,
+            "hr_max_observed": observed_max,
+            "hr_max_exceeded": observed_max is not None and observed_max > hr_max + HR_MAX_MARGIN,
+            "hr_rest": thresholds["hr_rest"],
+            "hr_rest_measured": thresholds["hr_rest_measured"],
+        },
+        "load": {
+            "days": days,
+            "week": week,
+            "previous_weeks": previous,
+            "previous_mean": usual,
+            "monotony": monotony,
+            "estimated_share_28d": float(series["estimated"][-28:].sum() / window) if window else 0.0,
+            "long_run_spikes": spikes,
+            "spike_rule": {"ratio": SPIKE_RATIO - 1, "days": SPIKE_DAYS},
+            "weekly_km": weekly_km,
+            "uncertainty": load.UNCERTAINTY,
+        },
+        "predictions": {
+            "gamma": history.gamma,
+            "gamma_personal": history.gamma_personal,
+            "level_sd": current.sd,
+            "reference_age_days": status.reference_age(history.days),
+            "reference_fresh": (status.reference_age(history.days) or 0) <= status.REFERENCE_MAX_AGE
+            and current.evidence_day is not None,
+            "accuracy": accuracy,
+            "evidence_day": date.fromordinal(current.evidence_day).isoformat() if current.evidence_day else None,
+            "reference": reference,
+            "key_sessions": key_sessions,
+            "ignored": [describe(a) for a in ordered if a.ignored],
+            "standard_tolerance": predict.STANDARD_TOLERANCE,
+            "races": races,
+            "marathon": {
+                "supported": marathon.supported,
+                "parts": marathon.parts,
+                "weekly_km": weekly_km,
+                "longest_run_km": longest_km,
+            },
+            "history": prediction_history,
+        },
+        "fitness": {
+            "thresholds": sustained,
+            "threshold_history": sustained_history,
+            "fraction": status.INDEX_FRACTION,
+            "index_hr": thresholds["hr_rest"] + status.INDEX_FRACTION * (hr_max - thresholds["hr_rest"]),
+            "verdict": status.level_verdict(history.days),
+            "index": [
+                {
+                    "day": point["day"].isoformat(),
+                    "pace": 1000.0 / point["speed"],
+                    "pace_low": 1000.0 / (point["speed"] + band * point["sd"]),
+                    "pace_high": 1000.0 / max(point["speed"] - band * point["sd"], 0.5),
+                    "runs": point["runs"],
+                }
+                for point in index
+            ],
+        },
+        "balance": balance,
+        "intensity": {
+            "thresholds": thresholds,
+            "four_weeks": comp.intensity(thresholds, 4),
+            "twelve_weeks": comp.intensity(thresholds, 12),
+        },
+        "recovery": recovery,
+        "quality": {
+            "hr_sources": sources,
+            "load_methods": methods,
+            "short_gap_seconds": load.SHORT_GAP_S,
+            "max_invalid_share": efforts.MAX_INVALID_SHARE,
+            "steep_grade": efforts.STEEP_GRADE,
+        },
+        "races": [describe(a) for a in ordered if a.race][:40],
+        "activities": [describe(a) for a in ordered[:60]],
+    }
+    return body, summaries, context
+
+
+def get_status(user_id: int, db: Session) -> dict:
+    analysed = db.execute(
+        select(func.count(), func.max(ts_models.TrainingStatusActivity.analysed_at)).where(
+            ts_models.TrainingStatusActivity.user_id == user_id
+        )
+    ).one()
+    nights = db.scalar(
+        select(func.count()).select_from(sleep_models.HealthSleep).where(sleep_models.HealthSleep.user_id == user_id)
+    )
+    # Garmin corrects a night after creating it, so the recent values are part of the key, not only the count.
+    recent = db.execute(
+        select(
+            sleep_models.HealthSleep.date,
+            sleep_models.HealthSleep.total_sleep_seconds,
+            sleep_models.HealthSleep.resting_heart_rate,
+            sleep_models.HealthSleep.avg_overnight_hrv,
+        )
+        .where(sleep_models.HealthSleep.user_id == user_id)
+        .order_by(sleep_models.HealthSleep.date.desc())
+        .limit(RECENT_NIGHTS)
+    ).all()
+    nights = (nights, zlib.crc32(repr([tuple(night) for night in recent]).encode()))
+    ratings = db.scalar(
+        select(func.count())
+        .select_from(ts_models.TrainingStatusFatigue)
+        .where(ts_models.TrainingStatusFatigue.user_id == user_id)
+    )
+    races = db.scalar(
+        select(func.count())
+        .select_from(ts_models.TrainingStatusActivity)
+        .where(
+            ts_models.TrainingStatusActivity.user_id == user_id, ts_models.TrainingStatusActivity.is_race.is_not(None)
+        )
+    )
+    user = db.get(users_models.Users, user_id)
+    profile = (user.max_heart_rate, user.birthdate, str(user.gender))
+    key = (tuple(analysed), nights, ratings, races, date.today(), user_id in _running, profile)
+    cached = _cache.get(user_id)
+    if cached and cached[0] == key and not pending_ids(user_id, db):
+        return cached[1]
+    result = build_status(user_id, db)
+    _cache[user_id] = (key, result)
+    return result
+
+
+def invalidate(user_id: int) -> None:
+    _cache.pop(user_id, None)
+
+
+def search_runs(user_id: int, query: str, db: Session, limit: int = 20) -> list[dict]:
+    """Runs whose name or date matches, newest first, so that an old race can be found and marked."""
+    get_status(user_id, db)
+    needle = query.strip().lower()
+    if len(needle) < 2:
+        return []
+    runs = [
+        s
+        for s in _summaries.get(user_id, {}).values()
+        if s["sport"] == "running" and (needle in s["name"].lower() or s["day"].startswith(needle))
+    ]
+    return sorted(runs, key=lambda s: s["day"], reverse=True)[:limit]
+
+
+def activity_detail(user_id: int, activity_id: int, db: Session) -> dict | None:
+    """What one activity contributed, with each stretch run faster than the 30-minute speed."""
+    get_status(user_id, db)
+    summary = _summaries.get(user_id, {}).get(activity_id)
+    activity = db.get(activity_models.Activity, activity_id)
+    if summary is None or activity is None or activity.user_id != user_id:
+        return None
+    context = _context[user_id]
+    out = {
+        **summary,
+        "critical_pace": 1000.0 / context["critical_speed"],
+        "fast_min_seconds": analysis.FAST_MIN_SECONDS,
+        "bouts": [],
+    }
+    loaded = load_track(activity, fit_index(), db)
+    if loaded is not None and loaded.is_run:
+        out["bouts"] = finite(analysis.fast_bouts(loaded, context["hr_max"], context["critical_speed"]))
+    return out

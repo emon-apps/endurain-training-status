@@ -145,6 +145,7 @@ class HealthSleepBase(BaseModel):
         source (Source | None): Source of the sleep data.
         hrv_status (HRVStatus | None): Heart rate variability status.
         resting_heart_rate (StrictInt | None): Resting heart rate (20-220 bpm).
+        avg_overnight_hrv (StrictInt | None): Average overnight heart rate variability (RMSSD, ms).
         avg_skin_temp_deviation (StrictFloat | None): Average skin temperature deviation.
         awake_count_score (SleepScore | None): Awake count score.
         rem_percentage_score (SleepScore | None): REM percentage score.
@@ -207,6 +208,9 @@ class HealthSleepBase(BaseModel):
     source: Source | None = Field(default=None, description="Source of the sleep data")
     hrv_status: HRVStatus | None = Field(default=None, description="Heart rate variability status")
     resting_heart_rate: StrictInt | None = Field(default=None, ge=20, le=220, description="Resting heart rate")
+    avg_overnight_hrv: StrictInt | None = Field(
+        default=None, ge=1, le=400, description="Average overnight heart rate variability (RMSSD, ms)"
+    )
     avg_skin_temp_deviation: StrictFloat | None = Field(default=None, description="Average skin temperature deviation")
     awake_count_score: SleepScore | None = Field(default=None, description="Awake count score")
     rem_percentage_score: SleepScore | None = Field(default=None, description="REM percentage score")

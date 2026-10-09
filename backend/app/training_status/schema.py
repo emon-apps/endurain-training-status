@@ -1,0 +1,437 @@
+from datetime import date as datetime_date
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class FatigueRating(BaseModel):
+    date: datetime_date
+    rating: int | None = Field(default=None, ge=1, le=5, description="1 (fresh) to 5 (exhausted), null to clear")
+
+
+class Settings(BaseModel):
+    easy_hr: int | None = Field(
+        default=None, ge=80, le=220, description="Heart rate up to which talking stays easy, null to clear"
+    )
+
+
+class RaceFlag(BaseModel):
+    is_race: bool | None = Field(default=None, description="True, False, or null to let the engine decide")
+
+
+class EffortFlag(BaseModel):
+    ignored: bool = Field(description="True to keep this run out of the reference efforts")
+
+
+class RaceFlagResult(BaseModel):
+    activity_id: int
+    is_race: bool | None
+
+
+class EffortFlagResult(BaseModel):
+    activity_id: int
+    ignored: bool
+
+
+# What GET /training_status sends. frontend/src/features/trainingStatus/types.ts mirrors these models.
+
+StatusCode = Literal[
+    "insufficient_data",
+    "possible_illness",
+    "detraining",
+    "returning",
+    "strain_signals",
+    "recovery",
+    "productive",
+    "building",
+    "easing",
+    "maintaining",
+]
+LoadMethod = Literal["strap", "optical", "repaired", "pace", "typical"]
+
+
+class StatusRules(BaseModel):
+    load_high: float
+    load_low: float
+    load_very_low: float
+    very_low_days: int
+    trend_up: float
+    trend_down: float
+    idle_days: int
+    break_days: int
+    hold_days: int
+    sleep_deficit_minutes: int
+    fatigue_high: int
+
+
+class StatusBasis(BaseModel):
+    day: datetime_date
+    long_change: float
+    short_ratio: float
+
+
+class StatusLabel(BaseModel):
+    code: StatusCode
+    reasons: list[str]
+    confidence: Literal["low", "medium", "high"]
+    caution: bool
+    tone: Literal["ok", "watch", "alert"]
+    # The rest is absent while there is too little data for a status.
+    rules: StatusRules | None = None
+    long_change: float | None = None
+    short_ratio: float | None = None
+    level_change: float | None = None
+    basis: StatusBasis | None = None
+
+
+class Athlete(BaseModel):
+    hr_max: float
+    hr_max_source: Literal["profile", "age", "default"]
+    hr_max_observed: float | None
+    hr_max_exceeded: bool
+    hr_rest: float
+    hr_rest_measured: bool
+
+
+class LoadDay(BaseModel):
+    day: datetime_date
+    load: float
+    estimated: float
+    short: float
+    long: float
+    long_low: float
+    long_high: float
+
+
+class LongRunSpike(BaseModel):
+    activity_id: int
+    day: datetime_date
+    distance: float
+    previous_longest: float
+
+
+class SpikeRule(BaseModel):
+    ratio: float
+    days: int
+
+
+class Load(BaseModel):
+    days: list[LoadDay]
+    week: float
+    previous_weeks: list[float]
+    previous_mean: float | None
+    monotony: float | None
+    estimated_share_28d: float
+    long_run_spikes: list[LongRunSpike]
+    spike_rule: SpikeRule
+    weekly_km: float
+    uncertainty: dict[LoadMethod, float]
+
+
+class DataFlag(BaseModel):
+    channel: Literal["hr", "speed"]
+    name: str
+    seconds: int
+
+
+class ActivitySummary(BaseModel):
+    activity_id: int
+    day: datetime_date
+    name: str
+    sport: str
+    sub_sport: str
+    minutes: float
+    distance: float
+    ascent: float
+    load: float
+    method: LoadMethod
+    uncertainty: float
+    hr_source: Literal["strap", "optical", "none"]
+    hr_score: float
+    speed_score: float
+    flags: list[DataFlag]
+    hard: bool
+    race: bool
+    is_race: bool | None
+    ignored: bool
+    low: float
+    high: float
+    fast_seconds: float
+    fast_metres: float
+
+
+class ReferenceEffort(ActivitySummary):
+    effort_seconds: float
+    effort_pace: float
+
+
+class KeySession(BaseModel):
+    activity_id: int
+    day: datetime_date
+    name: str
+    effort_seconds: float
+    effort_pace: float
+    worth_5k: float
+    sets_level: bool
+
+
+class RacePrediction(BaseModel):
+    seconds: float
+    low: float
+    high: float
+    pace: float
+
+
+RaceKey = Literal["5k", "10k", "half", "marathon"]
+
+
+class PredictionPoint(BaseModel):
+    day: datetime_date
+    low: dict[RaceKey, float]
+    high: dict[RaceKey, float]
+    five_km: float = Field(alias="5k")
+    ten_km: float = Field(alias="10k")
+    half: float
+    marathon: float
+
+
+class Accuracy(BaseModel):
+    races: int
+    mean_error: float | None
+    too_slow: int
+
+
+class MarathonBasis(BaseModel):
+    supported: bool
+    parts: dict[str, float]
+    weekly_km: float
+    longest_run_km: float
+
+
+class Predictions(BaseModel):
+    gamma: float
+    gamma_personal: bool
+    level_sd: float
+    reference_age_days: int | None
+    reference_fresh: bool
+    accuracy: Accuracy
+    evidence_day: datetime_date | None
+    reference: ReferenceEffort | None
+    key_sessions: list[KeySession]
+    ignored: list[ActivitySummary]
+    standard_tolerance: float
+    races: dict[RaceKey, RacePrediction]
+    marathon: MarathonBasis
+    history: list[PredictionPoint]
+
+
+class SustainedPace(BaseModel):
+    pace: float
+    pace_low: float
+    pace_high: float
+    hr: float
+
+
+class SustainedPoint(BaseModel):
+    day: datetime_date
+    half_hour: float = Field(alias="30")
+    hour: float = Field(alias="60")
+    hour_low: float = Field(alias="60_low")
+    hour_high: float = Field(alias="60_high")
+
+
+class LevelVerdict(BaseModel):
+    code: Literal["uncertain", "rising", "stable"]
+    weeks: int | None
+
+
+class IndexPoint(BaseModel):
+    day: datetime_date
+    pace: float
+    pace_low: float
+    pace_high: float
+    runs: int
+
+
+class Fitness(BaseModel):
+    thresholds: dict[Literal["30", "60"], SustainedPace]
+    threshold_history: list[SustainedPoint]
+    fraction: float
+    index_hr: float
+    verdict: LevelVerdict
+    index: list[IndexPoint]
+
+
+class BalanceSessions(BaseModel):
+    low: int
+    high: int
+    anaerobic: int
+
+
+class BalanceShare(BaseModel):
+    value: float
+    share: float | None
+    share_low: float | None
+    share_high: float | None
+
+
+class FastWork(BaseModel):
+    minutes: float | None
+    usual_minutes: float | None
+    plain_minutes: float | None
+    usual_weeks: int | None
+
+
+class BalanceParts(BaseModel):
+    low: BalanceShare
+    high: BalanceShare
+    fast: FastWork
+
+
+class Balance(BaseModel):
+    days: int
+    total: float
+    other_share: float
+    sessions: BalanceSessions
+    parts: BalanceParts
+    easy_hr: float
+    easy_hr_entered: bool
+    easy_hr_given: float | None
+    easy_hr_margin: float
+    fast_min_seconds: int
+    critical_pace: float | None
+    fast_full_pace: float | None
+    verdict: Literal["mostly_easy", "mixed", "much_sustained"] | None
+
+
+class IntensityThresholds(BaseModel):
+    lt1_hr: float
+    lt1_entered: bool
+    lt2_hr: float
+    lt2_personal: bool
+    lt2_speed: float | None
+    hr_rest: float
+    hr_rest_measured: bool
+    hr_max: float
+
+
+class IntensitySessions(BaseModel):
+    easy: int
+    threshold: int
+    hard: int
+
+
+class IntensityWindow(BaseModel):
+    weeks: int
+    seconds: tuple[float, float, float]
+    share: tuple[float, float, float]
+    sessions: IntensitySessions
+
+
+class Intensity(BaseModel):
+    thresholds: IntensityThresholds
+    four_weeks: IntensityWindow
+    twelve_weeks: IntensityWindow
+
+
+class HrvMarker(BaseModel):
+    recent: float
+    low: float | None
+    high: float | None
+    below: bool
+    above: bool
+    nights: int
+
+
+class RestingMarker(BaseModel):
+    recent: float
+    baseline: float
+    sd: float
+    nights: int
+    acute: bool
+    elevated: bool
+
+
+class SleepMarker(BaseModel):
+    recent: float
+    baseline: float
+    nights: int
+    short: bool
+    below_usual: bool
+    short_hours: float
+
+
+class FatigueMarker(BaseModel):
+    recent: float
+    today: int | None
+    days: int
+    high: bool
+
+
+class SeriesPoint(BaseModel):
+    day: datetime_date
+    value: float
+    # Usual range of that night, on the HRV series only.
+    low: float | None = None
+    high: float | None = None
+
+
+class RecoverySeries(BaseModel):
+    hrv: list[SeriesPoint]
+    resting_hr: list[SeriesPoint]
+    sleep: list[SeriesPoint]
+    fatigue: list[SeriesPoint]
+
+
+class Recovery(BaseModel):
+    hrv: HrvMarker | None
+    resting_hr: RestingMarker | None
+    sleep: SleepMarker | None
+    fatigue: FatigueMarker | None
+    unusual: list[Literal["hrv", "resting_hr", "sleep", "fatigue"]]
+    tracked: int
+    series: RecoverySeries
+
+
+class Quality(BaseModel):
+    hr_sources: dict[str, int]
+    load_methods: dict[str, int]
+    short_gap_seconds: int
+    max_invalid_share: float
+    steep_grade: float
+
+
+class TrainingStatus(BaseModel):
+    generated_at: str
+    activities_total: int
+    activities_pending: int
+    analysing: bool
+    engine_version: int
+    status: StatusLabel
+    # The rest is absent while there is no activity or the analysis is still running.
+    athlete: Athlete | None = None
+    load: Load | None = None
+    predictions: Predictions | None = None
+    fitness: Fitness | None = None
+    balance: Balance | None = None
+    intensity: Intensity | None = None
+    recovery: Recovery | None = None
+    quality: Quality | None = None
+    races: list[ActivitySummary] | None = None
+    activities: list[ActivitySummary] | None = None
+
+
+class FastBout(BaseModel):
+    start: int
+    seconds: int
+    mean_speed: float
+    max_speed: float
+    metres: float
+    cadence: float | None
+    max_hr: float | None
+
+
+class ActivityDetail(ActivitySummary):
+    critical_pace: float
+    fast_min_seconds: int
+    bouts: list[FastBout]

@@ -38,6 +38,11 @@ export const queryKeys = {
     identityProviders: () => ['public-identity-providers'] as const,
   },
 
+  /** Training status: one consolidated payload. */
+  trainingStatus: {
+    all: () => ['trainingStatus'] as const,
+    status: () => ['trainingStatus', 'status'] as const,
+  },
   /**
    * Health domain — the consolidated daily dashboard stats and the user's
    * health targets. Same shape as {@link queryKeys.notifications}: `all()` is

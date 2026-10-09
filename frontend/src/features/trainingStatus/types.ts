@@ -1,0 +1,338 @@
+/** Shapes returned by `/training_status`, kept as the backend sends them. */
+
+export type StatusCode =
+  | 'insufficient_data'
+  | 'possible_illness'
+  | 'detraining'
+  | 'returning'
+  | 'strain_signals'
+  | 'recovery'
+  | 'productive'
+  | 'building'
+  | 'easing'
+  | 'maintaining'
+
+export type Confidence = 'low' | 'medium' | 'high'
+export type LoadMethod = 'strap' | 'optical' | 'repaired' | 'pace' | 'typical'
+export type RaceKey = '5k' | '10k' | 'half' | 'marathon'
+
+export interface StatusRules {
+  load_high: number
+  load_low: number
+  load_very_low: number
+  very_low_days: number
+  trend_up: number
+  trend_down: number
+  idle_days: number
+  break_days: number
+  hold_days: number
+  sleep_deficit_minutes: number
+  fatigue_high: number
+}
+
+export interface StatusLabel {
+  code: StatusCode
+  reasons: string[]
+  confidence: Confidence
+  /** A recovery marker is off: the advice becomes to keep the next days easy. */
+  caution: boolean
+  tone: 'ok' | 'watch' | 'alert'
+  rules?: StatusRules
+  long_change?: number
+  short_ratio?: number
+  level_change?: number | null
+  /** Figures of the day that gave the status. It differs from today while a new status is being confirmed. */
+  basis?: { day: string; long_change: number; short_ratio: number }
+}
+
+export interface LoadDay {
+  day: string
+  load: number
+  estimated: number
+  short: number
+  long: number
+  long_low: number
+  long_high: number
+}
+
+export interface LongRunSpike {
+  activity_id: number
+  day: string
+  distance: number
+  previous_longest: number
+}
+
+export interface RacePrediction {
+  seconds: number
+  low: number
+  high: number
+  pace: number
+}
+
+export interface PredictionPoint {
+  day: string
+  low: Record<RaceKey, number>
+  high: Record<RaceKey, number>
+  '5k': number
+  '10k': number
+  half: number
+  marathon: number
+}
+
+export interface IndexPoint {
+  day: string
+  pace: number
+  pace_low: number
+  pace_high: number
+  runs: number
+}
+
+export interface SustainedPace {
+  pace: number
+  pace_low: number
+  pace_high: number
+  hr: number
+}
+
+export type BalanceKey = 'low' | 'high' | 'fast'
+
+export type BalanceVerdict = 'mostly_easy' | 'mixed' | 'much_sustained'
+
+export interface BalanceShare {
+  value: number
+  share: number | null
+  /** Range of the share while the easy threshold is a default; null once the athlete has given it. */
+  share_low: number | null
+  share_high: number | null
+}
+
+export interface Balance {
+  days: number
+  /** Load of the endurance sports, the only ones split here. */
+  total: number
+  other_share: number
+  /** Runs only. */
+  sessions: { low: number; high: number; anaerobic: number }
+  parts: {
+    low: BalanceShare
+    high: BalanceShare
+    /** Minutes weighted by pace; plain_minutes is the time itself. */
+    fast: {
+      minutes: number | null
+      usual_minutes: number | null
+      plain_minutes: number | null
+      usual_weeks: number | null
+    }
+  }
+  easy_hr: number
+  easy_hr_entered: boolean
+  easy_hr_given: number | null
+  easy_hr_margin: number
+  fast_min_seconds: number
+  critical_pace: number | null
+  /** Pace from which a minute of fast running counts in full. */
+  fast_full_pace: number | null
+  /** A statement on the split, only once the easy threshold is the athlete's own. */
+  verdict: BalanceVerdict | null
+}
+
+export interface IntensityWindow {
+  weeks: number
+  seconds: [number, number, number]
+  share: [number, number, number]
+  sessions: { easy: number; threshold: number; hard: number }
+}
+
+export interface Marker {
+  recent: number
+  nights: number
+  baseline?: number
+  sd?: number
+  /** Usual HRV range, null while there are too few nights to set one. */
+  low?: number | null
+  high?: number | null
+  below?: boolean
+  above?: boolean
+  acute?: boolean
+  elevated?: boolean
+  short?: boolean
+  short_hours?: number
+  below_usual?: boolean
+}
+
+export type RecoveryMarker = 'hrv' | 'resting_hr' | 'sleep' | 'fatigue'
+
+export interface DataFlag {
+  channel: 'hr' | 'speed'
+  name: string
+  seconds: number
+}
+
+export interface SeriesPoint {
+  day: string
+  value: number
+  /** Usual range on that day, for HRV. */
+  low?: number | null
+  high?: number | null
+}
+
+export interface ActivitySummary {
+  activity_id: number
+  day: string
+  name: string
+  sport: string
+  sub_sport: string
+  minutes: number
+  distance: number
+  ascent: number
+  load: number
+  method: LoadMethod
+  uncertainty: number
+  hr_source: 'strap' | 'optical' | 'none'
+  hr_score: number
+  speed_score: number
+  /** Data faults long enough to matter; shorter ones are left out by the engine. */
+  flags: DataFlag[]
+  hard: boolean
+  race: boolean
+  is_race: boolean | null
+  ignored: boolean
+  low: number
+  high: number
+  fast_seconds: number
+  fast_metres: number
+}
+
+/** The training session that currently sets the level, with the stretch that counted. */
+export interface ReferenceEffort extends ActivitySummary {
+  effort_seconds: number
+  effort_pace: number
+}
+
+export interface TrainingStatus {
+  generated_at: string
+  activities_total: number
+  activities_pending: number
+  analysing: boolean
+  engine_version: number
+  status: StatusLabel
+  athlete?: {
+    hr_max: number
+    hr_max_source: 'profile' | 'age' | 'default'
+    hr_max_observed: number | null
+    hr_max_exceeded: boolean
+    hr_rest: number
+    hr_rest_measured: boolean
+  }
+  load?: {
+    days: LoadDay[]
+    week: number
+    previous_weeks: number[]
+    previous_mean: number | null
+    monotony: number | null
+    estimated_share_28d: number
+    long_run_spikes: LongRunSpike[]
+    spike_rule: { ratio: number; days: number }
+    weekly_km: number
+    uncertainty: Record<LoadMethod, number>
+  }
+  predictions?: {
+    gamma: number
+    gamma_personal: boolean
+    level_sd: number
+    /** Days since the last effort that set the level, and whether that still counts as recent. */
+    reference_age_days: number | null
+    reference_fresh: boolean
+    accuracy: { races: number; mean_error: number | null; too_slow: number }
+    evidence_day: string | null
+    reference: ReferenceEffort | null
+    /** Recent training efforts close to the level, with the 5 km time each one shows is within reach. */
+    key_sessions: {
+      activity_id: number
+      day: string
+      name: string
+      effort_seconds: number
+      effort_pace: number
+      worth_5k: number
+      sets_level: boolean
+    }[]
+    ignored: ActivitySummary[]
+    standard_tolerance: number
+    races: Record<RaceKey, RacePrediction>
+    marathon: {
+      supported: boolean
+      parts: Record<string, number>
+      weekly_km: number
+      longest_run_km: number
+    }
+    history: PredictionPoint[]
+  }
+  fitness?: {
+    thresholds: Record<'30' | '60', SustainedPace>
+    threshold_history: {
+      day: string
+      '30': number
+      '60': number
+      '60_low': number
+      '60_high': number
+    }[]
+    fraction: number
+    index_hr: number
+    verdict: { code: 'uncertain' | 'rising' | 'stable'; weeks: number | null }
+    index: IndexPoint[]
+  }
+  balance?: Balance
+  intensity?: {
+    thresholds: {
+      lt1_hr: number
+      lt1_entered: boolean
+      lt2_hr: number
+      lt2_personal: boolean
+      lt2_speed: number | null
+      hr_rest: number
+      hr_rest_measured: boolean
+      hr_max: number
+    }
+    four_weeks: IntensityWindow
+    twelve_weeks: IntensityWindow
+  }
+  recovery?: {
+    hrv: Marker | null
+    resting_hr: Marker | null
+    sleep: Marker | null
+    fatigue: { recent: number; today: number | null; days: number; high: boolean } | null
+    unusual: RecoveryMarker[]
+    tracked: number
+    series: {
+      hrv: SeriesPoint[]
+      resting_hr: SeriesPoint[]
+      sleep: SeriesPoint[]
+      fatigue: SeriesPoint[]
+    }
+  }
+  quality?: {
+    hr_sources: Record<string, number>
+    load_methods: Record<string, number>
+    short_gap_seconds: number
+    max_invalid_share: number
+    steep_grade: number
+  }
+  races?: ActivitySummary[]
+  activities?: ActivitySummary[]
+}
+
+export interface FastBout {
+  start: number
+  seconds: number
+  mean_speed: number
+  max_speed: number
+  metres: number
+  cadence: number | null
+  max_hr: number | null
+}
+
+export interface ActivityDetail extends ActivitySummary {
+  critical_pace: number
+  fast_min_seconds: number
+  bouts: FastBout[]
+}
