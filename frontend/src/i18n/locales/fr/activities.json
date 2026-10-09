@@ -113,7 +113,7 @@
     "cadence": "Cadence",
     "maxHr": "FC max",
     "allLaps": "Tout",
-    "summary": "{count} tours",
+    "summary": "{count} tour | {count} tours",
     "intensities": {
       "warmup": "Échauffement",
       "interval": "Intervalle",
@@ -124,7 +124,24 @@
       "fast": "Rapide",
       "other": "Autre"
     },
-    "fastNote": "Tours rapides repérés d'après l'allure : plus vite que {pace}, pente neutralisée."
+    "fastNote": "Tours rapides repérés d'après l'allure : plus vite que {pace}, pente neutralisée.",
+    "avgHr": "FC moy.",
+    "summaryPicked": "{count} tour choisi | {count} tours choisis",
+    "picked": "Sélection ({count})",
+    "clearPicked": "Effacer",
+    "pickAll": "Sélectionner les tours affichés",
+    "pickLap": "Sélectionner le tour {lap}",
+    "cadenceUnits": {
+      "spm": "ppm",
+      "rpm": "tr/min"
+    },
+    "strokes": "Coups de bras",
+    "revolutions": "Tours de pédale",
+    "strides": "Foulées",
+    "jumps": "Sauts",
+    "activeSummary": "Total actif",
+    "distanceShort": "Dist.",
+    "cadenceShort": "Cad."
   },
   "workout": {
     "title": "Séance",

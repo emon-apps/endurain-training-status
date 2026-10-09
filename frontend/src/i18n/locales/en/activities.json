@@ -118,7 +118,7 @@
     "cadence": "Cadence",
     "maxHr": "Max HR",
     "allLaps": "All",
-    "summary": "{count} laps",
+    "summary": "{count} lap | {count} laps",
     "intensities": {
       "warmup": "Warm-up",
       "interval": "Interval",
@@ -129,7 +129,19 @@
       "fast": "Fast",
       "other": "Other"
     },
-    "fastNote": "Fast laps are worked out from pace: quicker than {pace} once hills are levelled out."
+    "fastNote": "Fast laps are worked out from pace: quicker than {pace} once hills are levelled out.",
+    "avgHr": "Avg HR",
+    "summaryPicked": "{count} picked lap | {count} picked laps",
+    "picked": "Selection ({count})",
+    "clearPicked": "Clear",
+    "pickAll": "Select the laps shown",
+    "pickLap": "Select lap {lap}",
+    "cadenceUnits": {
+      "spm": "spm",
+      "rpm": "rpm"
+    },
+    "distanceShort": "Dist.",
+    "cadenceShort": "Cad."
   },
   "workout": {
     "title": "Workout",
