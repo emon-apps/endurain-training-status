@@ -30,31 +30,41 @@ FLAT_CLIMB = 0.006  # metres climbed per metre run, replay of 2026-10
 # Detraining. Judgement, none of these figures can be checked on the athlete's own history. Loosely after
 # Coyle 1984 (about 7 % lost after 21 days off). Hickson 1982 saw performance kept for 15 weeks of reduced
 # volume, but only with intensity maintained (Hickson 1985), which a much lower load rarely does.
-STOP_SHARE = 0.2  # last seven days against the usual week
+# Last seven days against the usual week: a stop begins under the second share and is complete at the first,
+# so that one jog in an empty fortnight counts for what it is and no more.
+STOP_SHARE = (0.0, 0.2)
 # Counted once the last seven days are near empty, so the level starts falling some ten days after the last
 # session: a taper of one to two weeks costs nothing (Mujika and Padilla 2003).
 STOP_GRACE_DAYS = 4
 STOP_DECLINE = 0.0025  # per day
 STOP_CAP = 0.10
-REDUCED_SHARE = 0.7  # usual load against what it was when the level was last shown
+REDUCED_SHARE = 0.7  # usual load against the load the level rests on
 REDUCED_GRACE_DAYS = 42
 REDUCED_DECLINE = 0.002 / 7  # per day
 REDUCED_CAP = 0.04
 # Training less than when the level was last shown, the athlete is taken to be no better than then. Judgement,
 # checked on the replay of 2026-10 (same eight races out of nine inside the range).
-FAST_HOLD_SHARE = 0.9
-MILES = 1609.344  # definition
+# The hold comes in little by little between these two shares of that load: a taper or one light week must
+# not close the fast side in a day.
+FAST_HOLD_SHARE = (0.8, 1.0)
 BAND_Z = 1.28  # 80 % interval of a normal law, definition
 # Narrowest range shown, faster and slower side. Judgement, report 02 section 1.2 E.
-RANGE_FLOOR = {"5k": (0.03, 0.04), "10k": (0.035, 0.045), "half": (0.04, 0.06)}
-# How far the training supports a marathon, from not at all to fully. Judgement: each ramp is centred on the
-# threshold it replaced (30 km a week, a run of 25 km within eight weeks), so that one run growing a day older
-# no longer moves the range all at once.
+# Days after a race over which the spread of race days comes back around the time that was run. Judgement.
+RACE_MEMORY_DAYS = 14
+RANGE_FLOOR = {"5k": (0.03, 0.04), "10k": (0.035, 0.045), "half": (0.04, 0.06), "marathon": (0.045, 0.07)}
+# Marathon. The athlete's own curve gives what they could run with the training for it. How far the training
+# supports the distance goes from 0 to 1, each ramp centred on a usual rule of thumb (30 km a week, runs of
+# 25 km within eight weeks), so that one run growing a day older moves nothing at once. Judgement.
 READY_WEEKLY_KM = (20.0, 40.0)
 READY_LONG_KM = (20.0, 30.0)
 READY_LONG_DAYS = (28.0, 84.0)
-SLOW_SKEW = (2.5, 1.5)  # slow side of the marathon range, training not supporting it and supporting it
-
+READY_LONG_RUNS = 2  # long runs it takes: one alone does not make a preparation
+# Training that does not support the distance at all costs this share of the time, known this loosely. The
+# cost is that of some 50 km a week less in Vickers and Vertosick 2016; the spread is judgement.
+UNREADY_COST = 0.06
+UNREADY_SD = 0.05
+# Fading out of the last weeks of the window the weekly distance is averaged over. Judgement.
+VOLUME_DAYS = (42.0, 70.0)
 
 def endurance_ratio(duration_s: float, gamma: float) -> float:
     """Sustainable speed at this duration relative to the one-hour speed."""
@@ -79,7 +89,14 @@ def ramp(value: float, low: float, high: float) -> float:
 
 def long_run_support(runs: list[tuple[int, float]]) -> float:
     """How far the long runs still carry a marathon, from 0 to 1. runs: (days ago, km)."""
-    return max((ramp(km, *READY_LONG_KM) * (1 - ramp(days, *READY_LONG_DAYS)) for days, km in runs), default=0.0)
+    carried = sum(ramp(km, *READY_LONG_KM) * (1 - ramp(days, *READY_LONG_DAYS)) for days, km in runs)
+    return min(1.0, carried / READY_LONG_RUNS)
+
+
+def weekly_volume(runs: list[tuple[int, float]]) -> float:
+    """Weekly distance of the last weeks, the oldest ones fading out. runs: (days ago, km)."""
+    weeks = (VOLUME_DAYS[0] + VOLUME_DAYS[1]) / 2 / 7
+    return sum(km * (1 - ramp(days, *VOLUME_DAYS)) for days, km in runs) / weeks
 
 
 def official_distance(distance_m: float) -> float:
@@ -120,6 +137,7 @@ class DayLevel:
     sd_slow: float | None = None  # how much worse
     declined: float = 0.0  # level taken away by detraining since the first day
     aged: float = 0.0  # variance the slow side gained since the first day
+    slow_duration: float | None = None  # duration of the effort the slow side rests on
 
     def __post_init__(self):
         if self.sd_slow is None:
@@ -145,8 +163,8 @@ def run_filter(
     """
     chronic_load, daily_load: usual and daily training load for each day from first_day to last_day. The level
     holds as long as training goes on. It only falls after some ten days of near rest, or slowly after six weeks
-    well below the load at which it was last shown; in between, a lower load widens the slow side of the range
-    and stops the fast side at the level of that last showing.
+    well below the load it rests on; in between, a lower load widens the slow side of the range and holds the
+    fast side at the level of the last showing.
     """
     by_day: dict[int, list[Effort]] = {}
     for effort in efforts:
@@ -154,15 +172,16 @@ def run_filter(
     early = [lv for e in sorted(efforts, key=lambda e: e.day)[:10] if (lv := e.level(gamma)) is not None]
     level = max(early) if early else float(np.log(3.0))
     fast = slow = 0.08**2
-    reference_load = None
+    reference_load = None  # load the level rests on
     shown_load = None  # usual load when the level was last shown
-    load_now = 0.0
-    stopped_days = 0
+    load_now = load_before = 0.0
+    stopped_days = 0.0
     reduced_days = 0.0
     lost_stopped = lost_reduced = 0.0
     declined = aged = 0.0
     evidence_day = None
     evidence = None
+    slow_duration = None
     out = []
     for day in range(first_day, last_day + 1):
         fast += DRIFT**2
@@ -170,17 +189,20 @@ def run_filter(
         aged += DRIFT**2
         if chronic_load is not None:
             i = day - first_day
-            load_now = float(chronic_load[i])
+            # The load of the day itself is left out of what an effort of that day is compared with: a race
+            # is not the training that led to it.
+            load_before, load_now = load_now if i else float(chronic_load[i]), float(chronic_load[i])
             if reference_load is None or load_now > reference_load:
                 reference_load = load_now
             reduced = load_now < REDUCED_SHARE * reference_load
-            stopped = False
-            if daily_load is not None and i >= 7:
-                stopped = float(daily_load[i - 6 : i + 1].sum()) < STOP_SHARE * 7 * float(chronic_load[i - 7])
-            stopped_days = stopped_days + 1 if stopped else 0
+            idle = 0.0
+            if daily_load is not None and i >= 7 and chronic_load[i - 7] > 0:
+                week = float(daily_load[i - 6 : i + 1].sum()) / (7 * float(chronic_load[i - 7]))
+                idle = 1 - ramp(week, *STOP_SHARE)
+            stopped_days = stopped_days + idle if idle > 0 else 0.0
             reduced_days += reduced
             if stopped_days > STOP_GRACE_DAYS:
-                step = min(STOP_DECLINE, STOP_CAP - lost_stopped)
+                step = min(STOP_DECLINE * idle, STOP_CAP - lost_stopped)
                 lost_stopped += step
                 level -= step
                 declined += step
@@ -189,9 +211,10 @@ def run_filter(
                 lost_reduced += step
                 level -= step
                 declined += step
-            if reduced or stopped:
-                slow += DRIFT**2
-                aged += DRIFT**2
+            if reduced or idle > 0:
+                widening = DRIFT**2 * (1.0 if reduced else idle)
+                slow += widening
+                aged += widening
         for effort in by_day.get(day, []):
             best = effort.best(gamma)
             if best is None:
@@ -199,47 +222,58 @@ def run_filter(
             value, duration, _ = best
             innovation = value - level
             race = effort.race and effort.confirmed
-            if race and effort.flat:
-                sigma = SIGMA_RACE if innovation >= 0 else SIGMA_RACE_BELOW
+            if race and innovation >= 0:
+                # A time that was run is not out of reach: the level is at least what the race shows.
+                sigma = SIGMA_RACE if effort.flat else SIGMA_RACE_HILLY
+                gain = 1.0
+            elif race and effort.flat:
+                sigma = SIGMA_RACE_BELOW
+                gain = slow / (slow + sigma**2)
             elif race:
                 # Hills and rough ground slow a race beyond what the gradient correction accounts for, so it
                 # only shows that the athlete is at least that good.
-                if innovation < 0:
-                    continue
-                sigma = SIGMA_RACE_HILLY
+                continue
             elif innovation <= EFFORT_MARGIN:
                 # A training effort, or a race the athlete has not confirmed, never lowers the level. It still
                 # shows the athlete is at least that good, which limits how far below the level may be.
-                slow = min(slow, innovation**2 + SIGMA_EFFORT**2)
+                shown = innovation**2 + SIGMA_EFFORT**2
+                if shown < slow:
+                    slow, slow_duration = shown, duration
+                # Near the level, it also shows that today's training is enough to hold it.
+                held = max(0.0, 1 + min(innovation, 0.0) / SIGMA_EFFORT)
+                if reference_load is not None:
+                    reference_load += held * (load_before - reference_load)
+                reduced_days *= 1 - held
                 continue
             elif duration in effort.maximal:
                 sigma = SIGMA_EFFORT
+                gain = fast / (fast + sigma**2)
             else:
-                sigma = None
-            if sigma is None:
                 # Not all-out: the athlete is at least that good, and how much better is as unknown as before.
+                sigma = None
                 gain = 1.0
-                level = value
+            level += gain * innovation
+            if sigma is None:
                 slow = min(slow, SIGMA_EFFORT**2)
             else:
-                side = fast if innovation >= 0 else slow
-                gain = side / (side + sigma**2)
-                level += gain * innovation
                 fast *= sigma**2 / (fast + sigma**2)
                 slow *= sigma**2 / (slow + sigma**2)
             if reference_load is not None:
-                reference_load = (1 - gain) * reference_load + gain * load_now
-                shown_load = load_now if shown_load is None else (1 - gain) * shown_load + gain * load_now
+                reference_load = (1 - gain) * reference_load + gain * load_before
+                shown_load = load_before if shown_load is None else (1 - gain) * shown_load + gain * load_before
             reduced_days *= 1 - gain
             lost_stopped *= 1 - gain
             lost_reduced *= 1 - gain
             evidence_day = day
             evidence = effort
+            slow_duration = duration
         better = float(np.sqrt(fast))
-        if shown_load is not None and load_now < FAST_HOLD_SHARE * shown_load:
-            better = min(better, (lost_stopped + lost_reduced) / BAND_Z)
+        if shown_load:
+            # Training less than when the level was last shown, the athlete is taken to be no better than then.
+            held = 1 - ramp(load_now / shown_load, *FAST_HOLD_SHARE)
+            better -= held * max(0.0, better - (lost_stopped + lost_reduced) / BAND_Z)
         slower = float(np.sqrt(slow))
-        out.append(DayLevel(day, float(level), better, evidence_day, evidence, slower, declined, aged))
+        out.append(DayLevel(day, float(level), better, evidence_day, evidence, slower, declined, aged, slow_duration))
     return out
 
 
@@ -303,26 +337,27 @@ def interval(
     sd_slow: float | None = None,
     extra_sd: float = 0.0,
     floor: tuple[float, float] = (0.0, 0.0),
-    slow_skew: float = 1.0,
+    extra_slow: float | None = None,
 ) -> tuple[float, float]:
-    """80 % interval around a predicted time."""
+    """80 % interval around a predicted time. extra_slow: what is added on the slow side when it is not extra_sd."""
+    extra_slow = extra_sd if extra_slow is None else extra_slow
     fast = float(np.sqrt(sd**2 + extra_sd**2 + MODEL_SD**2))
-    slow = float(np.sqrt((sd if sd_slow is None else sd_slow) ** 2 + extra_sd**2 + MODEL_SD**2))
+    slow = float(np.sqrt((sd if sd_slow is None else sd_slow) ** 2 + extra_slow**2 + MODEL_SD**2))
     low = min(float(np.exp(-BAND_Z * fast)), 1 - floor[0])
-    high = max(float(np.exp(BAND_Z * slow * slow_skew)), 1 + floor[1])
+    high = max(float(np.exp(BAND_Z * slow)), 1 + floor[1])
     return seconds * low, seconds * high
 
 
-def proven_time(seconds: float, then: DayLevel, now: DayLevel) -> float:
+def proven_time(seconds: float, then: DayLevel, now: DayLevel, slack: float = 0.0, spread: float = 0.0) -> float:
     """
     Slowest time the athlete may be worth over a distance raced in `seconds`. On the day of the race it is that
-    very time: what was run cannot be out of reach. Later, another race has its own good or bad day, and
-    detraining and drift may have cost something since.
+    very time: what was run cannot be out of reach. Over the next days the spread of race days comes back
+    around it, then detraining and drift may have cost something. slack, spread: what else may have been lost
+    since, as a share and as a standard deviation.
     """
-    if now.day == then.day:
-        return seconds
-    spread = float(np.sqrt(MODEL_SD**2 + now.aged - then.aged))
-    return seconds * float(np.exp(now.declined - then.declined + BAND_Z * spread))
+    again = MODEL_SD**2 * ramp(now.day - then.day, 0, RACE_MEMORY_DAYS)
+    variance = again + now.aged - then.aged + spread**2
+    return seconds * float(np.exp(now.declined - then.declined + slack + BAND_Z * np.sqrt(variance)))
 
 
 def reference_duration(day_level: DayLevel, gamma: float) -> float:
@@ -330,24 +365,19 @@ def reference_duration(day_level: DayLevel, gamma: float) -> float:
     return best[1] if best else REFERENCE_S
 
 
+def profile_extras(day_level: DayLevel, seconds: float, history: LevelHistory) -> tuple[float, float]:
+    """What the endurance profile adds to each side of a range: (fast, slow)."""
+    reference = reference_duration(day_level, history.gamma)
+    fast = profile_sd(seconds, reference, history.gamma, history.gamma_sd)
+    slow = profile_sd(seconds, day_level.slow_duration or reference, history.gamma, history.gamma_sd)
+    return fast, slow
+
+
 def race_prediction(day_level: DayLevel, name: str, history: LevelHistory) -> tuple[float, float, float]:
-    """(seconds, low, high) for a standard distance up to the half marathon."""
+    """(seconds, low, high) for a standard distance up to the half marathon. See marathon for the longest."""
     seconds = race_time(day_level.level, RACE_DISTANCES[name], history.gamma)
-    extra = profile_sd(seconds, reference_duration(day_level, history.gamma), history.gamma, history.gamma_sd)
-    return (seconds, *interval(seconds, day_level.sd, day_level.sd_slow, extra, RANGE_FLOOR[name]))
-
-
-def vickers_marathon(shorter_m: float, shorter_s: float, weekly_km: float) -> float:
-    """Vickers and Vertosick 2016, model 1: one shorter race plus typical weekly mileage."""
-    riegel_speed = 42195.0 / (shorter_s * (42195.0 / shorter_m) ** 1.07)
-    speed = 0.16018617 + 0.83076202 * riegel_speed + 0.06423826 * (weekly_km * 1000 / MILES / 10)
-    return 42195.0 / speed
-
-
-def tanda_marathon(weekly_km: float, training_pace_s_per_km: float) -> float:
-    """Tanda 2011: marathon pace from eight weeks of mean weekly distance and mean training pace."""
-    pace = 17.1 + 140.0 * np.exp(-0.0053 * weekly_km) + 0.55 * training_pace_s_per_km
-    return float(pace * 42.195)
+    fast, slow = profile_extras(day_level, seconds, history)
+    return (seconds, *interval(seconds, day_level.sd, day_level.sd_slow, fast, RANGE_FLOOR[name], extra_slow=slow))
 
 
 @dataclass
@@ -358,34 +388,26 @@ class MarathonEstimate:
     supported: bool
     parts: dict[str, float]
     readiness: float = 1.0  # how far the training supports the distance, from 0 to 1
+    cost: float = 0.0  # share of the time the lack of preparation costs
+    unsure: float = 0.0  # how loosely that cost is known
 
 
-def marathon(
-    level: float,
-    sd: float,
-    gamma: float,
-    gamma_personal: bool,
-    weekly_km: float,
-    training_pace: float | None,
-    long_run: float,
-    sd_slow: float | None = None,
-) -> MarathonEstimate:
+def marathon(day_level: DayLevel, history: LevelHistory, weekly_km: float, long_run: float) -> MarathonEstimate:
     """
-    Blend the athlete's own curve with volume-aware population models, in log time. long_run: what
-    long_run_support makes of the recent long runs.
+    The athlete's own curve, slowed by what the training lacks for the distance. weekly_km, long_run: what
+    weekly_volume and long_run_support make of the recent runs.
     """
-    own = race_time(level, 42195.0, gamma)
-    half = race_time(level, 21097.5, gamma)
-    parts = {"own": own, "vickers": vickers_marathon(21097.5, half, weekly_km)}
-    weights = {"own": 1 / (0.035 if gamma_personal else 0.08) ** 2, "vickers": 1 / 0.065**2}
-    if training_pace:
-        parts["tanda"] = tanda_marathon(weekly_km, training_pace)
-        weights["tanda"] = 1 / 0.07**2
-    total = sum(weights.values())
-    log_time = sum(weights[k] * np.log(parts[k]) for k in parts) / total
-    seconds = float(np.exp(log_time))
+    own = race_time(day_level.level, RACE_DISTANCES["marathon"], history.gamma)
     readiness = min(ramp(weekly_km, *READY_WEEKLY_KM), long_run)
-    fast = float(np.sqrt(sd**2 + 1 / total))
-    slow = float(np.sqrt((sd if sd_slow is None else sd_slow) ** 2 + 1 / total))
-    low, high = interval(seconds, fast, slow, slow_skew=float(np.interp(readiness, (0.0, 1.0), SLOW_SKEW)))
-    return MarathonEstimate(seconds, low, high, readiness >= 0.5, parts, readiness)
+    cost, unsure = UNREADY_COST * (1 - readiness), UNREADY_SD * (1 - readiness)
+    seconds = own * float(np.exp(cost))
+    fast, slow = profile_extras(day_level, own, history)
+    low, high = interval(
+        seconds,
+        day_level.sd,
+        day_level.sd_slow,
+        float(np.hypot(fast, unsure)),
+        RANGE_FLOOR["marathon"],
+        extra_slow=float(np.hypot(slow, unsure)),
+    )
+    return MarathonEstimate(seconds, low, high, readiness >= 0.5, {"own": own}, readiness, cost, unsure)

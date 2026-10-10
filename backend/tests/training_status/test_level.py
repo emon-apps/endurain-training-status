@@ -160,29 +160,49 @@ def test_endurance_profile_adds_nothing_at_the_duration_of_the_reference():
     assert 0 < near < far
 
 
-def test_marathon_range_leans_to_the_slow_side():
-    estimate = predict.marathon(float(np.log(SPEED)), 0.02, GAMMA, True, 60.0, 300.0, 1.0, sd_slow=0.05)
+def marathon_of(weekly_km: float, long_run: float, **fields) -> predict.MarathonEstimate:
+    day_level = predict.DayLevel(0, float(np.log(SPEED)), 0.02, sd_slow=0.03, **fields)
+    return predict.marathon(day_level, predict.LevelHistory(GAMMA, True, gamma_sd=0.01), weekly_km, long_run)
+
+
+def test_marathon_with_the_training_for_it_is_the_athlete_s_own_curve():
+    estimate = marathon_of(60.0, 1.0)
+    assert estimate.seconds == pytest.approx(predict.race_time(float(np.log(SPEED)), 42195.0, GAMMA))
     assert estimate.low < estimate.seconds < estimate.high
     assert estimate.high / estimate.seconds > estimate.seconds / estimate.low
+    assert estimate.readiness == 1.0 and estimate.cost == 0.0
 
 
-def test_marathon_range_opens_little_by_little_as_the_long_run_gets_old():
+def test_marathon_without_the_training_is_slower_and_less_sure_never_faster_than_the_curve():
+    ready, unready = marathon_of(60.0, 1.0), marathon_of(60.0, 0.0)
+    assert unready.seconds == pytest.approx(ready.seconds * np.exp(predict.UNREADY_COST))
+    assert unready.high / unready.seconds > ready.high / ready.seconds
+    assert unready.seconds / unready.low > ready.seconds / ready.low
+    assert marathon_of(10.0, 1.0).seconds == pytest.approx(unready.seconds)
+    half = predict.race_time(float(np.log(SPEED)), 21097.5, GAMMA)
+    assert all(marathon_of(km, share).seconds > 2 * half for km in (0.0, 30.0, 150.0) for share in (0.0, 0.5, 1.0))
+
+
+def test_marathon_range_opens_little_by_little_as_the_long_runs_get_old():
     """One run growing a day older must not move the range all at once."""
-    highs = [
-        predict.marathon(
-            float(np.log(SPEED)), 0.02, GAMMA, True, 50.0, 300.0, predict.long_run_support([(days, 32.0)]), sd_slow=0.05
-        ).high
-        for days in range(0, 120)
-    ]
-    assert highs[0] == highs[28] < highs[56] < highs[84] == highs[119]
+    estimates = [marathon_of(50.0, predict.long_run_support([(days, 32.0), (days + 7, 32.0)])) for days in range(120)]
+    highs = [e.high for e in estimates]
+    assert highs[0] == highs[21] < highs[56] < highs[84] == highs[119]
     assert max(later / earlier for earlier, later in zip(highs, highs[1:], strict=False)) < 1.005
 
 
-def test_a_short_run_does_not_support_a_marathon():
+def test_one_long_run_alone_is_not_a_preparation():
     assert predict.long_run_support([(3, 15.0)]) == 0.0
-    # 25 km three days ago counts for half, 35 km forty days ago for more: the best one is kept
-    assert predict.long_run_support([(3, 25.0), (40, 35.0)]) == pytest.approx(1 - 12 / 56)
+    assert predict.long_run_support([(3, 35.0)]) == pytest.approx(0.5)
+    assert predict.long_run_support([(3, 35.0), (10, 30.0), (17, 32.0)]) == 1.0
     assert predict.long_run_support([]) == 0.0
+
+
+def test_weekly_distance_fades_out_instead_of_dropping_a_run_at_once():
+    volumes = [predict.weekly_volume([(days, 42.0)]) for days in range(80)]
+    assert volumes[0] == volumes[42] == pytest.approx(42.0 / 8)
+    assert volumes[70] == 0.0
+    assert max(earlier - later for earlier, later in zip(volumes, volumes[1:], strict=False)) < 0.2
 
 
 def strap_session(bpm: float, **fields):

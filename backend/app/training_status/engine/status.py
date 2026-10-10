@@ -462,11 +462,12 @@ class StatusComputation:
         longest = max((a.distance for a in runs), default=0.0) / 1000
         return km / weeks, (seconds / km if km > 0 else None), longest
 
-    def long_run_support(self, day: date | None = None) -> float:
-        """How far the long runs before a day (today by default) still carry a marathon, from 0 to 1."""
+    def marathon_training(self, day: date | None = None) -> tuple[float, float]:
+        """Weekly distance and long-run support before a day (today by default), as the marathon reads them."""
         end = day or self.today
-        runs = [a for a in self.activities if a.sport == "running" and a.day <= end]
-        return predict.long_run_support([((end - a.day).days, a.distance / 1000) for a in runs])
+        before = [a for a in self.activities if a.sport == "running" and a.day <= end]
+        runs = [((end - a.day).days, a.distance / 1000) for a in before]
+        return predict.weekly_volume(runs), predict.long_run_support(runs)
 
     def fitness_index(self) -> list[dict]:
         """Pace at an easy share of heart rate reserve, from steady running done near it with a chest strap."""

@@ -203,6 +203,8 @@ class Accuracy(BaseModel):
 
 class MarathonBasis(BaseModel):
     supported: bool
+    readiness: float = Field(description="How far the training supports a marathon, from 0 to 1")
+    cost: float = Field(description="Share of the time the lack of marathon training adds to the athlete's own curve")
     parts: dict[str, float]
     weekly_km: float
     longest_run_km: float
