@@ -102,6 +102,8 @@ class DayLevel:
     evidence_day: int | None = None
     evidence: Effort | None = None
     sd_slow: float | None = None  # how much worse
+    declined: float = 0.0  # level taken away by detraining since the first day
+    aged: float = 0.0  # variance the slow side gained since the first day
 
     def __post_init__(self):
         if self.sd_slow is None:
@@ -142,12 +144,14 @@ def run_filter(
     stopped_days = 0
     reduced_days = 0.0
     lost_stopped = lost_reduced = 0.0
+    declined = aged = 0.0
     evidence_day = None
     evidence = None
     out = []
     for day in range(first_day, last_day + 1):
         fast += DRIFT**2
         slow += DRIFT**2
+        aged += DRIFT**2
         if chronic_load is not None:
             i = day - first_day
             load_now = float(chronic_load[i])
@@ -163,12 +167,15 @@ def run_filter(
                 step = min(STOP_DECLINE, STOP_CAP - lost_stopped)
                 lost_stopped += step
                 level -= step
+                declined += step
             elif reduced and reduced_days > REDUCED_GRACE_DAYS:
                 step = min(REDUCED_DECLINE, REDUCED_CAP - lost_reduced)
                 lost_reduced += step
                 level -= step
+                declined += step
             if reduced or stopped:
                 slow += DRIFT**2
+                aged += DRIFT**2
         for effort in by_day.get(day, []):
             best = effort.best(gamma)
             if best is None:
@@ -215,7 +222,8 @@ def run_filter(
         better = float(np.sqrt(fast))
         if shown_load is not None and load_now < FAST_HOLD_SHARE * shown_load:
             better = min(better, (lost_stopped + lost_reduced) / BAND_Z)
-        out.append(DayLevel(day, float(level), better, evidence_day, evidence, float(np.sqrt(slow))))
+        slower = float(np.sqrt(slow))
+        out.append(DayLevel(day, float(level), better, evidence_day, evidence, slower, declined, aged))
     return out
 
 
@@ -287,6 +295,18 @@ def interval(
     low = min(float(np.exp(-BAND_Z * fast)), 1 - floor[0])
     high = max(float(np.exp(BAND_Z * slow * slow_skew)), 1 + floor[1])
     return seconds * low, seconds * high
+
+
+def proven_time(seconds: float, then: DayLevel, now: DayLevel) -> float:
+    """
+    Slowest time the athlete may be worth over a distance raced in `seconds`. On the day of the race it is that
+    very time: what was run cannot be out of reach. Later, another race has its own good or bad day, and
+    detraining and drift may have cost something since.
+    """
+    if now.day == then.day:
+        return seconds
+    spread = float(np.sqrt(MODEL_SD**2 + now.aged - then.aged))
+    return seconds * float(np.exp(now.declined - then.declined + BAND_Z * spread))
 
 
 def reference_duration(day_level: DayLevel, gamma: float) -> float:

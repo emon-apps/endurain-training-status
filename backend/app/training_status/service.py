@@ -424,6 +424,14 @@ def compute_status(
 
     marathon = blend(current, history, today)
 
+    # Times the athlete ran in confirmed races over the standard distances: (day level of the race, seconds).
+    names = {metres: name for name, metres in predict.RACE_DISTANCES.items()}
+    proven: dict[str, list[tuple[predict.DayLevel, float]]] = {}
+    for a in activities:
+        name = names.get(predict.official_distance(a.distance))
+        if a.sport == "running" and a.is_race is True and name and a.minutes > 0 and a.day <= today:
+            proven.setdefault(name, []).append((history.days[a.day.toordinal() - first_ordinal], a.minutes * 60))
+
     def predict_races(day_level: predict.DayLevel, estimate: predict.MarathonEstimate) -> dict:
         out = {}
         for name, metres in predict.RACE_DISTANCES.items():
@@ -431,6 +439,18 @@ def compute_status(
                 seconds, low, high = estimate.seconds, estimate.low, estimate.high
             else:
                 seconds, low, high = predict.race_prediction(day_level, name, history)
+            # The athlete cannot be worth less than a time they ran, so the range stops there on race day. Past
+            # that day a marathon only counts while the training still supports one.
+            ceilings = [
+                predict.proven_time(ran, then, day_level)
+                for then, ran in proven.get(name, [])
+                if then.day == day_level.day
+                or (then.day < day_level.day and (name != "marathon" or estimate.supported))
+            ]
+            if ceilings:
+                high = min(high, *ceilings)
+                seconds = min(seconds, high)
+                low = min(low, seconds)
             out[name] = {"seconds": seconds, "low": low, "high": high, "pace": pace(seconds, metres)}
         return out
 
@@ -459,8 +479,11 @@ def compute_status(
     }
 
     # The marathon of a past day is blended with the training volume of that day, as the card does today.
+    # Race days are shown on top of the weekly points, the range closing on the time that was run.
+    race_days = {then.day for proofs in proven.values() for then, _ in proofs}
+    shown = sorted({d.day for d in history.days[::7]} | race_days | {current.day})
     prediction_history = []
-    for day_level in [*history.days[::7], current]:
+    for day_level in (history.days[day - first_ordinal] for day in shown):
         day = date.fromordinal(day_level.day)
         past = blend(day_level, history, day)
         entry: dict = {"day": day.isoformat(), "low": {}, "high": {}}

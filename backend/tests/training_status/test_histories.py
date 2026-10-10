@@ -202,3 +202,15 @@ def test_week_load_of_a_new_user_is_compared_with_real_weeks():
     activities = histories.newcomer(90)
     label = shown(activities, activities[0].day + timedelta(days=43))["status"]
     assert status.LOAD_LOW < label["short_ratio"] < status.LOAD_HIGH
+
+
+def test_the_range_stops_at_the_time_run_on_race_day():
+    """A time that was run cannot be out of reach that day; a later race has its own good or bad day again."""
+    activities = histories.constant(race_days_ago=30)
+    race_day = END - timedelta(days=30)
+    points = {point["day"]: point for point in shown(activities)["predictions"]["history"]}
+    on_the_day = points[race_day.isoformat()]
+    assert on_the_day["low"]["10k"] < on_the_day["10k"] <= on_the_day["high"]["10k"] == RACE_SECONDS
+    later = next(point for day, point in sorted(points.items()) if day > race_day.isoformat())
+    assert later["high"]["10k"] > RACE_SECONDS
+    assert shown(activities, race_day)["predictions"]["races"]["10k"]["high"] == RACE_SECONDS
