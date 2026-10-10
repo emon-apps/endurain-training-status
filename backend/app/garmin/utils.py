@@ -141,6 +141,9 @@ def login_garminconnect_using_tokens(token):
 
         # Restore session from stored DI tokens
         garmin.client.loads(deserialize_garmin_token(token))
+
+        # Populate display name, required by the sleep and heart rate endpoints
+        garmin._load_profile_and_settings()
         return garmin
     except (
         garminconnect.GarminConnectAuthenticationError,
