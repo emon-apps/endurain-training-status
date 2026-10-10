@@ -161,9 +161,28 @@ def test_endurance_profile_adds_nothing_at_the_duration_of_the_reference():
 
 
 def test_marathon_range_leans_to_the_slow_side():
-    estimate = predict.marathon(float(np.log(SPEED)), 0.02, GAMMA, True, 60.0, 300.0, 30.0, sd_slow=0.05)
+    estimate = predict.marathon(float(np.log(SPEED)), 0.02, GAMMA, True, 60.0, 300.0, 1.0, sd_slow=0.05)
     assert estimate.low < estimate.seconds < estimate.high
     assert estimate.high / estimate.seconds > estimate.seconds / estimate.low
+
+
+def test_marathon_range_opens_little_by_little_as_the_long_run_gets_old():
+    """One run growing a day older must not move the range all at once."""
+    highs = [
+        predict.marathon(
+            float(np.log(SPEED)), 0.02, GAMMA, True, 50.0, 300.0, predict.long_run_support([(days, 32.0)]), sd_slow=0.05
+        ).high
+        for days in range(0, 120)
+    ]
+    assert highs[0] == highs[28] < highs[56] < highs[84] == highs[119]
+    assert max(later / earlier for earlier, later in zip(highs, highs[1:], strict=False)) < 1.005
+
+
+def test_a_short_run_does_not_support_a_marathon():
+    assert predict.long_run_support([(3, 15.0)]) == 0.0
+    # 25 km three days ago counts for half, 35 km forty days ago for more: the best one is kept
+    assert predict.long_run_support([(3, 25.0), (40, 35.0)]) == pytest.approx(1 - 12 / 56)
+    assert predict.long_run_support([]) == 0.0
 
 
 def strap_session(bpm: float, **fields):

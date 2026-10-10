@@ -47,6 +47,13 @@ MILES = 1609.344  # definition
 BAND_Z = 1.28  # 80 % interval of a normal law, definition
 # Narrowest range shown, faster and slower side. Judgement, report 02 section 1.2 E.
 RANGE_FLOOR = {"5k": (0.03, 0.04), "10k": (0.035, 0.045), "half": (0.04, 0.06)}
+# How far the training supports a marathon, from not at all to fully. Judgement: each ramp is centred on the
+# threshold it replaced (30 km a week, a run of 25 km within eight weeks), so that one run growing a day older
+# no longer moves the range all at once.
+READY_WEEKLY_KM = (20.0, 40.0)
+READY_LONG_KM = (20.0, 30.0)
+READY_LONG_DAYS = (28.0, 84.0)
+SLOW_SKEW = (2.5, 1.5)  # slow side of the marathon range, training not supporting it and supporting it
 
 
 def endurance_ratio(duration_s: float, gamma: float) -> float:
@@ -64,6 +71,15 @@ def race_time(level: float, distance_m: float, gamma: float) -> float:
     for _ in range(50):
         duration = distance_m / (speed_1h * endurance_ratio(duration, gamma))
     return float(duration)
+
+
+def ramp(value: float, low: float, high: float) -> float:
+    return float(np.clip((value - low) / (high - low), 0.0, 1.0))
+
+
+def long_run_support(runs: list[tuple[int, float]]) -> float:
+    """How far the long runs still carry a marathon, from 0 to 1. runs: (days ago, km)."""
+    return max((ramp(km, *READY_LONG_KM) * (1 - ramp(days, *READY_LONG_DAYS)) for days, km in runs), default=0.0)
 
 
 def official_distance(distance_m: float) -> float:
@@ -341,6 +357,7 @@ class MarathonEstimate:
     high: float
     supported: bool
     parts: dict[str, float]
+    readiness: float = 1.0  # how far the training supports the distance, from 0 to 1
 
 
 def marathon(
@@ -350,10 +367,13 @@ def marathon(
     gamma_personal: bool,
     weekly_km: float,
     training_pace: float | None,
-    longest_run_km: float,
+    long_run: float,
     sd_slow: float | None = None,
 ) -> MarathonEstimate:
-    """Blend the athlete's own curve with volume-aware population models, in log time."""
+    """
+    Blend the athlete's own curve with volume-aware population models, in log time. long_run: what
+    long_run_support makes of the recent long runs.
+    """
     own = race_time(level, 42195.0, gamma)
     half = race_time(level, 21097.5, gamma)
     parts = {"own": own, "vickers": vickers_marathon(21097.5, half, weekly_km)}
@@ -364,8 +384,8 @@ def marathon(
     total = sum(weights.values())
     log_time = sum(weights[k] * np.log(parts[k]) for k in parts) / total
     seconds = float(np.exp(log_time))
-    supported = bool(weekly_km >= 30 and longest_run_km >= 25)
+    readiness = min(ramp(weekly_km, *READY_WEEKLY_KM), long_run)
     fast = float(np.sqrt(sd**2 + 1 / total))
     slow = float(np.sqrt((sd if sd_slow is None else sd_slow) ** 2 + 1 / total))
-    low, high = interval(seconds, fast, slow, slow_skew=1.5 if supported else 2.5)
-    return MarathonEstimate(seconds, low, high, supported, parts)
+    low, high = interval(seconds, fast, slow, slow_skew=float(np.interp(readiness, (0.0, 1.0), SLOW_SKEW)))
+    return MarathonEstimate(seconds, low, high, readiness >= 0.5, parts, readiness)

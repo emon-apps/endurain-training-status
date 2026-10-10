@@ -413,12 +413,15 @@ def compute_status(
 
     def blend(day_level: predict.DayLevel, levels: predict.LevelHistory, day: date) -> predict.MarathonEstimate:
         """Marathon of a day, blended with the training volume of that day."""
+        km, training_pace, _ = comp.training_summary(day=day)
         return predict.marathon(
             day_level.level,
             day_level.sd,
             levels.gamma,
             levels.gamma_personal,
-            *comp.training_summary(day=day),
+            km,
+            training_pace,
+            comp.long_run_support(day),
             sd_slow=day_level.sd_slow,
         )
 
@@ -440,15 +443,13 @@ def compute_status(
             else:
                 seconds, low, high = predict.race_prediction(day_level, name, history)
             # The athlete cannot be worth less than a time they ran, so the range stops there on race day. Past
-            # that day a marathon only counts while the training still supports one.
-            ceilings = [
-                predict.proven_time(ran, then, day_level)
-                for then, ran in proven.get(name, [])
-                if then.day == day_level.day
-                or (then.day < day_level.day and (name != "marathon" or estimate.supported))
-            ]
+            # that day a marathon counts for as much as the training still supports one.
+            proofs = [(then, ran) for then, ran in proven.get(name, []) if then.day <= day_level.day]
+            ceilings = [predict.proven_time(ran, then, day_level) for then, ran in proofs]
             if ceilings:
-                high = min(high, *ceilings)
+                raced_today = any(then.day == day_level.day for then, _ in proofs)
+                hold = estimate.readiness if name == "marathon" and not raced_today else 1.0
+                high *= (min(high, *ceilings) / high) ** hold
                 seconds = min(seconds, high)
                 low = min(low, seconds)
             out[name] = {"seconds": seconds, "low": low, "high": high, "pace": pace(seconds, metres)}
