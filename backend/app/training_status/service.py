@@ -414,6 +414,8 @@ def compute_status(
     level_efforts = comp.efforts()
     history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"])
     current = history.days[-1]
+    # Past days are shown as they stood then, not redrawn with what later races taught.
+    known = predict.track_level_as_known(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"])
     weekly_km, _, longest_km = comp.training_summary()
 
     def blend(day_level: predict.DayLevel, levels: predict.LevelHistory, day: date) -> predict.MarathonEstimate:
@@ -426,6 +428,7 @@ def compute_status(
     # training cost that day). A race also shows each shorter standard distance at its average pace, since
     # that pace was held for longer.
     proven: dict[str, list[tuple[predict.DayLevel, float, float]]] = {}
+    ran: dict[int, dict[str, float]] = {}  # times run over the standard distances, by day
     for a in activities:
         if a.sport != "running" or a.is_race is not True or a.ignored or a.minutes <= 0 or a.day > today:
             continue
@@ -435,22 +438,31 @@ def compute_status(
             if metres <= raced:
                 cost = blend(then, history, a.day).cost if name == "marathon" else 0.0
                 proven.setdefault(name, []).append((then, a.minutes * 60 * metres / raced, cost))
+            if metres == raced:
+                ran.setdefault(then.day, {})[name] = a.minutes * 60
 
-    def predict_races(day_level: predict.DayLevel, estimate: predict.MarathonEstimate) -> dict:
+    def predict_races(
+        day_level: predict.DayLevel,
+        estimate: predict.MarathonEstimate,
+        levels: predict.LevelHistory = history,
+        aging: predict.DayLevel | None = None,
+    ) -> dict:
+        """aging: the same day in the one reading of the whole history, to age a race time from its day to this one."""
+        aging = aging or day_level
         out = {}
         for name, metres in predict.RACE_DISTANCES.items():
             if name == "marathon":
                 seconds, low, high = estimate.seconds, estimate.low, estimate.high
             else:
-                seconds, low, high = predict.race_prediction(day_level, name, history)
+                seconds, low, high = predict.race_prediction(day_level, name, levels)
             # The athlete cannot be worth less than a time they ran, so the range stops there on race day and
             # opens again little by little. For a marathon, also with what the training has lost for it since.
-            for then, ran, cost in proven.get(name, []):
+            for then, time_run, cost in proven.get(name, []):
                 if then.day > day_level.day:
                     continue
                 lacking = name == "marathon" and then.day < day_level.day
                 slack = max(0.0, estimate.cost - cost) if lacking else 0.0
-                ceiling = predict.proven_time(ran, then, day_level, slack, estimate.unsure if lacking else 0.0)
+                ceiling = predict.proven_time(time_run, then, aging, slack, estimate.unsure if lacking else 0.0)
                 # Not when the estimate is slower than that: later races have then shown the athlete below it.
                 if seconds <= ceiling * (1 + CEILING_TOLERANCE):
                     high = max(seconds, min(high, ceiling))
@@ -463,17 +475,16 @@ def compute_status(
     errors = []
     for a in activities:
         eve = a.day.toordinal() - 1
-        if a.sport != "running" or a.is_race is not True or a.distance <= 0 or eve <= first_ordinal:
+        if a.sport != "running" or a.is_race is not True or a.ignored or a.distance <= 0:
+            continue
+        if eve <= first_ordinal or a.day > today:
             continue
         distance = predict.official_distance(a.distance)
-        n = eve - first_ordinal + 1
-        before = predict.track_level(
-            [e for e in level_efforts if e.day <= eve], first_ordinal, eve, series["long"][:n], series["daily"][:n]
-        )
+        day_level, levels = known[eve - first_ordinal]
         if distance == predict.RACE_DISTANCES["marathon"]:
-            predicted = blend(before.days[-1], before, a.day - timedelta(days=1)).seconds
+            predicted = blend(day_level, levels, a.day - timedelta(days=1)).seconds
         else:
-            predicted = predict.race_time(before.days[-1].level, distance, before.gamma)
+            predicted = predict.race_time(day_level.level, distance, levels.gamma)
         errors.append(predicted / (a.minutes * 60) - 1)
     accuracy = {
         "races": len(errors),
@@ -481,16 +492,16 @@ def compute_status(
         "too_slow": sum(1 for e in errors if e > 0),
     }
 
-    # The marathon of a past day goes with the training of that day, as the card does today.
-    # Race days are shown on top of the weekly points, the range closing on the time that was run.
-    race_days = {then.day for proofs in proven.values() for then, _, _ in proofs}
-    shown = sorted({d.day for d in history.days[::history_step]} | race_days | {current.day})
+    # The marathon of a past day goes with the training of that day, as the card does today. Race days are
+    # shown on top of the regular points, with the time that was run.
+    shown = sorted({d.day for d in history.days[::history_step]} | set(ran) | {current.day})
     prediction_history = []
-    for day_level in (history.days[day - first_ordinal] for day in shown):
-        day = date.fromordinal(day_level.day)
-        past = blend(day_level, history, day)
-        entry: dict = {"day": day.isoformat(), "low": {}, "high": {}}
-        for name, race in predict_races(day_level, past).items():
+    for ordinal in shown:
+        day_level, levels = known[ordinal - first_ordinal]
+        day = date.fromordinal(ordinal)
+        past = blend(day_level, levels, day)
+        entry: dict = {"day": day.isoformat(), "low": {}, "high": {}, "ran": ran.get(ordinal, {})}
+        for name, race in predict_races(day_level, past, levels, history.days[ordinal - first_ordinal]).items():
             entry[name] = race["seconds"]
             entry["low"][name] = race["low"]
             entry["high"][name] = race["high"]
@@ -577,12 +588,14 @@ def compute_status(
             **{key: round(value, 1) for key, value in part.items()},
         }
 
-    def sustained_pace(level: float, minutes: int) -> float:
-        return 1000.0 / (float(np.exp(level)) * predict.endurance_ratio(minutes * 60.0, history.gamma))
+    def sustained_pace(level: float, minutes: int, levels: predict.LevelHistory = history) -> float:
+        return 1000.0 / (float(np.exp(level)) * predict.endurance_ratio(minutes * 60.0, levels.gamma))
 
-    def pace_range(day_level: predict.DayLevel, minutes: int) -> tuple[float, float]:
-        fast, slow = predict.profile_extras(day_level, minutes * 60.0, history)
-        pace_now = sustained_pace(day_level.level, minutes)
+    def pace_range(
+        day_level: predict.DayLevel, minutes: int, levels: predict.LevelHistory = history
+    ) -> tuple[float, float]:
+        fast, slow = predict.profile_extras(day_level, minutes * 60.0, levels)
+        pace_now = sustained_pace(day_level.level, minutes, levels)
         return predict.interval(pace_now, day_level.sd, day_level.sd_slow, fast, extra_slow=slow)
 
     sustained = {}
@@ -595,13 +608,13 @@ def compute_status(
             "hr": thresholds["lt2_hr"] - status.race_hr_offset(minutes),
         }
     sustained_history = []
-    for d in [*history.days[::history_step], current]:
-        low, high = pace_range(d, 60)
+    for d, levels in [*known[::history_step], known[-1]]:
+        low, high = pace_range(d, 60, levels)
         sustained_history.append(
             {
                 "day": date.fromordinal(d.day).isoformat(),
-                "30": sustained_pace(d.level, 30),
-                "60": sustained_pace(d.level, 60),
+                "30": sustained_pace(d.level, 30, levels),
+                "60": sustained_pace(d.level, 60, levels),
                 "60_low": low,
                 "60_high": high,
             }

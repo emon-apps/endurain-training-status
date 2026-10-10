@@ -322,6 +322,35 @@ def track_level(
     return LevelHistory(gamma, personal, days, gamma_sd)
 
 
+def track_level_as_known(
+    efforts: list[Effort],
+    first_day: int,
+    last_day: int,
+    chronic_load: np.ndarray | None = None,
+    daily_load: np.ndarray | None = None,
+) -> list[tuple[DayLevel, LevelHistory]]:
+    """
+    The level of each day as it stood that day, with the endurance coefficient the races run until then gave.
+    track_level reads the whole history with today's coefficient, which redraws the past after each race.
+    """
+    turns = sorted(
+        {e.day for e in efforts if e.race and e.confirmed and e.flat and e.points and first_day < e.day <= last_day}
+    )
+    out: list[tuple[DayLevel, LevelHistory]] = []
+    for start, end in zip([first_day, *turns], [*(day - 1 for day in turns), last_day], strict=True):
+        n = end - first_day + 1
+        levels = track_level(
+            [e for e in efforts if e.day <= end],
+            first_day,
+            end,
+            None if chronic_load is None else chronic_load[:n],
+            None if daily_load is None else daily_load[:n],
+        )
+        view = LevelHistory(levels.gamma, levels.gamma_personal, [], levels.gamma_sd)
+        out += [(day_level, view) for day_level in levels.days[start - first_day :]]
+    return out
+
+
 def profile_sd(duration_s: float, reference_s: float, gamma: float, gamma_sd: float) -> float:
     """
     What the uncertainty on the endurance coefficient adds to a prediction, in log time: nothing at the

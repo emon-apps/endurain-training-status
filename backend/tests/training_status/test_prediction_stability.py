@@ -162,6 +162,21 @@ def test_a_taper_does_not_close_the_fast_side():
         assert eve["low"][name] < eve[name] * 0.97
 
 
+def test_a_past_day_is_shown_as_it_stood_then():
+    """A later race teaches the endurance profile, which must not redraw what was shown before it."""
+    race_day = END - timedelta(days=100)
+    activities = marathon_build(race_day, slower=0.05)
+    points = {point["day"]: point for point in daily(activities)["predictions"]["history"]}
+    for day in (race_day - timedelta(days=40), race_day - timedelta(days=1), race_day + timedelta(days=20)):
+        card = daily(activities, day)["predictions"]["races"]
+        for name in RACES:
+            shown = points[day.isoformat()]
+            assert (shown[name], shown["low"][name], shown["high"][name]) == pytest.approx(
+                (card[name]["seconds"], card[name]["low"], card[name]["high"]), rel=1e-9
+            )
+    assert points[race_day.isoformat()]["ran"].keys() == {"marathon"}
+
+
 @frozen.needs_fixtures
 def test_nothing_moves_much_on_a_rest_day_of_the_real_history():
     inputs = frozen.load_status_inputs()

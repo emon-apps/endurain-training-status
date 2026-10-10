@@ -14,6 +14,8 @@ export interface ChartSeries {
   dashed?: boolean
   /** Leave the series out of the legend and tooltip (e.g. a band belonging to a line). */
   silent?: boolean
+  /** Dots only: few points that matter one by one, drawn larger and over the lines. */
+  strong?: boolean
 }
 
 const props = withDefaults(
@@ -400,9 +402,11 @@ const tooltip = computed(() => {
                 v-if="v !== null"
                 :cx="x(at(i))"
                 :cy="y(v)"
-                r="2.5"
+                :r="s.strong ? 4 : 2.5"
                 :fill="s.color"
-                fill-opacity="0.55"
+                :fill-opacity="s.strong ? 1 : 0.55"
+                :stroke="s.strong ? 'var(--background)' : undefined"
+                stroke-width="1.5"
               />
             </template>
           </g>

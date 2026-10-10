@@ -90,6 +90,14 @@ function history(data: TrainingStatus) {
         type: 'line' as const,
         values: points.map(value),
       },
+      {
+        key: 'ran',
+        label: t('trainingStatus.predictions.ran'),
+        color: 'var(--foreground)',
+        type: 'dots' as const,
+        values: points.map((p) => p.ran[selected.value] ?? null),
+        strong: true,
+      },
     ],
   }
 }
@@ -207,13 +215,15 @@ function averagePace(activity: ActivitySummary): string {
           </p>
           <p>
             {{
-              t('trainingStatus.predictions.marathonParts', {
-                own: formatRaceTime(data.predictions!.marathon.parts.own ?? 0),
-                vickers: formatRaceTime(data.predictions!.marathon.parts.vickers ?? 0),
-                tanda: data.predictions!.marathon.parts.tanda
-                  ? formatRaceTime(data.predictions!.marathon.parts.tanda)
-                  : '–',
-              })
+              t(
+                data.predictions!.marathon.cost > 0.005
+                  ? 'trainingStatus.predictions.marathonUnready'
+                  : 'trainingStatus.predictions.marathonReady',
+                {
+                  own: formatRaceTime(data.predictions!.marathon.parts.own ?? 0),
+                  cost: Math.round(data.predictions!.marathon.cost * 100),
+                },
+              )
             }}
           </p>
         </MoreInfo>

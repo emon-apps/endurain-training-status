@@ -189,6 +189,7 @@ class PredictionPoint(BaseModel):
     day: datetime_date
     low: dict[RaceKey, float]
     high: dict[RaceKey, float]
+    ran: dict[RaceKey, float] = Field(default_factory=dict, description="Times run in confirmed races that day")
     five_km: float = Field(alias="5k")
     ten_km: float = Field(alias="10k")
     half: float

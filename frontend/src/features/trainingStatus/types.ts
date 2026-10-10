@@ -73,6 +73,8 @@ export interface PredictionPoint {
   day: string
   low: Record<RaceKey, number>
   high: Record<RaceKey, number>
+  /** Times run in confirmed races that day. */
+  ran: Partial<Record<RaceKey, number>>
   '5k': number
   '10k': number
   half: number
@@ -261,6 +263,10 @@ export interface TrainingStatus {
     races: Record<RaceKey, RacePrediction>
     marathon: {
       supported: boolean
+      /** How far the training supports a marathon, from 0 to 1. */
+      readiness: number
+      /** Share of the time the lack of marathon training adds to the athlete's own curve. */
+      cost: number
       parts: Record<string, number>
       weekly_km: number
       longest_run_km: number
