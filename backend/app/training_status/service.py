@@ -427,13 +427,17 @@ def compute_status(
 
     marathon = blend(current, history, today)
 
-    # Times the athlete ran in confirmed races over the standard distances: (day level of the race, seconds).
-    names = {metres: name for name, metres in predict.RACE_DISTANCES.items()}
+    # Times the athlete showed in confirmed races: (day level of the race, seconds). A race also shows each
+    # shorter standard distance at its average pace, since that pace was held for longer.
     proven: dict[str, list[tuple[predict.DayLevel, float]]] = {}
     for a in activities:
-        name = names.get(predict.official_distance(a.distance))
-        if a.sport == "running" and a.is_race is True and name and a.minutes > 0 and a.day <= today:
-            proven.setdefault(name, []).append((history.days[a.day.toordinal() - first_ordinal], a.minutes * 60))
+        if a.sport != "running" or a.is_race is not True or a.minutes <= 0 or a.day > today:
+            continue
+        raced = predict.official_distance(a.distance)
+        then = history.days[a.day.toordinal() - first_ordinal]
+        for name, metres in predict.RACE_DISTANCES.items():
+            if metres <= raced:
+                proven.setdefault(name, []).append((then, a.minutes * 60 * metres / raced))
 
     def predict_races(day_level: predict.DayLevel, estimate: predict.MarathonEstimate) -> dict:
         out = {}

@@ -214,3 +214,5 @@ def test_the_range_stops_at_the_time_run_on_race_day():
     later = next(point for day, point in sorted(points.items()) if day > race_day.isoformat())
     assert later["high"]["10k"] > RACE_SECONDS
     assert shown(activities, race_day)["predictions"]["races"]["10k"]["high"] == RACE_SECONDS
+    # the pace of the 10 km was held for twice as long as a 5 km takes
+    assert on_the_day["low"]["5k"] < on_the_day["5k"] <= on_the_day["high"]["5k"] <= RACE_SECONDS / 2
