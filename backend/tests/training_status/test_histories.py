@@ -102,7 +102,7 @@ def test_the_range_widens_on_the_slow_side_during_a_stop(stopped):
     before = shown(activities, stop)["predictions"]["races"]["10k"]
     after = shown(activities, stop + timedelta(days=21))["predictions"]["races"]["10k"]
     assert after["high"] / after["seconds"] > before["high"] / before["seconds"]
-    assert after["low"] < RACE_SECONDS < after["high"]
+    assert RACE_SECONDS < after["seconds"] < after["high"]
 
 
 def test_the_level_stops_falling_once_training_resumes(stopped):

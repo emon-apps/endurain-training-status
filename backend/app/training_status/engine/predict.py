@@ -48,6 +48,9 @@ REDUCED_CAP = 0.04
 # not close the fast side in a day.
 FAST_HOLD_SHARE = (0.8, 1.0)
 BAND_Z = 1.28  # 80 % interval of a normal law, definition
+# The range shown is the likely one: half of the races fall inside it. Asked by the user on 2026-10-11, who found
+# the 80 % one too wide to be of use.
+SHOWN_Z = 0.674
 # Narrowest range shown, faster and slower side. Judgement, report 02 section 1.2 E.
 # Days after a race over which the spread of race days comes back around the time that was run. Judgement.
 RACE_MEMORY_DAYS = 14
@@ -377,16 +380,24 @@ def interval(
     return seconds * low, seconds * high
 
 
-def proven_time(seconds: float, then: DayLevel, now: DayLevel, slack: float = 0.0, spread: float = 0.0) -> float:
+def shown_range(seconds: float, low: float, high: float) -> tuple[float, float]:
+    """The likely range inside an 80 % one. A bound resting on the estimate stays on it."""
+    share = SHOWN_Z / BAND_Z
+    return seconds * (low / seconds) ** share, seconds * (high / seconds) ** share
+
+
+def proven_time(
+    seconds: float, then: DayLevel, now: DayLevel, slack: float = 0.0, spread: float = 0.0, z: float = BAND_Z
+) -> float:
     """
     Slowest time the athlete may be worth over a distance raced in `seconds`. On the day of the race it is that
     very time: what was run cannot be out of reach. Over the next days the spread of race days comes back
     around it, then detraining and drift may have cost something. slack, spread: what else may have been lost
-    since, as a share and as a standard deviation.
+    since, as a share and as a standard deviation. z: width of the range it bounds.
     """
     again = MODEL_SD**2 * ramp(now.day - then.day, 0, RACE_MEMORY_DAYS)
     variance = again + now.aged - then.aged + spread**2
-    return seconds * float(np.exp(now.declined - then.declined + slack + BAND_Z * np.sqrt(variance)))
+    return seconds * float(np.exp(now.declined - then.declined + slack + z * np.sqrt(variance)))
 
 
 def reference_duration(day_level: DayLevel, gamma: float) -> float:

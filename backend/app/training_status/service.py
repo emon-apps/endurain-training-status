@@ -455,6 +455,7 @@ def compute_status(
                 seconds, low, high = estimate.seconds, estimate.low, estimate.high
             else:
                 seconds, low, high = predict.race_prediction(day_level, name, levels)
+            low, high = predict.shown_range(seconds, low, high)
             # The athlete cannot be worth less than a time they ran, so the range stops there on race day and
             # opens again little by little. For a marathon, also with what the training has lost for it since.
             for then, time_run, cost in proven.get(name, []):
@@ -462,7 +463,8 @@ def compute_status(
                     continue
                 lacking = name == "marathon" and then.day < day_level.day
                 slack = max(0.0, estimate.cost - cost) if lacking else 0.0
-                ceiling = predict.proven_time(time_run, then, aging, slack, estimate.unsure if lacking else 0.0)
+                spread = estimate.unsure if lacking else 0.0
+                ceiling = predict.proven_time(time_run, then, aging, slack, spread, predict.SHOWN_Z)
                 # Not when the estimate is slower than that: later races have then shown the athlete below it.
                 if seconds <= ceiling * (1 + CEILING_TOLERANCE):
                     high = max(seconds, min(high, ceiling))
@@ -596,7 +598,9 @@ def compute_status(
     ) -> tuple[float, float]:
         fast, slow = predict.profile_extras(day_level, minutes * 60.0, levels)
         pace_now = sustained_pace(day_level.level, minutes, levels)
-        return predict.interval(pace_now, day_level.sd, day_level.sd_slow, fast, extra_slow=slow)
+        return predict.shown_range(
+            pace_now, *predict.interval(pace_now, day_level.sd, day_level.sd_slow, fast, extra_slow=slow)
+        )
 
     sustained = {}
     for minutes in (30, 60):
