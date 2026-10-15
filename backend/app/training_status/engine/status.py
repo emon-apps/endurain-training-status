@@ -332,6 +332,19 @@ class StatusComputation:
             self._models[key] = fit(blocks, self.athlete(anchor))
         return self._models[key]
 
+    def paced(self, a: Activity) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+        """Grade-adjusted speeds of a run, seconds at each, and the heart rate reserve they would normally take."""
+        model = self.model(a.day)
+        if model is None or not a.gap_seconds:
+            return None
+        speeds = np.array(list(a.gap_seconds.keys()), dtype=float) * 0.1
+        weights = np.array(list(a.gap_seconds.values()), dtype=float)
+        return speeds, weights, model.fraction(speeds, np.full(len(speeds), min(a.minutes / 2, 120)))
+
+    def reserve_at(self, a: Activity, hr: float) -> float:
+        athlete = self.athlete(a.day)
+        return (hr - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
+
     def compute_loads(self):
         rates: dict[str, list[tuple[date, float]]] = {}
         for a in self.activities:
@@ -344,12 +357,9 @@ class StatusComputation:
                 a.method = a.hr_source if covered > 0.97 and a.hr_source in ("strap", "optical") else "repaired"
                 rates.setdefault(a.sport, []).append((a.day, a.trimp / a.minutes if a.minutes else 0.0))
             else:
-                model = self.model(a.day)
-                gap_total = sum(a.gap_seconds.values())
-                if model and gap_total >= 0.7 * seconds:
-                    speeds = np.array(list(a.gap_seconds.keys()), dtype=float) * 0.1
-                    weights = np.array(list(a.gap_seconds.values()), dtype=float)
-                    fraction = model.fraction(speeds, np.full(len(speeds), min(a.minutes / 2, 120)))
+                paced = self.paced(a)
+                if paced and sum(a.gap_seconds.values()) >= 0.7 * seconds:
+                    _, weights, fraction = paced
                     rate = float((load_model.trimp_rate(fraction, self.sex) * weights).sum() / weights.sum())
                     a.trimp, a.method = rate * a.minutes, "pace"
                 else:
@@ -527,15 +537,24 @@ class StatusComputation:
         """One activity's easy and sustained load, and what it ran faster than the 30-minute speed."""
         seconds_fast, metres = fast_work(a.fast_seconds, critical_speed)
         part = {"low": 0.0, "high": 0.0, "fast_seconds": seconds_fast, "fast_metres": metres}
-        if not a.hr_seconds:
-            part["low"] = a.trimp
-            return part
         low = self.easy_load(a, thresholds["lt1_hr"])
+        if not a.hr_seconds:
+            part["low"], part["high"] = low, a.trimp - low
+            return part
         measured = trimp_from_histogram(a.hr_seconds, self.athlete(a.day))
         part["low"], part["high"] = low, measured - low
         return part
 
     def easy_load(self, a: Activity, easy_hr: float) -> float:
+        if not a.hr_seconds:
+            # Without heart rate, the pace says how much of the load was easy.
+            paced = self.paced(a) if a.method == "pace" else None
+            if paced is None:
+                return a.trimp
+            _, weights, fraction = paced
+            rate = load_model.trimp_rate(fraction, self.sex) * weights
+            easy = rate[fraction <= self.reserve_at(a, easy_hr)].sum()
+            return a.trimp * float(easy / rate.sum()) if rate.sum() else a.trimp
         return trimp_from_histogram({b: sec for b, sec in a.hr_seconds.items() if b <= easy_hr}, self.athlete(a.day))
 
     def balance(self, thresholds: dict, level: float | None, gamma: float, days: int = BALANCE_DAYS) -> dict:
@@ -567,7 +586,7 @@ class StatusComputation:
             loads["low"] += part["low"]
             loads["high"] += part["high"]
             for k, shift in enumerate((-EASY_HR_MARGIN, EASY_HR_MARGIN)):
-                easy_range[k] += self.easy_load(a, easy_hr + shift) if a.hr_seconds else a.trimp
+                easy_range[k] += self.easy_load(a, easy_hr + shift)
             # Sessions are runs. The segments of one multisport file make one session.
             if a.sport == "running":
                 session = runs.setdefault(a.source or a.activity_id, dict.fromkeys(("low", "high", "fast_metres"), 0.0))
@@ -638,11 +657,21 @@ class StatusComputation:
         zones = np.zeros(3)
         sessions = {"easy": 0, "threshold": 0, "hard": 0}
         for a in self.activities:
-            if not (start < a.day <= self.today) or a.sport not in ENDURANCE_SPORTS or not a.hr_seconds:
+            if not (start < a.day <= self.today) or a.sport not in ENDURANCE_SPORTS:
                 continue
-            total = sum(a.hr_seconds.values())
-            z3 = sum(s for b, s in a.hr_seconds.items() if b > thresholds["lt2_hr"])
-            z2 = sum(s for b, s in a.hr_seconds.items() if thresholds["lt1_hr"] < b <= thresholds["lt2_hr"])
+            paced = self.paced(a) if not a.hr_seconds and a.method == "pace" else None
+            if paced is not None:
+                speeds, weights, fraction = paced
+                total = int(weights.sum())
+                above = fraction > self.reserve_at(a, thresholds["lt2_hr"])
+                z3 = int(weights[above].sum())
+                z2 = int(weights[~above & (fraction > self.reserve_at(a, thresholds["lt1_hr"]))].sum())
+            elif a.hr_seconds:
+                total = sum(a.hr_seconds.values())
+                z3 = sum(s for b, s in a.hr_seconds.items() if b > thresholds["lt2_hr"])
+                z2 = sum(s for b, s in a.hr_seconds.items() if thresholds["lt1_hr"] < b <= thresholds["lt2_hr"])
+            else:
+                continue
             if a.sport == "running" and thresholds["lt2_speed"] and a.gap_seconds:
                 fast = sum(s for b, s in a.gap_seconds.items() if b * 0.1 > thresholds["lt2_speed"])
                 if fast > z3:

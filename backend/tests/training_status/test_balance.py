@@ -195,3 +195,21 @@ def test_fast_work_has_no_usual_value_on_a_short_history():
 def test_no_level_no_fast_figure():
     fast = balance_of(steady_history(), level=None)["parts"]["fast"]
     assert fast == {"minutes": None, "usual_minutes": None, "plain_minutes": None, "usual_weeks": None}
+
+
+def test_a_run_without_heart_rate_splits_its_load_by_pace():
+    # Heart rate rises 30 bpm per m/s, so 3.0 m/s is easy and 4.2 m/s is well above 150.
+    blocks = [[10.0, 2.8, 130.0, None], [30.0, 3.8, 160.0, None], [50.0, 3.3, 145.0, None], [40.0, 2.8, 130.0, None]]
+    history = steady_history(blocks=blocks)[:-1]
+    tempo = activity(
+        TODAY, 9999, hr_source="none", hr_score=0.0, hr_seconds={}, gap_seconds={30: 1800, 42: 1200}
+    )
+    comp = status.StatusComputation([*history, tempo], [], HR_MAX, "male", TODAY, easy_hr=150)
+    comp.compute_loads()
+    assert tempo.method == "pace"
+    thresholds = comp.thresholds(LEVEL)
+    part = comp.split(tempo, thresholds, None)
+    assert part["low"] > 0 and part["high"] > 0
+    assert part["low"] + part["high"] == pytest.approx(tempo.trimp)
+    zones = comp.intensity(thresholds, 1)["seconds"]
+    assert zones[1] + zones[2] >= 1200
