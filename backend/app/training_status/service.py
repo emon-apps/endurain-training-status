@@ -749,6 +749,19 @@ def compute_status(
     return body, summaries, context
 
 
+def refresh_all() -> None:
+    """Analyse new activities and prepare the status of every user, so the page is ready when opened."""
+    with SessionLocal() as db:
+        user_ids = list(db.execute(select(activity_models.Activity.user_id).distinct()).scalars())
+    for user_id in user_ids:
+        analyse_pending(user_id)
+        try:
+            with SessionLocal() as db:
+                get_status(user_id, db)
+        except Exception as err:
+            core_logger.print_to_log(f"Training status: status of user {user_id} not prepared: {err}", "warning")
+
+
 def get_status(user_id: int, db: Session) -> dict:
     analysed = db.execute(
         select(func.count(), func.max(ts_models.TrainingStatusActivity.analysed_at)).where(

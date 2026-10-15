@@ -12,6 +12,7 @@ import garmin.activity_utils as garmin_activity_utils
 import garmin.health_utils as garmin_health_utils
 import strava.activity_utils as strava_activity_utils
 import strava.utils as strava_utils
+import training_status.service as ts_service
 
 scheduler = AsyncIOScheduler()
 
@@ -118,6 +119,14 @@ def start_scheduler() -> None:
         5,
         [],
         "evict expired pending MFA login entries",
+    )
+
+    add_scheduler_job(
+        ts_service.refresh_all,
+        "interval",
+        15,
+        [],
+        "analyse new activities for the training status",
     )
 
     add_scheduler_job(
