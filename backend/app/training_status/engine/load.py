@@ -15,7 +15,7 @@ MIN_HR_SCORE = 0.6
 UNCERTAINTY = {"strap": 0.05, "optical": 0.12, "repaired": 0.12, "pace": 0.20, "typical": 0.40}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Athlete:
     hr_max: float
     hr_rest: float

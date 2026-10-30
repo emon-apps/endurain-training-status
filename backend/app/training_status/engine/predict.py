@@ -87,7 +87,10 @@ def race_time(level: float, distance_m: float, gamma: float) -> float:
 
 
 def ramp(value: float, low: float, high: float) -> float:
-    return float(np.clip((value - low) / (high - low), 0.0, 1.0))
+    x = float((value - low) / (high - low))
+    if x != x:
+        return x
+    return min(1.0, max(0.0, x))
 
 
 def long_run_support(runs: list[tuple[int, float]]) -> float:

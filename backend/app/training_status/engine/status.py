@@ -309,10 +309,13 @@ class StatusComputation:
         self.n_days = (today - self.first_day).days + 1
         self.activity_days = [a.day for a in self.activities]
         self._models: dict[int, HrSpeedModel | None] = {}
+        self._athletes: dict[date, Athlete] = {}
 
     def athlete(self, day: date) -> Athlete:
-        hr_rest = rolling_median(self.resting, day + timedelta(days=1), 28) or self.hr_rest_fallback
-        return Athlete(hr_max=self.hr_max, hr_rest=hr_rest, sex=self.sex)
+        if day not in self._athletes:
+            hr_rest = rolling_median(self.resting, day + timedelta(days=1), 28) or self.hr_rest_fallback
+            self._athletes[day] = Athlete(hr_max=self.hr_max, hr_rest=hr_rest, sex=self.sex)
+        return self._athletes[day]
 
     def index(self, day: date) -> int:
         return (day - self.first_day).days
@@ -475,7 +478,9 @@ class StatusComputation:
     def marathon_training(self, day: date | None = None) -> tuple[float, float]:
         """Weekly distance and long-run support before a day (today by default), as the marathon reads them."""
         end = day or self.today
-        before = [a for a in self.activities if a.sport == "running" and a.day <= end]
+        # Older runs weigh nothing in either measure.
+        start = end - timedelta(days=max(predict.READY_LONG_DAYS[1], predict.VOLUME_DAYS[1]))
+        before = [a for a in self.activities if a.sport == "running" and start <= a.day <= end]
         runs = [((end - a.day).days, a.distance / 1000) for a in before]
         return predict.weekly_volume(runs), predict.long_run_support(runs)
 

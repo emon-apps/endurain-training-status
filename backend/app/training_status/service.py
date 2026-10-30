@@ -75,6 +75,7 @@ _lock = threading.Lock()
 _cache: dict[int, tuple[tuple, dict]] = {}
 _summaries: dict[int, dict[int, dict]] = {}
 _context: dict[int, dict] = {}
+_building: dict[int, threading.Lock] = {}
 
 
 def hr_max_for(user: users_models.Users) -> tuple[float, str]:
@@ -799,11 +800,15 @@ def get_status(user_id: int, db: Session) -> dict:
     user = db.get(users_models.Users, user_id)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     key = (tuple(analysed), nights, ratings, races, date.today(), user_id in _running, profile)
-    cached = _cache.get(user_id)
-    if cached and cached[0] == key and not pending_ids(user_id, db):
-        return cached[1]
-    result = build_status(user_id, db)
-    _cache[user_id] = (key, result)
+    with _lock:
+        building = _building.setdefault(user_id, threading.Lock())
+    # The page and the scheduler may ask at the same time: build once, the other waits for it.
+    with building:
+        cached = _cache.get(user_id)
+        if cached and cached[0] == key and not pending_ids(user_id, db):
+            return cached[1]
+        result = build_status(user_id, db)
+        _cache[user_id] = (key, result)
     return result
 
 

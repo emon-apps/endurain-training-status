@@ -124,7 +124,7 @@ def start_scheduler() -> None:
     add_scheduler_job(
         ts_service.refresh_all,
         "interval",
-        15,
+        1,
         [],
         "analyse new activities for the training status",
     )
