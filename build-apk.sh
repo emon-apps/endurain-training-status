@@ -3,8 +3,12 @@
 # APK and signs it. Everything runs in Docker; the result is
 # dist/endurain-<version>.apk
 #
-#   ./build-apk.sh              full build
-#   ./build-apk.sh --skip-web   reuse web/dist as it is
+#   ./build-apk.sh                package web/dist if it exists, build it otherwise
+#   ./build-apk.sh --rebuild-web  run the web build again first
+#   ./build-apk.sh --skip-web     never touch web/, fail if web/dist is missing
+#
+# An existing node_modules is never deleted: `npm ci` only runs where there is
+# none (or, at the root, when the lock file is newer than the installed tree).
 #
 # Environment:
 #   ENDURAIN_FRONTEND      upstream Endurain frontend sources, read by the web
@@ -25,10 +29,11 @@ NPM_CACHE=${ENDURAIN_NPM_CACHE:-endurain-android-npm}
 LOCK=${ENDURAIN_BUILD_LOCK:-}
 KEY_ALIAS=endurain
 
-SKIP_WEB=0
+WEB=auto
 for arg in "$@"; do
   case "$arg" in
-    --skip-web) SKIP_WEB=1 ;;
+    --skip-web) WEB=skip ;;
+    --rebuild-web) WEB=build ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -58,17 +63,26 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   heavy docker build -t "$IMAGE" docker/
 fi
 
-if [ "$SKIP_WEB" = 0 ] && [ -f web/package.json ]; then
+if [ "$WEB" = auto ]; then
+  if [ -f web/dist/index.html ]; then WEB=skip; else WEB=build; fi
+fi
+if [ "$WEB" = build ]; then
   step "Building the web app"
   [ -d "$FRONTEND" ] || { echo "Endurain frontend not found at $FRONTEND (set ENDURAIN_FRONTEND)" >&2; exit 1; }
   EXTRA_MOUNTS=(-v "$(cd "$FRONTEND" && pwd)":/upstream-frontend:ro -e ENDURAIN_FRONTEND=/upstream-frontend)
-  heavy in_image sh -c 'cd web && npm ci --no-audit --no-fund && npm run build'
+  heavy in_image sh -c 'cd web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build'
   EXTRA_MOUNTS=()
+else
+  step "Using the existing web/dist"
 fi
 [ -f web/dist/index.html ] || { echo "web/dist/index.html is missing: nothing to package" >&2; exit 1; }
 
 step "Syncing the web build into the Android project"
-heavy in_image sh -c 'npm ci --no-audit --no-fund && npx cap sync android'
+heavy in_image sh -c '
+  if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    npm ci --no-audit --no-fund
+  fi
+  npx cap sync android'
 
 step "Building the release APK"
 heavy in_image sh -c 'cd android && ./gradlew --no-daemon assembleRelease'

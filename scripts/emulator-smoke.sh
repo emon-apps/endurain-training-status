@@ -19,10 +19,12 @@ docker run --rm --device /dev/kvm --memory 5g --cpus 3 \
   -v "$APK":/app.apk:ro -v "$OUT":/out -e OUT_UID="$(id -u):$(id -g)" \
   "$IMAGE" bash -c '
     set -e
+    export ANDROID_AVD_HOME=/tmp/avd
+    mkdir -p "$ANDROID_AVD_HOME"
     echo no | avdmanager create avd -n smoke -k "$SYSTEM_IMAGE" -d pixel_6 --force >/dev/null
     emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
       -gpu swiftshader_indirect -memory 2048 -cores 2 >/out/emulator.log 2>&1 &
-    adb wait-for-device
+    timeout 120 adb wait-for-device || { echo "emulator did not start"; tail -n 20 /out/emulator.log; exit 1; }
     for i in $(seq 1 180); do
       [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ] && break
       sleep 2

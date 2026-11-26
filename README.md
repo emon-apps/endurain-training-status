@@ -51,16 +51,22 @@ This:
 
 1. builds the image `endurain-android-build:1` from `docker/Dockerfile` if it
    does not exist yet (about 2 GB, downloaded once);
-2. builds the web app (`cd web && npm ci && npm run build`);
-3. runs `npm ci` and `npx cap sync android`;
+2. takes `web/dist` as it is if it exists, and builds the web app otherwise
+   (`npm ci` when `web/node_modules` is missing, then `npm run build`);
+3. runs `npm ci` at the root when needed and `npx cap sync android`;
 4. runs `./gradlew assembleRelease`;
 5. aligns the APK and signs it (APK signature schemes v2 and v3);
 6. leaves the result in `dist/endurain-<version>.apk` and prints its SHA-256.
 
-`./build-apk.sh --skip-web` reuses the existing `web/dist`. Gradle and npm
-downloads are kept in the Docker volumes `endurain-android-gradle` and
-`endurain-android-npm`, so later builds are quick. Gradle is limited to a 2 GB
-heap and two workers.
+`./build-apk.sh --rebuild-web` runs the web build again before packaging;
+`--skip-web` never touches `web/`. The script never deletes an existing
+`node_modules`: see the note at the top of the Build section of
+`web/README.md` (the web dependencies were assembled without the npm registry
+on 2026-11-26, and how to put them back).
+
+Gradle and npm downloads are kept in the Docker volumes
+`endurain-android-gradle` and `endurain-android-npm`, so later builds are
+quick. Gradle is limited to a 2 GB heap and two workers.
 
 The version comes from `version` in the root `package.json`
 (`versionCode = major*10000 + minor*100 + patch`). Raise it before each
