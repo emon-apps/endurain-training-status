@@ -1,0 +1,52 @@
+{
+  "setup": {
+    "title": "Connect to your server",
+    "intro": "Enter the address of your Endurain server. The app keeps a copy of what it has shown, so it also works away from the server.",
+    "label": "Server address",
+    "placeholder": "https://endurain.example.org",
+    "connect": "Connect",
+    "checking": "Checking…",
+    "invalid": "This address is not valid.",
+    "unreachable": "No answer from this address. Check it, and that the phone can reach the server (Wi-Fi, VPN).",
+    "notEndurain": "A server answered, but it does not look like Endurain.",
+    "httpHint": "Addresses starting with http:// are accepted (local network or VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "data from {date}",
+    "noData": "nothing saved yet",
+    "synced": "Synced {date}",
+    "syncing": "Syncing…",
+    "pending": "no change pending | 1 change pending | {count} changes pending",
+    "preparing": "Saving for offline use {done}/{total}",
+    "refresh": "Refresh",
+    "notifications": "Notifications",
+    "pull": "Pull to refresh",
+    "release": "Release to refresh"
+  },
+  "needsServer": "This needs the server. Try again when it is reachable.",
+  "needsServerPage": "Offline: changes on this page need the server.",
+  "queued": "Saved on the phone. It will be sent when the server is reachable.",
+  "sent": "Pending changes were sent to the server.",
+  "dropped": "The server refused a pending change; it was discarded. | The server refused {count} pending changes; they were discarded.",
+  "stillOffline": "The server is still out of reach.",
+  "app": {
+    "title": "Application",
+    "server": "Server",
+    "lastSync": "Last sync",
+    "never": "never",
+    "stored": "Saved on the phone",
+    "storedValue": "{count} answers, {size}",
+    "syncNow": "Sync now",
+    "prepare": "Save for offline use",
+    "changeServer": "Change server",
+    "changeServerConfirm": "Change server? You will be signed out and the data saved on the phone will be removed.",
+    "clearCache": "Clear saved data",
+    "clearCacheConfirm": "Remove the data saved on the phone? It will be downloaded again from the server.",
+    "licence": "Free software, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Change"
+  }
+}

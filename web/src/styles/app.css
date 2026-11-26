@@ -1,0 +1,104 @@
+@import '../../upstream/src/assets/main.css';
+
+/* class names used by the upstream sources and by this layer */
+@source '../../upstream/src';
+@source '../';
+
+/* ---- mobile shell ------------------------------------------------------ */
+
+html,
+body {
+  /* clip, not hidden: hidden would turn body into a scroll box and unpin the sticky bars */
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* comfortable touch targets on the controls upstream sizes for a mouse */
+@media (pointer: coarse) {
+  /* small toggles keep their drawn size; their row is the touch target */
+  button:not([role='switch']):not([role='checkbox']):not([role='radio']):not([role='slider']),
+  [role='button'],
+  [role='tab'],
+  [role='menuitem'],
+  select,
+  summary {
+    min-height: 44px;
+  }
+
+  button:not([role='switch']):not([role='checkbox']):not([role='radio']):not([role='slider']):not(
+      [class*='w-full']
+    ),
+  [role='button'] {
+    min-width: 44px;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea {
+    min-height: 44px;
+    /* below 16px Android zooms the page on focus */
+    font-size: 16px;
+  }
+}
+
+/* wide content scrolls inside its card, never the page */
+main table {
+  max-width: 100%;
+}
+
+main canvas {
+  max-width: 100%;
+}
+
+.leaflet-container {
+  max-width: 100%;
+  /* offline the tiles are missing: keep a calm background behind the track */
+  background: var(--muted);
+}
+
+/* page transitions */
+.page-enter-active {
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active {
+    transition: none;
+  }
+
+  .page-enter-from {
+    opacity: 1;
+    transform: none;
+  }
+
+  .sync-spin {
+    animation: none !important;
+  }
+}
+
+.sync-spin {
+  animation: sync-spin 1s linear infinite;
+}
+
+@keyframes sync-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* routes that only make sense with the server */
+.needs-server-page :is(button, input, select, textarea, [role='switch'], [role='combobox']) {
+  opacity: 0.5;
+  pointer-events: none;
+}

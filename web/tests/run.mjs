@@ -1,0 +1,266 @@
+// End-to-end checks at phone size against tests/mock-server.mjs.
+// Run inside the Playwright image, see README ("Checks").
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright-core')
+
+const BASE = 'http://localhost:4180'
+const SHOTS = new URL('../screenshots/', import.meta.url).pathname
+mkdirSync(SHOTS, { recursive: true })
+
+const results = []
+let failed = false
+
+async function check(name, fn) {
+  const started = Date.now()
+  try {
+    await fn()
+    results.push(`ok    ${name} (${Date.now() - started} ms)`)
+  } catch (error) {
+    failed = true
+    results.push(`FAIL  ${name}: ${String(error.message ?? error).split('\n')[0]}`)
+  }
+}
+
+const setMode = (mode) => fetch(`${BASE}/__mock/mode?m=${mode}`).then((r) => r.text())
+const mockLog = () => fetch(`${BASE}/__mock/log`).then((r) => r.json())
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const server = spawn(process.execPath, [new URL('./mock-server.mjs', import.meta.url).pathname], {
+  stdio: 'inherit',
+  env: { ...process.env, PORT: '4180' },
+})
+await sleep(800)
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+})
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: 'fr-FR',
+  timezoneId: 'Europe/Paris',
+  colorScheme: 'light',
+})
+const page = await context.newPage()
+const consoleErrors = []
+page.on('pageerror', (error) => consoleErrors.push(String(error)))
+page.on('console', (message) => {
+  if (message.type() === 'error' && !/Failed to load resource|net::ERR/.test(message.text())) {
+    consoleErrors.push(message.text().slice(0, 300))
+  }
+})
+
+const shot = (name) => page.screenshot({ path: `${SHOTS}${name}.png` })
+const text = (value) => page.getByText(value, { exact: false }).first()
+
+// upstream's ErrorBoundary replaces a crashed page with an alert block
+async function pageRendered(label) {
+  if ((await page.locator('main [role="alert"] h2').count()) > 0) {
+    throw new Error(`${label}: the page crashed (error boundary shown)`)
+  }
+}
+
+// on a page longer than the screen, both bars must stay on screen
+async function barsPinned(label) {
+  await page.evaluate(() => window.scrollTo(0, 300))
+  await sleep(200)
+  const boxes = await page.evaluate(() => {
+    const top = document.querySelector('header').getBoundingClientRect()
+    const bottom = document.querySelector('nav[aria-label]').getBoundingClientRect()
+    return { top: top.top, bottom: bottom.bottom, height: window.innerHeight, scrolled: window.scrollY }
+  })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  if (boxes.scrolled < 100) throw new Error(`${label}: page did not scroll, cannot check the bars`)
+  if (Math.abs(boxes.top) > 1 || Math.abs(boxes.bottom - boxes.height) > 1) {
+    throw new Error(`${label}: bars not pinned (${JSON.stringify(boxes)})`)
+  }
+}
+
+async function noSideScroll(label) {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth)
+  const viewport = page.viewportSize().width
+  if (width > viewport) throw new Error(`${label}: page is ${width}px wide in a ${viewport}px viewport`)
+}
+
+try {
+  await check('first launch asks for the server', async () => {
+    await page.goto(`${BASE}/index.html`)
+    await page.getByTestId('server-setup').waitFor({ timeout: 10_000 })
+    await shot('01-setup-light')
+    await page.locator('#server-address').fill('http://localhost:4199')
+    await page.locator('button[type=submit]').click()
+    await page.getByTestId('server-error').waitFor({ timeout: 15_000 })
+  })
+
+  await check('a valid server leads to the login screen', async () => {
+    await page.locator('#server-address').fill('localhost:4180/')
+    await page.locator('button[type=submit]').click()
+    await page.locator('#login-username').waitFor({ timeout: 20_000 })
+    await shot('02-login-light')
+  })
+
+  await check('login reaches home with activities', async () => {
+    await page.locator('#login-username').fill('Test')
+    await page.locator('#login-password').fill('secret')
+    await page.locator('button[type=submit]').click()
+    await text('Sortie du matin').waitFor({ timeout: 15_000 })
+    await noSideScroll('home')
+    await barsPinned('home')
+    await shot('03-home-online-light')
+  })
+
+  await check('activity detail renders online', async () => {
+    await text('Sortie du matin').click()
+    await page.waitForURL(/#\/activity\/103/, { timeout: 10_000 })
+    await page.locator('canvas').first().waitFor({ timeout: 15_000 })
+    await sleep(800)
+    await noSideScroll('activity')
+    await shot('04-activity-online-light')
+    await page.screenshot({ path: `${SHOTS}04b-activity-online-light-full.png`, fullPage: true })
+  })
+
+  await check('training status renders online', async () => {
+    await page.locator('nav a[href="#/training-status"]').click()
+    await page.waitForURL(/#\/training-status\/overview/, { timeout: 10_000 })
+    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await sleep(1500)
+    await pageRendered('training status online')
+    await noSideScroll('training status')
+    await shot('05-training-online-light')
+    await page.evaluate(() => window.scrollTo(0, 760))
+    await sleep(300)
+    await shot('05b-training-online-light-scrolled')
+    await page.evaluate(() => window.scrollTo(0, 0))
+  })
+
+  await check('prefetch finishes', async () => {
+    const started = Date.now()
+    for (;;) {
+      const log = await mockLog()
+      const warmed = log.some((entry) => entry.path === '/activities_streams/activity_id/101/all')
+      const busy = await page.getByTestId('prefetch-progress').count()
+      if (warmed && busy === 0) break
+      if (Date.now() - started > 60_000) throw new Error('prefetch did not reach activity 101')
+      await sleep(500)
+    }
+  })
+
+  // ---- server away: connection refused ------------------------------------
+  await check('offline (refused): home opens from the cache with the banner', async () => {
+    await setMode('refuse')
+    await page.goto(`${BASE}/index.html#/`)
+    await page.reload()
+    await text('Sortie du matin').waitFor({ timeout: 4000 })
+    await page.getByTestId('offline-banner').waitFor({ timeout: 8000 })
+    await shot('06-home-offline-light')
+  })
+
+  await check('offline: an activity that was only prefetched opens', async () => {
+    await text('Sortie longue').click()
+    await page.waitForURL(/#\/activity\/101/, { timeout: 5000 })
+    await page.locator('canvas').first().waitFor({ timeout: 8000 })
+    await sleep(800)
+    await shot('07-activity-offline-light')
+  })
+
+  await check('offline: training status opens', async () => {
+    await page.locator('nav a[href="#/training-status"]').click()
+    await page.waitForURL(/#\/training-status\/overview/, { timeout: 5000 })
+    await page.locator('main h2').first().waitFor({ timeout: 8000 })
+    await sleep(1200)
+    await pageRendered('training status offline')
+    await shot('08-training-offline-light')
+    await page.evaluate(() => window.scrollTo(0, 760))
+    await sleep(300)
+    await shot('08b-training-offline-light-scrolled')
+    await page.evaluate(() => window.scrollTo(0, 0))
+  })
+
+  // ---- server away: black hole (the real case off the LAN) -----------------
+  await check('offline (no answer): home shows within 2 s, banner follows', async () => {
+    await setMode('hang')
+    await page.goto(`${BASE}/index.html#/`)
+    await page.reload()
+    await text('Sortie du matin').waitFor({ timeout: 2000 })
+    await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+  })
+
+  // ---- offline edit, replayed later -----------------------------------------
+  await check('offline edit is queued, then replayed when the server is back', async () => {
+    await setMode('refuse')
+    const before = (await mockLog()).filter((entry) => entry.method === 'PUT').length
+    await page.goto(`${BASE}/index.html#/training-status/recovery`)
+    await page.reload()
+    await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+    const rating = page.locator('main .grid-cols-5 button').nth(2)
+    await rating.waitFor({ timeout: 8000 })
+    await rating.scrollIntoViewIfNeeded()
+    await rating.click()
+    await page.getByTestId('pending-count').waitFor({ timeout: 5000 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await shot('09-pending-offline-light')
+    if ((await mockLog()).filter((entry) => entry.method === 'PUT').length !== before) {
+      throw new Error('the edit reached the server while offline')
+    }
+    await setMode('ok')
+    await page.getByTestId('sync-button').click()
+    await page.getByTestId('pending-count').waitFor({ state: 'detached', timeout: 10_000 })
+    const puts = (await mockLog()).filter(
+      (entry) => entry.method === 'PUT' && entry.path === '/training_status/fatigue',
+    )
+    if (puts.length !== 1) throw new Error(`expected 1 replayed PUT, saw ${puts.length}`)
+    await sleep(600)
+    await shot('10-replayed-online-light')
+  })
+
+  // ---- dark theme and narrow screen -------------------------------------------
+  await check('dark theme follows the system', async () => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(`${BASE}/index.html#/`)
+    await page.reload()
+    await text('Sortie du matin').waitFor({ timeout: 8000 })
+    await sleep(800)
+    await shot('11-home-online-dark')
+    await page.locator('nav a[href="#/training-status"]').click()
+    await page.locator('main h2').first().waitFor({ timeout: 8000 })
+    await sleep(1500)
+    await pageRendered('training status dark')
+    await shot('12-training-online-dark')
+    await setMode('refuse')
+    await page.goto(`${BASE}/index.html#/activity/102`)
+    await page.reload()
+    await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+    await page.locator('canvas').first().waitFor({ timeout: 8000 })
+    await sleep(800)
+    await shot('13-activity-offline-dark')
+    await page.locator('nav a[href="#/menu"]').click()
+    await page.getByTestId('app-panel').waitFor({ timeout: 5000 })
+    await page.getByTestId('app-panel').scrollIntoViewIfNeeded()
+    await shot('14-menu-offline-dark')
+    await setMode('ok')
+  })
+
+  await check('no sideways scroll at 360 px', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    for (const route of ['#/', '#/activity/103', '#/training-status/overview', '#/health/dashboard', '#/gears', '#/menu']) {
+      await page.goto(`${BASE}/index.html${route}`)
+      await sleep(1200)
+      await pageRendered(route)
+      await noSideScroll(route)
+    }
+    await shot('15-menu-360-dark')
+  })
+} finally {
+  await browser.close()
+  server.kill()
+}
+
+console.log('\n' + results.join('\n'))
+if (consoleErrors.length) console.log('\npage errors:\n' + [...new Set(consoleErrors)].join('\n'))
+process.exit(failed ? 1 : 0)

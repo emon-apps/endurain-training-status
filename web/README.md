@@ -1,0 +1,156 @@
+# Endurain Android: web layer
+
+The page that runs inside the Capacitor webview. It is the upstream Endurain
+frontend (Vue 3, Vite, Tailwind, TanStack Query) with a thin mobile layer on top:
+
+- the server address is asked on first launch and kept on the phone;
+- login uses the backend's **mobile** mode (`X-Client-Type: mobile`): no cookie, no CSRF,
+  the refresh token is kept in Capacitor Preferences and sent as a Bearer token;
+- every JSON `GET` is kept in IndexedDB and served from there first
+  (stale-while-revalidate), so the app opens at once and works without the server;
+- a few simple edits made offline are queued and sent when the server is back;
+- a phone shell: top bar with sync state, bottom navigation, pull to refresh.
+
+Licence: AGPL-3.0-or-later, like Endurain.
+
+## Build
+
+```sh
+cd web
+npm ci
+npm run build        # -> web/dist/ (index.html + relative ./assets), the Capacitor webDir
+npm run type-check   # vue-tsc
+```
+
+`ENDURAIN_FRONTEND` points at the upstream frontend folder (the one holding `src/` and
+`package.json`). Default: `/home/pi/projects/endurain/frontend`.
+
+```sh
+ENDURAIN_FRONTEND=/home/pi/projects/endurain-next/frontend npm run build
+```
+
+On this machine node only exists in Docker; `scripts/dx.sh` wraps that
+(`scripts/dx.sh npm ci`, `scripts/dx.sh npm run build`). It mounts `web/` and the
+upstream frontend at their host paths and takes the shared build lock.
+
+> **`npm ci` has not been run yet.** On 2026-11-26 the npm registry kept timing out from
+> this machine, so `node_modules` was assembled by hand: the upstream frontend's installed
+> modules (Docker volume `endurain_fe_modules`) plus `npm install --offline` for Capacitor
+> and idb-keyval out of the cache in `/tmp/claude-1000/npm-cache`. `package-lock.json` is
+> upstream's lock file rewritten by that install. `npm ci` deletes `node_modules` first: with
+> a registry that does not answer it leaves nothing to build with. Until it has passed once,
+> prefer `npm run build` on the existing tree (or `../build-apk.sh --skip-web` with the
+> existing `dist/`). To rebuild the tree without the registry:
+>
+> ```sh
+> docker run --rm -v endurain_fe_modules:/src:ro -v "$PWD:/web" node:24-slim \
+>   sh -c 'mkdir -p /web/node_modules && cp -a /src/. /web/node_modules/ && chown -R 1000:1000 /web/node_modules'
+> scripts/dx.sh npm install --offline --no-audit --no-fund
+> ```
+>
+> A copy of the working tree was also left in `/tmp/claude-1000/endurain-android-web-node_modules.tar`.
+
+`.npmrc` sets `legacy-peer-deps=true`: npm 11 refused the Capacitor peer ranges while the
+registry was unreachable. It can probably go once `npm install` runs with a healthy network.
+
+### How upstream is consumed
+
+`scripts/sync-upstream.mjs` runs before `build`, `dev` and `type-check`. It mirrors
+`$ENDURAIN_FRONTEND/src`, `public/` and `env.d.ts` into `web/upstream/` (wiped each time,
+git-ignored, never edited) and writes `upstream/UPSTREAM.json` (path, version, commit when
+visible). The mirror exists only so that upstream files resolve their npm packages from
+`web/node_modules`; nothing of upstream is committed here. The script also warns when
+upstream's dependencies differ from `web/package.json`.
+
+`vite.config.ts` then:
+
+- aliases `@` to `upstream/src` (upstream's own alias) and `~` to `web/src`;
+- swaps the modules listed in `OVERRIDES`;
+- applies the one-line `PATCHES`; the build **fails** if a pattern is no longer found.
+
+### Upstream touchpoints (check these after an upstream update)
+
+Replaced modules:
+
+| Upstream module | Replaced by | Why |
+| --- | --- | --- |
+| `src/services/http.ts` | `src/overrides/http.ts` | Offline cache, outbox, mobile auth. Must keep the same exports: `API_BASE_URL`, `HttpError`, `apiFetch`. |
+| `src/main.ts` | `src/main.ts` + `src/boot.ts` | Server setup before start; same start sequence otherwise. Not swapped, simply not imported. |
+| `src/App.vue` | `src/shell/MobileApp.vue` | Phone shell. Not swapped, simply not imported. |
+| `src/components/layout/AppNavbar.vue`, `AppBottomNav.vue` | `src/shell/TopBar.vue`, `BottomNav.vue` | Sync state, 5 tabs incl. training status. Not imported. |
+| `index.html`, `vite.config.ts` | own files | No `env.js`, no PWA service worker, no CSP meta (it would block the user's server), `base: './'`. |
+
+Build-time patches:
+
+| File | Change | Why |
+| --- | --- | --- |
+| `src/router/index.ts` | `createWebHistory(...)` -> `createWebHashHistory()` | The page is served from files; `/activity/12` does not exist on disk. |
+| `src/features/core/services/updateCheck.ts` | the two `fetch` calls to api.github.com are disabled | No third-party request from the phone. |
+
+Upstream code the layer calls by name (type-check catches a rename):
+`authTokens`, `runtime`, `sessionExpiry`, the auth store, `useToasts`, `useTheme`, the i18n
+module, `plugins/vueQuery`, and the service functions listed in `src/offline/prefetch.ts`.
+
+Assumptions about the backend, all in `src/overrides/http.ts` and `src/offline/net.ts`:
+`/auth/login`, `/auth/mfa/verify`, `/auth/refresh`, `/auth/logout` and their mobile
+behaviour, and `/public/server_settings` as the "is the server there" probe.
+
+Offline edits are an allow-list in `src/offline/outbox.ts` (fatigue rating, activity edit,
+new weight entry). Each rule mirrors one upstream service call and its cached answers.
+
+## How it behaves
+
+- **Reads.** A cached answer is returned at once. If it is older than 20 s and the server is
+  reachable, it is refreshed in the background, and the page re-reads its data when the
+  answer changed. Unknown data is asked directly (4 s to connect, 25 s once the server is
+  known to be there). After a write, shown data is re-asked before being served.
+- **Reachability.** A small public request (`/public/server_settings`, 4 s) decides. It runs
+  at start, on network change, on app resume, every 20 s while away, and on manual refresh.
+- **Writes.** Online: sent as usual. Offline: allow-listed edits go to the outbox and are
+  shown optimistically; everything else fails with a "needs the server" toast. Pages that
+  only make sense with the server (integrations, import, security, users, server
+  settings) are greyed out while offline.
+- **Prefetch.** After login and on each reconnect (at most every 30 min, or from
+  Menu > Application): training status, the last 75 activities in the feed, detail,
+  streams, laps of the latest 30, health, gear, profile. One request at a time, 120 ms
+  apart. The heavy part of an activity (streams, laps) is downloaded once; later it is
+  only refreshed when the activity is opened.
+- **Storage.** Answers up to 12 MB each, 150 MB in total, least recently used and largest
+  first out. Server images that were displayed (avatars, photos) are kept too (300 max,
+  3 MB each). Map tiles are not mirrored; offline the track is drawn without a background.
+- **Logout** removes the session, the cache, the images and the outbox. A server-side
+  session expiry (refresh token refused) sends back to login but keeps the cache.
+
+## New strings
+
+`src/locales/messages/{en,fr}.json`, merged under `mobile.*` into upstream's vue-i18n
+instance (`src/locales/index.ts`). Other languages fall back to English.
+
+## Dependencies added to upstream's
+
+| Package | Licence | Use |
+| --- | --- | --- |
+| `@capacitor/core`, `app`, `network`, `preferences`, `status-bar`, `splash-screen` (7.x) | MIT | native bridge |
+| `@capacitor/filesystem`, `browser`, `haptics` (7.x) | MIT | installed for the shell, not used by the web code yet |
+| `idb-keyval` 6.x | Apache-2.0 | IndexedDB key/value store |
+
+Everything else is upstream's dependency list (Vue, vue-router, pinia, TanStack Query,
+vue-i18n, reka-ui, Tailwind, lucide, chart.js, leaflet, marked, DOMPurify, Inter via
+fontsource: MIT / Apache-2.0 / ISC / BSD-2 / OFL / MPL-2.0-or-Apache for DOMPurify), all
+compatible with AGPL-3.0. Fonts and icons are bundled; the page makes no request to
+anything but the user's server and the map tile server configured on it.
+
+## Checks
+
+`tests/run.mjs` drives Chromium at 390 x 844 against `tests/mock-server.mjs` (which serves
+`dist/` and a fake API that can refuse or swallow connections):
+
+```sh
+scripts/dx.sh npm run build
+scripts/e2e.sh          # screenshots land in web/screenshots/ (git-ignored)
+```
+
+`playwright-core` is not a dependency of `web/`; `scripts/e2e.sh` mounts an existing
+`node_modules` that has it (`PLAYWRIGHT_MODULES`). The training-status page is fed from
+`TRAINING_STATUS_FIXTURE` (a real payload outside this repo), which is why the screenshots
+are not committed.

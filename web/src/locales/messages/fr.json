@@ -1,0 +1,52 @@
+{
+  "setup": {
+    "title": "Connexion à votre serveur",
+    "intro": "Indiquez l'adresse de votre serveur Endurain. L'application garde une copie de ce qu'elle a affiché : elle fonctionne aussi loin du serveur.",
+    "label": "Adresse du serveur",
+    "placeholder": "https://endurain.exemple.org",
+    "connect": "Se connecter",
+    "checking": "Vérification…",
+    "invalid": "Cette adresse n'est pas valide.",
+    "unreachable": "Aucune réponse à cette adresse. Vérifiez-la, et que le téléphone peut joindre le serveur (Wi-Fi, VPN).",
+    "notEndurain": "Un serveur a répondu, mais ce n'est pas Endurain.",
+    "httpHint": "Les adresses en http:// sont acceptées (réseau local ou VPN)."
+  },
+  "status": {
+    "offline": "Hors ligne",
+    "dataFrom": "données du {date}",
+    "noData": "rien d'enregistré pour l'instant",
+    "synced": "Synchronisé {date}",
+    "syncing": "Synchronisation…",
+    "pending": "aucune modification en attente | 1 modification en attente | {count} modifications en attente",
+    "preparing": "Enregistrement pour le hors-ligne {done}/{total}",
+    "refresh": "Actualiser",
+    "notifications": "Notifications",
+    "pull": "Tirer pour actualiser",
+    "release": "Relâcher pour actualiser"
+  },
+  "needsServer": "Cette action nécessite le serveur. Réessayez quand il sera joignable.",
+  "needsServerPage": "Hors ligne : les modifications de cette page nécessitent le serveur.",
+  "queued": "Enregistré sur le téléphone. Ce sera envoyé quand le serveur sera joignable.",
+  "sent": "Les modifications en attente ont été envoyées au serveur.",
+  "dropped": "Le serveur a refusé une modification en attente ; elle a été abandonnée. | Le serveur a refusé {count} modifications en attente ; elles ont été abandonnées.",
+  "stillOffline": "Le serveur est toujours hors de portée.",
+  "app": {
+    "title": "Application",
+    "server": "Serveur",
+    "lastSync": "Dernière synchronisation",
+    "never": "jamais",
+    "stored": "Enregistré sur le téléphone",
+    "storedValue": "{count} réponses, {size}",
+    "syncNow": "Synchroniser maintenant",
+    "prepare": "Enregistrer pour le hors-ligne",
+    "changeServer": "Changer de serveur",
+    "changeServerConfirm": "Changer de serveur ? Vous serez déconnecté et les données enregistrées sur le téléphone seront supprimées.",
+    "clearCache": "Vider les données enregistrées",
+    "clearCacheConfirm": "Supprimer les données enregistrées sur le téléphone ? Elles seront retéléchargées depuis le serveur.",
+    "licence": "Logiciel libre, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Serveur : {url}",
+    "change": "Changer"
+  }
+}

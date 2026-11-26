@@ -1,0 +1,7 @@
+node_modules/
+dist/
+upstream/
+test-results/
+*.tsbuildinfo
+screenshots/
+dist-v0.19/
