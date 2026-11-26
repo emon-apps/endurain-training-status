@@ -129,8 +129,18 @@ weight entry (`POST /health/weight`). Each rule mirrors one upstream service cal
   apart. The heavy part of an activity (streams, laps) is downloaded once; later it is
   only refreshed when the activity is opened.
 - **Storage.** Answers up to 12 MB each, 150 MB in total, least recently used and largest
-  first out. Server images that were displayed (avatars, photos) are kept too (300 max,
-  3 MB each). Map tiles are not mirrored; offline the track is drawn without a background.
+  first out. Map tiles are not mirrored; offline the track is drawn without a background.
+- **Images from the server** (map previews of the feed, avatars, activity photos, login
+  photo). The backend answers everything with `Cross-Origin-Resource-Policy: same-site`,
+  and the page lives on `https://localhost`, another site: the webview refuses a plain
+  `<img src="https://server/...">` (broken-image icon), while `fetch` goes through native
+  HTTP and is not concerned. `src/offline/media.ts` therefore watches every `<img>` whose
+  address is on the server, fetches the picture, keeps it in IndexedDB (4 MB each, 80 MB in
+  total, least recently used first out) and shows it from a blob URL. The same copy serves
+  offline; it is refreshed after a day when the server is there. Signed addresses
+  (`...?t=<token>`) are keyed without the token, which changes while the picture does not.
+  The prefetch also fetches the previews and photos of the feed. Pictures on another host
+  (remote object storage) are left to the webview and are not kept.
 - **Logout** removes the session, the cache, the images and the outbox. A server-side
   session expiry (refresh token refused) sends back to login but keeps the cache.
 
@@ -156,7 +166,11 @@ anything but the user's server and the map tile server configured on it.
 ## Checks
 
 `tests/run.mjs` drives Chromium at 390 x 844 against `tests/mock-server.mjs` (which serves
-`dist/` and a fake API that can refuse or swallow connections):
+`dist/` and a fake API that can refuse or swallow connections). The page is opened on
+`localhost:4180` and told that the server is `127.0.0.1:4181`: two different sites, like
+`https://localhost` and the real server on the phone, so the backend's
+`Cross-Origin-Resource-Policy` header bites as it does there. The mock sends CORS headers
+because a desktop browser needs them for `fetch`; the phone's native HTTP does not.
 
 ```sh
 scripts/dx.sh npm run build

@@ -1,3 +1,4 @@
+import { retryMissingImages } from './media'
 import { probe, onReconnect } from './net'
 import { replayOutbox } from './outbox'
 import { prefetchOffline } from './prefetch'
@@ -16,6 +17,7 @@ export function setViewRefresher(refresher: () => void): void {
 }
 
 async function afterReconnect(): Promise<void> {
+  retryMissingImages()
   if (!getSession()) return
   if (syncState.pending > 0) {
     await replayOutbox()

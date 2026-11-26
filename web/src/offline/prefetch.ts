@@ -2,7 +2,10 @@
  * Warms the cache with what is wanted offline. Calls upstream's own service
  * functions so the URLs are exactly the ones the pages ask for.
  */
+import { getBackendAssetUrl } from '@/services/runtime'
+
 import { readMeta, writeMeta } from './cache'
+import { rememberImage } from './media'
 import { HttpError, OfflineError, isReachable } from './net'
 import { whenIdle } from './reads'
 import { getSession } from './session'
@@ -10,6 +13,7 @@ import { syncState } from './state'
 
 const FEED_PAGES = 3
 const DETAILED_ACTIVITIES = 30
+const MAX_PICTURES = 150
 const PAUSE_MS = 120
 const MIN_INTERVAL_MS = 30 * 60_000
 const WARMED_KEY = 'warmed-activities'
@@ -78,6 +82,7 @@ async function run(): Promise<void> {
 
   // first what the home and training pages show
   const feedIds: string[] = []
+  const pictures: string[] = []
   let cursor: string | null = null
   await drain([
     () => training.fetchTrainingStatus(),
@@ -101,7 +106,17 @@ async function run(): Promise<void> {
       const slice = await activities.fetchFollowersActivities(cursor, DEFAULT_FEED_PAGE_SIZE, 'mine')
       cursor = slice.nextCursor
       feedIds.push(...slice.items.map((activity) => activity.id))
+      for (const activity of slice.items) {
+        if (activity.mapThumbnailUrl) pictures.push(getBackendAssetUrl(activity.mapThumbnailUrl))
+        pictures.push(...activity.media.map((photo) => photo.url))
+      }
     }),
+  ])
+
+  // the pictures of the feed: map previews, photos, and the avatar
+  await drain([
+    () => rememberImage(user.avatarUrl),
+    ...pictures.slice(0, MAX_PICTURES).map((src) => () => rememberImage(src)),
   ])
 
   // health and gear are small

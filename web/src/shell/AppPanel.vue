@@ -9,7 +9,7 @@ import { useAuthStore } from '@/features/auth/stores/auth'
 import { useToasts } from '@/composables/useToasts'
 
 import { cacheCount, cacheSize, clearCache } from '~/offline/cache'
-import { clearMedia } from '~/offline/media'
+import { clearMedia, mediaBytes, mediaCount } from '~/offline/media'
 import { prefetchOffline } from '~/offline/prefetch'
 import { bumpWriteEpoch } from '~/offline/reads'
 import { setServerUrl } from '~/offline/session'
@@ -26,7 +26,12 @@ const toasts = useToasts()
 const { pendingText, formatMoment } = useSyncStatus()
 
 const server = currentServer()
-const stored = ref({ count: cacheCount(), size: cacheSize() })
+// answers are counted in characters, pictures in bytes: close enough for a summary
+const countStored = () => ({
+  count: cacheCount() + mediaCount(),
+  size: cacheSize() + mediaBytes(),
+})
+const stored = ref(countStored())
 const working = ref(false)
 
 function formatSize(chars: number): string {
@@ -35,7 +40,7 @@ function formatSize(chars: number): string {
 }
 
 function refreshStored(): void {
-  stored.value = { count: cacheCount(), size: cacheSize() }
+  stored.value = countStored()
 }
 
 async function sync(): Promise<void> {

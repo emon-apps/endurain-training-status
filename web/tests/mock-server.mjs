@@ -7,6 +7,32 @@ import { extname, join, resolve } from 'node:path'
 
 const DIST = resolve(process.env.DIST ?? 'dist')
 const PORT = Number(process.env.PORT ?? 4180)
+// The API also listens on a second address. A page on localhost and an API on 127.0.0.1 are
+// two different sites, like https://localhost and the user's server in the Android webview.
+const API_PORT = Number(process.env.API_PORT ?? 4181)
+
+// 1x1 WebP, standing in for a rendered map thumbnail
+const THUMBNAIL = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64')
+
+// What the real backend sets on every answer (core/security_headers.py). `same-site` makes
+// the browser refuse a plain <img> from another site; fetch() with CORS is not concerned.
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-site',
+}
+
+// The webview's fetch goes through native HTTP and knows no CORS. A desktop browser does,
+// so the mock allows the test page; the real backend would not, and does not need to.
+function corsHeaders(req) {
+  return {
+    'Access-Control-Allow-Origin': req.headers.origin ?? '*',
+    'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] ?? '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Expose-Headers': 'Retry-After, ETag',
+    Vary: 'Origin',
+  }
+}
 const FIXTURE = process.env.TRAINING_STATUS_FIXTURE ?? ''
 // when set (http://host:port), /api/v1 is forwarded to a real backend instead of the fake one
 const BACKEND = process.env.BACKEND ?? ''
@@ -54,6 +80,8 @@ function activity(n, name, daysAgo, km) {
     is_hidden: false,
     gear_id: null,
     version: 1,
+    // a signed, token-gated path, as the backend returns it for local storage
+    map_thumbnail_url: `/api/v1/activities/${uuid(n)}/thumbnail?t=signed-${n}`,
     start_time: iso(daysAgo, 7),
     end_time: iso(daysAgo, 9),
     timezone: 'Europe/Paris',
@@ -137,7 +165,8 @@ const profile = {
   access_type: 'regular',
   active: true,
   mfa_enabled: false,
-  photo_path: null,
+  // signed like the previews: /users/{id}/photo?t=...
+  photo_path: `/api/v1/users/${USER_ID}/photo?t=signed-photo`,
   is_strava_linked: false,
   is_garminconnect_linked: false,
   has_local_password: true,
@@ -240,7 +269,7 @@ function api(method, path, body, headers) {
 
   if (route === 'GET /profile') return json(profile)
   if (route === 'GET /activities/feed') {
-    return json({ items: activities, next_cursor: null, num_records: 25, users: { [USER_ID]: { id: USER_ID, name: profile.name, username: profile.username, photo_path: null } } })
+    return json({ items: activities, next_cursor: null, num_records: 25, users: { [USER_ID]: { id: USER_ID, name: profile.name, username: profile.username, photo_path: profile.photo_path } } })
   }
   if (route === 'GET /activities' || route === `GET /users/${USER_ID}/activities`) return json(page(activities))
   if (route === 'GET /activities/types') return json({ run: 'Run' })
@@ -284,7 +313,7 @@ function forward(req, res, url) {
   req.pipe(upstream)
 }
 
-const server = createServer((req, res) => {
+function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`)
 
   if (url.pathname === '/__mock/mode') {
@@ -298,9 +327,37 @@ const server = createServer((req, res) => {
     return
   }
 
-  if (url.pathname.startsWith('/api/v1')) {
+  const backendPath = url.pathname.startsWith('/api/v1')
+  if (backendPath) {
     if (mode === 'refuse') return void req.socket.destroy()
     if (mode === 'hang') return
+    if (req.method === 'OPTIONS') return void res.writeHead(204, corsHeaders(req)).end()
+  }
+
+  // images the backend serves itself, both behind a signed token: map preview and avatar
+  if (/^\/api\/v1\/activities\/[0-9a-f-]{36}\/thumbnail$/.test(url.pathname) && !BACKEND) {
+    log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', at: Date.now() })
+    if (!url.searchParams.get('t')) return void res.writeHead(404, { ...SECURITY_HEADERS, ...corsHeaders(req) }).end()
+    res.writeHead(200, {
+      'Content-Type': 'image/webp',
+      'Cache-Control': 'private, max-age=3600',
+      ...SECURITY_HEADERS,
+      ...corsHeaders(req),
+    })
+    return void res.end(THUMBNAIL)
+  }
+  if (/^\/api\/v1\/users\/[0-9a-f-]{36}\/photo$/.test(url.pathname) && !BACKEND) {
+    if (!url.searchParams.get('t')) return void res.writeHead(404, { ...SECURITY_HEADERS, ...corsHeaders(req) }).end()
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'private, max-age=3600',
+      ...SECURITY_HEADERS,
+      ...corsHeaders(req),
+    })
+    return void res.end(readFileSync(join(DIST, 'favicon-32x32.png')))
+  }
+
+  if (url.pathname.startsWith('/api/v1')) {
     if (BACKEND) {
       log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', at: Date.now() })
       return void forward(req, res, url)
@@ -312,7 +369,11 @@ const server = createServer((req, res) => {
       const path = url.pathname.slice('/api/v1'.length) + url.search
       log.push({ method: req.method, path, body: req.method === 'GET' ? '' : body, at: Date.now() })
       const { status, value } = api(req.method, path, body, req.headers)
-      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.writeHead(status, {
+        'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+        ...SECURITY_HEADERS,
+        ...corsHeaders(req),
+      })
       res.end(JSON.stringify(value))
     })
     return
@@ -324,6 +385,7 @@ const server = createServer((req, res) => {
   if (!existsSync(file)) return void res.writeHead(404).end('not found')
   res.writeHead(200, { 'Content-Type': MIME[extname(file)] ?? 'application/octet-stream' })
   res.end(readFileSync(file))
-})
+}
 
-server.listen(PORT, () => console.log(`mock server on http://localhost:${PORT} (dist: ${DIST})`))
+createServer(handle).listen(PORT, () => console.log(`mock server on http://localhost:${PORT} (dist: ${DIST})`))
+createServer(handle).listen(API_PORT, () => console.log(`same API on http://127.0.0.1:${API_PORT} (another site)`))

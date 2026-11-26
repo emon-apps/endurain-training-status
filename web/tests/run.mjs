@@ -82,6 +82,32 @@ async function barsPinned(label) {
   }
 }
 
+// images served by the backend (map previews, avatar): shown, and none broken
+async function serverImagesShown(label, pattern, atLeast) {
+  const deadline = Date.now() + 6000
+  let state = { shown: 0, broken: [] }
+  for (;;) {
+    state = await page.evaluate((needle) => {
+      const images = [...document.querySelectorAll('img')].filter((image) =>
+        (image.dataset.serverSrc ?? image.getAttribute('src') ?? '').includes(needle),
+      )
+      images[0]?.scrollIntoView({ block: 'center' })
+      return {
+        shown: images.filter((image) => image.complete && image.naturalWidth > 0).length,
+        broken: images
+          .filter((image) => image.complete && image.naturalWidth === 0)
+          .map((image) => image.getAttribute('src')),
+      }
+    }, pattern)
+    if (state.shown >= atLeast && state.broken.length === 0) break
+    if (Date.now() > deadline) {
+      throw new Error(`${label}: ${state.shown} shown, ${state.broken.length} broken (${state.broken[0] ?? '-'})`)
+    }
+    await sleep(300)
+  }
+  await page.evaluate(() => window.scrollTo(0, 0))
+}
+
 async function noSideScroll(label) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   const viewport = page.viewportSize().width
@@ -99,7 +125,8 @@ try {
   })
 
   await check('a valid server leads to the login screen', async () => {
-    await page.locator('#server-address').fill('localhost:4180/')
+    // the API on another site than the page, as on the phone (see mock-server.mjs)
+    await page.locator('#server-address').fill('http://127.0.0.1:4181/')
     await page.locator('button[type=submit]').click()
     await page.locator('#login-username').waitFor({ timeout: 20_000 })
     await shot('02-login-light')
@@ -113,6 +140,15 @@ try {
     await noSideScroll('home')
     await barsPinned('home')
     await shot('03-home-online-light')
+  })
+
+  await check('home: map previews and avatar from the server are shown', async () => {
+    await serverImagesShown('previews online', '/thumbnail', 1)
+    await serverImagesShown('avatar online', '/photo', 1)
+    await page.evaluate(() => document.querySelector('img[data-server-src*="/thumbnail"]')?.scrollIntoView({ block: 'center' }))
+    await sleep(300)
+    await shot('03b-home-previews-online-light')
+    await page.evaluate(() => window.scrollTo(0, 0))
   })
 
   await check('activity detail renders online', async () => {
@@ -159,6 +195,15 @@ try {
     await text('Sortie du matin').waitFor({ timeout: 4000 })
     await page.getByTestId('offline-banner').waitFor({ timeout: 8000 })
     await shot('06-home-offline-light')
+  })
+
+  await check('offline: map previews and avatar come from the phone', async () => {
+    await serverImagesShown('previews offline', '/thumbnail', 1)
+    await serverImagesShown('avatar offline', '/photo', 1)
+    await page.evaluate(() => document.querySelector('img[data-server-src*="/thumbnail"]')?.scrollIntoView({ block: 'center' }))
+    await sleep(300)
+    await shot('06b-home-previews-offline-light')
+    await page.evaluate(() => window.scrollTo(0, 0))
   })
 
   await check('offline: an activity that was only prefetched opens', async () => {
