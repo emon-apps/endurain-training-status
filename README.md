@@ -79,6 +79,9 @@ update signed with the same key; if the key is lost, the app must be
 uninstalled (losing its local data) before a build signed with a new key can
 be installed. `ENDURAIN_KEYSTORE_DIR` points the script at another directory.
 
+The key created on the machine where this copy was first built has the
+certificate SHA-256
+`9929472aa7b78071f3e0c8f04d6942074e75a8731cd32187a8c736a62e534f92`.
 To see the fingerprint of the certificate an APK was signed with:
 
 ```sh
@@ -96,6 +99,13 @@ docker run --rm -v "$PWD/dist":/d:ro endurain-android-build:1 \
 Updates are installed the same way, over the existing app.
 
 On first start the app asks for the address of your Endurain server.
+
+### Trying the APK without a phone
+
+`scripts/emulator-smoke.sh dist/endurain-<version>.apk` builds a second image
+with an Android 15 emulator (AOSP image, about 4 GB more), boots it headless,
+installs the APK, starts the app and writes screenshots and the app's log
+lines to `emulator-out/`. It needs `/dev/kvm`.
 
 ## Choices worth knowing
 
