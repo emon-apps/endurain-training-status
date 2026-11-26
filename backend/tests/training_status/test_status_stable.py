@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 
-from training_status.engine import predict, status
+from modules.training_status.engine import predict, status
 
 from .helpers import TODAY, activity, computation, label_of, nights, steady_history
 

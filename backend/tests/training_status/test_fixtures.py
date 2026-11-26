@@ -4,8 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from training_status import service
-from training_status.engine import analysis
+from modules.training_status import service
+from modules.training_status.engine import analysis
 
 from . import frozen
 from .helpers import computation

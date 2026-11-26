@@ -20,8 +20,11 @@ import { useToasts } from '@/composables/useToasts'
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useDisplayUnits } from '@/features/activities/composables/useActivityDetail'
-import { ACTIVITY_FILE_EXTENSIONS } from '@/features/upload/types'
-import { useUploadActivityFileMutation } from '@/features/upload/composables/useUpload'
+import { ACTIVITY_FILE_ACCEPT } from '@/features/upload/types'
+import {
+  uploadErrorMessage,
+  useUploadActivityFileMutation,
+} from '@/features/upload/composables/useUpload'
 import {
   useActivityStatsQuery,
   useFollowersActivitiesFeed,
@@ -81,8 +84,10 @@ const following = useFollowersActivitiesFeed(
   () => scope.value === 'following',
 )
 
-const activities = computed(
-  () => (scope.value === 'mine' ? mine.data.value : following.data.value)?.pages.flat() ?? [],
+const activities = computed(() =>
+  scope.value === 'mine'
+    ? (mine.data.value?.pages.flatMap((slice) => slice.items) ?? [])
+    : (following.data.value?.pages.flatMap((slice) => slice.items) ?? []),
 )
 const isPending = computed(() =>
   scope.value === 'mine' ? mine.isPending.value : following.isPending.value,
@@ -124,7 +129,7 @@ useInfiniteScroll(sentinel, () => fetchNextPage(), {
 // --- Add activity (file upload) ---
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploadMutation = useUploadActivityFileMutation()
-const acceptedFileTypes = ACTIVITY_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(',')
+const acceptedFileTypes = ACTIVITY_FILE_ACCEPT
 
 /**
  * Whether to show a placeholder card at the top of the viewer's own feed while
@@ -150,7 +155,7 @@ function onFileChange(event: Event): void {
   }
   uploadMutation.mutate(file, {
     onSuccess: () => toasts.success(t('home.upload.success')),
-    onError: () => toasts.error(t('home.upload.error')),
+    onError: (error) => toasts.error(uploadErrorMessage(error, t)),
   })
 }
 

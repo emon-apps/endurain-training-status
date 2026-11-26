@@ -5,7 +5,7 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
-from training_status.engine import efforts, load, predict, quality, status
+from modules.training_status.engine import efforts, load, predict, quality, status
 
 from .helpers import TODAY, activity, computation, steady_history, track
 

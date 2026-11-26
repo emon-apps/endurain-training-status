@@ -20,17 +20,21 @@ export interface GearActivitiesListParams {
  */
 export function mapGearActivity(dto: GearActivityDto): GearActivity {
   return {
-    id: dto.id ?? 0,
+    id: dto.id,
     name: dto.name,
     activityType: dto.activity_type,
+    // The raw UTC instant plus the recording timezone, matching the main
+    // activities list, so the row renders in the timezone the activity happened
+    // in rather than the viewer's.
     startTime: dto.start_time ?? null,
+    timezone: dto.timezone ?? null,
     distance: dto.distance,
     totalTimerTime: dto.total_timer_time ?? null,
   }
 }
 
 /**
- * Fetches one page of the activities recorded against a gear.
+ * Fetches one page of the viewer's own activities recorded against a gear.
  *
  * @param gearId - The parent gear id.
  * @param params - Page number and size.
@@ -40,20 +44,23 @@ export function mapGearActivity(dto: GearActivityDto): GearActivity {
  * @throws {HttpError} When the request fails.
  */
 export async function fetchGearActivities(
-  gearId: number,
+  gearId: string,
   { page, numRecords }: GearActivitiesListParams,
   signal?: AbortSignal,
 ): Promise<GearActivitiesPage> {
   const params = new URLSearchParams({
+    gear_id: gearId,
     page_number: String(page),
     num_records: String(numRecords),
   })
-  const response = await apiFetch<Schemas['GearActivitiesListResponse']>(
-    `/activities/gear/${gearId}/list?${params.toString()}`,
-    { signal },
+  const page_ = await apiFetch<Schemas['Page_ActivitySummaryRead_']>(
+    `/activities?${params.toString()}`,
+    {
+      signal,
+    },
   )
   return {
-    records: (response.records ?? []).map(mapGearActivity),
-    total: response.total,
+    records: (page_.items ?? []).map((dto) => mapGearActivity(dto as GearActivityDto)),
+    total: page_.total,
   }
 }

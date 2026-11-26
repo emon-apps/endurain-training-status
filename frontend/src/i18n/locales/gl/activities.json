@@ -11,7 +11,7 @@
     "subtitle": "Explora, filtra e ordena todas as túas actividades.",
     "searchPlaceholder": "Buscar por nome ou localización",
     "clearSearch": "Limpar busca",
-    "resultCount": "{count} actividades",
+    "resultCount": "{count} actividade | {count} actividades",
     "filters": {
       "type": "Tipo de actividade",
       "allTypes": "Todos os tipos",
@@ -39,7 +39,6 @@
       "distance": "Distancia",
       "duration": "Duración",
       "pace": "Ritmo",
-      "speed": "Velocidade",
       "paceSpeed": "Ritmo / Velocidade",
       "elevation": "Desnivel",
       "calories": "Calorías",
@@ -66,7 +65,6 @@
     "recenter": "Recentrar mapa"
   },
   "metrics": {
-    "title": "Métricas",
     "time": "Tempo",
     "distance": "Distancia",
     "movingTime": "Tempo en movemento",
@@ -109,7 +107,12 @@
     "elevation": "Desnivel",
     "strokeRate": "Frecuencia de brazada",
     "cycles": "Ciclos",
-    "hr": "Frecuencia cardíaca"
+    "strokes": "Brazadas",
+    "revolutions": "Revolucións",
+    "strides": "Pasadas",
+    "jumps": "Saltos",
+    "hr": "Frecuencia cardíaca",
+    "activeSummary": "Total activo"
   },
   "workout": {
     "title": "Adestramento",
@@ -157,7 +160,6 @@
     "deleteError": "Non se puido eliminar a actividade"
   },
   "media": {
-    "title": "Fotos",
     "alt": "Foto da actividade",
     "addMedia": "Engadir foto",
     "uploadSuccess": "Foto subida",
@@ -170,7 +172,8 @@
     "close": "Pechar",
     "deleteSuccess": "Foto eliminada",
     "deleteError": "Non se puido eliminar a foto",
-    "expand": "Ver a tamaño completo"
+    "expand": "Ver a tamaño completo",
+    "thumbnailPending": "Xerando a vista previa do mapa…"
   },
   "gallery": {
     "previous": "Anterior",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Editar actividade",
+    "loading": "Cargando a actividade",
+    "loadError": "Non se puido cargar a actividade",
     "save": "Gardar cambios",
     "cancel": "Cancelar",
     "close": "Pechar",
     "name": "Nome",
+    "nameRequired": "Introduce un nome para a actividade",
     "type": "Tipo de actividade",
     "description": "Descrición",
     "privateNotes": "Notas privadas",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Ocultar series e pasos do adestramento",
     "hideGear": "Ocultar equipamento",
     "success": "Actividade actualizada",
-    "error": "Non se puido actualizar a actividade"
+    "error": "Non se puido actualizar a actividade",
+    "staleError": "Esta actividade foi modificada noutro lugar mentres a editabas. Os teus cambios non se gardaron. Ábrea de novo para ver a versión actual."
   },
   "alerts": {
     "hidden": "Esta actividade está oculta. Só ti podes vela.",

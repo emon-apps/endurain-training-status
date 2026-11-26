@@ -12,16 +12,38 @@ import re
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from functools import partial
 from urllib.parse import urlparse
 
-from fastapi import HTTPException, Request, status
+import httpx2
+from fastapi import Request
+from starlette.requests import HTTPConnection
 
 import core.config as core_config
+import core.exceptions as core_exceptions
 import core.logger as core_logger
+
+logger = core_logger.get_logger(__name__)
 
 _TRUSTED_PROXY_HOSTNAME_REFRESH_SECONDS = 60.0
 _trusted_proxy_hostname_refresh_lock = threading.Lock()
 _trusted_proxy_hostname_last_refresh = float("-inf")
+
+# Keep slow OS resolver calls away from asyncio's shared executor. A running
+# getaddrinfo call cannot be cancelled, but this cap prevents unresolved OIDC
+# hosts from consuming every worker used by unrelated to_thread operations.
+_SSRF_DNS_RESOLUTION_TIMEOUT_SECONDS = 5.0
+_SSRF_DNS_MAX_WORKERS = 4
+# Lookups running or queued. A lookup holds its slot until it really finishes, so
+# a caller that gave up on a stuck getaddrinfo still counts against the bound and
+# later callers are refused instead of queueing behind it. Large enough that a
+# burst of ordinary, fast lookups is absorbed by the queue and only a stalled
+# resolver reaches the bound.
+_SSRF_DNS_MAX_PENDING = 32
+_ssrf_dns_slots = threading.BoundedSemaphore(_SSRF_DNS_MAX_PENDING)
+_ssrf_dns_executor: ThreadPoolExecutor | None = None
 
 # RFC 1123 hostname syntax: labels of 1-63 alphanumeric/hyphen
 # characters, separated by dots. Hyphens may not start or end
@@ -93,10 +115,9 @@ def _resolve_hostname(hostname: str) -> list[str]:
                 seen.add(ip)
                 unique_ips.append(ip)
         return unique_ips
-    except socket.gaierror as err:
-        core_logger.print_to_log_and_console(
-            f"Failed to resolve TRUSTED_PROXIES hostname '{hostname}': {err}",
-            "warning",
+    except (socket.gaierror, UnicodeError) as err:
+        logger.warning(
+            f"Failed to resolve TRUSTED_PROXIES hostname '{hostname}': {err}", extra=core_logger.context(console=True)
         )
         return []
 
@@ -171,9 +192,8 @@ def refresh_trusted_proxy_hostnames(
             resolved_map[hostname] = ips
             all_resolved_ips.update(ips)
             if log_success:
-                core_logger.print_to_log_and_console(
-                    f"Resolved TRUSTED_PROXIES hostname '{hostname}' to {ips}",
-                    "info",
+                logger.info(
+                    f"Resolved TRUSTED_PROXIES hostname '{hostname}' to {ips}", extra=core_logger.context(console=True)
                 )
 
         core_config.settings._resolved_trusted_proxy_ips = all_resolved_ips
@@ -223,7 +243,70 @@ def _is_trusted_peer(peer_ip: str) -> bool:
     return peer_ip in resolved_ips
 
 
-def get_ip_address(request: Request) -> str:
+def get_user_agent(request: Request) -> str:
+    """Return the request's ``User-Agent`` header, or an empty string when it has none.
+
+    Args:
+        request: Request object with headers.
+
+    Returns:
+        The user agent string.
+    """
+    return request.headers.get("user-agent", "")
+
+
+def client_network(ip_address: str) -> str:
+    """Reduce an address to the network one client controls: an IPv6 address to its /64, IPv4 unchanged.
+
+    An IPv6 client usually holds a whole /64, so keying by the exact address would let it rotate
+    through addresses. An IPv4-mapped IPv6 address is its IPv4 address. A value that is not an IP
+    literal (such as ``"unknown"``) is returned as is.
+
+    Args:
+        ip_address: A client address as :func:`get_ip_address` returns it.
+
+    Returns:
+        The IPv4 address, the IPv6 /64 network in CIDR form, or the input when it is not an IP.
+    """
+    try:
+        address = ipaddress.ip_address(ip_address)
+    except ValueError:
+        return ip_address
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)
+
+
+_MAX_PORT = 65535
+
+
+def _forwarded_hop_address(hop: str) -> str | None:
+    """Read the IP address of one ``X-Forwarded-For`` hop, dropping an optional port.
+
+    Accepts ``1.2.3.4``, ``1.2.3.4:5678``, ``2001:db8::1``, ``[2001:db8::1]`` and ``[2001:db8::1]:443``.
+
+    Args:
+        hop: One comma-separated entry of the header, already stripped.
+
+    Returns:
+        The address without a port, or None when the hop is not an IP address.
+    """
+    host, port = hop, None
+    if hop.startswith("["):
+        host, bracket, rest = hop[1:].partition("]")
+        if not bracket or (rest and not rest.startswith(":")):
+            return None
+        port = rest[1:] if rest else None
+    elif hop.count(":") == 1:
+        host, _, port = hop.partition(":")
+    if port is not None and not (port.isascii() and port.isdigit() and int(port) <= _MAX_PORT):
+        return None
+    return host if _looks_like_ip(host) else None
+
+
+def get_ip_address(request: HTTPConnection) -> str:
     """
     Extract client IP address from request, respecting TRUSTED_PROXIES.
 
@@ -232,11 +315,20 @@ def get_ip_address(request: Request) -> str:
     This prevents attackers from spoofing their IP by injecting those
     headers on direct connections.
 
-    When ``TRUSTED_PROXIES`` is ``["*"]`` (the default) all peers are
-    trusted.
+    Every ``X-Forwarded-For`` line is combined into one list (RFC 9110
+    section 5.3), which is read right to left; the first hop that is not
+    itself a trusted proxy is the client. Proxies append to the header, so
+    entries a client prepends are ignored. If every hop is trusted (always the
+    case for ``TRUSTED_PROXIES=["*"]``) the leftmost entry is used, which a
+    client can forge. A hop is an IP address with an optional port. A hop the
+    walk reaches that is not one makes the peer address the result.
+
+    When ``TRUSTED_PROXIES`` is ``["*"]`` all peers are trusted, which is only
+    safe when nothing but a proxy can reach the application. An empty list (the
+    default in every environment) trusts no proxy.
 
     Args:
-        request: Request object with headers and client info.
+        request: Request or WebSocket with headers and client info.
 
     Returns:
         Client IP address or "unknown" if indeterminate.
@@ -245,13 +337,22 @@ def get_ip_address(request: Request) -> str:
 
     if peer_ip and _is_trusted_peer(peer_ip):
         # Peer is a trusted proxy — honour the forwarded headers
-        forwarded_for = request.headers.get("X-Forwarded-For")
-        if forwarded_for:
-            # Take the leftmost IP: the original client
-            return forwarded_for.split(",")[0].strip()
+        forwarded_for = ",".join(request.headers.getlist("X-Forwarded-For"))
+        hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
+        if hops:
+            trusted_hops: list[str] = []
+            for hop in reversed(hops):
+                address = _forwarded_hop_address(hop)
+                if address is None:
+                    return peer_ip
+                if not _is_trusted_peer(address):
+                    return address
+                trusted_hops.append(address)
+            # Every hop is a trusted proxy, so the original client was one too
+            return trusted_hops[-1]
 
         real_ip = request.headers.get("X-Real-IP")
-        if real_ip:
+        if real_ip and _looks_like_ip(real_ip):
             return real_ip
 
     # Untrusted peer or no peer info — use the raw socket IP
@@ -272,7 +373,10 @@ def _is_private_or_reserved(
     Combines every "do not dial" predicate Python's
     ``ipaddress`` module exposes: private (RFC1918,
     fc00::/7), loopback, link-local, multicast,
-    unspecified (0.0.0.0, ::), and reserved blocks. Any
+    unspecified (0.0.0.0, ::), reserved, and anything
+    else that is not globally routable, such as shared
+    address space (100.64.0.0/10, used by CGNAT and
+    overlay networks) which ``is_private`` misses. Any
     of these would let an attacker pivot to internal
     infrastructure or cloud metadata services.
     """
@@ -283,6 +387,7 @@ def _is_private_or_reserved(
         or addr.is_multicast
         or addr.is_unspecified
         or addr.is_reserved
+        or not addr.is_global
     )
 
 
@@ -326,7 +431,202 @@ def _is_ssrf_allowlisted(
     return any(addr in network for network in networks)
 
 
-def reject_private_url(url: str, *, purpose: str | None = None) -> None:
+# Reasons a destination is refused. Phrased to read correctly after either
+# ``"URL "`` (reject_private_url) or a host value (host_rejection_reason), so the
+# two entry points share one set of checks and one vocabulary.
+_UNRESOLVABLE = "hostname could not be resolved"
+_UNPARSEABLE = "resolves to an unparseable address"
+_NON_PUBLIC = "resolves to a non-public address"
+_RESOLUTION_BUSY = "hostname resolution is busy, try again"
+_RESOLUTION_TIMED_OUT = "hostname resolution timed out"
+_NOT_AN_AUTHORITY = "is not a bare host[:port] authority"
+_TLS_REQUIRED = "must use https unless its host is in SSRF_ALLOWED_HOSTS"
+
+
+def _resolve_checked_addresses(
+    hostname: str,
+    *,
+    purpose: str | None = None,
+) -> tuple[tuple[str, ...], str | None]:
+    """Resolve a hostname and return its validated addresses or rejection reason.
+
+    Resolves every A/AAAA record and requires all of them to be public unicast.
+    A single private/loopback/link-local answer rejects the host — this defends
+    against DNS rebinding, where an attacker-controlled name returns a public IP
+    on the first lookup and a private IP on the next.
+
+    An address that would otherwise be rejected is permitted when it (or its
+    hostname) is covered by ``SSRF_ALLOWED_HOSTS``; every such hit is logged so
+    operators can review what the exception is being used for.
+
+    Args:
+        hostname: The hostname to resolve, without a port.
+        purpose: Optional short tag identifying the outbound call, used only for
+            audit logging.
+
+    Returns:
+        Validated addresses and ``None``, or no addresses and a reason string.
+    """
+    try:
+        infos = socket.getaddrinfo(hostname, None)
+    except (socket.gaierror, UnicodeError):
+        # UnicodeError: the name cannot be IDNA-encoded (an empty or over-long label), so it names no host
+        return (), _UNRESOLVABLE
+
+    addresses: list[str] = []
+    for info in infos:
+        ip_text = info[4][0]
+        try:
+            addr = ipaddress.ip_address(ip_text)
+        except ValueError:
+            # Defensive: if the resolver hands back something we
+            # can't parse, treat it as unsafe.
+            return (), _UNPARSEABLE
+        if _is_private_or_reserved(addr):
+            if _is_ssrf_allowlisted(hostname, addr):
+                # Audit trail: every allowlisted private destination is logged
+                # so operators can review what the SSRF exception is used for.
+                logger.info(
+                    f"SSRF allowlist hit: dialing private address {ip_text} for host "
+                    f"{hostname} (purpose={purpose or 'unspecified'})"
+                )
+            else:
+                return (), _NON_PUBLIC
+        normalized_address = str(addr)
+        if normalized_address not in addresses:
+            addresses.append(normalized_address)
+    if not addresses:
+        return (), _UNRESOLVABLE
+    return tuple(addresses), None
+
+
+def _address_rejection_reason(hostname: str, *, purpose: str | None = None) -> str | None:
+    """Return why ``hostname`` must not be dialed, or None when every address is safe."""
+    _, reason = _resolve_checked_addresses(hostname, purpose=purpose)
+    return reason
+
+
+def host_rejection_reason(host: str | None, *, purpose: str | None = None) -> str | None:
+    """Return why an operator-configured ``host[:port]`` must not be dialed, or None.
+
+    The host-authority counterpart to :func:`reject_private_url`, for callers
+    handed a bare authority from configuration rather than a full URL, and which
+    must *degrade* (disable the feature) rather than fail a request — so this
+    returns a reason instead of raising.
+
+    It adds one check the URL form does not need: the configured value must be a
+    plain ``host[:port]``. A value carrying a scheme, path, or credentials would
+    otherwise be interpolated into a URL by the caller and silently redirect the
+    request elsewhere — ``"evil.example.com/x"`` becomes
+    ``"https://evil.example.com/x/reverse"``, whose hostname check passes.
+
+    Args:
+        host: The configured host authority, or ``None``.
+        purpose: Optional short tag identifying the outbound call, used only for
+            audit logging.
+
+    Returns:
+        A short human-readable reason, or ``None`` when the host may be dialed.
+    """
+    if host is None:
+        return _NOT_AN_AUTHORITY
+
+    hostname, separator, port = host.rpartition(":")
+    if not separator:
+        hostname = host
+    elif not (port.isdigit() and len(port) <= 5):
+        return _NOT_AN_AUTHORITY
+
+    if not _is_valid_hostname(hostname):
+        return _NOT_AN_AUTHORITY
+
+    return _address_rejection_reason(hostname, purpose=purpose)
+
+
+def _outbound_url_hostname(url: str) -> tuple[str | None, str | None]:
+    """Check the parts of an outbound URL that need no DNS lookup.
+
+    Args:
+        url: Fully-qualified outbound URL.
+
+    Returns:
+        The hostname and ``None``, or ``None`` and a safe reason the URL is refused.
+    """
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None, "Malformed URL"
+
+    if parsed.scheme.lower() not in _ALLOWED_OUTBOUND_SCHEMES:
+        return None, "URL scheme is not permitted"
+
+    if not parsed.hostname:
+        return None, "URL has no hostname"
+
+    return parsed.hostname, None
+
+
+def _plaintext_http_allowed(hostname: str, addresses: tuple[str, ...]) -> bool:
+    """Return True when ``SSRF_ALLOWED_HOSTS`` covers the host by name or every resolved address.
+
+    Args:
+        hostname: The URL's hostname.
+        addresses: The addresses the hostname resolved to.
+
+    Returns:
+        True when the operator allowlisted the host, so plain ``http`` may be dialed.
+    """
+    hosts, networks = _load_ssrf_allowlist()
+    if hostname.lower() in hosts:
+        return True
+    return all(any(ipaddress.ip_address(address) in network for network in networks) for address in addresses)
+
+
+def resolve_url_addresses(
+    url: str,
+    *,
+    purpose: str | None = None,
+    require_tls: bool = False,
+) -> tuple[tuple[str, ...], str | None]:
+    """Resolve an outbound URL to validated addresses or a rejection reason.
+
+    Args:
+        url: Fully-qualified outbound URL.
+        purpose: Optional audit tag for allowlisted private destinations.
+        require_tls: Refuse an ``http`` URL unless its host is allowlisted by name or every address it
+            resolves to is covered by ``SSRF_ALLOWED_HOSTS``.
+
+    Returns:
+        Validated addresses and ``None``, or no addresses and a safe reason.
+    """
+    hostname, reason = _outbound_url_hostname(url)
+    if hostname is None:
+        return (), reason
+
+    addresses, reason = _resolve_checked_addresses(hostname, purpose=purpose)
+    if reason is not None:
+        return addresses, f"URL {reason}"
+    if require_tls and urlparse(url).scheme.lower() == "http" and not _plaintext_http_allowed(hostname, addresses):
+        return (), f"URL {_TLS_REQUIRED}"
+    return addresses, None
+
+
+def url_rejection_reason(url: str, *, purpose: str | None = None, require_tls: bool = False) -> str | None:
+    """Return why an outbound URL must not be dialed, or ``None``.
+
+    Args:
+        url: Fully-qualified outbound URL.
+        purpose: Optional audit tag for allowlisted private destinations.
+        require_tls: Refuse plain ``http`` unless the host is in ``SSRF_ALLOWED_HOSTS``.
+
+    Returns:
+        A safe client-facing reason, or ``None`` when the URL may be dialed.
+    """
+    _, reason = resolve_url_addresses(url, purpose=purpose, require_tls=require_tls)
+    return reason
+
+
+def reject_private_url(url: str, *, purpose: str | None = None, require_tls: bool = False) -> None:
     """Refuse to dial URLs that resolve to private/internal hosts.
 
     Mitigates Server-Side Request Forgery (SSRF) by
@@ -341,12 +641,11 @@ def reject_private_url(url: str, *, purpose: str | None = None) -> None:
        returns a public IP on the first lookup and a
        private IP on the next.
 
-    Note: this is a *time-of-check* guard. Callers that
-    want full TOCTOU safety should also pin the resolved
-    public IP and dial it directly with the original
-    Host header. For our current use cases (admin-set
-    OIDC discovery / JWKS endpoints) the time-of-check
-    guard is sufficient hardening.
+    This is a time-of-check guard: it refuses the URL but does not control which
+    address the connection uses. A caller that sends the request must do so through
+    :class:`PinnedAddressTransport`, which dials only an address that passed these
+    checks, so a name that resolves differently on the next lookup cannot redirect
+    the connection.
 
     Args:
         url: The fully-qualified URL the caller intends
@@ -357,74 +656,149 @@ def reject_private_url(url: str, *, purpose: str | None = None) -> None:
             destination is allowed via
             ``SSRF_ALLOWED_HOSTS``; never trusted as a
             security boundary.
+        require_tls: Also refuse an ``http`` URL unless its
+            host is allowlisted by name or every address it
+            resolves to is covered by ``SSRF_ALLOWED_HOSTS``.
 
     Raises:
-        HTTPException: 400 if the URL is malformed,
+        InvalidInputError: If the URL is malformed,
             uses a forbidden scheme, has no hostname,
-            or resolves to any non-public address that
+            resolves to any non-public address that
             is not covered by the
-            ``SSRF_ALLOWED_HOSTS`` allowlist.
+            ``SSRF_ALLOWED_HOSTS`` allowlist, or is plain
+            ``http`` while ``require_tls`` is set and its
+            host is not allowlisted.
     """
-    try:
-        parsed = urlparse(url)
-    except ValueError as err:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Malformed URL",
-        ) from err
+    reason = url_rejection_reason(url, purpose=purpose, require_tls=require_tls)
+    if reason is not None:
+        raise core_exceptions.InvalidInputError(reason)
 
-    if parsed.scheme.lower() not in _ALLOWED_OUTBOUND_SCHEMES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL scheme is not permitted",
-        )
 
-    hostname = parsed.hostname
-    if not hostname:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL has no hostname",
-        )
+class PinnedAddressTransport(httpx2.BaseTransport):
+    """HTTP transport that dials only an address the SSRF guard has checked.
 
-    # Resolve every A/AAAA record and require that all
-    # of them be public. ``getaddrinfo`` returns a list
-    # of ``(family, type, proto, canonname, sockaddr)``
-    # tuples; ``sockaddr[0]`` is the textual IP.
-    try:
-        infos = socket.getaddrinfo(hostname, None)
-    except socket.gaierror as err:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL hostname could not be resolved",
-        ) from err
+    Each request resolves its URL's host through :func:`resolve_url_addresses` (TLS required unless
+    ``SSRF_ALLOWED_HOSTS`` covers the host) and connects to one of the validated addresses, so the
+    connection cannot land on an address the guard did not see, whatever the name resolves to later.
+    The request keeps its ``Host`` header, and the ``sni_hostname`` extension keeps the original
+    hostname as the TLS server name, so certificate verification still covers the hostname.
 
-    for info in infos:
-        sockaddr = info[4]
-        ip_text = sockaddr[0]
+    A refused destination raises :class:`httpx2.ConnectError`. When a validated address does not
+    accept the connection, the next one is tried.
+    """
+
+    def __init__(self, *, purpose: str, transport: httpx2.BaseTransport | None = None) -> None:
+        """Wrap the transport that opens the connections.
+
+        Args:
+            purpose: Audit tag for allowlisted private destinations.
+            transport: Transport that sends the pinned request; a default ``httpx2.HTTPTransport`` when omitted.
+        """
+        self._purpose = purpose
+        self._transport = transport if transport is not None else httpx2.HTTPTransport()
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        """Send a request to one of the host's validated addresses.
+
+        Args:
+            request: The request, addressed by hostname.
+
+        Returns:
+            The response.
+
+        Raises:
+            httpx2.ConnectError: If the destination is refused or no validated address accepts the connection.
+        """
+        original_url = request.url
+        addresses, reason = resolve_url_addresses(str(original_url), purpose=self._purpose, require_tls=True)
+        if reason is not None:
+            raise httpx2.ConnectError(reason, request=request)
+
+        request.extensions = {**request.extensions, "sni_hostname": original_url.raw_host.decode("ascii")}
+        last_error: httpx2.ConnectError | httpx2.ConnectTimeout | None = None
         try:
-            addr = ipaddress.ip_address(ip_text)
-        except ValueError as err:
-            # Defensive: if the resolver hands back
-            # something we can't parse, treat as unsafe.
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="URL resolves to an unparseable address",
-            ) from err
-        if _is_private_or_reserved(addr):
-            if _is_ssrf_allowlisted(hostname, addr):
-                # Audit trail: every allowlisted private
-                # destination is logged so operators can
-                # review what the SSRF exception is being
-                # used for.
-                core_logger.print_to_log(
-                    "SSRF allowlist hit: dialing private "
-                    f"address {ip_text} for host "
-                    f"{hostname} (purpose="
-                    f"{purpose or 'unspecified'})",
-                    "info",
-                )
-                continue
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="URL resolves to a non-public address",
-            )
+            for address in addresses:
+                request.url = original_url.copy_with(host=address)
+                try:
+                    return self._transport.handle_request(request)
+                except (httpx2.ConnectError, httpx2.ConnectTimeout) as err:
+                    last_error = err
+        finally:
+            request.url = original_url
+        if last_error is None:
+            raise httpx2.ConnectError(_UNRESOLVABLE, request=request)
+        raise last_error
+
+    def close(self) -> None:
+        """Close the wrapped transport."""
+        self._transport.close()
+
+
+def _get_ssrf_dns_executor() -> ThreadPoolExecutor:
+    """Return the dedicated SSRF DNS executor, creating it on first use.
+
+    Returns:
+        The process-wide thread pool that runs hostname resolution.
+    """
+    global _ssrf_dns_executor
+    if _ssrf_dns_executor is None:
+        _ssrf_dns_executor = ThreadPoolExecutor(max_workers=_SSRF_DNS_MAX_WORKERS, thread_name_prefix="ssrf-dns")
+    return _ssrf_dns_executor
+
+
+def shutdown_ssrf_dns_executor() -> None:
+    """Shut the SSRF DNS executor down, if it was ever started.
+
+    Called from the API lifespan. Queued lookups are cancelled, so a caller still
+    waiting on one is cancelled with it, and the call does not wait for a running
+    ``getaddrinfo``, which cannot be interrupted.
+    """
+    global _ssrf_dns_executor
+    if _ssrf_dns_executor is None:
+        return
+    _ssrf_dns_executor.shutdown(wait=False, cancel_futures=True)
+    _ssrf_dns_executor = None
+
+
+def url_rejection_reason_bounded(url: str, *, purpose: str | None = None, require_tls: bool = False) -> str | None:
+    """Return why an outbound URL must not be dialed, bounding the DNS wait.
+
+    For a caller that must not sit in an unbounded ``getaddrinfo``: the lookup runs on
+    the dedicated SSRF executor and the caller stops waiting after
+    ``_SSRF_DNS_RESOLUTION_TIMEOUT_SECONDS``. A saturated pool or a timeout is
+    reported as a rejection reason, so the caller refuses the URL rather than
+    trusting one it could not check.
+
+    Args:
+        url: Fully-qualified outbound URL.
+        purpose: Optional audit tag for allowlisted private destinations.
+        require_tls: Refuse plain ``http`` unless the host is in ``SSRF_ALLOWED_HOSTS``.
+
+    Returns:
+        A safe client-facing reason, or ``None`` when the URL may be dialed.
+    """
+    hostname, reason = _outbound_url_hostname(url)
+    if hostname is None:
+        return reason
+    if not _ssrf_dns_slots.acquire(blocking=False):
+        logger.warning(
+            "SSRF hostname resolution is saturated",
+            extra=core_logger.context(purpose=purpose or "unspecified"),
+        )
+        return f"URL {_RESOLUTION_BUSY}"
+    try:
+        future = _get_ssrf_dns_executor().submit(
+            partial(url_rejection_reason, url, purpose=purpose, require_tls=require_tls)
+        )
+    except BaseException:
+        _ssrf_dns_slots.release()
+        raise
+    future.add_done_callback(lambda _: _ssrf_dns_slots.release())
+    try:
+        return future.result(timeout=_SSRF_DNS_RESOLUTION_TIMEOUT_SECONDS)
+    except FutureTimeoutError:
+        logger.warning(
+            "SSRF hostname resolution timed out",
+            extra=core_logger.context(purpose=purpose or "unspecified"),
+        )
+        return f"URL {_RESOLUTION_TIMED_OUT}"

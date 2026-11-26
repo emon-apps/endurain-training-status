@@ -1,119 +1,112 @@
 """Shared validation dependencies for FastAPI routers."""
 
+import uuid
 from typing import Annotated
 
-from fastapi import HTTPException, Query, status
+import jasil.providers as platform_providers
+import jasil.runtime as platform_runtime
+from fastapi import Depends, Header, Path
+from sqlalchemy.orm import Session
+
+import core.database as core_database
+import core.etag as core_etag
+import core.exceptions as core_exceptions
+
+#: A path-parameter id that is a UUID. FastAPI answers 422 with the validation problem for a malformed value,
+#: and OpenAPI shows ``string``/``uuid``.
+UuidId = Annotated[uuid.UUID, Path()]
+
+#: The route's database session. Rolled back on an unhandled error and closed by ``get_db`` as soon as the route
+#: function returns, before the response is sent, so a slow client or a streamed body never pins a pooled connection.
+DbSession = Annotated[Session, Depends(core_database.get_db, scope="function")]
 
 
-def validate_id(identifier: int, min_value: int, message: str) -> None:
+def require_if_match_header(if_match: Annotated[str | None, Header(alias=core_etag.IF_MATCH_HEADER)] = None) -> str:
     """
-    Validate that an integer identifier is above a minimum.
+    Return the request's ``If-Match`` precondition, which a write to a versioned resource must carry.
 
     Args:
-        identifier: Identifier value to validate.
-        min_value: Minimum exclusive value.
-        message: Error detail for invalid values.
+        if_match: The ``If-Match`` header, if the client sent one.
 
     Returns:
-        None.
+        The raw header value.
 
     Raises:
-        HTTPException: If the value is not above the minimum.
+        PreconditionRequiredError: When the header is absent (428).
+        InvalidInputError: When the header is the wildcard ``*``, which would match any version
+            and so defeat the stale-write check; only in-process callers may pass it to a service.
     """
-    if not (int(identifier) > min_value):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=message,
-        )
+    if if_match is None:
+        raise core_exceptions.PreconditionRequiredError()
+    if core_etag.WILDCARD in core_etag.parse_if_match(if_match):
+        raise core_exceptions.InvalidInputError("If-Match must name the ETag you read, not the wildcard")
+    return if_match
 
 
-def validate_type(type_value: int, min_value: int, max_value: int, message: str) -> None:
+#: The ``If-Match`` precondition of a write to a versioned resource; its absence is refused with 428.
+IfMatch = Annotated[str, Depends(require_if_match_header)]
+
+
+def get_storage() -> platform_providers.StorageProvider:
     """
-    Validate that an integer type is inside an inclusive range.
+    Return the active platform's blob-storage provider.
 
-    Args:
-        type_value: Type value to validate.
-        min_value: Minimum inclusive value.
-        max_value: Maximum inclusive value.
-        message: Error detail for invalid values.
+    Routers declare it with ``Depends`` so the provider reaches services as an
+    argument and a test can override it without patching the runtime.
 
     Returns:
-        None.
-
-    Raises:
-        HTTPException: If the value is outside the range.
+        The storage provider.
     """
-    if not (min_value <= int(type_value) <= max_value):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=message,
-        )
+    return platform_runtime.get_active_platform().storage
 
 
-def validate_pagination_values(
-    page_number: int,
-    num_records: int,
-) -> None:
+#: The active platform's blob-storage provider, injected into a route or dependency.
+Storage = Annotated[platform_providers.StorageProvider, Depends(get_storage)]
+
+
+def get_platform_state() -> platform_providers.StateProvider:
     """
-    Validate pagination arguments supplied by callers.
+    Return the active platform's ephemeral-state provider.
 
-    Args:
-        page_number: One-based page number.
-        num_records: Number of records per page.
+    Routers declare it with ``Depends`` so the provider reaches services and stores as
+    an argument and a test can override it without patching the runtime.
 
     Returns:
-        None.
-
-    Raises:
-        HTTPException: If either value is less than one.
+        The state provider.
     """
-    if not (int(page_number) > 0):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid page number, must be higher than 0",
-        )
-
-    if not (int(num_records) > 0):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid number of records, must be higher than 0",
-        )
+    return platform_runtime.get_state()
 
 
-def validate_pagination_values_on_query(
-    page_number: Annotated[
-        int | None,
-        Query(description="Pagination page number"),
-    ] = None,
-    num_records: Annotated[
-        int | None,
-        Query(description="Number of records per page"),
-    ] = None,
-) -> None:
+#: The active platform's ephemeral-state provider, injected into a route or dependency.
+PlatformState = Annotated[platform_providers.StateProvider, Depends(get_platform_state)]
+
+
+def get_platform_clock() -> platform_providers.ClockProvider:
     """
-    Validate optional pagination query parameters.
-
-    Args:
-        page_number: One-based page number, when supplied.
-        num_records: Number of records per page, when supplied.
+    Return the active platform's clock.
 
     Returns:
-        None.
-
-    Raises:
-        HTTPException: If either supplied value is less than one.
+        The clock provider.
     """
-    if page_number is None or num_records is None:
-        return
+    return platform_runtime.get_active_platform().clock
 
-    if not (int(page_number) > 0):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid page number, must be higher than 0",
-        )
 
-    if not (int(num_records) > 0):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Invalid number of records, must be higher than 0",
-        )
+#: The active platform's clock, injected into a route or dependency.
+PlatformClock = Annotated[platform_providers.ClockProvider, Depends(get_platform_clock)]
+
+
+def get_mail() -> platform_providers.MailProvider:
+    """
+    Return the active platform's outbound-mail provider.
+
+    Routers declare it with ``Depends`` so the provider reaches services as an
+    argument and a test can override it without patching the runtime.
+
+    Returns:
+        The mail provider.
+    """
+    return platform_runtime.get_active_platform().mail
+
+
+#: The active platform's outbound-mail provider, injected into a route or dependency.
+Mail = Annotated[platform_providers.MailProvider, Depends(get_mail)]

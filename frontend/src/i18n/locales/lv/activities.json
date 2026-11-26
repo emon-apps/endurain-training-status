@@ -11,7 +11,7 @@
     "subtitle": "Pārlūkojiet, filtrējiet un kārtojiet visas savas aktivitātes.",
     "searchPlaceholder": "Meklēt pēc nosaukuma vai atrašanās vietas",
     "clearSearch": "Notīrīt meklēšanu",
-    "resultCount": "{count} aktivitātes",
+    "resultCount": "{count} aktivitātes | {count} aktivitāte | {count} aktivitātes",
     "filters": {
       "type": "Aktivitātes veids",
       "allTypes": "Visi veidi",
@@ -27,7 +27,7 @@
       "name": "Nosaukums",
       "type": "Veids",
       "location": "Atrašanās vieta",
-      "distance": "Distance",
+      "distance": "Attālums",
       "duration": "Ilgums",
       "pace": "Temps / Ātrums",
       "elevation": "Augstuma ieguvums",
@@ -36,10 +36,9 @@
     },
     "columns": {
       "activity": "Aktivitāte",
-      "distance": "Distance",
+      "distance": "Attālums",
       "duration": "Ilgums",
       "pace": "Temps",
-      "speed": "Ātrums",
       "paceSpeed": "Temps / Ātrums",
       "elevation": "Augstuma ieguvums",
       "calories": "Kalorijas",
@@ -66,9 +65,8 @@
     "recenter": "Centrēt karti"
   },
   "metrics": {
-    "title": "Rādītāji",
     "time": "Laiks",
-    "distance": "Distance",
+    "distance": "Attālums",
     "movingTime": "Kustības laiks",
     "elapsedTime": "Pagājušais laiks",
     "avgPace": "Vid. temps",
@@ -103,13 +101,18 @@
     "title": "Apļi",
     "lap": "Aplis",
     "intensity": "Intensitāte",
-    "distance": "Distance",
+    "distance": "Attālums",
     "time": "Laiks",
     "tempo": "Temps / Ātrums",
     "elevation": "Augstuma ieguvums",
     "strokeRate": "Vēzienu biežums",
     "cycles": "Cikli",
-    "hr": "Sirdsdarbība"
+    "strokes": "Vilcieni",
+    "revolutions": "Apgriezieni",
+    "strides": "Soļi",
+    "jumps": "Lēcieni",
+    "hr": "Sirdsdarbība",
+    "activeSummary": "Kopā aktīvs"
   },
   "workout": {
     "title": "Treniņš",
@@ -157,7 +160,6 @@
     "deleteError": "Neizdevās dzēst aktivitāti"
   },
   "media": {
-    "title": "Fotoattēli",
     "alt": "Aktivitātes fotoattēls",
     "addMedia": "Pievienot fotoattēlu",
     "uploadSuccess": "Fotoattēls augšupielādēts",
@@ -170,7 +172,8 @@
     "close": "Aizvērt",
     "deleteSuccess": "Fotoattēls dzēsts",
     "deleteError": "Neizdevās dzēst fotoattēlu",
-    "expand": "Skatīt pilnā izmērā"
+    "expand": "Skatīt pilnā izmērā",
+    "thumbnailPending": "Tiek veidots kartes priekšskatījums…"
   },
   "gallery": {
     "previous": "Iepriekšējais",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Rediģēt aktivitāti",
+    "loading": "Notiek aktivitātes ielāde",
+    "loadError": "Neizdevās ielādēt aktivitāti",
     "save": "Saglabāt izmaiņas",
     "cancel": "Atcelt",
     "close": "Aizvērt",
     "name": "Nosaukums",
+    "nameRequired": "Ievadiet aktivitātes nosaukumu",
     "type": "Aktivitātes veids",
     "description": "Apraksts",
     "privateNotes": "Privātās piezīmes",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Slēpt treniņa piegājienus un soļus",
     "hideGear": "Slēpt inventāru",
     "success": "Aktivitāte atjaunināta",
-    "error": "Neizdevās atjaunināt aktivitāti"
+    "error": "Neizdevās atjaunināt aktivitāti",
+    "staleError": "Šī aktivitāte tika mainīta citur, kamēr Jūs to rediģējāt. Jūsu izmaiņas netika saglabātas. Atveriet to vēlreiz, lai redzētu pašreizējo versiju."
   },
   "alerts": {
     "hidden": "Šī aktivitāte ir slēpta. Tikai jūs to varat redzēt.",

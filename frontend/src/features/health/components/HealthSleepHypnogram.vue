@@ -4,25 +4,36 @@ import { useI18n } from 'vue-i18n'
 
 import type { SleepStage } from '@/features/health/types'
 
+import { useUnitFormat } from '@/composables/useUnitFormat'
 import { formatHoursMinutes } from '@/features/health/utils/healthFormat'
 
 const props = defineProps<{
   /** The night's stage segments, in any order. */
   stages: SleepStage[]
+  /**
+   * Minutes to add to the GMT instants to get the sleeper's wall clock.
+   *
+   * Stage times are true UTC instants, so formatting them in the viewer's zone
+   * would show a Tokyo night as an afternoon to a Lisbon viewer. The parent
+   * derives this from the entry's recorded local/GMT pair; `0` falls back to
+   * plain UTC labels.
+   */
+  offsetMinutes?: number
 }>()
 
 const { t, locale } = useI18n()
+const { duration } = useUnitFormat()
 
 /**
  * Lanes top → bottom (Awake, REM, Light, Deep), mirroring the v1 hypnogram and
  * the convention of placing wakefulness at the top and deep sleep at the
- * bottom. `stageType` follows the backend enum (`0` deep … `3` awake).
+ * bottom.
  */
 const LANES = [
-  { stageType: 3, labelKey: 'awake', color: '#9ca3af' },
-  { stageType: 2, labelKey: 'rem', color: '#60a5fa' },
-  { stageType: 1, labelKey: 'light', color: '#2563eb' },
-  { stageType: 0, labelKey: 'deep', color: '#1e40af' },
+  { stageType: 'awake', labelKey: 'awake', fillClass: 'fill-sleep-awake' },
+  { stageType: 'rem', labelKey: 'rem', fillClass: 'fill-sleep-rem' },
+  { stageType: 'light', labelKey: 'light', fillClass: 'fill-sleep-light' },
+  { stageType: 'deep', labelKey: 'deep', fillClass: 'fill-sleep-deep' },
 ] as const
 
 // SVG layout, in a fixed coordinate space scaled responsively by the viewBox.
@@ -94,14 +105,18 @@ function xFor(ms: number): number {
   return PLOT_LEFT + frac * PLOT_W
 }
 
-/** Formats an epoch ms as a locale-aware `HH:mm` clock label. */
+/** Formats an epoch ms as a locale-aware `HH:mm` clock label in the sleeper's zone. */
 const clockLabel = computed(() => {
   const formatter = new Intl.DateTimeFormat(locale.value, {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
+    // Shift the instant by the recording offset and read it back in UTC, so the
+    // label is the wall clock the sleeper saw rather than the viewer's.
+    timeZone: 'UTC',
   })
-  return (ms: number) => formatter.format(new Date(ms))
+  const offsetMs = (props.offsetMinutes ?? 0) * 60000
+  return (ms: number) => formatter.format(new Date(ms + offsetMs))
 })
 
 /** The drawable rectangles, one per stage segment. */
@@ -117,11 +132,11 @@ const segments = computed(() =>
       x,
       width,
       y: laneY(laneIndex),
-      color: item.lane.color,
+      fillClass: item.lane.fillClass,
       label: t(`health.sleep.hypnogram.${item.lane.labelKey}`),
       startLabel: clockLabel.value(item.startMs),
       endLabel: clockLabel.value(item.endMs),
-      durationLabel: formatHoursMinutes(durationSeconds),
+      durationLabel: formatHoursMinutes(durationSeconds, duration),
     }
   }),
 )
@@ -143,7 +158,6 @@ const laneRows = computed(() =>
   LANES.map((lane, index) => ({
     key: lane.labelKey,
     label: t(`health.sleep.hypnogram.${lane.labelKey}`),
-    color: lane.color,
     centerY: laneY(index) + LANE_H / 2,
   })),
 )
@@ -201,7 +215,7 @@ const laneRows = computed(() =>
         :y="segment.y"
         :width="segment.width"
         :height="LANE_H"
-        :fill="segment.color"
+        :class="segment.fillClass"
         rx="2"
       >
         <title>

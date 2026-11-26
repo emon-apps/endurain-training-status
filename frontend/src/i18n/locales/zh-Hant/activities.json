@@ -11,7 +11,7 @@
     "subtitle": "瀏覽、篩選並排序您的所有活動。",
     "searchPlaceholder": "依名稱或地點搜尋",
     "clearSearch": "清除搜尋",
-    "resultCount": "{count} 個活動",
+    "resultCount": "{count} 筆活動",
     "filters": {
       "type": "活動類型",
       "allTypes": "所有類型",
@@ -39,7 +39,6 @@
       "distance": "距離",
       "duration": "時長",
       "pace": "配速",
-      "speed": "速度",
       "paceSpeed": "配速 / 速度",
       "elevation": "海拔",
       "calories": "卡路里",
@@ -66,7 +65,6 @@
     "recenter": "重新置中地圖"
   },
   "metrics": {
-    "title": "指標",
     "time": "時間",
     "distance": "距離",
     "movingTime": "移動時間",
@@ -109,7 +107,12 @@
     "elevation": "海拔",
     "strokeRate": "划頻",
     "cycles": "循環數",
-    "hr": "心率"
+    "strokes": "划水次數",
+    "revolutions": "轉數",
+    "strides": "步數",
+    "jumps": "跳躍",
+    "hr": "心率",
+    "activeSummary": "活動總計"
   },
   "workout": {
     "title": "訓練",
@@ -157,7 +160,6 @@
     "deleteError": "無法刪除活動"
   },
   "media": {
-    "title": "照片",
     "alt": "活動照片",
     "addMedia": "新增照片",
     "uploadSuccess": "照片已上傳",
@@ -170,7 +172,8 @@
     "close": "關閉",
     "deleteSuccess": "照片已刪除",
     "deleteError": "無法刪除照片",
-    "expand": "檢視原始大小"
+    "expand": "檢視原始大小",
+    "thumbnailPending": "正在產生地圖預覽…"
   },
   "gallery": {
     "previous": "上一張",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "編輯活動",
+    "loading": "正在載入活動",
+    "loadError": "無法載入活動",
     "save": "儲存變更",
     "cancel": "取消",
     "close": "關閉",
     "name": "名稱",
+    "nameRequired": "請輸入活動名稱",
     "type": "活動類型",
     "description": "描述",
     "privateNotes": "私人備註",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "隱藏訓練組數與動作",
     "hideGear": "隱藏裝備",
     "success": "活動已更新",
-    "error": "無法更新活動"
+    "error": "無法更新活動",
+    "staleError": "編輯期間，此活動已在別處被修改。您的變更未儲存。請重新開啟以查看目前版本。"
   },
   "alerts": {
     "hidden": "此活動已隱藏，只有您能看見。",

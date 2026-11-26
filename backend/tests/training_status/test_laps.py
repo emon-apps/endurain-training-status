@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from training_status.engine import laps
+from modules.training_status.engine import laps
 
 from .helpers import track
 
@@ -35,11 +35,9 @@ def test_fast_from_95_percent_of_the_hour_speed_and_50_metres():
 
 
 def test_status_context_carries_the_level_of_each_day():
-    from training_status import service
+    from modules.training_status import service
 
     from . import histories
 
     _, _, context = service.compute_status(histories.constant(), [], 190.0, "age", "female", histories.END)
-    assert context["levels"][histories.END.toordinal()] == pytest.approx(
-        np.log(context["critical_speed"]), abs=0.2
-    )
+    assert context["levels"][histories.END.toordinal()] == pytest.approx(np.log(context["critical_speed"]), abs=0.2)

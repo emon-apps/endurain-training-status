@@ -20,7 +20,7 @@ const WEEKDAY_UTC_INDEX: Record<Schemas['WeekDay'], number> = {
 }
 
 /** Parses a `YYYY-MM-DD` string into a UTC `Date` at midnight. */
-function parseIsoDate(iso: string): Date {
+export function parseIsoDate(iso: string): Date {
   const parts = iso.split('-')
   const year = Number(parts[0])
   const month = Number(parts[1] ?? 1)
@@ -29,7 +29,7 @@ function parseIsoDate(iso: string): Date {
 }
 
 /** Formats a `Date` as a `YYYY-MM-DD` string using its UTC fields. */
-function toIsoDate(date: Date): string {
+export function toIsoDate(date: Date): string {
   const year = date.getUTCFullYear()
   const month = String(date.getUTCMonth() + 1).padStart(2, '0')
   const day = String(date.getUTCDate()).padStart(2, '0')
@@ -97,10 +97,63 @@ export function formatRelativeTime(
  * `<input type="date">` expects. Shared by every form that defaults a date
  * field to today.
  *
- * @returns Today's date formatted as `yyyy-mm-dd`.
+ * Uses the viewer's **local** calendar date, not the UTC one. `toISOString()`
+ * would report tomorrow for anyone east of UTC late in their day (and yesterday
+ * for anyone far west early in theirs) — for a user in UTC+13 that is wrong for
+ * 13 hours out of every 24, which silently anchored the summary view on the
+ * wrong week or month.
+ *
+ * @returns Today's local date formatted as `yyyy-mm-dd`.
  */
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10)
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/**
+ * Formats a UTC instant for display in an explicit IANA timezone.
+ *
+ * Activities are shown in the timezone they were *recorded* in, so a ride at
+ * 07:00 in Tokyo reads "07:00" to every viewer regardless of where they are.
+ * Passing the real instant plus an explicit `timeZone` is what makes that true
+ * by construction: the alternative — serving an offset-less local wall clock and
+ * letting `new Date()` reinterpret it in the browser's zone — only produces the
+ * right digits because two opposite conversions cancel, and that cancellation
+ * breaks inside the viewer's DST spring-forward gap (a 01:30 activity renders as
+ * 02:30) and yields a `Date` holding the wrong instant for any arithmetic.
+ *
+ * @param iso - The instant to format, as an ISO 8601 string carrying an offset.
+ * @param timeZone - IANA timezone to render in. When `null`/omitted or invalid,
+ *   falls back to the viewer's local timezone.
+ * @param locale - BCP-47 locale tag controlling the output language.
+ * @param options - `Intl.DateTimeFormat` options (e.g. `dateStyle`/`timeStyle`).
+ * @returns The formatted string, or an empty string when `iso` is unparseable.
+ */
+export function formatZonedDateTime(
+  iso: string | null | undefined,
+  timeZone: string | null | undefined,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  if (!iso) {
+    return ''
+  }
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+  try {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: timeZone ?? undefined }).format(
+      date,
+    )
+  } catch {
+    // An unknown/garbage zone name makes Intl throw; showing the viewer's local
+    // time is a better outcome than blanking the field.
+    return new Intl.DateTimeFormat(locale, options).format(date)
+  }
 }
 
 /**
@@ -141,19 +194,38 @@ export function shiftWeeks(iso: string, delta: number): string {
 }
 
 /**
+ * Returns the configured week a number of weeks before the current one.
+ *
+ * @param weekOffset - Whole weeks back from the current week (0 = this week).
+ * @param firstDayOfWeek - User's configured first weekday.
+ * @param today - The `YYYY-MM-DD` date that counts as today.
+ * @returns The week's first and last dates as `YYYY-MM-DD`.
+ */
+export function pastWeekRange(
+  weekOffset: number,
+  firstDayOfWeek: Schemas['WeekDay'],
+  today: string = todayIsoDate(),
+): { start: string; end: string } {
+  const start = shiftWeeks(weekStart(today, firstDayOfWeek), -weekOffset)
+  return { start, end: weekEnd(start, firstDayOfWeek) }
+}
+
+/**
  * Formats an ISO timestamp as a localized medium-style date (e.g. "Jun 25,
  * 2026"), or an empty string when the value cannot be parsed. Shared by list
  * rows that show a creation, link, or last-used date without a time component.
  *
  * @param iso - The timestamp to format, as an ISO 8601 string.
  * @param locale - BCP-47 locale tag controlling the output language.
+ * @param timeZone - IANA time zone to read the date in; pass `'UTC'` for a date-only value
+ *   (`yyyy-mm-dd`) so the day never shifts. Defaults to the viewer's zone.
  * @returns The localized date, or an empty string when `iso` is not a valid date.
  */
-export function formatMediumDate(iso: string, locale = 'en'): string {
+export function formatMediumDate(iso: string, locale = 'en', timeZone?: string): string {
   const date = new Date(iso)
   return Number.isNaN(date.getTime())
     ? ''
-    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)
+    : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(date)
 }
 
 /**
@@ -170,4 +242,22 @@ export function formatMediumDateTime(iso: string, locale = 'en'): string {
   return Number.isNaN(date.getTime())
     ? ''
     : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+/** An hours/minutes breakdown of a duration. */
+export interface HoursMinutes {
+  hours: number
+  minutes: number
+}
+
+/**
+ * Splits a duration in seconds into whole hours and minutes. The duration is
+ * rounded to whole minutes first, so the minutes part never reaches 60.
+ *
+ * @param seconds - Duration in seconds (clamped to zero if negative).
+ * @returns The hours and remaining minutes.
+ */
+export function secondsToHoursMinutes(seconds: number): HoursMinutes {
+  const totalMinutes = Math.max(0, Math.round(seconds / 60))
+  return { hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60 }
 }

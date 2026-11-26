@@ -1,7 +1,7 @@
 import {
   ACTIVITY_FILE_EXTENSIONS,
-  type Activity,
   type ActivityFileExtension,
+  type ActivityIngestionJob,
   MAX_ACTIVITY_FILE_BYTES,
   UploadValidationError,
 } from '@/features/upload/types'
@@ -11,7 +11,7 @@ import { apiFetch } from '@/services/http'
 const UPLOAD_FIELD = 'file'
 
 /** Activity-file upload endpoint, relative to the API base URL. */
-const UPLOAD_PATH = '/activities/create/upload'
+const UPLOAD_PATH = '/activities/upload'
 
 /**
  * Extracts a lowercase extension from a filename for the allowlist check.
@@ -63,8 +63,14 @@ export function assertValidActivityFile(file: File): void {
 }
 
 /**
- * Uploads a single activity file (GPX/TCX/FIT/GZ) and returns the activities
- * the backend parsed from it.
+ * Uploads a single activity file (GPX/TCX/FIT/GZ) and returns the queued import
+ * job.
+ *
+ * Resolves as soon as the server has the bytes, not when the activity exists:
+ * the endpoint answers `202` and parses on a background worker, so the caller
+ * must follow the job (`followJob`) for the outcome. Cheap rejections
+ * (unsupported extension, failed signature check, oversized body) still come
+ * back as a synchronous error.
  *
  * The reference upload pattern — security-sensitive:
  *
@@ -72,7 +78,7 @@ export function assertValidActivityFile(file: File): void {
  *   backend is the real validator).
  * - Sends `multipart/form-data` via {@link FormData}. {@link apiFetch} leaves
  *   `Content-Type` unset for a `FormData` body so the browser adds the
- *   multipart boundary, and attaches the bearer token + CSRF header.
+ *   multipart boundary, and attaches the bearer token.
  * - The original filename travels only as the multipart part name. The server
  *   generates the stored filename (`save_validated_upload`), so the client
  *   filename is never used to build a URL, storage key, or path.
@@ -81,16 +87,17 @@ export function assertValidActivityFile(file: File): void {
  *   caller-supplied {@link AbortSignal} instead.
  *
  * @param file - The activity file to upload.
- * @param options - Optional abort signal for cancellation (e.g. on unmount).
- * @returns The list of activities created from the file.
+ * @param options - Optional abort signal for cancellation (e.g. on unmount),
+ *   and an idempotency key to make a retry of this same upload safe.
+ * @returns The accepted upload job, in the pending state.
  * @throws {UploadValidationError} When client-side validation fails (no request
  *   is sent).
- * @throws {HttpError} When the server rejects or fails the upload.
+ * @throws {HttpError} When the server rejects the upload.
  */
 export async function uploadActivityFile(
   file: File,
-  options: { signal?: AbortSignal } = {},
-): Promise<Activity[]> {
+  options: { signal?: AbortSignal; idempotencyKey?: string } = {},
+): Promise<ActivityIngestionJob> {
   assertValidActivityFile(file)
 
   const formData = new FormData()
@@ -99,9 +106,10 @@ export async function uploadActivityFile(
   // own storage filename.
   formData.append(UPLOAD_FIELD, file, file.name)
 
-  return apiFetch<Activity[]>(UPLOAD_PATH, {
+  return apiFetch<ActivityIngestionJob>(UPLOAD_PATH, {
     method: 'POST',
     body: formData,
+    headers: options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined,
     signal: options.signal,
     timeoutMs: 0,
   })

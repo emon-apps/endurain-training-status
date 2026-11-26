@@ -11,7 +11,7 @@
     "subtitle": "Procházejte, filtrujte a řaďte všechny své aktivity.",
     "searchPlaceholder": "Hledat podle názvu nebo místa",
     "clearSearch": "Vymazat hledání",
-    "resultCount": "{count} aktivit",
+    "resultCount": "{count} aktivita | {count} aktivity | {count} aktivit",
     "filters": {
       "type": "Typ aktivity",
       "allTypes": "Všechny typy",
@@ -39,7 +39,6 @@
       "distance": "Vzdálenost",
       "duration": "Doba trvání",
       "pace": "Tempo",
-      "speed": "Rychlost",
       "paceSpeed": "Tempo / Rychlost",
       "elevation": "Převýšení",
       "calories": "Kalorie",
@@ -66,7 +65,6 @@
     "recenter": "Vystředit mapu"
   },
   "metrics": {
-    "title": "Metriky",
     "time": "Čas",
     "distance": "Vzdálenost",
     "movingTime": "Čas pohybu",
@@ -109,7 +107,12 @@
     "elevation": "Převýšení",
     "strokeRate": "Frekvence záběrů",
     "cycles": "Cykly",
-    "hr": "Tepová frekvence"
+    "strokes": "Záběry",
+    "revolutions": "Otáčky",
+    "strides": "Kroky",
+    "jumps": "Skoky",
+    "hr": "Tepová frekvence",
+    "activeSummary": "Aktivní celkem"
   },
   "workout": {
     "title": "Trénink",
@@ -157,7 +160,6 @@
     "deleteError": "Nepodařilo se smazat aktivitu"
   },
   "media": {
-    "title": "Fotografie",
     "alt": "Fotografie aktivity",
     "addMedia": "Přidat fotografii",
     "uploadSuccess": "Fotografie nahrána",
@@ -170,7 +172,8 @@
     "close": "Zavřít",
     "deleteSuccess": "Fotografie smazána",
     "deleteError": "Nepodařilo se smazat fotografii",
-    "expand": "Zobrazit v plné velikosti"
+    "expand": "Zobrazit v plné velikosti",
+    "thumbnailPending": "Generuje se náhled mapy…"
   },
   "gallery": {
     "previous": "Předchozí",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Upravit aktivitu",
+    "loading": "Načítání aktivity",
+    "loadError": "Aktivitu se nepodařilo načíst",
     "save": "Uložit změny",
     "cancel": "Zrušit",
     "close": "Zavřít",
     "name": "Název",
+    "nameRequired": "Zadejte název aktivity",
     "type": "Typ aktivity",
     "description": "Popis",
     "privateNotes": "Soukromé poznámky",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Skrýt série a kroky tréninku",
     "hideGear": "Skrýt vybavení",
     "success": "Aktivita aktualizována",
-    "error": "Nepodařilo se aktualizovat aktivitu"
+    "error": "Nepodařilo se aktualizovat aktivitu",
+    "staleError": "Tato aktivita byla při úpravách změněna jinde. Vaše změny nebyly uloženy. Otevřete ji znovu a zobrazte aktuální verzi."
   },
   "alerts": {
     "hidden": "Tato aktivita je skrytá. Vidíte ji pouze vy.",

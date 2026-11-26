@@ -2,10 +2,16 @@
 
 All file uploads in the backend MUST go through this module:
 
-- :func:`validate_upload` — content-type-aware validation (no write).
-- :func:`save_validated_upload` — validate + persist to disk
-  (optionally streamed for large files).
+- :func:`read_validated_upload_sync` / :func:`save_validated_upload_sync` —
+  validate an upload, then return its bytes or stream it to disk.
+- :func:`validate_bytes_sync` / :func:`save_validated_bytes_sync` /
+  :func:`validate_local_file_sync` — the same for bytes and files on disk.
+- :func:`extract_validated_zip_sync` — zip-slip-safe extraction.
 - :data:`file_validator` — single shared :class:`FileValidator` instance.
+
+Every entry point blocks: the safeuploads synchronous validators refuse a
+thread that runs an event loop, so they are called from synchronous FastAPI
+routes (Starlette runs them on a threadpool worker), jobs and worker pools.
 
 The unified pipeline gives every upload the same defenses:
 
@@ -17,43 +23,50 @@ The unified pipeline gives every upload the same defenses:
 - Structured audit logging with a per-request correlation ID.
 """
 
-import asyncio
 import contextlib
-import glob
+import gzip
+import hashlib
 import io
 import os
 import shutil
 import tempfile
 import zipfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from types import MappingProxyType
+from typing import BinaryIO
 
-import aiofiles
-import aiofiles.os
-from fastapi import HTTPException, UploadFile, status
+from fastapi import UploadFile
+from PIL import Image, ImageOps, UnidentifiedImageError
 from safeuploads import (
+    ErrorCode,
     FileSecurityConfig,
     FileValidator,
     SecurityLimits,
+    SeekableFile,
+    ValidationResult,
 )
-from safeuploads.audit import SecurityAuditLogger
 from safeuploads.exceptions import (
     CompressionSecurityError,
     ExtensionSecurityError,
     FilenameSecurityError,
-    FileProcessingError,
     FileSecurityError,
     FileSignatureError,
     FileSizeError,
     FileValidationError,
+    ImageDimensionError,
     MimeTypeError,
     UnicodeSecurityError,
     WindowsReservedNameError,
     ZipBombError,
 )
 
+import core.exceptions as core_exceptions
 import core.logger as core_logger
+
+logger = core_logger.get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Module-level configuration and shared validator
@@ -66,30 +79,67 @@ _MAX_ACTIVITY_BYTES = 200 * 1024 * 1024
 _MAX_GZIP_BYTES = 200 * 1024 * 1024
 
 # Profile-import ZIPs can contain thousands of activity files. The
-# uncompressed/individual entry counts here mirror the previous
-# ``profile/router.py`` configuration so behaviour is preserved.
+# uncompressed/individual entry counts bound a profile import.
 _MAX_ZIP_BYTES = 500 * 1024 * 1024
 _MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 _MAX_FILES_SAME_TYPE = 2000
+
+#: A profile archive holds one original file per activity plus media, and the importer accepts up to this
+#: many entries, so no single extension can be capped lower than that.
+MAX_PROFILE_ARCHIVE_ENTRIES = 100_000
 
 # Default 20 MiB image cap from safeuploads is kept; explicitly
 # stated here so it appears alongside the other ceilings.
 _MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
+# A compressed image can be tiny on disk and still decode to gigabytes, so the byte cap is not enough.
+# 50 megapixels covers the 48 MP photos phones take.
+_MAX_IMAGE_PIXELS = 50_000_000
 
-def _build_security_config() -> FileSecurityConfig:
-    """Build the application-wide :class:`FileSecurityConfig`.
+
+#: The one image allow-list: every accepted extension with the media type it is stored and served as. The upload
+#: validator, the route-level extension checks, the content-type maps and the signature sniffing all derive from it.
+IMAGE_CONTENT_TYPES: Mapping[str, str] = MappingProxyType(
+    {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }
+)
+
+
+def _is_webp(data: bytes) -> bool:
+    """Return whether the bytes start with a WebP RIFF container header.
+
+    Args:
+        data: The leading bytes of a file.
+
+    Returns:
+        True when the header is ``RIFF....WEBP``.
+    """
+    return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+
+def _build_security_config(max_files_same_type: int = _MAX_FILES_SAME_TYPE) -> FileSecurityConfig:
+    """Build a :class:`FileSecurityConfig` with the Endurain-specific limits.
+
+    Args:
+        max_files_same_type: Most entries of one extension an archive may hold.
 
     Returns:
         Configured instance with Endurain-specific limits applied.
     """
     limits = SecurityLimits(
         max_image_size=_MAX_IMAGE_BYTES,
+        max_image_pixels=_MAX_IMAGE_PIXELS,
         max_zip_size=_MAX_ZIP_BYTES,
         max_activity_file_size=_MAX_ACTIVITY_BYTES,
         max_gzip_size=_MAX_GZIP_BYTES,
         max_uncompressed_size=_MAX_UNCOMPRESSED_BYTES,
-        max_number_files_same_type=_MAX_FILES_SAME_TYPE,
+        max_number_files_same_type=max_files_same_type,
+        # Strava bulk exports store activities as ``.fit.gz`` entries inside the ZIP.
+        allow_nested_archives=True,
         enable_audit_logging=True,
     )
     config = FileSecurityConfig()
@@ -101,12 +151,14 @@ def _build_security_config() -> FileSecurityConfig:
 #: safe to share. Do **not** instantiate ``FileValidator`` elsewhere.
 file_validator: FileValidator = FileValidator(config=_build_security_config())
 
+#: Validator for a profile export archive, which may hold far more files of one type than a bulk import.
+_profile_archive_validator: FileValidator = FileValidator(
+    config=_build_security_config(max_files_same_type=MAX_PROFILE_ARCHIVE_ENTRIES)
+)
+
 #: Structured audit logger backing the ``safeuploads.audit`` Python
 #: logger. Records validation start/success/failure events with a
 #: per-request correlation ID.
-audit_logger: SecurityAuditLogger = SecurityAuditLogger(enabled=True)
-
-
 # ---------------------------------------------------------------------------
 # Upload kinds and per-kind dispatch
 # ---------------------------------------------------------------------------
@@ -117,32 +169,37 @@ class UploadKind(StrEnum):
 
     IMAGE = "image"
     ZIP = "zip"
+    PROFILE_ARCHIVE = "profile_archive"
     ACTIVITY = "activity"
     GZIP = "gzip"
 
 
 def _validator_for(
     kind: UploadKind,
-) -> Callable[[UploadFile], Awaitable[None]]:
-    """Return the safeuploads validator coroutine for a kind."""
+) -> Callable[[SeekableFile, str], ValidationResult]:
+    """Return the safeuploads synchronous validator for a kind."""
     if kind is UploadKind.IMAGE:
-        return file_validator.validate_image_file
+        return file_validator.validate_image_file_sync
     if kind is UploadKind.ZIP:
-        return file_validator.validate_zip_file
+        return file_validator.validate_zip_file_sync
+    if kind is UploadKind.PROFILE_ARCHIVE:
+        return _profile_archive_validator.validate_zip_file_sync
     if kind is UploadKind.ACTIVITY:
-        return file_validator.validate_activity_file
+        return file_validator.validate_activity_file_sync
     if kind is UploadKind.GZIP:
-        return file_validator.validate_gzip_file
+        return file_validator.validate_gzip_file_sync
     raise ValueError(f"Unsupported UploadKind: {kind!r}")
 
 
-def _max_bytes_for(kind: UploadKind) -> int:
+def max_bytes_for(kind: UploadKind) -> int:
     """Return the configured byte cap for a kind."""
     limits = file_validator.config.limits
     if kind is UploadKind.IMAGE:
         return limits.max_image_size
     if kind is UploadKind.ZIP:
         return limits.max_zip_size
+    if kind is UploadKind.PROFILE_ARCHIVE:
+        return _profile_archive_validator.config.limits.max_zip_size
     if kind is UploadKind.ACTIVITY:
         return limits.max_activity_file_size
     if kind is UploadKind.GZIP:
@@ -155,27 +212,31 @@ def _max_bytes_for(kind: UploadKind) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _to_http_exception(err: FileSecurityError) -> HTTPException:
-    """Translate a safeuploads exception into an HTTPException.
+def _to_domain_error(err: FileSecurityError) -> core_exceptions.DomainError:
+    """Translate a safeuploads exception into a domain error.
 
-    The error code from :mod:`safeuploads.exceptions` is preserved in
-    the ``detail`` payload so clients can react programmatically.
+    The safeuploads error code is not part of the response: the validators'
+    own taxonomy is an implementation detail of this module, and the
+    exception is logged with its type by the caller.
 
     Args:
         err: Safeuploads exception raised during validation.
 
     Returns:
-        HTTPException with the appropriate status code and a
-        machine-readable detail body.
+        ``PayloadTooLargeError`` for a size violation,
+        ``UnsupportedMediaTypeError`` for a file type the validators refuse,
+        ``InvalidInputError`` for an empty file or other content the validators
+        reject, ``ProcessingError`` otherwise.
     """
-    if isinstance(err, FileSizeError):
-        status_code = status.HTTP_413_CONTENT_TOO_LARGE
-    elif isinstance(
+    if isinstance(err, FileSizeError) and err.error_code == ErrorCode.FILE_EMPTY:
+        return core_exceptions.InvalidInputError(str(err))
+    if isinstance(err, (FileSizeError, ImageDimensionError)):
+        return core_exceptions.PayloadTooLargeError(str(err))
+    if isinstance(err, (MimeTypeError, FileSignatureError, ExtensionSecurityError)):
+        return core_exceptions.UnsupportedMediaTypeError(str(err))
+    if isinstance(
         err,
         (
-            MimeTypeError,
-            FileSignatureError,
-            ExtensionSecurityError,
             FilenameSecurityError,
             WindowsReservedNameError,
             UnicodeSecurityError,
@@ -184,17 +245,8 @@ def _to_http_exception(err: FileSecurityError) -> HTTPException:
             FileValidationError,
         ),
     ):
-        status_code = status.HTTP_400_BAD_REQUEST
-    elif isinstance(err, FileProcessingError):
-        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-    else:
-        status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-
-    detail: dict[str, str] = {"message": str(err)}
-    error_code = getattr(err, "error_code", None)
-    if error_code is not None:
-        detail["code"] = str(error_code)
-    return HTTPException(status_code=status_code, detail=detail)
+        return core_exceptions.InvalidInputError(str(err))
+    return core_exceptions.ProcessingError(str(err))
 
 
 # ---------------------------------------------------------------------------
@@ -202,62 +254,71 @@ def _to_http_exception(err: FileSecurityError) -> HTTPException:
 # ---------------------------------------------------------------------------
 
 
-async def validate_upload(file: UploadFile, *, kind: UploadKind) -> None:
-    """Validate an upload's content without persisting it to disk.
+def _validate_file(file: BinaryIO, filename: str, *, kind: UploadKind) -> str:
+    """Validate a seekable binary file's content on the calling thread.
 
-    Use this when the caller wants to consume the file in memory
-    (e.g. ZIP profile-import) but still needs the unified safety
-    guarantees.
+    The file is rewound to position 0 on success.
+
+    Args:
+        file: The content to validate.
+        filename: Logical filename used for filename and extension checks.
+        kind: Logical content type to validate against.
+
+    Returns:
+        The sanitized filename.
+
+    Raises:
+        DomainError: 400/413/415/500 mapped from the underlying
+            safeuploads exception (see :func:`_to_domain_error`).
+    """
+    try:
+        return _validator_for(kind)(file, filename).filename
+    except FileSecurityError as err:
+        domain_error = _to_domain_error(err)
+        if isinstance(domain_error, core_exceptions.ProcessingError):
+            logger.warning("Upload validation failed", exc_info=err, extra=core_logger.context(kind=kind.value))
+        else:
+            # The client's file broke a rule; the boundary answers it, so it is not logged above DEBUG.
+            logger.debug("Upload rejected", exc_info=err, extra=core_logger.context(kind=kind.value))
+        raise domain_error from err
+
+
+def _validate_upload(file: UploadFile, *, kind: UploadKind) -> None:
+    """Validate an upload and replace its filename with the sanitized one.
 
     Args:
         file: Incoming :class:`fastapi.UploadFile`.
         kind: Logical content type to validate against.
 
     Raises:
-        HTTPException: 400/413/500 mapped from the underlying
-            safeuploads exception (see :func:`_to_http_exception`).
+        DomainError: As :func:`_validate_file`.
     """
-    validator = _validator_for(kind)
-    try:
-        await validator(file)
-    except FileSecurityError as err:
-        core_logger.print_to_log(
-            f"Upload validation failed: kind={kind.value} type={type(err).__name__}",
-            "warning",
-            exc=err,
-        )
-        raise _to_http_exception(err) from err
+    file.filename = _validate_file(file.file, file.filename or "", kind=kind)
 
 
-async def validate_local_file(
-    path: str | os.PathLike,
+def validate_local_file_sync(
+    path: str | os.PathLike[str],
     *,
     kind: UploadKind,
     filename: str | None = None,
 ) -> None:
-    """Run :func:`validate_upload` against a file already on disk.
+    """Validate a file already on disk.
 
-    Wraps the on-disk file in an :class:`UploadFile` so the same
-    safeuploads validator can be applied (e.g. after decompressing
-    a ``.gz`` activity upload).
+    Used for content that did not arrive as an upload, such as the inner payload
+    after decompressing a ``.gz`` activity.
 
     Args:
         path: Filesystem path of the file to validate.
         kind: Logical content type to validate against.
-        filename: Optional logical filename used for filename and
-            extension checks. Defaults to ``os.path.basename(path)``.
+        filename: Optional logical filename used for filename and extension
+            checks. Defaults to ``os.path.basename(path)``.
 
     Raises:
-        HTTPException: As :func:`validate_upload`.
+        DomainError: As :func:`_validate_file`.
     """
     actual_filename = filename or os.path.basename(os.fspath(path))
-    # Open in binary mode; UploadFile accepts any binary file object.
     with open(path, "rb") as fh:
-        wrapped = UploadFile(file=fh, filename=actual_filename)
-        try:
-            await validate_upload(wrapped, kind=kind)
-        finally:
-            await wrapped.close()
+        _validate_file(fh, actual_filename, kind=kind)
 
 
 # ---------------------------------------------------------------------------
@@ -277,121 +338,24 @@ def _resolve_upload_path(upload_dir: str, filename: str) -> Path:
         Resolved path inside the upload directory.
 
     Raises:
-        HTTPException: If the filename is empty or unsafe.
+        DomainError: If the filename is empty or unsafe.
     """
     candidate_name = Path(filename)
     if not filename or candidate_name.is_absolute():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename",
-        )
+        raise core_exceptions.InvalidInputError("Invalid filename")
     if candidate_name.name != filename:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename",
-        )
+        raise core_exceptions.InvalidInputError("Invalid filename")
 
     if "\x00" in filename:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename",
-        )
+        raise core_exceptions.InvalidInputError("Invalid filename")
 
     upload_root = Path(upload_dir).resolve()
     file_path = (upload_root / filename).resolve()
     try:
         file_path.relative_to(upload_root)
     except ValueError as err:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename",
-        ) from err
+        raise core_exceptions.InvalidInputError("Invalid filename") from err
     return file_path
-
-
-def resolve_storage_path(upload_dir: str, filename: str) -> Path:
-    """Resolve a server-generated filename inside a storage dir.
-
-    Args:
-        upload_dir: Trusted storage directory.
-        filename: Server-generated filename to resolve.
-
-    Returns:
-        Resolved path inside ``upload_dir``.
-
-    Raises:
-        HTTPException: If the filename is empty or unsafe.
-    """
-    return _resolve_upload_path(upload_dir, filename)
-
-
-async def save_file(
-    file: UploadFile | bytes,
-    upload_dir: str,
-    filename: str,
-) -> str:
-    """
-    Save uploaded bytes to a validated destination path.
-
-    Internal write primitive used by :func:`save_validated_upload`.
-    Callers that need security validation MUST go through the
-    :func:`save_validated_upload` entry point so that filename
-    sanitization, magic-number, and size checks are applied.
-
-    Args:
-        file: Uploaded FastAPI file or raw bytes.
-        upload_dir: Trusted upload directory.
-        filename: Filename to write within upload_dir.
-
-    Returns:
-        Full filesystem path where the file was saved.
-
-    Raises:
-        HTTPException: 400 for unsafe names, 500 for write failures.
-    """
-    file_path: Path | None = None
-    try:
-        # Ensure upload directory exists
-        await aiofiles.os.makedirs(upload_dir, exist_ok=True)
-
-        file_path = _resolve_upload_path(upload_dir, filename)
-
-        # Save file asynchronously
-        if isinstance(file, bytes):
-            content = file
-        else:
-            # Defensive: validators leave the cursor at 0, but a
-            # caller may have read the stream. Always rewind.
-            with contextlib.suppress(Exception):
-                await file.seek(0)
-            content = await file.read()
-        async with aiofiles.open(file_path, "wb") as save_file:
-            await save_file.write(content)
-
-        core_logger.print_to_log(
-            f"File saved successfully: {file_path}",
-            "debug",
-        )
-
-        return str(file_path)
-    except HTTPException:
-        raise
-    except Exception as err:
-        core_logger.print_to_log(
-            f"Error in save_file: {type(err).__name__}",
-            "error",
-            exc=err,
-        )
-
-        # Remove the file if it was created
-        if file_path and await aiofiles.os.path.exists(file_path):
-            await aiofiles.os.remove(file_path)
-
-        # Raise an HTTPException with a 500 Internal Server Error
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to save file",
-        ) from err
 
 
 # ---------------------------------------------------------------------------
@@ -414,7 +378,7 @@ def _stream_to_path_sync(file: UploadFile, destination: Path, max_bytes: int) ->
         max_bytes: Hard cap on total bytes accepted.
 
     Raises:
-        HTTPException: 413 when the upload exceeds ``max_bytes``.
+        DomainError: 413 when the upload exceeds ``max_bytes``.
         OSError: Re-raised after best-effort cleanup of ``.part``.
     """
     part = destination.with_suffix(destination.suffix + ".part")
@@ -430,13 +394,7 @@ def _stream_to_path_sync(file: UploadFile, destination: Path, max_bytes: int) ->
                     break
                 bytes_written += len(chunk)
                 if bytes_written > max_bytes:
-                    raise HTTPException(
-                        status_code=(status.HTTP_413_CONTENT_TOO_LARGE),
-                        detail={
-                            "message": ("Uploaded file exceeds maximum allowed size"),
-                            "code": "FILE_SIZE_EXCEEDED",
-                        },
-                    )
+                    raise core_exceptions.PayloadTooLargeError("Uploaded file exceeds maximum allowed size")
                 out.write(chunk)
         os.replace(part, destination)
     except BaseException:
@@ -446,15 +404,6 @@ def _stream_to_path_sync(file: UploadFile, destination: Path, max_bytes: int) ->
         except OSError:
             pass
         raise
-
-
-async def _stream_to_path(file: UploadFile, destination: Path, max_bytes: int) -> None:
-    """Async wrapper around :func:`_stream_to_path_sync`.
-
-    Runs the blocking I/O in a worker thread to avoid stalling the
-    event loop on large uploads.
-    """
-    await asyncio.to_thread(_stream_to_path_sync, file, destination, max_bytes)
 
 
 def _bytes_to_path_sync(data: bytes, destination: Path, max_bytes: int) -> None:
@@ -469,17 +418,11 @@ def _bytes_to_path_sync(data: bytes, destination: Path, max_bytes: int) -> None:
         None.
 
     Raises:
-        HTTPException: 413 when ``data`` exceeds ``max_bytes``.
+        DomainError: 413 when ``data`` exceeds ``max_bytes``.
         OSError: Re-raised after best-effort cleanup of ``.part``.
     """
     if len(data) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail={
-                "message": "Uploaded file exceeds maximum allowed size",
-                "code": "FILE_SIZE_EXCEEDED",
-            },
-        )
+        raise core_exceptions.PayloadTooLargeError("Uploaded file exceeds maximum allowed size")
 
     part = destination.with_suffix(destination.suffix + ".part")
     try:
@@ -495,88 +438,175 @@ def _bytes_to_path_sync(data: bytes, destination: Path, max_bytes: int) -> None:
         raise
 
 
-async def _bytes_to_path(data: bytes, destination: Path, max_bytes: int) -> None:
-    """Async wrapper around :func:`_bytes_to_path_sync`.
-
-    Args:
-        data: Bytes to persist.
-        destination: Final path to write to.
-        max_bytes: Hard cap on total bytes accepted.
-
-    Returns:
-        None.
-
-    Raises:
-        HTTPException: As :func:`_bytes_to_path_sync`.
-        OSError: As :func:`_bytes_to_path_sync`.
-    """
-    await asyncio.to_thread(_bytes_to_path_sync, data, destination, max_bytes)
-
-
 # ---------------------------------------------------------------------------
 # Unified validated-write entry point
 # ---------------------------------------------------------------------------
 
 
-async def save_validated_upload(
+def _read_capped_sync(file: UploadFile, max_bytes: int) -> bytes:
+    """Read an already-validated upload into memory, enforcing the size cap."""
+    chunks: list[bytes] = []
+    total = 0
+    # The validators leave file.file at offset 0; rewind defensively.
+    with contextlib.suppress(Exception):
+        file.file.seek(0)
+    while True:
+        chunk = file.file.read(_STREAM_CHUNK_BYTES)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise core_exceptions.PayloadTooLargeError("Uploaded file exceeds maximum allowed size")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def save_validated_upload_sync(
     file: UploadFile,
     *,
     kind: UploadKind,
     upload_dir: str,
     filename: str,
-    stream: bool = False,
 ) -> str:
-    """Validate an upload then persist it to ``upload_dir/filename``.
+    """Validate an upload then stream it to ``upload_dir/filename``.
 
-    This is the single sanctioned entry point for any router that
-    needs to write an :class:`UploadFile` to disk.
+    This is the single sanctioned entry point for any route that needs to write
+    an :class:`UploadFile` to disk. The write goes through a ``.part`` file that
+    is renamed on success and is capped at the kind's size limit.
 
     Args:
         file: Incoming FastAPI UploadFile.
         kind: Logical content type, drives validator + size cap.
         upload_dir: Trusted destination directory.
-        filename: **Server-generated** filename within ``upload_dir``.
-            Must not contain path separators; verified by
-            :func:`_resolve_upload_path` as defense in depth.
-        stream: When True, persist via the streaming writer (used
-            for large activity files). When False, the validated
-            content is written via :func:`save_file`.
+        filename: **Server-generated** filename within ``upload_dir``. Must not
+            contain path separators; verified by :func:`_resolve_upload_path`.
 
     Returns:
         Absolute filesystem path of the saved file.
 
     Raises:
-        HTTPException: 400/413/500 depending on the failure mode.
+        DomainError: 400/413/415/500 depending on the failure mode.
     """
     # Validate first; safeuploads rewinds the stream on success.
-    await validate_upload(file, kind=kind)
+    _validate_upload(file, kind=kind)
 
     try:
-        await aiofiles.os.makedirs(upload_dir, exist_ok=True)
+        os.makedirs(upload_dir, exist_ok=True)
         destination = _resolve_upload_path(upload_dir, filename)
-
-        if stream:
-            await _stream_to_path(file, destination, _max_bytes_for(kind))
-            saved_path = str(destination)
-        else:
-            saved_path = await save_file(file, upload_dir, filename)
-
-        return saved_path
-    except HTTPException:
+        _stream_to_path_sync(file, destination, max_bytes_for(kind))
+        return str(destination)
+    except core_exceptions.DomainError:
         raise
     except Exception as err:
-        core_logger.print_to_log(
-            f"Error in save_validated_upload: {type(err).__name__}",
-            "error",
-            exc=err,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "message": "Failed to save file",
-                "code": "FILE_SAVE_FAILED",
-            },
-        ) from err
+        logger.debug("Error in save_validated_upload_sync", exc_info=err)
+        raise core_exceptions.ProcessingError("Failed to save file") from err
+
+
+def read_validated_upload_sync(file: UploadFile, *, kind: UploadKind) -> bytes:
+    """Validate an upload and return its bytes, without touching the filesystem.
+
+    The read counterpart of :func:`save_validated_upload_sync`, for callers that
+    hand the bytes to the platform ``StorageProvider`` (which may be object
+    storage) rather than writing them to a local directory. The same safeuploads
+    validator and size cap apply, so the only thing that differs is the
+    destination.
+
+    Args:
+        file: Incoming FastAPI UploadFile.
+        kind: Logical content type, drives validator + size cap.
+
+    Returns:
+        The validated file contents.
+
+    Raises:
+        DomainError: 400/413/415/500 depending on the failure mode.
+    """
+    _validate_upload(file, kind=kind)
+
+    return _read_capped_sync(file, max_bytes_for(kind))
+
+
+#: Magic-number prefixes of the image formats the upload validator accepts, with their media type.
+_IMAGE_SIGNATURES: tuple[tuple[bytes, str], ...] = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+)
+
+
+def sniff_image_type(data: bytes) -> str | None:
+    """Return the media type of image bytes from their magic number.
+
+    Args:
+        data: The image bytes.
+
+    Returns:
+        The media type, or None when the format is not recognised.
+    """
+    for signature, media_type in _IMAGE_SIGNATURES:
+        if data.startswith(signature):
+            return media_type
+    if _is_webp(data):
+        return "image/webp"
+    return None
+
+
+#: Image formats :func:`strip_image_metadata` can rewrite, with the options each encoder is given.
+_REWRITABLE_IMAGE_FORMATS: dict[str, dict[str, int]] = {
+    "JPEG": {"quality": 90},
+    "PNG": {},
+    "WEBP": {"quality": 90},
+}
+
+
+def strip_image_metadata(data: bytes, *, max_dimension: int | None = None) -> bytes:
+    """Re-encode an image without its metadata.
+
+    EXIF (including GPS), XMP, PNG text chunks and comments are dropped; the ICC colour profile and PNG
+    transparency are kept. The EXIF orientation is applied to the pixels first, so the picture stays upright
+    without the tag. The image keeps its format, since callers derive the stored content type from it.
+
+    Args:
+        data: The image bytes, already accepted by the byte-level validator.
+        max_dimension: When set, the longest edge is reduced to at most this many pixels, keeping the aspect
+            ratio. An image already within it is never upscaled.
+
+    Returns:
+        The re-encoded image bytes.
+
+    Raises:
+        UnsupportedMediaTypeError: When the image is not a JPEG, PNG or WebP.
+        InvalidInputError: When the bytes cannot be decoded as an image.
+        PayloadTooLargeError: When the image would decode to more than the pixel cap.
+    """
+    with contextlib.ExitStack() as stack:
+        try:
+            image = stack.enter_context(Image.open(io.BytesIO(data)))
+            image_format = image.format
+            if image_format not in _REWRITABLE_IMAGE_FORMATS:
+                raise core_exceptions.UnsupportedMediaTypeError("The image must be a JPEG, PNG or WebP file")
+            if image.width * image.height > _MAX_IMAGE_PIXELS:
+                raise core_exceptions.PayloadTooLargeError("Image dimensions are too large")
+            icc_profile = image.info.get("icc_profile")
+            # Transposing in place decodes the image once and only builds a second pixel buffer when the
+            # orientation needs one. The image stays open until it is encoded, since closing it frees its pixels.
+            ImageOps.exif_transpose(image, in_place=True)
+        except Image.DecompressionBombError as err:
+            raise core_exceptions.PayloadTooLargeError("Image dimensions are too large") from err
+        except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as err:
+            raise core_exceptions.InvalidInputError("The image could not be read") from err
+
+        if max_dimension is not None:
+            image.thumbnail((max_dimension, max_dimension))
+        # Only what is named here is written: the decoded metadata in ``info`` never reaches the encoder.
+        options: dict[str, object] = dict(_REWRITABLE_IMAGE_FORMATS[image_format])
+        if icc_profile:
+            options["icc_profile"] = icc_profile
+        if "transparency" in image.info:
+            options["transparency"] = image.info["transparency"]
+        image.info = {}
+        output = io.BytesIO()
+        image.save(output, format=image_format, **options)
+    return output.getvalue()
 
 
 # ---------------------------------------------------------------------------
@@ -584,66 +614,21 @@ async def save_validated_upload(
 # ---------------------------------------------------------------------------
 
 
-async def delete_files_by_pattern(directory: str, pattern: str) -> None:
-    """
-    Delete files from filesystem matching a glob pattern asynchronously.
-
-    Searches directory for files matching the pattern and removes
-    them asynchronously. Silently skips files that no longer exist.
-
-    Args:
-        directory: Directory path to search in.
-        pattern: Glob pattern to match (e.g., "user_123.*").
-
-    Returns:
-        None
-
-    Raises:
-        None - errors logged but not raised for resilience.
-    """
-    try:
-        # Build full pattern path
-        full_pattern = os.path.join(directory, pattern)
-
-        # Find all files matching the pattern
-        files_to_delete = glob.glob(full_pattern)
-
-        # Remove each file found asynchronously
-        for file_path in files_to_delete:
-            try:
-                if await aiofiles.os.path.exists(file_path):
-                    await aiofiles.os.remove(file_path)
-
-                core_logger.print_to_log(f"File deleted successfully: {file_path}", "debug")
-            except OSError as err:
-                core_logger.print_to_log(
-                    f"Failed to delete file {file_path}: {err}",
-                    "warning",
-                    exc=err,
-                )
-    except Exception as err:
-        core_logger.print_to_log(
-            f"Error deleting files matching pattern {pattern}: {err}",
-            "error",
-            exc=err,
-        )
-
-
 # ---------------------------------------------------------------------------
 # In-memory bytes validation and persistence
 # ---------------------------------------------------------------------------
 
 
-async def validate_bytes(
+def validate_bytes_sync(
     data: bytes,
     *,
     kind: UploadKind,
     filename: str,
 ) -> None:
-    """Validate raw bytes as if they were an :class:`UploadFile`.
+    """Validate raw bytes as if they were an upload.
 
     Used for server-side ingestion paths where the bytes did not
-    arrive via multipart upload (e.g. Garmin Connect download).
+    arrive via multipart upload (e.g. a file read from a profile import archive).
 
     Args:
         data: Raw byte payload to validate.
@@ -652,16 +637,12 @@ async def validate_bytes(
             checks. Server-generated names only.
 
     Raises:
-        HTTPException: 400/413/500 mapped from safeuploads.
+        DomainError: 400/413/415/500 mapped from safeuploads.
     """
-    wrapped = UploadFile(file=io.BytesIO(data), filename=filename)
-    try:
-        await validate_upload(wrapped, kind=kind)
-    finally:
-        await wrapped.close()
+    _validate_file(io.BytesIO(data), filename, kind=kind)
 
 
-async def save_validated_bytes(
+def save_validated_bytes_sync(
     data: bytes,
     *,
     kind: UploadKind,
@@ -670,9 +651,8 @@ async def save_validated_bytes(
 ) -> str:
     """Validate raw bytes then persist them to ``upload_dir/filename``.
 
-    Equivalent of :func:`save_validated_upload` for byte payloads
-    obtained outside the multipart pipeline (Garmin downloads,
-    test fixtures, migrations).
+    Equivalent of :func:`save_validated_upload_sync` for byte payloads
+    obtained outside the multipart pipeline (Garmin downloads, migrations).
 
     Args:
         data: Raw byte payload.
@@ -684,36 +664,26 @@ async def save_validated_bytes(
         Absolute filesystem path of the saved file.
 
     Raises:
-        HTTPException: 400/413/500 depending on failure mode.
+        DomainError: 400/413/415/500 depending on failure mode.
     """
-    await validate_bytes(data, kind=kind, filename=filename)
+    validate_bytes_sync(data, kind=kind, filename=filename)
     try:
-        await aiofiles.os.makedirs(upload_dir, exist_ok=True)
+        os.makedirs(upload_dir, exist_ok=True)
         destination = _resolve_upload_path(upload_dir, filename)
-        await _bytes_to_path(data, destination, _max_bytes_for(kind))
+        _bytes_to_path_sync(data, destination, max_bytes_for(kind))
         return str(destination)
-    except HTTPException:
+    except core_exceptions.DomainError:
         raise
     except Exception as err:
-        core_logger.print_to_log(
-            f"save_validated_bytes failed: {type(err).__name__}",
-            "error",
-            exc=err,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "message": "Failed to save file",
-                "code": "FILE_SAVE_FAILED",
-            },
-        ) from err
+        logger.debug("save_validated_bytes_sync failed", exc_info=err)
+        raise core_exceptions.ProcessingError("Failed to save file") from err
 
 
 # ---------------------------------------------------------------------------
 # Zip-slip-safe extraction
 # ---------------------------------------------------------------------------
 
-# Per-entry safety caps for extract_validated_zip. These mirror the
+# Per-entry safety caps for extract_validated_zip_sync. These mirror the
 # safeuploads SecurityLimits but apply during *consumer* iteration so
 # that a malformed entry cannot exceed limits even after the archive
 # itself passed validation.
@@ -753,12 +723,12 @@ def _is_safe_extraction_target(entry_name: str, dest_dir: Path) -> Path | None:
     return target
 
 
-def _extract_validated_zip_sync(
+def _extract_to_staging(
     zip_path: Path,
     dest_dir: Path,
     max_entries: int | None,
 ) -> tuple[Path, list[tuple[Path, Path]]]:
-    """Synchronous core of :func:`extract_validated_zip`.
+    """Extract ``zip_path`` into a staging directory under ``dest_dir``.
 
     Performs zip-slip-safe extraction into a private staging dir with
     per-entry and total-size enforcement. Skips directory entries;
@@ -769,18 +739,13 @@ def _extract_validated_zip_sync(
     staging_dir: Path | None = None
     total_bytes = 0
     dest_resolved = dest_dir.resolve()
-    request_too_large = status.HTTP_413_CONTENT_TOO_LARGE
 
     try:
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
             members = zip_ref.infolist()
             if max_entries is not None and len(members) > max_entries:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "message": (f"Archive contains {len(members)} entries; maximum allowed is {max_entries}"),
-                        "code": "ZIP_ENTRY_COUNT_EXCEEDED",
-                    },
+                raise core_exceptions.InvalidInputError(
+                    f"Archive contains {len(members)} entries; maximum allowed is {max_entries}"
                 )
 
             staging_dir = Path(
@@ -799,60 +764,24 @@ def _extract_validated_zip_sync(
                 # the file mode on Unix; 0xA000 = symlink).
                 mode = (member.external_attr >> 16) & 0xFFFF
                 if mode and (mode & 0o170000) == 0o120000:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={
-                            "message": (f"Archive contains symlink entry: {member.filename!r}"),
-                            "code": "ZIP_SYMLINK_REJECTED",
-                        },
-                    )
+                    raise core_exceptions.InvalidInputError(f"Archive contains symlink entry: {member.filename!r}")
 
                 target = _is_safe_extraction_target(member.filename, dest_resolved)
                 if target is None:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={
-                            "message": (f"Archive entry escapes destination: {member.filename!r}"),
-                            "code": "ZIP_SLIP_REJECTED",
-                        },
-                    )
+                    raise core_exceptions.InvalidInputError(f"Archive entry escapes destination: {member.filename!r}")
 
                 if target in seen_targets:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={
-                            "message": (f"Archive contains duplicate target: {member.filename!r}"),
-                            "code": "ZIP_DUPLICATE_TARGET",
-                        },
-                    )
+                    raise core_exceptions.InvalidInputError(f"Archive contains duplicate target: {member.filename!r}")
                 if target.exists():
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={
-                            "message": (f"Archive target already exists: {member.filename!r}"),
-                            "code": "ZIP_TARGET_EXISTS",
-                        },
-                    )
+                    raise core_exceptions.InvalidInputError(f"Archive target already exists: {member.filename!r}")
                 seen_targets.add(target)
 
                 # Per-entry uncompressed size guard (declared size).
                 if member.file_size > _MAX_EXTRACTED_ENTRY_BYTES:
-                    raise HTTPException(
-                        status_code=request_too_large,
-                        detail={
-                            "message": ("Archive entry exceeds maximum entry size"),
-                            "code": "ZIP_ENTRY_SIZE_EXCEEDED",
-                        },
-                    )
+                    raise core_exceptions.PayloadTooLargeError("Archive entry exceeds maximum entry size")
                 total_bytes += member.file_size
                 if total_bytes > _MAX_TOTAL_EXTRACTED_BYTES:
-                    raise HTTPException(
-                        status_code=request_too_large,
-                        detail={
-                            "message": ("Archive total uncompressed size exceeds maximum"),
-                            "code": "ZIP_TOTAL_SIZE_EXCEEDED",
-                        },
-                    )
+                    raise core_exceptions.PayloadTooLargeError("Archive total uncompressed size exceeds maximum")
 
                 staged_target = staging_dir / target.relative_to(dest_resolved)
                 staged_target.parent.mkdir(parents=True, exist_ok=True)
@@ -868,13 +797,7 @@ def _extract_validated_zip_sync(
                                 break
                             written += len(chunk)
                             if written > _MAX_EXTRACTED_ENTRY_BYTES:
-                                raise HTTPException(
-                                    status_code=request_too_large,
-                                    detail={
-                                        "message": ("Archive entry exceeds maximum entry size"),
-                                        "code": ("ZIP_ENTRY_SIZE_EXCEEDED"),
-                                    },
-                                )
+                                raise core_exceptions.PayloadTooLargeError("Archive entry exceeds maximum entry size")
                             dst.write(chunk)
                 except BaseException:
                     with contextlib.suppress(OSError):
@@ -905,7 +828,7 @@ def _promote_extracted_files_sync(
         Final paths promoted into ``dest_dir``.
 
     Raises:
-        HTTPException: 400 when a final target is unsafe or exists.
+        DomainError: 400 when a final target is unsafe or exists.
         OSError: Re-raised for filesystem failures.
     """
     final_paths: list[Path] = []
@@ -917,13 +840,7 @@ def _promote_extracted_files_sync(
             try:
                 parent_resolved.relative_to(dest_dir)
             except ValueError as err:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "message": "Archive entry escapes destination",
-                        "code": "ZIP_SLIP_REJECTED",
-                    },
-                ) from err
+                raise core_exceptions.InvalidInputError("Archive entry escapes destination") from err
 
             # Track every directory level we create, not just the
             # leaf, so rollback removes intermediate dirs too
@@ -941,39 +858,21 @@ def _promote_extracted_files_sync(
             try:
                 final_resolved.relative_to(dest_dir)
             except ValueError as err:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "message": "Archive entry escapes destination",
-                        "code": "ZIP_SLIP_REJECTED",
-                    },
-                ) from err
+                raise core_exceptions.InvalidInputError("Archive entry escapes destination") from err
 
             if final_resolved.exists():
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "message": "Archive target already exists",
-                        "code": "ZIP_TARGET_EXISTS",
-                    },
-                )
+                raise core_exceptions.InvalidInputError("Archive target already exists")
 
             try:
                 # ``os.link`` is atomic but requires the staging dir
                 # and ``dest_dir`` to live on the same filesystem. We
                 # guarantee this by creating ``staging_dir`` via
                 # ``tempfile.mkdtemp(dir=dest_resolved)`` in
-                # :func:`_extract_validated_zip_sync`. Do not relocate
+                # :func:`_extract_to_staging`. Do not relocate
                 # the staging dir without revisiting this contract.
                 os.link(staged_path, final_resolved)
             except FileExistsError as err:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "message": "Archive target already exists",
-                        "code": "ZIP_TARGET_EXISTS",
-                    },
-                ) from err
+                raise core_exceptions.InvalidInputError("Archive target already exists") from err
             staged_path.unlink()
             final_paths.append(final_resolved)
     except BaseException:
@@ -992,118 +891,12 @@ def _promote_extracted_files_sync(
     return final_paths
 
 
-async def extract_validated_zip(
-    zip_path: str | os.PathLike,
-    *,
-    dest_dir: str | os.PathLike,
-    per_entry_kind: UploadKind | None = None,
-    max_entries: int | None = None,
-) -> list[Path]:
-    """Extract ``zip_path`` into ``dest_dir`` with zip-slip safety.
-
-    The ZIP archive itself MUST already have been validated via
-    :func:`validate_local_file` (or arrived through
-    :func:`save_validated_upload`) — this helper enforces *consumer*
-    safety during iteration.
-
-    Args:
-        zip_path: Path of the ZIP archive to extract.
-        dest_dir: Destination directory; created if missing.
-        per_entry_kind: When provided, every extracted entry is
-            re-validated via :func:`validate_local_file` against the
-            given :class:`UploadKind` and removed if invalid.
-        max_entries: Hard cap on number of entries; defaults to the
-            module-wide ``_MAX_FILES_SAME_TYPE`` if not specified.
-
-    Returns:
-        List of extracted file paths under ``dest_dir``.
-
-    Raises:
-        HTTPException: 400 for zip-slip / symlink / unsafe entries,
-            413 for size-cap violations, 500 for I/O failures.
-    """
-    if max_entries is None:
-        max_entries = _MAX_FILES_SAME_TYPE
-    dest_path = Path(os.fspath(dest_dir))
-    await aiofiles.os.makedirs(dest_path, exist_ok=True)
-
-    staging_dir: Path | None = None
-    try:
-        staging_dir, extracted = await asyncio.to_thread(
-            _extract_validated_zip_sync,
-            Path(os.fspath(zip_path)),
-            dest_path,
-            max_entries,
-        )
-    except HTTPException:
-        raise
-    except (zipfile.BadZipFile, OSError) as err:
-        core_logger.print_to_log(
-            f"extract_validated_zip failed: {type(err).__name__}",
-            "error",
-            exc=err,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "message": "Failed to extract archive",
-                "code": "ZIP_EXTRACTION_FAILED",
-            },
-        ) from err
-
-    try:
-        if per_entry_kind is not None:
-            kept: list[tuple[Path, Path]] = []
-            for staged_entry, final_entry in extracted:
-                try:
-                    await validate_local_file(
-                        staged_entry,
-                        kind=per_entry_kind,
-                        filename=final_entry.name,
-                    )
-                except HTTPException:
-                    with contextlib.suppress(OSError):
-                        staged_entry.unlink(missing_ok=True)
-                    core_logger.print_to_log(
-                        f"extract_validated_zip dropped invalid entry: {final_entry.name}",
-                        "warning",
-                    )
-                    continue
-                kept.append((staged_entry, final_entry))
-            extracted = kept
-
-        try:
-            return await asyncio.to_thread(
-                _promote_extracted_files_sync,
-                extracted,
-                dest_path.resolve(),
-            )
-        except HTTPException:
-            raise
-        except OSError as err:
-            core_logger.print_to_log(
-                f"extract_validated_zip promotion failed: {type(err).__name__}",
-                "error",
-                exc=err,
-            )
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail={
-                    "message": "Failed to promote extracted files",
-                    "code": "ZIP_PROMOTION_FAILED",
-                },
-            ) from err
-    finally:
-        if staging_dir is not None:
-            await asyncio.to_thread(shutil.rmtree, staging_dir, ignore_errors=True)
-
-
 # ---------------------------------------------------------------------------
 # Path-bounded filesystem helpers
 # ---------------------------------------------------------------------------
 
 
-def _resolve_within(path: str | os.PathLike, base_dir: Path) -> Path:
+def _resolve_within(path: str | os.PathLike[str], base_dir: Path) -> Path:
     """Resolve ``path`` and verify it stays under ``base_dir``.
 
     Symlinks are followed via ``Path.resolve``; the resolved target
@@ -1117,28 +910,22 @@ def _resolve_within(path: str | os.PathLike, base_dir: Path) -> Path:
         Resolved :class:`Path`.
 
     Raises:
-        HTTPException: 400 when the resolved path escapes ``base_dir``.
+        DomainError: 400 when the resolved path escapes ``base_dir``.
     """
     resolved = Path(os.fspath(path)).resolve()
     try:
         resolved.relative_to(base_dir)
     except ValueError as err:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "message": "Path escapes the allowed directory",
-                "code": "PATH_OUTSIDE_BASE_DIR",
-            },
-        ) from err
+        raise core_exceptions.InvalidInputError("Path escapes the allowed directory") from err
     return resolved
 
 
 def move_within(
-    src: str | os.PathLike,
-    dest_dir: str | os.PathLike,
+    src: str | os.PathLike[str],
+    dest_dir: str | os.PathLike[str],
     *,
     filename: str,
-    src_base_dir: str | os.PathLike | None = None,
+    src_base_dir: str | os.PathLike[str] | None = None,
     overwrite: bool = False,
 ) -> Path:
     """Move ``src`` into ``dest_dir`` as ``filename`` safely.
@@ -1157,7 +944,7 @@ def move_within(
             ``src`` must resolve under it.
         overwrite: When ``False`` (default) an existing destination
             file aborts the move with HTTP 400 — mirrors the
-            no-overwrite contract of :func:`extract_validated_zip`.
+            no-overwrite contract of :func:`extract_validated_zip_sync`.
             Callers that intentionally need to replace an existing
             file must opt in explicitly.
 
@@ -1165,7 +952,7 @@ def move_within(
         Resolved destination :class:`Path`.
 
     Raises:
-        HTTPException: 400 for unsafe filename / containment
+        DomainError: 400 for unsafe filename / containment
             violations or pre-existing destination, 500 for I/O
             failures.
     """
@@ -1174,39 +961,23 @@ def move_within(
         os.makedirs(dest_dir_str, exist_ok=True)
         destination = _resolve_upload_path(dest_dir_str, filename)
         if not overwrite and destination.exists():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "message": "Destination file already exists",
-                    "code": "FILE_DESTINATION_EXISTS",
-                },
-            )
+            raise core_exceptions.InvalidInputError("Destination file already exists")
         source = Path(os.fspath(src)).resolve()
         if src_base_dir is not None:
             source = _resolve_within(source, Path(os.fspath(src_base_dir)).resolve())
         shutil.move(source, destination)
         return destination
-    except HTTPException:
+    except core_exceptions.DomainError:
         raise
     except (OSError, shutil.Error) as err:
-        core_logger.print_to_log(
-            f"move_within failed: {type(err).__name__}",
-            "error",
-            exc=err,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={
-                "message": "Failed to move file",
-                "code": "FILE_MOVE_FAILED",
-            },
-        ) from err
+        logger.debug("move_within failed", exc_info=err)
+        raise core_exceptions.ProcessingError("Failed to move file") from err
 
 
 def safe_remove_within(
-    path: str | os.PathLike,
+    path: str | os.PathLike[str],
     *,
-    base_dir: str | os.PathLike,
+    base_dir: str | os.PathLike[str],
 ) -> bool:
     """Remove ``path`` only if it resolves under ``base_dir``.
 
@@ -1222,7 +993,7 @@ def safe_remove_within(
         exist.
 
     Raises:
-        HTTPException: 400 when ``path`` escapes ``base_dir``.
+        DomainError: 400 when ``path`` escapes ``base_dir``.
     """
     base_resolved = Path(os.fspath(base_dir)).resolve()
     target = _resolve_within(path, base_resolved)
@@ -1234,9 +1005,352 @@ def safe_remove_within(
     except FileNotFoundError:
         return False
     except OSError as err:
-        core_logger.print_to_log(
-            f"safe_remove_within failed for {target.name}: {type(err).__name__}",
-            "warning",
-            exc=err,
-        )
+        logger.warning("safe_remove_within failed", exc_info=err, extra=core_logger.context(file_name=target.name))
         return False
+
+
+# ---------------------------------------------------------------------------
+# Generic on-disk file helpers
+# ---------------------------------------------------------------------------
+
+
+def sha256_file(file_path: str | os.PathLike[str]) -> str:
+    """Return the hex SHA-256 of a file's contents, streamed in chunks.
+
+    Streaming (rather than reading the whole file) keeps memory bounded for the
+    large payloads this codebase handles. Callers use the digest as a stable
+    content fingerprint — e.g. to make re-importing an identical file a no-op.
+
+    Args:
+        file_path: File to hash.
+
+    Returns:
+        The lowercase hex digest.
+    """
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(_STREAM_CHUNK_BYTES), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def remove_files(file_paths: Iterable[str | os.PathLike[str]]) -> None:
+    """Best-effort removal of files, logging (not raising) on failure.
+
+    Used to clean up artifacts left behind by a failed multi-step operation, where
+    a cleanup failure must not mask the original error.
+
+    Args:
+        file_paths: Files to remove if they still exist.
+
+    Returns:
+        None.
+    """
+    for file_path in file_paths:
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except OSError as err:
+            logger.warning(
+                "Failed to clean up a file",
+                exc_info=err,
+                extra=core_logger.context(file_name=os.path.basename(file_path)),
+            )
+
+
+def decompress_gzip(file_path: str | os.PathLike[str]) -> tuple[str, str]:
+    """Decompress a ``.gz`` file to a temp file with a bounded output size.
+
+    The output is capped at the same limit a direct activity upload gets, so a
+    decompression bomb cannot fill the disk (defense in depth: the wrapping
+    ``.gz`` upload is already size-checked before it reaches here). The source
+    ``.gz`` is left in place: the caller removes it once the payload has been
+    imported, so a failed import still has the user's original to hand back.
+    The returned temp file is the caller's to remove.
+
+    Args:
+        file_path: Path to the gzipped file.
+
+    Returns:
+        A ``(temp_file_path, inner_extension)`` tuple, where the extension is
+        derived from the filename inside the ``.gz`` (e.g. ``".fit"``).
+
+    Raises:
+        DomainError: 400 for invalid gzip content, 413 when the decompressed
+            content exceeds the allowed size.
+    """
+    path = Path(os.fspath(file_path))
+
+    inner_filename = path.stem  # eg "activity_1234567890.fit"
+    inner_file_extension = Path(inner_filename).suffix
+    temp_file_path: str | None = None
+    bytes_written = 0
+
+    try:
+        with (
+            gzip.open(path, "rb") as gzipped_file,
+            tempfile.NamedTemporaryFile(suffix=inner_file_extension, delete=False) as temp_file,
+        ):
+            temp_file_path = temp_file.name
+            while True:
+                chunk = gzipped_file.read(_STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                bytes_written += len(chunk)
+                if bytes_written > _MAX_ACTIVITY_BYTES:
+                    temp_file.close()
+                    with contextlib.suppress(OSError):
+                        os.remove(temp_file_path)
+                    raise core_exceptions.PayloadTooLargeError("Decompressed file exceeds maximum allowed size")
+                temp_file.write(chunk)
+            temp_file.flush()
+
+        logger.debug(
+            "Decompressed <path> with inner type <inner_file_extension> to <temp_file_path>",
+            extra=core_logger.context(
+                path=str(path), inner_file_extension=inner_file_extension, temp_file_path=temp_file_path
+            ),
+        )
+
+        return temp_file_path, inner_file_extension
+    except core_exceptions.DomainError:
+        raise
+    except (OSError, EOFError, gzip.BadGzipFile) as err:
+        if temp_file_path is not None:
+            with contextlib.suppress(OSError):
+                os.remove(temp_file_path)
+        raise core_exceptions.InvalidInputError("Invalid gzip file") from err
+
+
+def extract_validated_zip_sync(
+    zip_path: str | os.PathLike[str],
+    *,
+    dest_dir: str | os.PathLike[str],
+    per_entry_kind: UploadKind | None = None,
+    max_entries: int | None = None,
+) -> list[Path]:
+    """Extract ``zip_path`` into ``dest_dir`` with zip-slip safety.
+
+    The ZIP archive itself MUST already have been validated (it arrived
+    through :func:`save_validated_bytes_sync` or
+    :func:`save_validated_upload_sync`); this helper enforces *consumer*
+    safety during iteration.
+
+    Args:
+        zip_path: Path of the ZIP archive to extract.
+        dest_dir: Destination directory; created if missing.
+        per_entry_kind: When provided, every extracted entry is
+            re-validated via :func:`validate_local_file_sync` against the
+            given :class:`UploadKind` and removed if invalid.
+        max_entries: Hard cap on number of entries; defaults to the
+            module-wide ``_MAX_FILES_SAME_TYPE`` if not specified.
+
+    Returns:
+        List of extracted file paths under ``dest_dir``.
+
+    Raises:
+        DomainError: 400 for zip-slip / symlink / unsafe entries,
+            413 for size-cap violations, 500 for I/O failures.
+    """
+    if max_entries is None:
+        max_entries = _MAX_FILES_SAME_TYPE
+    dest_path = Path(os.fspath(dest_dir))
+    os.makedirs(dest_path, exist_ok=True)
+
+    staging_dir: Path | None = None
+    try:
+        staging_dir, extracted = _extract_to_staging(Path(os.fspath(zip_path)), dest_path, max_entries)
+    except core_exceptions.DomainError:
+        raise
+    except zipfile.BadZipFile as err:
+        logger.debug("extract_validated_zip_sync rejected a corrupt archive", exc_info=err)
+        raise core_exceptions.InvalidInputError("Failed to extract archive") from err
+    except OSError as err:
+        logger.warning("extract_validated_zip_sync failed", exc_info=err)
+        raise core_exceptions.InvalidInputError("Failed to extract archive") from err
+
+    try:
+        if per_entry_kind is not None:
+            kept: list[tuple[Path, Path]] = []
+            for staged_entry, final_entry in extracted:
+                try:
+                    validate_local_file_sync(staged_entry, kind=per_entry_kind, filename=final_entry.name)
+                except core_exceptions.DomainError:
+                    with contextlib.suppress(OSError):
+                        staged_entry.unlink(missing_ok=True)
+                    logger.warning(
+                        "extract_validated_zip_sync dropped an invalid entry",
+                        extra=core_logger.context(entry=final_entry.name),
+                    )
+                    continue
+                kept.append((staged_entry, final_entry))
+            extracted = kept
+
+        try:
+            return _promote_extracted_files_sync(extracted, dest_path.resolve())
+        except core_exceptions.DomainError:
+            raise
+        except OSError as err:
+            logger.debug("extract_validated_zip_sync promotion failed", exc_info=err)
+            raise core_exceptions.ProcessingError("Failed to promote extracted files") from err
+    finally:
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+
+#: Caps for a bulk-import archive, which is read member by member and never
+#: extracted to disk wholesale, so they are looser than the extraction caps: a
+#: Strava export holds thousands of activity files.
+MAX_ARCHIVE_MEMBERS = 20_000
+
+#: Largest archive member read into memory (a manifest or a photo); activity files
+#: are streamed to disk instead.
+MAX_READ_MEMBER_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class ZipMember:
+    """One regular file inside an archive.
+
+    Attributes:
+        name: The member's path inside the archive, with ``/`` separators.
+        size: Its uncompressed size in bytes.
+        stored_name: The name the archive stores the member under, which opens it
+            (it keeps a ``\\`` the archive was written with).
+    """
+
+    name: str
+    size: int
+    stored_name: str
+
+
+def save_text_upload_sync(file: UploadFile, *, upload_dir: str, filename: str, max_bytes: int) -> str:
+    """Stream a small text upload (a CSV) to a server-named file, capped on bytes.
+
+    No signature validator covers plain text, so the protection is the cap and a
+    server-generated name; the caller parses the content with a bounded reader.
+
+    Args:
+        file: The incoming upload.
+        upload_dir: Trusted destination directory.
+        filename: **Server-generated** filename within ``upload_dir``.
+        max_bytes: Hard cap on bytes accepted.
+
+    Returns:
+        Absolute filesystem path of the saved file.
+
+    Raises:
+        PayloadTooLargeError: When the upload exceeds ``max_bytes``.
+    """
+    os.makedirs(upload_dir, exist_ok=True)
+    destination = _resolve_upload_path(upload_dir, filename)
+    _stream_to_path_sync(file, destination, max_bytes)
+    return str(destination)
+
+
+def list_zip_members(zip_path: str | os.PathLike[str], *, max_entries: int | None = None) -> list[ZipMember]:
+    """List an archive's regular files after checking it is safe to read by name.
+
+    Rejects what extraction would reject (traversal and absolute names, symlinks,
+    duplicates, too many entries, an entry or total beyond the size caps) without
+    reading any member's bytes, so a caller can refuse an archive up front and then
+    read members one at a time with :func:`copy_zip_member`.
+
+    Args:
+        zip_path: Path of the ZIP archive.
+        max_entries: Hard cap on entries; defaults to :data:`MAX_ARCHIVE_MEMBERS`.
+
+    Returns:
+        The archive's regular files, in archive order.
+
+    Raises:
+        InvalidInputError: When the archive is malformed or unsafe.
+        PayloadTooLargeError: When a size cap is exceeded.
+    """
+    limit = MAX_ARCHIVE_MEMBERS if max_entries is None else max_entries
+    members: list[ZipMember] = []
+    seen: set[str] = set()
+    total = 0
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            infos = zip_ref.infolist()
+            if len(infos) > limit:
+                raise core_exceptions.InvalidInputError(
+                    f"Archive contains {len(infos)} entries; maximum allowed is {limit}"
+                )
+            for info in infos:
+                if info.is_dir():
+                    continue
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if mode and (mode & 0o170000) == 0o120000:
+                    raise core_exceptions.InvalidInputError("Archive contains a symlink entry")
+                name = info.filename.replace("\\", "/")
+                if (
+                    not name
+                    or name.startswith("/")
+                    or "\x00" in name
+                    or ".." in PurePosixPath(name).parts
+                    or PureWindowsPath(name).drive
+                ):
+                    raise core_exceptions.InvalidInputError("Archive contains an unsafe entry name")
+                if name in seen:
+                    raise core_exceptions.InvalidInputError("Archive contains a duplicate entry")
+                seen.add(name)
+                if info.file_size > _MAX_EXTRACTED_ENTRY_BYTES:
+                    raise core_exceptions.PayloadTooLargeError("Archive entry exceeds the allowed size")
+                total += info.file_size
+                if total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+                    raise core_exceptions.PayloadTooLargeError("Archive contents exceed the allowed size")
+                members.append(ZipMember(name=name, size=info.file_size, stored_name=info.filename))
+    except zipfile.BadZipFile as err:
+        raise core_exceptions.InvalidInputError("Invalid ZIP archive") from err
+    return members
+
+
+def copy_zip_member(
+    zip_ref: zipfile.ZipFile,
+    member_name: str,
+    destination: str | os.PathLike[str],
+    *,
+    max_bytes: int | None = None,
+) -> int:
+    """Stream one archive member to a path the caller chose.
+
+    The destination is never derived from the member name, so a hostile name
+    cannot place the file anywhere. The copy is capped on bytes actually written,
+    not on the size the archive header claims.
+
+    Args:
+        zip_ref: An open archive.
+        member_name: The member to read, as its ``stored_name`` from :func:`list_zip_members`.
+        destination: Where to write it.
+        max_bytes: Cap on bytes written; defaults to the activity-file cap.
+
+    Returns:
+        The number of bytes written.
+
+    Raises:
+        InvalidInputError: When the member does not exist.
+        PayloadTooLargeError: When the member inflates beyond the cap; the partial
+            file is removed.
+    """
+    cap = _MAX_ACTIVITY_BYTES if max_bytes is None else max_bytes
+    try:
+        source = zip_ref.open(member_name, "r")
+    except KeyError as err:
+        raise core_exceptions.InvalidInputError("Archive entry not found") from err
+
+    written = 0
+    try:
+        with source, open(destination, "wb") as out:
+            while chunk := source.read(_STREAM_CHUNK_BYTES):
+                written += len(chunk)
+                if written > cap:
+                    raise core_exceptions.PayloadTooLargeError("Archive entry exceeds the allowed size")
+                out.write(chunk)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(destination)
+        raise
+    return written

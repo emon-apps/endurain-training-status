@@ -25,14 +25,14 @@ export function saveSettings(settings: { easy_hr: number | null }): Promise<unkn
   })
 }
 
-export function saveRaceFlag(activityId: number, isRace: boolean | null): Promise<unknown> {
+export function saveRaceFlag(activityId: string, isRace: boolean | null): Promise<unknown> {
   return apiFetch(`/training_status/activities/${activityId}/race`, {
     method: 'PUT',
     body: JSON.stringify({ is_race: isRace }),
   })
 }
 
-export function saveEffortFlag(activityId: number, ignored: boolean): Promise<unknown> {
+export function saveEffortFlag(activityId: string, ignored: boolean): Promise<unknown> {
   return apiFetch(`/training_status/activities/${activityId}/effort`, {
     method: 'PUT',
     body: JSON.stringify({ ignored }),
@@ -47,12 +47,12 @@ export function searchRuns(search: string, signal?: AbortSignal): Promise<Activi
 }
 
 export function fetchActivityDetail(
-  activityId: number,
+  activityId: string,
   signal?: AbortSignal,
 ): Promise<ActivityDetail> {
   return apiFetch<ActivityDetail>(`/training_status/activities/${activityId}`, { signal })
 }
 
-export function fetchLapLabels(activityId: number, signal?: AbortSignal): Promise<LapLabels> {
+export function fetchLapLabels(activityId: string, signal?: AbortSignal): Promise<LapLabels> {
   return apiFetch<LapLabels>(`/training_status/activities/${activityId}/laps`, { signal })
 }

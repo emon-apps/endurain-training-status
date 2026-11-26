@@ -6,8 +6,8 @@ import math
 import numpy as np
 import pytest
 
-from training_status.engine import analysis, efforts, quality
-from training_status.service import finite
+from modules.training_status.engine import analysis, efforts, quality
+from modules.training_status.service import finite
 
 from .helpers import track
 

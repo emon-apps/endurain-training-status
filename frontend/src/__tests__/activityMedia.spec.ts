@@ -7,57 +7,60 @@ import {
   deleteActivityMedia,
   fetchActivityMedia,
   mapActivityMedia,
-  resolveActivityMediaUrl,
   uploadActivityMedia,
 } from '@/features/activities/services/activityMedia'
+import { activityUuid } from './fixtures/activity'
 
 vi.mock('@/services/http', () => ({ apiFetch: vi.fn<typeof apiFetch>() }))
 
 const mediaDto: ActivityMediaDto = {
-  id: 3,
-  activity_id: 5,
-  media_path: '/app/backend/data/activity_media/5_abc123.jpg',
-  media_type: 1,
+  id: activityUuid(3),
+  activity_id: activityUuid(5),
+  media_type: 'photo',
+  url: `/api/v1/activities/${activityUuid(5)}/media/${activityUuid(3)}/file?t=signed-token`,
 }
 
 beforeEach(() => {
   vi.mocked(apiFetch).mockReset()
 })
 
-describe('resolveActivityMediaUrl', () => {
-  it('strips the absolute path down to the served activity_media segment', () => {
-    const url = resolveActivityMediaUrl('/app/backend/data/activity_media/5_abc123.jpg')
-    expect(url).toContain('activity_media/5_abc123.jpg')
-    expect(url).not.toContain('/data/')
-  })
-})
-
 describe('mapActivityMedia', () => {
-  it('maps wire fields and resolves a servable url', () => {
+  it('uses the signed url the backend returns', () => {
     const media = mapActivityMedia(mediaDto)
-    expect(media).toMatchObject({ id: 3, activityId: 5, mediaPath: mediaDto.media_path })
-    expect(media.url).toContain('activity_media/5_abc123.jpg')
+    expect(media).toMatchObject({ id: activityUuid(3), activityId: activityUuid(5) })
+    expect(media.url).toContain(
+      `/activities/${activityUuid(5)}/media/${activityUuid(3)}/file?t=signed-token`,
+    )
   })
 
-  it('defaults a missing id to 0', () => {
-    expect(mapActivityMedia({ ...mediaDto, id: null }).id).toBe(0)
+  it('leaves an absolute presigned url untouched', () => {
+    const media = mapActivityMedia({ ...mediaDto, url: 'https://cdn.test/activity_media/5_a.jpg' })
+    expect(media.url).toBe('https://cdn.test/activity_media/5_a.jpg')
   })
 })
 
 describe('fetchActivityMedia', () => {
   it('requests the activity media endpoint and maps the list', async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce([mediaDto])
+    vi.mocked(apiFetch).mockResolvedValueOnce({ items: [mediaDto], next: null })
 
-    const media = await fetchActivityMedia(5)
+    const media = await fetchActivityMedia(activityUuid(5))
 
-    expect(apiFetch).toHaveBeenCalledWith('/activities_media/activity_id/5', { signal: undefined })
+    expect(apiFetch).toHaveBeenCalledWith(
+      `/activities/${activityUuid(5)}/media?num_records=200&page_number=1`,
+      {
+        auth: true,
+        signal: undefined,
+      },
+    )
     expect(media).toHaveLength(1)
-    expect(media[0]?.url).toContain('activity_media/5_abc123.jpg')
+    expect(media[0]?.url).toContain(
+      `/activities/${activityUuid(5)}/media/${activityUuid(3)}/file?t=signed-token`,
+    )
   })
 
-  it('maps a null response to an empty array', async () => {
-    vi.mocked(apiFetch).mockResolvedValueOnce(null)
-    expect(await fetchActivityMedia(5)).toEqual([])
+  it('maps an empty page to an empty array', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ items: [], next: null })
+    expect(await fetchActivityMedia(activityUuid(5))).toEqual([])
   })
 })
 
@@ -66,13 +69,13 @@ describe('uploadActivityMedia', () => {
     vi.mocked(apiFetch).mockResolvedValueOnce(mediaDto)
     const file = new File(['x'], 'photo.jpg', { type: 'image/jpeg' })
 
-    const media = await uploadActivityMedia(5, file)
+    const media = await uploadActivityMedia(activityUuid(5), file)
 
     expect(apiFetch).toHaveBeenCalledWith(
-      '/activities_media/upload/activity_id/5',
+      `/activities/${activityUuid(5)}/media`,
       expect.objectContaining({ method: 'POST', timeoutMs: 0, body: expect.any(FormData) }),
     )
-    expect(media.id).toBe(3)
+    expect(media.id).toBe(activityUuid(3))
   })
 })
 
@@ -80,11 +83,14 @@ describe('deleteActivityMedia', () => {
   it('sends a DELETE to the media endpoint', async () => {
     vi.mocked(apiFetch).mockResolvedValueOnce(undefined)
 
-    await deleteActivityMedia(3)
+    await deleteActivityMedia(activityUuid(5), activityUuid(3))
 
-    expect(apiFetch).toHaveBeenCalledWith('/activities_media/3', {
-      method: 'DELETE',
-      responseType: 'void',
-    })
+    expect(apiFetch).toHaveBeenCalledWith(
+      `/activities/${activityUuid(5)}/media/${activityUuid(3)}`,
+      {
+        method: 'DELETE',
+        responseType: 'void',
+      },
+    )
   })
 })

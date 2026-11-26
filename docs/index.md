@@ -22,7 +22,7 @@
       Endurain
   </h2>
   <p>
-    A self-hosted fitness tracking service - <a href="https://fosstodon.org/@endurain">Mastodon profile</a> - <a href="https://discord.gg/6VUjUq2uZR">Discord server</a> - <a href="#newsletter">Newsletter</a>
+    A self-hosted fitness tracking service - <a href="https://fosstodon.org/@endurain">Mastodon profile</a> - <a href="https://bsky.app/profile/endurain.bsky.social">Bluesky profile</a> - <a href="https://discord.gg/6VUjUq2uZR">Discord server</a> - <a href="https://www.linkedin.com/company/endurain">LinkedIn page</a> - <a href="#newsletter">Newsletter</a>
   </p>
 </div>
 
@@ -44,9 +44,8 @@ Experience Endurain without installation:
 Endurain is a self-hosted fitness tracking service designed to give users full control over their data and hosting environment. Built with:
 
 - **Frontend:** Vue.js 3 with TypeScript, Tailwind CSS and shadcn-vue components, with Pinia and TanStack Query for state management
-- **Backend:** Python FastAPI, Alembic, SQLAlchemy, Apprise, stravalib and python-garminconnect for Strava and Garmin Connect integration, gpxpy, tcxreader and fitdecode for .gpx, .tcx and .fit file import respectively 
+- **Backend:** Python FastAPI, Alembic, SQLAlchemy, stravalib and python-garminconnect for Strava and Garmin Connect integration, gpxpy, tcxreader and fitdecode for .gpx, .tcx and .fit file import respectively 
 - **Database:** PostgreSQL for efficient data management
-- **Observability:** Jaeger for basic tracing and monitoring
 
 To deploy Endurain, a Docker image is available, and a comprehensive example can be found in the "docker-compose.yml.example" file provided in the project repository. Configuration is facilitated through environment variables, ensuring flexibility and ease of customization.
 
@@ -63,10 +62,10 @@ Endurain currently supports:
 - Multi-user functionality with admin and user profiles adaptable interfaces
 - Activity import via manual or bulk upload (.gpx, .tcx and .fit files. .fit files are preferred)
 - Strava integration for syncing activities and gear
-- Garmin Connect integration for syncing activities, gear and body composition
+- Garmin Connect integration for syncing activities, gear and health data (body composition, steps and sleep)
 - Activity feeds and statistics (week/month)
 - Basic activity privacy settings
-- Gear tracking (wetsuits, bicycles, shoes, racquets, skis, snowboards)
+- Gear tracking (bicycles, shoes, wetsuits, racquets, skis, snowboards, windsurf gear, water sports boards)
 - Gear component tracking (e.g., track when components like bike chains need replacing)
 - Default gear for activity types
 - User pages with stats and activity histories
@@ -74,14 +73,14 @@ Endurain currently supports:
 - Multi-language support
 - Imperial and metric units support
 - Dark/light theme switcher
-- Third-party app support
-- Weight, steps and sleep logging
+- Third-party app support (through [API keys](integrate/api-keys.md); the first-party sign-in routes are meant for Endurain's own apps, see the [first-party sign-in note](integrate/authentication.md))
+- Weight, steps, sleep, water intake, bowel movement and fasting logging
 - Notification system
 - Define and track goals
 - MFA TOTP support
-- Password reset through email link. Uses Apprise for email notifications
-- Sign-up with configurable email verification and admin approva
-- SSO support (OIDC/SAML)
+- Password reset through email link. Sends emails through the configured SMTP server
+- Sign-up with configurable email verification and admin approval
+- SSO support (OIDC and OAuth2 identity providers)
 
 ## Planned features
 
@@ -110,7 +109,7 @@ This project is licensed under the AGPL-3.0 or later License.
 
 Endurain has multi-language support, and you can help translate it into more languages via [Codeberg Translate](https://translate.codeberg.org/projects/endurain/). 
 
-Currently supported in:
+The language switcher in the app lists every available language. Translators who asked to be credited:
 
  - Catalan by [@rubenixnagios](https://github.com/rubenixnagios)
  - Chinese Simplified
@@ -123,6 +122,8 @@ Currently supported in:
  - Slovenian (SL) [@thehijacker](https://github.com/thehijacker)
  - Spanish (ES) [@rgmelkor](https://github.com/rgmelkor) and [@tinchodin](https://github.com/tinchodin)
  - English (US)
+
+Other languages available: Bulgarian, Croatian, Czech, Danish, Estonian, Finnish, Greek, Hungarian, Italian, Latvian, Lithuanian, Norwegian Bokmål, Polish, Romanian, Serbian, Slovak, Swedish, Turkish and Ukrainian.
 
 ## Trademark notice
 

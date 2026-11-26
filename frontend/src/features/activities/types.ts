@@ -6,14 +6,21 @@ import type { Schemas } from '@/types'
  * silent runtime mismatch; the mappers in `services/activities.ts` translate
  * them into the camelCase domain models below.
  */
-export type ActivityDto = Schemas['Activity']
-export type ActivityStreamDto = Schemas['ActivityStreamsRead']
+export type ActivityDto = Schemas['ActivityRead']
+export type ActivitySummaryDto = Schemas['ActivitySummaryRead']
+export type ActivityStreamDto = Schemas['ActivityStreamResponse']
 export type ActivityLapDto = Schemas['ActivityLapsRead']
 export type ActivityEditDto = Schemas['ActivityEdit']
-export type ActivityMediaDto = Schemas['ActivityMedia']
-export type ActivityWorkoutStepDto = Schemas['ActivityWorkoutSteps']
+export type ActivityMediaDto = Schemas['ActivityMediaRead']
+export type ActivityWorkoutStepDto = Schemas['ActivityWorkoutStepsRead']
 export type ActivitySetDto = Schemas['ActivitySetsRead']
-export type ActivityExerciseTitleDto = Schemas['ActivityExerciseTitles']
+export type ActivityExerciseTitleDto = Schemas['ActivityExerciseTitlesRead']
+
+/** The sport an activity records, as the backend names it. */
+export type ActivityType = Schemas['ActivityType']
+
+/** Who may see an activity. */
+export type ActivityVisibility = Schemas['ActivityVisibility']
 
 /**
  * Per-sport aggregated stats for a timeframe (this week / this month). Keys are
@@ -21,7 +28,7 @@ export type ActivityExerciseTitleDto = Schemas['ActivityExerciseTitles']
  * Used by the home dashboard's distance/time/calories summary. The wire shape is
  * already clean (sport-keyed, numeric defaults), so the domain model reuses it.
  */
-export type ActivityStats = Schemas['ActivityStats']
+export type ActivityStats = Schemas['ActivityStatsRead']
 
 /** Aggregated distance (m), time (s), and calories (kcal) for one sport. */
 export type ActivitySportStats = Schemas['ActivitySportStats']
@@ -29,35 +36,39 @@ export type ActivitySportStats = Schemas['ActivitySportStats']
 /** A sport key present in {@link ActivityStats}. */
 export type ActivitySportKey = keyof ActivityStats
 
+/** The kind of data a stream holds, as the backend names it. */
+export type ActivityStreamType = Schemas['ActivityStreamType']
+
 /**
- * Numeric stream-type codes used by the backend. A single activity exposes one
+ * The backend stream type of each chart metric. A single activity exposes one
  * stream per available metric; the detail view fans these out into charts.
  */
 export const STREAM_TYPE = {
-  hr: 1,
-  power: 2,
-  cadence: 3,
-  elevation: 4,
-  velocity: 5,
-  pace: 6,
+  hr: 'heart_rate',
+  power: 'power',
+  cadence: 'cadence',
+  elevation: 'elevation',
+  velocity: 'speed',
+  pace: 'pace',
   /**
-   * 7 is the lat/lon (GPS) stream — not a chart metric. It is consumed by the
-   * map (see `extractTrackPoints`), so it is intentionally absent here.
+   * The `map` stream is the lat/lon (GPS) stream — not a chart metric. It is
+   * consumed by the map (see `extractTrackPoints`), so it is intentionally
+   * absent here.
    */
-  temperature: 8,
-} as const
+  temperature: 'temperature',
+} as const satisfies Record<string, ActivityStreamType>
 
 /** A metric kind that can be rendered as a stream chart. */
 export type StreamMetric = keyof typeof STREAM_TYPE
 
 /**
- * A single sampled point along a stream. The backend serializes waypoints as an
- * untyped object array; this is the subset of keys the detail view consumes.
- * Every field is optional because the present keys depend on the stream type.
+ * A single sampled point along a stream. The backend types waypoints per stream
+ * type; this is the union of the value keys the detail view consumes. Every field
+ * is optional because the present keys depend on the stream type.
  */
 export interface StreamWaypoint {
-  /** When the sample was taken (ISO, UTC when no offset is given). */
-  time?: string | null
+  /** When the sample was taken: ISO (UTC when no offset is given), or seconds from the start. */
+  time?: string | number | null
   /** Heart rate in bpm. */
   hr?: number | null
   /** Power in watts. */
@@ -72,9 +83,9 @@ export interface StreamWaypoint {
   pace?: number | null
   /** Temperature in degrees Celsius. */
   temp?: number | null
-  /** Latitude in decimal degrees (present on the GPS/map stream, type 7). */
+  /** Latitude in decimal degrees (present on the GPS/map stream). */
   lat?: number | null
-  /** Longitude in decimal degrees (present on the GPS/map stream, type 7). */
+  /** Longitude in decimal degrees (present on the GPS/map stream). */
   lon?: number | null
 }
 
@@ -92,8 +103,8 @@ export interface HrZoneBucket {
 
 /** One metric stream for an activity (e.g. the full heart-rate series). */
 export interface ActivityStream {
-  id: number
-  streamType: number
+  id: string
+  streamType: ActivityStreamType
   waypoints: StreamWaypoint[]
   /** Decoded heart-rate zone buckets, present only on the HR stream. */
   hrZones: HrZoneBucket[] | null
@@ -101,7 +112,7 @@ export interface ActivityStream {
 
 /** A single lap/split within an activity. */
 export interface ActivityLap {
-  id: number
+  id: string
   /** When the lap started (ISO). */
   startTime: string | null
   /** Distance in metres. */
@@ -157,7 +168,7 @@ export interface ActivityWorkoutStep {
 
 /** One performed set of a strength/structured workout. */
 export interface ActivityWorkoutSet {
-  id: number
+  id: string
   /** FIT exercise category code (pairs with {@link categorySubtype} for lookup). */
   category: number | null
   /** FIT exercise name code. */
@@ -202,24 +213,40 @@ export interface ActivityPrivacy {
 }
 
 /**
- * Clean camelCase activity domain model. Decoupled from the wire DTO via
- * {@link mapActivity} so views never touch snake_case and a schema change is
- * caught at the mapper boundary.
+ * Clean camelCase activity as the list responses return it (the list, the feed, a user's week and
+ * the search): everything except the owner-only private notes. Decoupled from the wire DTO via
+ * {@link mapActivitySummary} so views never touch snake_case and a schema change is caught at the
+ * mapper boundary.
  */
-export interface Activity {
-  id: number
-  userId: number | null
+export interface ActivitySummary {
+  id: string
+  userId: string | null
   name: string
   description: string | null
-  privateNotes: string | null
-  activityType: number
-  /** 0 - public, 1 - followers, 2 - private. */
-  visibility: number
+  activityType: ActivityType
+  visibility: ActivityVisibility
   isHidden: boolean
-  gearId: number | null
+  gearId: string | null
 
-  /** Start time with the activity's timezone already applied (ISO string). */
+  /**
+   * Row version behind the `ETag`. Sent back as `If-Match` on save so an edit
+   * built from a stale copy is refused instead of overwriting whoever saved in
+   * between. `null` when the activity came from a response that omits it.
+   */
+  version: number
+
+  /**
+   * Activity start as a UTC instant (ISO 8601 with offset), or `null` when the
+   * owner hid it. Always render it through `formatZonedDateTime` with
+   * {@link Activity.timezone} — never with the viewer's local zone — so the
+   * activity reads in the timezone it was recorded in.
+   */
   startTime: string | null
+  /**
+   * IANA timezone the activity was recorded in, resolved from its GPS track at
+   * import time (or the server default for GPS-less indoor activities).
+   */
+  timezone: string | null
   city: string | null
   town: string | null
   country: string | null
@@ -255,30 +282,45 @@ export interface Activity {
   garminActivityId: number | null
 
   /**
-   * Path to the pre-rendered static map thumbnail, when one exists. The home
+   * Servable URL of the pre-rendered static map thumbnail, when one exists and
+   * the viewer may see the map. The home
    * feed renders this lightweight image instead of mounting a live map per card.
    */
-  mapThumbnailPath: string | null
+  mapThumbnailUrl: string | null
+
+  /**
+   * The activity's photos as embedded by a list response, so a card needs no
+   * request of its own. Only the viewer's own activities carry photos; empty on
+   * every other response (a single-activity read, someone else's activity).
+   */
+  media: ActivityMedia[]
 
   privacy: ActivityPrivacy
+}
+
+/**
+ * The full activity a single read returns: the {@link ActivitySummary} plus the private notes, which
+ * only the owner's single-activity read carries.
+ */
+export interface Activity extends ActivitySummary {
+  privateNotes: string | null
 }
 
 /** One page of a user's activities plus the server-reported total count. */
 export interface ActivitiesPage {
   /** The activities on the current page, mapped to the clean model. */
-  records: Activity[]
+  records: ActivitySummary[]
   /** Total activities matching the active filters across all pages. */
   total: number
 }
 
 /**
- * A photo attached to an activity. `url` is the resolved, servable image URL;
- * the backend stores an absolute filesystem path in `mediaPath`.
+ * A photo attached to an activity. `url` is the servable image URL the backend
+ * resolved from its storage key; the key itself is not addressable.
  */
 export interface ActivityMedia {
-  id: number
-  activityId: number
-  mediaPath: string
+  id: string
+  activityId: string
   url: string
 }
 
@@ -292,11 +334,10 @@ export interface ActivityOwner {
 /** The editable fields of an activity, as bound by the edit form. */
 export interface ActivityEditInput {
   name: string
-  activityType: number
+  activityType: ActivityType
   description: string
   privateNotes: string
-  /** 0 - public, 1 - followers, 2 - private. */
-  visibility: number
+  visibility: ActivityVisibility
   isHidden: boolean
   hideStartTime: boolean
   hideLocation: boolean
@@ -310,4 +351,35 @@ export interface ActivityEditInput {
   hideLaps: boolean
   hideWorkoutSetsSteps: boolean
   hideGear: boolean
+}
+
+/**
+ * An activity with the child collections the detail view shows, as one response carries them.
+ *
+ * @property activity - The activity.
+ * @property laps - Every lap, or `null` when the response held only the first page of them.
+ * @property sets - Every performed workout set, or `null` when the response held only the first page.
+ * @property workoutSteps - Every planned workout step, or `null` when the response held only the
+ *   first page.
+ */
+export interface ActivityDetail {
+  activity: Activity
+  laps: ActivityLap[] | null
+  sets: ActivityWorkoutSet[] | null
+  workoutSteps: ActivityWorkoutStep[] | null
+  owner: ActivityOwner | null
+}
+
+/**
+ * One keyset slice of the following feed.
+ *
+ * @property items - The slice's activities, newest first.
+ * @property nextCursor - Cursor for the next slice, or `null` at the end.
+ * @property owners - The owner of each activity on the slice, by user id, as the same response
+ *   carries them; `null` for an owner the server left out (inactive, or awaiting approval).
+ */
+export interface ActivityFeedSlice {
+  items: ActivitySummary[]
+  nextCursor: string | null
+  owners: Map<string, ActivityOwner | null>
 }

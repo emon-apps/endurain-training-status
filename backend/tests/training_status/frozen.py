@@ -15,9 +15,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from training_status.engine import analysis, status
-from training_status.engine.track import Track
-from training_status.service import finite
+from modules.training_status.engine import analysis, status
+from modules.training_status.engine.track import Track
+from modules.training_status.service import finite
 
 FOLDER = Path(os.environ.get("TS_FIXTURES", Path(__file__).resolve().parents[3] / "research/audit/fixtures"))
 WRITE = bool(os.environ.get("TS_WRITE_EXPECTED"))

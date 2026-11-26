@@ -8,12 +8,12 @@ from itertools import pairwise
 
 import pytest
 
-from training_status import service
-from training_status.engine import predict
+from modules.training_status import service
+from modules.training_status.engine import predict
 
 from . import frozen, histories
 from .helpers import activity
-from .histories import END, GAMMA, HOUR_SPEED, LEVEL
+from .histories import END, GAMMA, LEVEL
 
 RACES = ("5k", "10k", "half", "marathon")
 # Largest move of an estimate and of an end of the range on a day without a run. A complete stop takes
@@ -53,7 +53,9 @@ def rest_day_moves(body: dict, activities, since: date | None = None) -> list[st
             ):
                 move = new / old - 1
                 if abs(move) > limit:
-                    found.append((abs(move), f"{after['day']} {name} {label}: {old:.0f} s to {new:.0f} s ({move:+.1%})"))
+                    found.append(
+                        (abs(move), f"{after['day']} {name} {label}: {old:.0f} s to {new:.0f} s ({move:+.1%})")
+                    )
     for before, after in pairwise(body["fitness"]["threshold_history"]):
         if after["day"] in run_days or (since and date.fromisoformat(after["day"]) < since):
             continue

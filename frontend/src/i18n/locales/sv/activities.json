@@ -11,7 +11,7 @@
     "subtitle": "Bläddra, filtrera och sortera alla dina aktiviteter.",
     "searchPlaceholder": "Sök på namn eller plats",
     "clearSearch": "Rensa sökning",
-    "resultCount": "{count} aktiviteter",
+    "resultCount": "{count} aktivitet | {count} aktiviteter",
     "filters": {
       "type": "Aktivitetstyp",
       "allTypes": "Alla typer",
@@ -39,7 +39,6 @@
       "distance": "Distans",
       "duration": "Varaktighet",
       "pace": "Tempo",
-      "speed": "Hastighet",
       "paceSpeed": "Tempo / Hastighet",
       "elevation": "Höjdmeter",
       "calories": "Kalorier",
@@ -66,7 +65,6 @@
     "recenter": "Centrera kartan"
   },
   "metrics": {
-    "title": "Mätvärden",
     "time": "Tid",
     "distance": "Distans",
     "movingTime": "Rörlig tid",
@@ -109,7 +107,12 @@
     "elevation": "Höjdmeter",
     "strokeRate": "Tagtfrekvens",
     "cycles": "Cykler",
-    "hr": "Hjärtfrekvens"
+    "strokes": "Tag",
+    "revolutions": "Varv",
+    "strides": "Steg",
+    "jumps": "Hopp",
+    "hr": "Hjärtfrekvens",
+    "activeSummary": "Aktiv totalt"
   },
   "workout": {
     "title": "Träningspass",
@@ -157,7 +160,6 @@
     "deleteError": "Kunde inte ta bort aktiviteten"
   },
   "media": {
-    "title": "Foton",
     "alt": "Aktivitetsfoto",
     "addMedia": "Lägg till foto",
     "uploadSuccess": "Foto uppladdat",
@@ -170,7 +172,8 @@
     "close": "Stäng",
     "deleteSuccess": "Foto borttaget",
     "deleteError": "Kunde inte ta bort fotot",
-    "expand": "Visa i fullstorlek"
+    "expand": "Visa i fullstorlek",
+    "thumbnailPending": "Skapar kartförhandsvisning…"
   },
   "gallery": {
     "previous": "Föregående",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Redigera aktivitet",
+    "loading": "Laddar aktiviteten",
+    "loadError": "Kunde inte ladda aktiviteten",
     "save": "Spara ändringar",
     "cancel": "Avbryt",
     "close": "Stäng",
     "name": "Namn",
+    "nameRequired": "Ange ett namn på aktiviteten",
     "type": "Aktivitetstyp",
     "description": "Beskrivning",
     "privateNotes": "Privata anteckningar",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Dölj träningsset och steg",
     "hideGear": "Dölj utrustning",
     "success": "Aktivitet uppdaterad",
-    "error": "Kunde inte uppdatera aktiviteten"
+    "error": "Kunde inte uppdatera aktiviteten",
+    "staleError": "Den här aktiviteten ändrades någon annanstans medan du redigerade den. Dina ändringar sparades inte. Öppna den igen för att se den aktuella versionen."
   },
   "alerts": {
     "hidden": "Den här aktiviteten är dold. Bara du kan se den.",
@@ -238,7 +245,7 @@
     "alpineSki": "Utförsåkning",
     "nordicSki": "Längdskidåkning",
     "snowboard": "Snowboard",
-    "transition": "Transition",
+    "transition": "Övergång",
     "strengthTraining": "Styrketräning",
     "crossfit": "Crossfit",
     "tennis": "Tennis",
@@ -252,7 +259,7 @@
     "mixedSurfaceRide": "Blandad underlagscykling",
     "windsurf": "Windsurf",
     "indoorWalk": "Inomhuspromenad",
-    "standUpPaddling": "Stand-up paddling",
+    "standUpPaddling": "Stand up paddle",
     "surf": "Surfing",
     "trackRun": "Banlopp",
     "ebikeRide": "Elcykling",

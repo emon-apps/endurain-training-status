@@ -8,8 +8,8 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from training_status import schema, service
-from training_status.engine import analysis, load, status
+from modules.training_status import schema, service
+from modules.training_status.engine import analysis, load, status
 
 from . import frozen, histories
 from .helpers import track

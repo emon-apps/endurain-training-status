@@ -5,12 +5,14 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from jasil.backends.state_memory import MemoryState
 from sqlalchemy.orm import Session
 
-import auth.password_hasher as auth_password_hasher
-import auth.password_reset_tokens.router as prt_router
-import core.apprise as core_apprise
 import core.database as core_database
+import core.dependencies as core_dependencies
+import core.exceptions as core_exceptions
+import modules.auth.credentials.password_hasher as auth_password_hasher
+import modules.auth.password_reset_tokens.public_router as prt_router
 
 
 @pytest.fixture
@@ -24,13 +26,13 @@ def fast_api_app() -> FastAPI:
     """
     app = FastAPI()
     app.include_router(prt_router.router)
+    core_exceptions.register_exception_handlers(app)
 
     mock_db = MagicMock(spec=Session)
-    mock_email_svc = MagicMock(spec=core_apprise.AppriseService)
     hasher = auth_password_hasher.get_password_hasher()
 
     app.dependency_overrides[core_database.get_db] = lambda: mock_db
-    app.dependency_overrides[core_apprise.get_email_service] = lambda: mock_email_svc
+    app.dependency_overrides[core_dependencies.get_platform_state] = lambda: MemoryState()
     app.dependency_overrides[auth_password_hasher.get_password_hasher] = lambda: hasher
 
     return app

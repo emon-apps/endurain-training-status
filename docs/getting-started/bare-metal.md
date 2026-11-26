@@ -2,6 +2,14 @@
 
 This guide explains how to install **Endurain** bare-metal on Debian without Docker.
 
+## Platform requirements
+
+- Python 3.13 or newer (`requires-python` in `backend/pyproject.toml`).
+- glibc 2.27 or newer on x86_64 and aarch64. The locked dependencies (`numpy`, `pillow`, `psycopg-binary`) ship prebuilt wheels for `manylinux_2_27` and later, so an older libc falls back to building them from source.
+- On musl (Alpine, the Docker image), musl 1.2 or newer (`musllinux_1_2`).
+
+These floors come from the wheels in `backend/uv.lock`; recheck them when dependencies are updated.
+
 ## 1. Install Required Dependencies
 
 ```bash
@@ -17,8 +25,8 @@ apt install -y \
 Install the required tools from their official sources:
 
 - uv (Python) → https://docs.astral.sh/uv/
-- Node.js 22 → https://nodejs.org/en/download
-- PostgreSQL 17 → https://www.postgresql.org/download/
+- Node.js 24 → https://nodejs.org/en/download
+- PostgreSQL 18 → https://www.postgresql.org/download/
 
 ## 3. Download Endurain Release
 
@@ -66,7 +74,7 @@ nano /path/to/endurain/.env
 ```
 
 Adjust the environment variables and set keys. You definitely have to adjust `FRONTEND_DIR`, `BACKEND_DIR` and `DB_HOST`.  
-Environment variables are explained in the [Environment Variables Guide](advanced-started.md).
+Environment variables are explained in the [Environment Variables Guide](advanced-setup.md).
 
 ```env
 DB_HOST=localhost
@@ -203,13 +211,12 @@ server {
 ```
 
 When running behind a reverse proxy, make sure `ENDURAIN_HOST` in `env.js` (step 5) and
-in your `.env` match the public URL (e.g. `https://endurain.yourdomain.com`). So that
-uvicorn trusts the forwarded protocol headers, add `--proxy-headers` to the `ExecStart`
-command in the systemd unit (step 8):
-
-```ini
-ExecStart=/path/to/endurain/backend/.venv/bin/uvicorn main:app --host 0.0.0.0 --port 8080 --proxy-headers
-```
+in your `.env` match the public URL (e.g. `https://endurain.yourdomain.com`). Set
+`TRUSTED_PROXIES` in your `.env` to the address of the proxy (for example `127.0.0.1`), so
+Endurain reads the client address from `X-Forwarded-For` only when it comes from the proxy.
+`BEHIND_PROXY` is read only by the container entrypoint, so it has no effect here. Uvicorn
+honours the forwarded protocol headers by default, but only from `127.0.0.1` and `::1`. If
+the proxy runs on another address, set `FORWARDED_ALLOW_IPS` to that address in your `.env`.
 
 ## 10. Update to a new version of Endurain.
 

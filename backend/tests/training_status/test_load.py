@@ -6,7 +6,7 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
-from training_status.engine import load, status
+from modules.training_status.engine import load, status
 
 from .helpers import HR_MAX, TODAY, activity, computation
 

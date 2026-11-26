@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useUnitFormat } from '@/composables/useUnitFormat'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import ActivityDetailHeader from '@/features/activities/components/ActivityDetailHeader.vue'
 import ActivityGallery from '@/features/activities/components/ActivityGallery.vue'
@@ -51,18 +52,21 @@ import {
 } from '@/features/activities/utils/streams'
 import { fetchLapLabels } from '@/features/trainingStatus/services/trainingStatus'
 import { queryKeys } from '@/services/queryKeys'
+import { isUuid } from '@/utils/validation'
 
 const route = useRoute()
 const { t } = useI18n()
+const { unitLabel } = useUnitFormat()
 const { data: currentUser } = useCurrentUser()
 const units = useDisplayUnits()
 
 const activityId = computed(() => {
-  const raw = Number(route.params.id)
-  return Number.isFinite(raw) && raw > 0 ? raw : null
+  const raw = route.params.id
+  return typeof raw === 'string' && isUuid(raw) ? raw.toLowerCase() : null
 })
 
-const { data: activity, isPending, isError, refetch } = useActivityQuery(activityId)
+// `isLoading` (not `isPending`) so a malformed id, whose query never runs, shows not-found instead of the skeleton.
+const { data: activity, isLoading, isError, refetch } = useActivityQuery(activityId)
 
 const activityLoaded = computed(() => !!activity.value)
 const { data: streams } = useActivityStreamsQuery(activityId, activityLoaded)
@@ -78,12 +82,13 @@ const isOwner = computed(
 
 // Runs without a programmed workout: the laps run fast for the level of that day.
 const lapLabels = useQuery({
-  queryKey: computed(() => queryKeys.trainingStatus.laps(activityId.value ?? 0)),
-  queryFn: ({ signal }) => fetchLapLabels(activityId.value ?? 0, signal),
+  queryKey: computed(() => queryKeys.trainingStatus.laps(activityId.value ?? '')),
+  queryFn: ({ signal }) => fetchLapLabels(activityId.value ?? '', signal),
   enabled: computed(
     () =>
       isOwner.value &&
-      activityTypeIsRunning(activity.value?.activityType ?? 0) &&
+      !!activity.value &&
+      activityTypeIsRunning(activity.value.activityType) &&
       (laps.value?.length ?? 0) > 1 &&
       !laps.value?.some((lap) => lap.intensity !== null),
   ),
@@ -136,6 +141,7 @@ const streamCharts = computed(() => {
     streams.value ?? [],
     activity.value,
     units.value,
+    unitLabel,
     streamMetricVisibility(activity.value, currentUserId.value),
   )
 })
@@ -179,7 +185,7 @@ const showHrZones = computed(
 )
 
 // Laps pointed out by the table, shaded on every chart.
-const highlightedLaps = ref<number[]>([])
+const highlightedLaps = ref<string[]>([])
 const lapBands = computed<TimeSpan[]>(() => {
   const ids = new Set(highlightedLaps.value)
   const start = activity.value?.startTime ?? null
@@ -237,7 +243,7 @@ const chartPanels = computed<ChartGridPanel[]>(() => {
 
 // `data` is `null` (not `undefined`) once a fetch resolves to a missing or
 // non-shareable activity; distinguish that from the still-loading state.
-const notFound = computed(() => !isPending.value && !isError.value && activity.value === null)
+const notFound = computed(() => !isLoading.value && !isError.value && !activity.value)
 </script>
 
 <template>
@@ -249,7 +255,7 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
 
     <!-- Loading: mirror the summary (athlete header + metrics), the map, the
          charts grid, and the splits table so the placeholder matches the load. -->
-    <template v-if="isPending">
+    <template v-if="isLoading">
       <!-- Summary: athlete header + at-a-glance metrics (one card, as loaded). -->
       <Card class="flex flex-col gap-3" aria-busy="true">
         <div class="flex items-start justify-between gap-3">

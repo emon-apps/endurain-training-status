@@ -11,7 +11,7 @@
     "subtitle": "Tüm etkinliklerinize göz atın, filtreleyin ve sıralayın.",
     "searchPlaceholder": "Ada veya konuma göre ara",
     "clearSearch": "Aramayı temizle",
-    "resultCount": "{count} etkinlik",
+    "resultCount": "{count} etkinlik | {count} etkinlik",
     "filters": {
       "type": "Etkinlik türü",
       "allTypes": "Tüm türler",
@@ -39,7 +39,6 @@
       "distance": "Mesafe",
       "duration": "Süre",
       "pace": "Tempo",
-      "speed": "Hız",
       "paceSpeed": "Tempo / Hız",
       "elevation": "Yükseklik",
       "calories": "Kalori",
@@ -66,7 +65,6 @@
     "recenter": "Haritayı yeniden ortala"
   },
   "metrics": {
-    "title": "Metrikler",
     "time": "Süre",
     "distance": "Mesafe",
     "movingTime": "Hareket süresi",
@@ -109,7 +107,12 @@
     "elevation": "Yükseklik",
     "strokeRate": "Kulaç oranı",
     "cycles": "Döngüler",
-    "hr": "Kalp atış hızı"
+    "strokes": "Kulaçlar",
+    "revolutions": "Devirler",
+    "strides": "Adımlar",
+    "jumps": "Atlamalar",
+    "hr": "Kalp atış hızı",
+    "activeSummary": "Toplam aktif"
   },
   "workout": {
     "title": "Antrenman",
@@ -157,7 +160,6 @@
     "deleteError": "Etkinlik silinemedi"
   },
   "media": {
-    "title": "Fotoğraflar",
     "alt": "Etkinlik fotoğrafı",
     "addMedia": "Fotoğraf ekle",
     "uploadSuccess": "Fotoğraf yüklendi",
@@ -170,7 +172,8 @@
     "close": "Kapat",
     "deleteSuccess": "Fotoğraf silindi",
     "deleteError": "Fotoğraf silinemedi",
-    "expand": "Tam boyutta görüntüle"
+    "expand": "Tam boyutta görüntüle",
+    "thumbnailPending": "Harita önizlemesi oluşturuluyor…"
   },
   "gallery": {
     "previous": "Önceki",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Etkinliği düzenle",
+    "loading": "Etkinlik yükleniyor",
+    "loadError": "Etkinlik yüklenemedi",
     "save": "Değişiklikleri kaydet",
     "cancel": "İptal",
     "close": "Kapat",
     "name": "Ad",
+    "nameRequired": "Etkinlik için bir ad girin",
     "type": "Etkinlik türü",
     "description": "Açıklama",
     "privateNotes": "Özel notlar",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Antrenman setlerini ve adımlarını gizle",
     "hideGear": "Ekipmanı gizle",
     "success": "Etkinlik güncellendi",
-    "error": "Etkinlik güncellenemedi"
+    "error": "Etkinlik güncellenemedi",
+    "staleError": "Bu etkinlik siz düzenlerken başka bir yerde değiştirildi. Değişiklikleriniz kaydedilmedi. Güncel sürümü görmek için etkinliği yeniden açın."
   },
   "alerts": {
     "hidden": "Bu etkinlik gizli. Yalnızca siz görebilirsiniz.",

@@ -6,7 +6,7 @@ a complete stop, and the first weeks of a new user.
 import math
 from datetime import date, timedelta
 
-from training_status.engine import predict, status
+from modules.training_status.engine import predict, status
 
 from .helpers import activity, nights
 

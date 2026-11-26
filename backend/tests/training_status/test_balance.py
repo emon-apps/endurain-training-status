@@ -5,7 +5,7 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
-from training_status.engine import analysis, signal, status
+from modules.training_status.engine import analysis, signal, status
 
 from .helpers import HR_MAX, TODAY, activity, steady_history, track
 
@@ -201,9 +201,7 @@ def test_a_run_without_heart_rate_splits_its_load_by_pace():
     # Heart rate rises 30 bpm per m/s, so 3.0 m/s is easy and 4.2 m/s is well above 150.
     blocks = [[10.0, 2.8, 130.0, None], [30.0, 3.8, 160.0, None], [50.0, 3.3, 145.0, None], [40.0, 2.8, 130.0, None]]
     history = steady_history(blocks=blocks)[:-1]
-    tempo = activity(
-        TODAY, 9999, hr_source="none", hr_score=0.0, hr_seconds={}, gap_seconds={30: 1800, 42: 1200}
-    )
+    tempo = activity(TODAY, 9999, hr_source="none", hr_score=0.0, hr_seconds={}, gap_seconds={30: 1800, 42: 1200})
     comp = status.StatusComputation([*history, tempo], [], HR_MAX, "male", TODAY, easy_hr=150)
     comp.compute_loads()
     assert tempo.method == "pace"

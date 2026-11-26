@@ -3,7 +3,16 @@
   "upload": {
     "uploading": "Laddar upp…",
     "success": "Aktivitet uppladdad",
-    "error": "Kunde inte ladda upp aktivitetsfilen"
+    "error": "Kunde inte ladda upp aktivitetsfilen",
+    "tooLarge": "Filen är för stor",
+    "tooManyInProgress": "Du har redan uppladdningar pågående. Vänta tills en är klar och försök igen.",
+    "timeout": "Din fil importeras fortfarande. Den visas när den är klar.",
+    "failed": {
+      "unsupported_format": "Den här filtypen stöds inte",
+      "invalid_file": "Filen kunde inte läsas",
+      "no_activities_found": "Ingen aktivitet hittades i filen",
+      "processing_failed": "Aktivitetsfilen kunde inte importeras"
+    }
   },
   "refresh": {
     "label": "Uppdatera",
@@ -39,7 +48,6 @@
     "thisWeek": "Den här veckan",
     "thisMonth": "Den här månaden",
     "empty": "Ingen aktivitet under den här perioden",
-    "caloriesUnit": "kcal",
     "metric": {
       "distance": "Distans",
       "time": "Tid",
@@ -56,12 +64,13 @@
     "snow_ski": "Skidåkning",
     "snowboard": "Snowboard",
     "windsurf": "Windsurf",
-    "stand_up_paddleboarding": "Stand-up paddling",
-    "surfing": "Surfing",
+    "stand_up_paddling": "Stand-up paddling",
+    "surf": "Surfing",
     "kayaking": "Kajakpaddling",
     "sailing": "Segling",
-    "snowshoeing": "Snöskovandring",
-    "inline_skating": "Rullskridskoåkning"
+    "snow_shoeing": "Snöskovandring",
+    "inline_skating": "Rullskridskoåkning",
+    "other": "Övrigt"
   },
   "goals": {
     "title": "Mål",

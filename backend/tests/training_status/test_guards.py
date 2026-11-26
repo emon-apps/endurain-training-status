@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from training_status.engine import analysis
+from modules.training_status.engine import analysis
 
 ENGINE = Path(analysis.__file__).parent
 

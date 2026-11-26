@@ -11,7 +11,7 @@
     "subtitle": "Blader, filter en sorteer al je activiteiten.",
     "searchPlaceholder": "Zoek op naam of locatie",
     "clearSearch": "Zoekterm wissen",
-    "resultCount": "{count} activiteiten",
+    "resultCount": "{count} activiteit | {count} activiteiten",
     "filters": {
       "type": "Activiteitstype",
       "allTypes": "Alle types",
@@ -39,7 +39,6 @@
       "distance": "Afstand",
       "duration": "Duur",
       "pace": "Tempo",
-      "speed": "Snelheid",
       "paceSpeed": "Tempo / Snelheid",
       "elevation": "Hoogte",
       "calories": "Calorieën",
@@ -66,7 +65,6 @@
     "recenter": "Kaart centreren"
   },
   "metrics": {
-    "title": "Statistieken",
     "time": "Tijd",
     "distance": "Afstand",
     "movingTime": "Bewegingstijd",
@@ -109,7 +107,12 @@
     "elevation": "Hoogte",
     "strokeRate": "Slagfrequentie",
     "cycles": "Cycli",
-    "hr": "Hartslag"
+    "strokes": "Slagen",
+    "revolutions": "Omwentelingen",
+    "strides": "Passen",
+    "jumps": "Sprongen",
+    "hr": "Hartslag",
+    "activeSummary": "Totaal actief"
   },
   "workout": {
     "title": "Training",
@@ -157,7 +160,6 @@
     "deleteError": "Activiteit kon niet worden verwijderd"
   },
   "media": {
-    "title": "Foto's",
     "alt": "Activiteitsfoto",
     "addMedia": "Foto toevoegen",
     "uploadSuccess": "Foto geüpload",
@@ -170,7 +172,8 @@
     "close": "Sluiten",
     "deleteSuccess": "Foto verwijderd",
     "deleteError": "Foto kon niet worden verwijderd",
-    "expand": "Op volledige grootte bekijken"
+    "expand": "Op volledige grootte bekijken",
+    "thumbnailPending": "Kaartvoorbeeld wordt gemaakt…"
   },
   "gallery": {
     "previous": "Vorige",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Activiteit bewerken",
+    "loading": "Activiteit wordt geladen",
+    "loadError": "Activiteit kon niet worden geladen",
     "save": "Wijzigingen opslaan",
     "cancel": "Annuleren",
     "close": "Sluiten",
     "name": "Naam",
+    "nameRequired": "Voer een naam in voor de activiteit",
     "type": "Activiteitstype",
     "description": "Beschrijving",
     "privateNotes": "Privénotities",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Trainingssets en -stappen verbergen",
     "hideGear": "Uitrusting verbergen",
     "success": "Activiteit bijgewerkt",
-    "error": "Activiteit kon niet worden bijgewerkt"
+    "error": "Activiteit kon niet worden bijgewerkt",
+    "staleError": "Deze activiteit is elders gewijzigd terwijl je hem bewerkte. Je wijzigingen zijn niet opgeslagen. Open hem opnieuw om de huidige versie te zien."
   },
   "alerts": {
     "hidden": "Deze activiteit is verborgen. Alleen jij kunt hem zien.",

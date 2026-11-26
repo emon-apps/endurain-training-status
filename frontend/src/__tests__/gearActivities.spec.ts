@@ -4,26 +4,29 @@ import type { GearActivity, GearActivityDto } from '@/features/gears/types'
 
 import { apiFetch } from '@/services/http'
 import { fetchGearActivities, mapGearActivity } from '@/features/gears/services/gearActivities'
+import { activityUuid } from './fixtures/activity'
 
 vi.mock('@/services/http', () => ({
   apiFetch: vi.fn<typeof apiFetch>(),
 }))
 
 const activityDto: GearActivityDto = {
-  id: 11,
+  id: activityUuid(11),
   name: 'Morning Ride',
-  activity_type: 1,
-  start_time: '2024-03-01T07:00:00',
+  activity_type: 'ride',
+  start_time: '2024-03-01T07:00:00Z',
+  timezone: 'Europe/Lisbon',
   distance: 25_000,
   total_timer_time: 3600,
   is_hidden: false,
 }
 
 const mappedActivity: GearActivity = {
-  id: 11,
+  id: activityUuid(11),
   name: 'Morning Ride',
-  activityType: 1,
-  startTime: '2024-03-01T07:00:00',
+  activityType: 'ride',
+  startTime: '2024-03-01T07:00:00Z',
+  timezone: 'Europe/Lisbon',
   distance: 25_000,
   totalTimerTime: 3600,
 }
@@ -33,14 +36,21 @@ describe('mapGearActivity', () => {
     expect(mapGearActivity(activityDto)).toEqual(mappedActivity)
   })
 
-  it('defaults an absent id to zero and absent optionals to null', () => {
+  it('defaults absent optionals to null', () => {
     expect(
-      mapGearActivity({ name: 'Run', activity_type: 2, distance: 5000, is_hidden: false }),
+      mapGearActivity({
+        id: activityUuid(7),
+        name: 'Run',
+        activity_type: 'trail_run',
+        distance: 5000,
+        is_hidden: false,
+      }),
     ).toEqual({
-      id: 0,
+      id: activityUuid(7),
       name: 'Run',
-      activityType: 2,
+      activityType: 'trail_run',
       startTime: null,
+      timezone: null,
       distance: 5000,
       totalTimerTime: null,
     })
@@ -52,21 +62,40 @@ describe('fetchGearActivities', () => {
     vi.clearAllMocks()
   })
 
-  it('requests the paginated gear-activities path and maps the records', async () => {
-    vi.mocked(apiFetch).mockResolvedValue({ records: [activityDto], total: 1 })
+  it('requests the paginated gear-activities page and maps the records', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      items: [activityDto],
+      total: 1,
+      page: 1,
+      num_records: 25,
+      next: null,
+    })
 
-    const result = await fetchGearActivities(5, { page: 1, numRecords: 25 })
+    const result = await fetchGearActivities('00000000-0000-4000-8000-000000000005', {
+      page: 1,
+      numRecords: 25,
+    })
 
+    // One request: the total arrives with the page.
+    expect(apiFetch).toHaveBeenCalledTimes(1)
     expect(apiFetch).toHaveBeenCalledWith(
-      '/activities/gear/5/list?page_number=1&num_records=25',
+      '/activities?gear_id=00000000-0000-4000-8000-000000000005&page_number=1&num_records=25',
       expect.objectContaining({ signal: undefined }),
     )
     expect(result).toEqual({ records: [mappedActivity], total: 1 })
   })
 
-  it('treats an absent records array as an empty page', async () => {
-    vi.mocked(apiFetch).mockResolvedValue({ total: 0 })
-    await expect(fetchGearActivities(5, { page: 1, numRecords: 25 })).resolves.toEqual({
+  it('treats an empty page as no records', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      page: 1,
+      num_records: 25,
+      next: null,
+    })
+    await expect(
+      fetchGearActivities('00000000-0000-4000-8000-000000000005', { page: 1, numRecords: 25 }),
+    ).resolves.toEqual({
       records: [],
       total: 0,
     })

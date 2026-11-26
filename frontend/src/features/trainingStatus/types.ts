@@ -56,7 +56,7 @@ export interface LoadDay {
 }
 
 export interface LongRunSpike {
-  activity_id: number
+  activity_id: string
   day: string
   distance: number
   previous_longest: number
@@ -179,7 +179,7 @@ export interface SeriesPoint {
 }
 
 export interface ActivitySummary {
-  activity_id: number
+  activity_id: string
   day: string
   name: string
   sport: string
@@ -250,7 +250,7 @@ export interface TrainingStatus {
     reference: ReferenceEffort | null
     /** Recent training efforts close to the level, with the 5 km time each one shows is within reach. */
     key_sessions: {
-      activity_id: number
+      activity_id: string
       day: string
       name: string
       effort_seconds: number
@@ -346,5 +346,5 @@ export interface ActivityDetail extends ActivitySummary {
 export interface LapLabels {
   /** Pace on the flat (s/km) from which a lap counts as fast, null when the level is unknown. */
   fast_pace: number | null
-  laps: { lap_id: number; flat_pace: number | null; fast: boolean }[]
+  laps: { lap_id: string; flat_pace: number | null; fast: boolean }[]
 }

@@ -11,7 +11,7 @@
     "subtitle": "Pregledajte, filtrirajte i sortirajte sve svoje aktivnosti.",
     "searchPlaceholder": "Pretraži po nazivu ili lokaciji",
     "clearSearch": "Obriši pretragu",
-    "resultCount": "{count} aktivnosti",
+    "resultCount": "{count} aktivnost | {count} aktivnosti | {count} aktivnosti",
     "filters": {
       "type": "Tip aktivnosti",
       "allTypes": "Svi tipovi",
@@ -39,7 +39,6 @@
       "distance": "Udaljenost",
       "duration": "Trajanje",
       "pace": "Tempo",
-      "speed": "Brzina",
       "paceSpeed": "Tempo / Brzina",
       "elevation": "Visinska razlika",
       "calories": "Kalorije",
@@ -66,7 +65,6 @@
     "recenter": "Ponovo centriraj mapu"
   },
   "metrics": {
-    "title": "Metrike",
     "time": "Vreme",
     "distance": "Udaljenost",
     "movingTime": "Vreme kretanja",
@@ -109,7 +107,12 @@
     "elevation": "Visinska razlika",
     "strokeRate": "Frekvencija zaveslaja",
     "cycles": "Ciklusi",
-    "hr": "Puls"
+    "strokes": "Zaveslaji",
+    "revolutions": "Okretaji",
+    "strides": "Koraci",
+    "jumps": "Skokovi",
+    "hr": "Puls",
+    "activeSummary": "Ukupno aktivno"
   },
   "workout": {
     "title": "Trening",
@@ -157,7 +160,6 @@
     "deleteError": "Nije moguće obrisati aktivnost"
   },
   "media": {
-    "title": "Fotografije",
     "alt": "Fotografija aktivnosti",
     "addMedia": "Dodaj fotografiju",
     "uploadSuccess": "Fotografija je otpremljena",
@@ -170,7 +172,8 @@
     "close": "Zatvori",
     "deleteSuccess": "Fotografija je obrisana",
     "deleteError": "Nije moguće obrisati fotografiju",
-    "expand": "Prikaži punu veličinu"
+    "expand": "Prikaži punu veličinu",
+    "thumbnailPending": "Izrada pregleda mape…"
   },
   "gallery": {
     "previous": "Prethodna",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Izmeni aktivnost",
+    "loading": "Učitavanje aktivnosti",
+    "loadError": "Nije moguće učitati aktivnost",
     "save": "Sačuvaj izmene",
     "cancel": "Otkaži",
     "close": "Zatvori",
     "name": "Naziv",
+    "nameRequired": "Unesite naziv aktivnosti",
     "type": "Tip aktivnosti",
     "description": "Opis",
     "privateNotes": "Privatne beleške",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Sakrij serije i korake treninga",
     "hideGear": "Sakrij opremu",
     "success": "Aktivnost je ažurirana",
-    "error": "Nije moguće ažurirati aktivnost"
+    "error": "Nije moguće ažurirati aktivnost",
+    "staleError": "Ova aktivnost je izmenjena na drugom mestu dok ste je uređivali. Vaše izmene nisu sačuvane. Ponovo je otvorite da biste videli trenutnu verziju."
   },
   "alerts": {
     "hidden": "Ova aktivnost je skrivena. Samo vi je možete videti.",
@@ -253,7 +260,7 @@
     "windsurf": "Vindsurf",
     "indoorWalk": "Hodanje u zatvorenom",
     "standUpPaddling": "Veslanje na dasci",
-    "surf": "Surf",
+    "surf": "Surfovanje",
     "trackRun": "Trčanje na stazi",
     "ebikeRide": "Vožnja električnog bicikla",
     "ebikeMountainRide": "Vožnja električnog brdskog bicikla",
@@ -266,6 +273,7 @@
     "sailing": "Jedrenje",
     "snowShoeing": "Hodanje na krpljama",
     "inlineSkating": "Rolanje",
-    "hiit": "HIIT"
+    "hiit": "HIIT",
+    "jumpRope": "Preskakanje vijače"
   }
 }

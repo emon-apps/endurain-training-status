@@ -3,16 +3,14 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Activity, ActivityLap } from '@/features/activities/types'
-import type { Units } from '@/features/activities/utils/format'
+import type { FormattedMetric, Units } from '@/features/activities/utils/format'
 
 import { activityTypeIsSwimming, lapCyclesLabelKey } from '@/features/activities/utils/activityType'
 import {
   cadenceUnitLabel,
-  combineMetric,
   formatDistance,
   formatElevation,
   formatHmsDuration,
-  presentCadence,
 } from '@/features/activities/utils/format'
 import {
   FAST_INTENSITY,
@@ -22,6 +20,9 @@ import {
   summarizeLaps,
 } from '@/features/activities/utils/laps'
 import { formatLapTempo } from '@/features/activities/utils/metrics'
+
+import { useUnitFormat } from '@/composables/useUnitFormat'
+import { formatNumber } from '@/utils/formatNumber'
 
 const props = defineProps<{
   laps: ActivityLap[]
@@ -33,10 +34,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   /** Laps to point out elsewhere on the page: the picked ones, else those of the kind on screen. */
-  highlight: [ids: number[]]
+  highlight: [ids: string[]]
 }>()
 
 const { t, te } = useI18n()
+const { unitLabel, formatMetric } = useUnitFormat()
+
+/** Renders a split metric as `value unit`, or `--` when the lap has no reading. */
+function metricLabel(metric: FormattedMetric | null): string {
+  return metric === null ? '--' : formatMetric(metric)
+}
 
 const isSwimming = computed(() => activityTypeIsSwimming(props.activity.activityType))
 // Swimming hides elevation and shows stroke rate in its place (v1 parity).
@@ -59,7 +66,7 @@ const hasRest = computed(() => normalized.value.some((entry) => entry.isRest))
 const PICKED = Symbol('picked')
 const intensities = computed(() => lapIntensities(props.laps))
 const view = ref<string | typeof PICKED | null>(null)
-const picked = ref(new Set<number>())
+const picked = ref(new Set<string>())
 
 watch(
   () => props.activity.id,
@@ -69,7 +76,7 @@ watch(
   },
 )
 
-function togglePicked(id: number) {
+function togglePicked(id: string) {
   const next = new Set(picked.value)
   if (!next.delete(id)) {
     next.add(id)
@@ -103,15 +110,12 @@ const activeSummary = computed(() => {
     return null
   }
   return {
-    distance: combineMetric(
+    distance: metricLabel(
       formatDistance(summary.totalDistance, props.activity.activityType, props.units),
     ),
     time: formatHmsDuration(summary.totalElapsedTime),
-    tempo: formatLapTempo(
-      summary.avgPace,
-      summary.avgSpeed,
-      props.activity.activityType,
-      props.units,
+    tempo: metricLabel(
+      formatLapTempo(summary.avgPace, summary.avgSpeed, props.activity.activityType, props.units),
     ),
   }
 })
@@ -131,7 +135,9 @@ const fastNote = computed(() => {
   }
   const type = props.activity.activityType
   return t('activities.laps.fastNote', {
-    pace: formatLapTempo(props.fastPace / 1000, 1000 / props.fastPace, type, props.units),
+    pace: metricLabel(
+      formatLapTempo(props.fastPace / 1000, 1000 / props.fastPace, type, props.units),
+    ),
   })
 })
 
@@ -141,9 +147,11 @@ interface Cell {
   unit: string
 }
 
-function cell(text: string): Cell {
-  const cut = text.indexOf(' ')
-  return cut < 0 ? { value: text, unit: '' } : { value: text.slice(0, cut), unit: text.slice(cut) }
+function cell(metric: FormattedMetric | null): Cell {
+  if (metric === null) {
+    return { value: '--', unit: '' }
+  }
+  return { value: metric.value, unit: metric.unit ? ` ${unitLabel(metric.unit)}` : '' }
 }
 
 function cadenceCell(raw: number | null): Cell {
@@ -152,15 +160,17 @@ function cadenceCell(raw: number | null): Cell {
   }
   const type = props.activity.activityType
   const unit = t(`activities.laps.cadenceUnits.${cadenceUnitLabel(type)}`)
-  return { value: `${Math.round(presentCadence(raw, type))}`, unit: ` ${unit}` }
+  return { value: formatNumber(raw), unit: ` ${unit}` }
 }
 
 function hrCell(bpm: number | null): Cell {
-  return bpm === null ? { value: '--', unit: '' } : { value: `${Math.round(bpm)}`, unit: ' bpm' }
+  return bpm === null
+    ? { value: '--', unit: '' }
+    : { value: `${Math.round(bpm)}`, unit: ` ${unitLabel('bpm')}` }
 }
 
 interface LapRow {
-  id: number
+  id: string
   index: number
   intensity: string | null
   distance: Cell
@@ -184,14 +194,12 @@ const allRows = computed<LapRow[]>(() =>
       id: lap.id,
       index: index + 1,
       intensity: lap.intensity,
-      distance: cell(
-        combineMetric(formatDistance(lap.totalDistance, props.activity.activityType, props.units)),
-      ),
+      distance: cell(formatDistance(lap.totalDistance, props.activity.activityType, props.units)),
       time: formatHmsDuration(lap.totalElapsedTime),
       // Rest laps record idle drift, so their pace is meaningless — blank it.
       tempo: cell(
         entry.isRest
-          ? '--'
+          ? null
           : formatLapTempo(
               lap.enhancedAvgPace,
               lap.enhancedAvgSpeed,
@@ -203,8 +211,8 @@ const allRows = computed<LapRow[]>(() =>
       elevation:
         lap.totalAscent === null
           ? '--'
-          : combineMetric(formatElevation(lap.totalAscent, props.units)),
-      strokeRate: lap.avgCadence === null ? '--' : `${Math.round(lap.avgCadence)}`,
+          : metricLabel(formatElevation(lap.totalAscent, props.units)),
+      strokeRate: lap.avgCadence === null ? '--' : formatNumber(lap.avgCadence),
       cycles: lap.totalCycles === null ? '--' : `${lap.totalCycles}`,
       cadence: cadenceCell(lap.avgCadence),
       hr: hrCell(lap.avgHeartRate),
@@ -271,15 +279,15 @@ const footer = computed(() => {
     ),
     distance: cell(
       summary.totalDistance === null
-        ? '--'
-        : combineMetric(formatDistance(summary.totalDistance, type, props.units)),
+        ? null
+        : formatDistance(summary.totalDistance, type, props.units),
     ),
     time: summary.totalElapsedTime === null ? '--' : formatHmsDuration(summary.totalElapsedTime),
     tempo: cell(formatLapTempo(summary.avgPace, summary.avgSpeed, type, props.units)),
     elevation:
       summary.totalAscent === null
         ? '--'
-        : combineMetric(formatElevation(summary.totalAscent, props.units)),
+        : metricLabel(formatElevation(summary.totalAscent, props.units)),
     strokeRate: summary.avgCadence === null ? '--' : `${Math.round(summary.avgCadence)}`,
     cycles: summary.totalCycles === null ? '--' : `${summary.totalCycles}`,
     cadence: cadenceCell(summary.avgCadence),

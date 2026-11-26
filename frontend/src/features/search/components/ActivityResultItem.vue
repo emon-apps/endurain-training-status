@@ -3,32 +3,29 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
-import type { Activity } from '@/features/activities/types'
+import type { ActivitySummary } from '@/features/activities/types'
 
 import { ActivityTypeBadge } from '@/components/ui/activity-type-badge'
 import { presentActivityType } from '@/features/activities/utils/activityType'
+import { formatZonedDateTime } from '@/utils/datetime'
 
 /**
  * One activity row in the search results: type icon, name, start date, and a
  * coloured type badge, linking to the activity detail view.
  */
-const props = defineProps<{ activity: Activity }>()
+const props = defineProps<{ activity: ActivitySummary }>()
 
 const { t, locale } = useI18n()
 
 const presentation = computed(() => presentActivityType(props.activity.activityType))
 
 /** The localized start date, or `null` when the activity has no/invalid time. */
-const dateLabel = computed(() => {
-  if (!props.activity.startTime) {
-    return null
-  }
-  const date = new Date(props.activity.startTime)
-  if (Number.isNaN(date.getTime())) {
-    return null
-  }
-  return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(date)
-})
+const dateLabel = computed(
+  () =>
+    formatZonedDateTime(props.activity.startTime, props.activity.timezone, locale.value, {
+      dateStyle: 'medium',
+    }) || null,
+)
 </script>
 
 <template>

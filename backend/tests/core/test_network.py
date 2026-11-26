@@ -2,11 +2,15 @@
 
 import ipaddress
 import socket
+import threading
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import HTTPException, Request
+from fastapi import Request
+from starlette.datastructures import Headers
 
+import core.exceptions as core_exceptions
 import core.network as core_network
 
 
@@ -167,6 +171,11 @@ class TestResolveHostname:
             result = core_network._resolve_hostname("nonexistent.hostname")
             assert result == []
 
+    @pytest.mark.parametrize("hostname", ["proxy..internal", f"{'a' * 64}.internal"])
+    def test_resolve_hostname_malformed_label_is_skipped(self, hostname):
+        """An empty or over-long label fails IDNA encoding inside getaddrinfo, which raises UnicodeError."""
+        assert core_network._resolve_hostname(hostname) == []
+
     def test_resolve_hostname_ipv6(self):
         with patch("socket.getaddrinfo") as mock_getaddrinfo:
             mock_getaddrinfo.return_value = [
@@ -281,7 +290,7 @@ class TestGetIpAddress:
     def test_untrusted_peer_uses_direct_ip(self):
         request = MagicMock(spec=Request)
         request.client.host = "203.0.113.5"
-        request.headers = {"X-Forwarded-For": "1.2.3.4"}
+        request.headers = Headers({"X-Forwarded-For": "1.2.3.4"})
         with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
             result = core_network.get_ip_address(request)
             assert result == "203.0.113.5"
@@ -289,15 +298,65 @@ class TestGetIpAddress:
     def test_trusted_proxy_x_forwarded_for(self):
         request = MagicMock(spec=Request)
         request.client.host = "10.0.0.1"
-        request.headers = {"X-Forwarded-For": "1.2.3.4, 10.0.0.1"}
+        request.headers = Headers({"X-Forwarded-For": "1.2.3.4, 10.0.0.1"})
         with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
             result = core_network.get_ip_address(request)
             assert result == "1.2.3.4"
 
+    def test_trusted_proxy_ignores_forged_prepended_hop(self):
+        request = MagicMock(spec=Request)
+        request.client.host = "10.0.0.1"
+        request.headers = Headers({"X-Forwarded-For": "198.51.100.1, 203.0.113.9"})
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            result = core_network.get_ip_address(request)
+            assert result == "203.0.113.9"
+
+    def test_trusted_proxy_chain_skips_trusted_hops(self):
+        request = MagicMock(spec=Request)
+        request.client.host = "10.0.0.2"
+        request.headers = Headers({"X-Forwarded-For": "198.51.100.1, 203.0.113.9, 10.0.0.1"})
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            result = core_network.get_ip_address(request)
+            assert result == "203.0.113.9"
+
+    def test_trusted_proxy_all_hops_trusted_returns_leftmost(self):
+        request = MagicMock(spec=Request)
+        request.client.host = "10.0.0.2"
+        request.headers = Headers({"X-Forwarded-For": "10.0.0.3, 10.0.0.1"})
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            result = core_network.get_ip_address(request)
+            assert result == "10.0.0.3"
+
+    def test_wildcard_trusts_every_hop_and_returns_leftmost(self):
+        request = MagicMock(spec=Request)
+        request.client.host = "10.0.0.1"
+        request.headers = Headers({"X-Forwarded-For": "1.2.3.4, 5.6.7.8"})
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["*"]):
+            result = core_network.get_ip_address(request)
+            assert result == "1.2.3.4"
+
+    def test_development_default_ignores_a_forged_forwarded_for(self, monkeypatch):
+        monkeypatch.delenv("TRUSTED_PROXIES", raising=False)
+        settings = core_network.core_config.Settings(_env_file=None, ENVIRONMENT="development")
+        request = MagicMock(spec=Request)
+        request.client.host = "203.0.113.5"
+        request.headers = Headers({"X-Forwarded-For": "198.51.100.1"})
+        with patch.object(core_network.core_config, "settings", settings):
+            result = core_network.get_ip_address(request)
+        assert result == "203.0.113.5"
+
+    def test_empty_x_forwarded_for_falls_back_to_x_real_ip(self):
+        request = MagicMock(spec=Request)
+        request.client.host = "10.0.0.1"
+        request.headers = Headers({"X-Forwarded-For": " , ", "X-Real-IP": "5.6.7.8"})
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            result = core_network.get_ip_address(request)
+            assert result == "5.6.7.8"
+
     def test_trusted_proxy_x_real_ip(self):
         request = MagicMock(spec=Request)
         request.client.host = "10.0.0.1"
-        request.headers = {"X-Real-IP": "5.6.7.8"}
+        request.headers = Headers({"X-Real-IP": "5.6.7.8"})
         with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
             result = core_network.get_ip_address(request)
             assert result == "5.6.7.8"
@@ -305,7 +364,7 @@ class TestGetIpAddress:
     def test_trusted_proxy_prefers_x_forwarded_for(self):
         request = MagicMock(spec=Request)
         request.client.host = "10.0.0.1"
-        request.headers = {"X-Forwarded-For": "1.2.3.4", "X-Real-IP": "5.6.7.8"}
+        request.headers = Headers({"X-Forwarded-For": "1.2.3.4", "X-Real-IP": "5.6.7.8"})
         with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["*"]):
             result = core_network.get_ip_address(request)
             assert result == "1.2.3.4"
@@ -313,10 +372,97 @@ class TestGetIpAddress:
     def test_trusted_proxy_no_headers_returns_direct_ip(self):
         request = MagicMock(spec=Request)
         request.client.host = "10.0.0.1"
-        request.headers = {}
+        request.headers = Headers({})
         with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
             result = core_network.get_ip_address(request)
             assert result == "10.0.0.1"
+
+
+def _forwarded_request(*forwarded_for_lines: str, peer: str = "10.0.0.1"):
+    """Build a request from ``peer`` that carries one ``X-Forwarded-For`` header line per argument."""
+    request = MagicMock(spec=Request)
+    request.client.host = peer
+    request.headers = Headers(raw=[(b"x-forwarded-for", line.encode()) for line in forwarded_for_lines])
+    return request
+
+
+class TestForwardedForLines:
+    """Repeated X-Forwarded-For lines are one list, as RFC 9110 section 5.3 combines repeated fields."""
+
+    def test_a_proxy_that_adds_its_own_line_does_not_let_the_clients_line_win(self):
+        request = _forwarded_request("198.51.100.1", "203.0.113.9")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "203.0.113.9"
+
+    def test_lines_and_commas_walk_the_same_chain(self):
+        lines = _forwarded_request("198.51.100.1", "203.0.113.9, 10.0.0.2")
+        joined = _forwarded_request("198.51.100.1, 203.0.113.9, 10.0.0.2")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(lines) == core_network.get_ip_address(joined) == "203.0.113.9"
+
+    def test_a_trusted_hop_on_a_later_line_is_skipped(self):
+        request = _forwarded_request("203.0.113.9", "10.0.0.2")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "203.0.113.9"
+
+
+class TestForwardedForHopsAreIpAddresses:
+    """A hop is accepted only when it is an IP address, with or without a port."""
+
+    @pytest.mark.parametrize(
+        ("hop", "expected"),
+        [
+            ("203.0.113.9:5678", "203.0.113.9"),
+            ("[2001:db8::1]:443", "2001:db8::1"),
+            ("[2001:db8::1]", "2001:db8::1"),
+            ("2001:db8::1", "2001:db8::1"),
+        ],
+    )
+    def test_a_hop_is_read_without_its_port(self, hop, expected):
+        request = _forwarded_request(hop)
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == expected
+
+    def test_a_trusted_hop_with_a_port_is_still_skipped(self):
+        request = _forwarded_request("203.0.113.9, 10.0.0.2:4433")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "203.0.113.9"
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "evil<b>",
+            "unknown",
+            "x" * 500,
+            "203.0.113.9:port",
+            "203.0.113.9:99999",
+            "203.0.113.9:",
+            "[2001:db8::1",
+            "[2001:db8::1]:",
+            "[2001:db8::1]x",
+            "[203.0.113.9",
+            "203.0.113.9:80:80",
+        ],
+    )
+    def test_a_hop_that_is_not_an_address_falls_back_to_the_peer(self, line):
+        request = _forwarded_request(line)
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "10.0.0.1"
+
+    def test_a_junk_hop_in_wildcard_mode_falls_back_to_the_peer(self):
+        request = _forwarded_request("evil<b>, 1.2.3.4")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["*"]):
+            assert core_network.get_ip_address(request) == "10.0.0.1"
+
+    def test_a_junk_hop_a_proxy_appended_falls_back_to_the_peer(self):
+        request = _forwarded_request("198.51.100.1, garbage")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "10.0.0.1"
+
+    def test_junk_a_client_prepended_beyond_the_client_hop_is_not_read(self):
+        request = _forwarded_request("evil<b>, 203.0.113.9")
+        with patch.object(core_network.core_config.settings, "TRUSTED_PROXIES", ["10.0.0.0/8"]):
+            assert core_network.get_ip_address(request) == "203.0.113.9"
 
 
 class TestIsPrivateOrReserved:
@@ -333,6 +479,11 @@ class TestIsPrivateOrReserved:
     def test_public_ip(self):
         addr = ipaddress.ip_address("8.8.8.8")
         assert core_network._is_private_or_reserved(addr) is False
+
+    @pytest.mark.parametrize("address", ["100.64.0.1", "100.127.255.254", "192.0.0.8", "2001:db8::1"])
+    def test_any_address_that_is_not_globally_routable(self, address):
+        """Shared address space (CGNAT) and documentation ranges are neither private nor reserved to ``ipaddress``."""
+        assert core_network._is_private_or_reserved(ipaddress.ip_address(address)) is True
 
     def test_link_local(self):
         addr = ipaddress.ip_address("169.254.1.1")
@@ -408,18 +559,18 @@ class TestRejectPrivateUrl:
     """Tests for reject_private_url function."""
 
     def test_bad_scheme_raises(self):
-        with pytest.raises(HTTPException) as exc:
+        with pytest.raises(core_exceptions.InvalidInputError) as exc:
             core_network.reject_private_url("file:///etc/passwd")
         assert exc.value.status_code == 400
         assert "scheme" in exc.value.detail.lower()
 
     def test_malformed_url_raises(self):
-        with pytest.raises(HTTPException) as exc:
+        with pytest.raises(core_exceptions.InvalidInputError) as exc:
             core_network.reject_private_url(":::not-a-url:::")
         assert exc.value.status_code == 400
 
     def test_no_hostname_raises(self):
-        with pytest.raises(HTTPException) as exc:
+        with pytest.raises(core_exceptions.InvalidInputError) as exc:
             core_network.reject_private_url("http:///path")
         assert exc.value.status_code == 400
         assert "hostname" in exc.value.detail.lower()
@@ -427,15 +578,26 @@ class TestRejectPrivateUrl:
     def test_unresolvable_hostname_raises(self):
         with patch("core.network.socket.getaddrinfo") as mock_gai:
             mock_gai.side_effect = socket.gaierror("Name or service not known")
-            with pytest.raises(HTTPException) as exc:
+            with pytest.raises(core_exceptions.InvalidInputError) as exc:
                 core_network.reject_private_url("http://nonexistent.example.com")
             assert exc.value.status_code == 400
             assert "resolve" in exc.value.detail.lower()
 
+    @pytest.mark.parametrize(
+        "url",
+        ["https://idp..example.com/", f"https://{'a' * 64}.example.com/", "https://.example.com/"],
+        ids=["empty-label", "label-too-long", "leading-dot"],
+    )
+    def test_a_hostname_with_a_malformed_label_is_refused_as_unresolvable(self, url):
+        with pytest.raises(core_exceptions.InvalidInputError) as exc:
+            core_network.reject_private_url(url, require_tls=True)
+        assert exc.value.status_code == 400
+        assert "resolve" in exc.value.detail.lower()
+
     def test_unparseable_address_raises(self):
         with patch("core.network.socket.getaddrinfo") as mock_gai:
             mock_gai.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("not-an-ip", 0))]
-            with pytest.raises(HTTPException) as exc:
+            with pytest.raises(core_exceptions.InvalidInputError) as exc:
                 core_network.reject_private_url("http://example.com")
             assert exc.value.status_code == 400
             assert "unparseable" in exc.value.detail.lower()
@@ -444,7 +606,7 @@ class TestRejectPrivateUrl:
         with patch("core.network.socket.getaddrinfo") as mock_gai:
             mock_gai.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("10.0.0.1", 0))]
             with patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", []):
-                with pytest.raises(HTTPException) as exc:
+                with pytest.raises(core_exceptions.InvalidInputError) as exc:
                     core_network.reject_private_url("http://internal.example.com")
                 assert exc.value.status_code == 400
                 assert "non-public" in exc.value.detail.lower()
@@ -464,9 +626,315 @@ class TestRejectPrivateUrl:
         with (
             patch("core.network.socket.getaddrinfo") as mock_gai,
             patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", ["10.0.0.0/8"]),
-            patch.object(core_network.core_logger, "print_to_log") as mock_log,
+            patch.object(core_network, "logger") as mock_log,
         ):
             mock_gai.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("10.0.0.1", 0))]
             core_network.reject_private_url("http://internal.example.com", purpose="test")
-            mock_log.assert_called_once()
-            assert "SSRF allowlist hit" in mock_log.call_args[0][0]
+            mock_log.info.assert_called_once()
+            assert "SSRF allowlist hit" in mock_log.info.call_args[0][0]
+
+
+class TestRequireTls:
+    """``require_tls`` refuses plain http unless SSRF_ALLOWED_HOSTS covers the host."""
+
+    @staticmethod
+    def _resolves_to(*ips):
+        return patch(
+            "core.network.socket.getaddrinfo",
+            return_value=[(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0)) for ip in ips],
+        )
+
+    @staticmethod
+    def _allowlist(*entries):
+        return patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", list(entries))
+
+    def test_http_to_a_public_host_is_refused(self):
+        with (
+            self._resolves_to("8.8.8.8"),
+            self._allowlist(),
+            pytest.raises(core_exceptions.InvalidInputError) as exc,
+        ):
+            core_network.reject_private_url("http://idp.example.com", require_tls=True)
+        assert exc.value.detail == "URL must use https unless its host is in SSRF_ALLOWED_HOSTS"
+
+    def test_http_to_a_host_allowlisted_by_name_is_allowed(self):
+        with self._resolves_to("8.8.8.8"), self._allowlist("idp.example.com"):
+            core_network.reject_private_url("http://IDP.example.com", require_tls=True)
+
+    def test_http_to_a_host_allowlisted_by_cidr_is_allowed(self):
+        with self._resolves_to("10.0.0.1", "10.0.0.2"), self._allowlist("10.0.0.0/8"):
+            core_network.reject_private_url("http://idp.example.com", require_tls=True)
+
+    def test_http_is_refused_when_only_some_addresses_are_allowlisted(self):
+        with self._resolves_to("10.0.0.1", "8.8.8.8"), self._allowlist("10.0.0.0/8"):
+            reason = core_network.url_rejection_reason("http://idp.example.com", require_tls=True)
+        assert reason == "URL must use https unless its host is in SSRF_ALLOWED_HOSTS"
+
+    def test_https_is_unchanged(self):
+        with self._resolves_to("8.8.8.8"), self._allowlist():
+            core_network.reject_private_url("https://idp.example.com", require_tls=True)
+
+    def test_https_to_a_private_host_is_still_refused(self):
+        with self._resolves_to("10.0.0.1"), self._allowlist():
+            reason = core_network.url_rejection_reason("https://idp.example.com", require_tls=True)
+        assert reason == "URL resolves to a non-public address"
+
+    def test_default_allows_http_to_a_public_host(self):
+        with self._resolves_to("8.8.8.8"), self._allowlist():
+            core_network.reject_private_url("http://idp.example.com")
+            assert core_network.url_rejection_reason("http://idp.example.com") is None
+
+    def test_bounded_form_passes_require_tls_through(self):
+        with self._resolves_to("8.8.8.8"), self._allowlist(), patch.object(core_network, "_ssrf_dns_executor", None):
+            try:
+                reason = core_network.url_rejection_reason_bounded("http://idp.example.com", require_tls=True)
+                allowed = core_network.url_rejection_reason_bounded("http://idp.example.com")
+            finally:
+                core_network.shutdown_ssrf_dns_executor()
+        assert reason == "URL must use https unless its host is in SSRF_ALLOWED_HOSTS"
+        assert allowed is None
+
+
+class TestHostRejectionReason:
+    """The host-authority SSRF guard, for config-supplied ``host[:port]`` values.
+
+    Shares its address denylist and allowlist with ``reject_private_url``; the
+    difference is that it *returns* a reason so a caller can disable an optional
+    feature rather than fail a request.
+    """
+
+    def _public(self):
+        return patch(
+            "core.network.socket.getaddrinfo",
+            return_value=[(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0))],
+        )
+
+    def _resolving_to(self, ip):
+        return patch(
+            "core.network.socket.getaddrinfo",
+            return_value=[(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0))],
+        )
+
+    def test_accepts_bare_hosts(self):
+        with self._public():
+            assert core_network.host_rejection_reason("nominatim.openstreetmap.org") is None
+            assert core_network.host_rejection_reason("nominatim.local") is None
+            assert core_network.host_rejection_reason("nominatim:8080") is None
+
+    def test_rejects_ssrf_shapes_without_resolving(self):
+        # A configured value carrying a scheme/path/credentials would be
+        # interpolated into a URL by the caller and redirect the request.
+        with patch("core.network.socket.getaddrinfo") as mock_gai:
+            for value in (None, "", "http://host", "host/reverse", "user@host", "host name", "host:notaport"):
+                assert core_network.host_rejection_reason(value) is not None
+            mock_gai.assert_not_called()
+
+    def test_private_ip_is_rejected(self):
+        with (
+            self._resolving_to("10.0.0.1"),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", []),
+        ):
+            assert "non-public" in core_network.host_rejection_reason("nominatim.internal")
+
+    def test_link_local_metadata_is_rejected(self):
+        with (
+            self._resolving_to("169.254.169.254"),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", []),
+        ):
+            assert "non-public" in core_network.host_rejection_reason("metadata")
+
+    def test_loopback_is_rejected(self):
+        with (
+            self._resolving_to("127.0.0.1"),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", []),
+        ):
+            assert "non-public" in core_network.host_rejection_reason("localhost:8080")
+
+    def test_unresolvable_host_is_rejected(self):
+        with patch("core.network.socket.getaddrinfo", side_effect=socket.gaierror("nxdomain")):
+            assert "resolved" in core_network.host_rejection_reason("does.not.exist")
+
+    def test_rejected_when_any_resolved_address_is_private(self):
+        # DNS-rebinding shape: a name answering with both a public and a private
+        # address must not be treated as public.
+        with (
+            patch(
+                "core.network.socket.getaddrinfo",
+                return_value=[
+                    (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("8.8.8.8", 0)),
+                    (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("10.0.0.1", 0)),
+                ],
+            ),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", []),
+        ):
+            assert "non-public" in core_network.host_rejection_reason("mixed.example.com")
+
+    def test_allowlisted_private_host_is_permitted(self):
+        # A self-hosted service on a private network is a supported deployment;
+        # the operator opts in through SSRF_ALLOWED_HOSTS.
+        with (
+            self._resolving_to("10.0.0.1"),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", ["10.0.0.0/8"]),
+        ):
+            assert core_network.host_rejection_reason("nominatim.internal") is None
+
+    def test_allowlisted_private_host_is_audited(self):
+        with (
+            self._resolving_to("10.0.0.1"),
+            patch.object(core_network.core_config.settings, "SSRF_ALLOWED_HOSTS", ["10.0.0.0/8"]),
+            patch.object(core_network, "logger") as mock_log,
+        ):
+            core_network.host_rejection_reason("nominatim.internal", purpose="reverse_geocoding")
+            assert "SSRF allowlist hit" in mock_log.info.call_args[0][0]
+            assert "reverse_geocoding" in mock_log.info.call_args[0][0]
+
+
+class TestUrlRejectionReasonBounded:
+    """The synchronous guard must not wait on an unbounded ``getaddrinfo``."""
+
+    @pytest.fixture(autouse=True)
+    def _isolated_dns_pool(self):
+        """Give each test its own pool, then stop it."""
+        with patch.object(core_network, "_ssrf_dns_executor", None):
+            yield
+            core_network.shutdown_ssrf_dns_executor()
+
+    def test_a_stuck_lookup_keeps_its_slot_until_it_finishes(self):
+        """The caller gave up, but the lookup still runs: nothing may queue behind it."""
+        release = threading.Event()
+        calls: list[str] = []
+
+        def guard(url, *, purpose=None, require_tls=False):
+            calls.append(url)
+            release.wait(5)
+
+        with (
+            patch.object(core_network, "url_rejection_reason", guard),
+            patch.object(core_network, "_SSRF_DNS_RESOLUTION_TIMEOUT_SECONDS", 0.05),
+            patch.object(core_network, "_ssrf_dns_slots", threading.BoundedSemaphore(1)),
+        ):
+            assert core_network.url_rejection_reason_bounded("https://stuck.example.com") == (
+                "URL hostname resolution timed out"
+            )
+            assert core_network.url_rejection_reason_bounded("https://other.example.com") == (
+                "URL hostname resolution is busy, try again"
+            )
+            release.set()
+            deadline = time.monotonic() + 2
+            while not core_network._ssrf_dns_slots.acquire(blocking=False):
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            core_network._ssrf_dns_slots.release()
+
+        assert calls == ["https://stuck.example.com"]
+
+    def test_shutdown_stops_the_pool_and_the_next_lookup_starts_a_new_one(self):
+        with patch.object(core_network, "url_rejection_reason", lambda url, *, purpose=None, require_tls=False: None):
+            core_network.url_rejection_reason_bounded("https://idp.example.com")
+            first_pool = core_network._ssrf_dns_executor
+            assert first_pool is not None
+
+            core_network.shutdown_ssrf_dns_executor()
+            assert core_network._ssrf_dns_executor is None
+            core_network.shutdown_ssrf_dns_executor()  # already stopped: no-op
+
+            core_network.url_rejection_reason_bounded("https://idp.example.com")
+            assert core_network._ssrf_dns_executor is not first_pool
+
+    def test_returns_the_guard_reason_from_the_dedicated_pool(self):
+        seen = {}
+
+        def guard(url, *, purpose=None, require_tls=False):
+            seen["thread"] = threading.current_thread().name
+            return "URL resolves to a non-public address"
+
+        with patch.object(core_network, "url_rejection_reason", guard):
+            reason = core_network.url_rejection_reason_bounded("https://internal.example.com/0/0/0.png")
+
+        assert reason == "URL resolves to a non-public address"
+        assert seen["thread"].startswith("ssrf-dns")
+
+    def test_a_lookup_that_never_returns_is_refused_not_awaited(self):
+        release = threading.Event()
+
+        def guard(url, *, purpose=None, require_tls=False):
+            release.wait(5)
+
+        with (
+            patch.object(core_network, "url_rejection_reason", guard),
+            patch.object(core_network, "_SSRF_DNS_RESOLUTION_TIMEOUT_SECONDS", 0.05),
+        ):
+            reason = core_network.url_rejection_reason_bounded("https://slow.example.com/0/0/0.png")
+        release.set()
+
+        assert reason == "URL hostname resolution timed out"
+
+    def test_a_saturated_pool_is_refused_at_once(self):
+        slots = [
+            core_network._ssrf_dns_slots.acquire(blocking=False) for _ in range(core_network._SSRF_DNS_MAX_PENDING)
+        ]
+        try:
+            reason = core_network.url_rejection_reason_bounded("https://idp.example.com/0/0/0.png")
+        finally:
+            for taken in slots:
+                if taken:
+                    core_network._ssrf_dns_slots.release()
+
+        assert reason == "URL hostname resolution is busy, try again"
+
+    def test_a_url_refused_without_dns_needs_no_slot(self):
+        assert core_network.url_rejection_reason_bounded("ftp://example.com/x") is not None
+
+
+class TestXRealIpValidation:
+    """X-Real-IP is only used when it is a valid IP address."""
+
+    @staticmethod
+    def _request(real_ip):
+        from unittest.mock import MagicMock
+
+        request = MagicMock()
+        request.client.host = "10.0.0.1"
+        request.headers = Headers({"X-Real-IP": real_ip})
+        return request
+
+    def test_a_valid_address_is_used(self):
+        from unittest.mock import patch
+
+        import core.network as core_network
+
+        with patch.object(core_network, "_is_trusted_peer", return_value=True):
+            assert core_network.get_ip_address(self._request("203.0.113.7")) == "203.0.113.7"
+
+    @pytest.mark.parametrize("value", ["not-an-ip", "x" * 500, "203.0.113.7, 1.1.1.1"])
+    def test_an_invalid_value_falls_back_to_the_peer_address(self, value):
+        from unittest.mock import patch
+
+        import core.network as core_network
+
+        with patch.object(core_network, "_is_trusted_peer", return_value=True):
+            assert core_network.get_ip_address(self._request(value)) == "10.0.0.1"
+
+
+class TestClientNetwork:
+    """client_network reduces an address to the network one client controls."""
+
+    def test_ipv6_becomes_its_64(self):
+        import core.network as core_network
+
+        assert core_network.client_network("2001:db8:1:2:ffff:ffff:ffff:ffff") == "2001:db8:1:2::/64"
+
+    def test_ipv4_mapped_ipv6_is_its_ipv4(self):
+        import core.network as core_network
+
+        assert core_network.client_network("::ffff:203.0.113.1") == "203.0.113.1"
+
+    def test_ipv4_is_unchanged(self):
+        import core.network as core_network
+
+        assert core_network.client_network("203.0.113.1") == "203.0.113.1"
+
+    def test_a_non_ip_is_kept_as_it_is(self):
+        import core.network as core_network
+
+        assert core_network.client_network("unknown") == "unknown"

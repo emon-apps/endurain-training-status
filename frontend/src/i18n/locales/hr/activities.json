@@ -11,7 +11,7 @@
     "subtitle": "Pregledavajte, filtrirajte i sortirajte sve svoje aktivnosti.",
     "searchPlaceholder": "Pretraži po nazivu ili lokaciji",
     "clearSearch": "Očisti pretraživanje",
-    "resultCount": "{count} aktivnosti",
+    "resultCount": "{count} aktivnost | {count} aktivnosti | {count} aktivnosti",
     "filters": {
       "type": "Vrsta aktivnosti",
       "allTypes": "Sve vrste",
@@ -39,7 +39,6 @@
       "distance": "Udaljenost",
       "duration": "Trajanje",
       "pace": "Tempo",
-      "speed": "Brzina",
       "paceSpeed": "Tempo / Brzina",
       "elevation": "Visinska razlika",
       "calories": "Kalorije",
@@ -66,7 +65,6 @@
     "recenter": "Ponovno centriraj kartu"
   },
   "metrics": {
-    "title": "Metrike",
     "time": "Vrijeme",
     "distance": "Udaljenost",
     "movingTime": "Vrijeme kretanja",
@@ -109,7 +107,12 @@
     "elevation": "Visinska razlika",
     "strokeRate": "Frekvencija zaveslaja",
     "cycles": "Ciklusi",
-    "hr": "Broj otkucaja srca"
+    "strokes": "Zaveslaji",
+    "revolutions": "Okretaji",
+    "strides": "Koraci",
+    "jumps": "Skokovi",
+    "hr": "Broj otkucaja srca",
+    "activeSummary": "Ukupno aktivno"
   },
   "workout": {
     "title": "Trening",
@@ -157,7 +160,6 @@
     "deleteError": "Nije moguće izbrisati aktivnost"
   },
   "media": {
-    "title": "Fotografije",
     "alt": "Fotografija aktivnosti",
     "addMedia": "Dodaj fotografiju",
     "uploadSuccess": "Fotografija je učitana",
@@ -170,7 +172,8 @@
     "close": "Zatvori",
     "deleteSuccess": "Fotografija je izbrisana",
     "deleteError": "Nije moguće izbrisati fotografiju",
-    "expand": "Pogledaj punu veličinu"
+    "expand": "Pogledaj punu veličinu",
+    "thumbnailPending": "Izrada pregleda karte…"
   },
   "gallery": {
     "previous": "Prethodno",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Uredi aktivnost",
+    "loading": "Učitavanje aktivnosti",
+    "loadError": "Aktivnost se nije mogla učitati",
     "save": "Spremi promjene",
     "cancel": "Odustani",
     "close": "Zatvori",
     "name": "Naziv",
+    "nameRequired": "Unesite naziv aktivnosti",
     "type": "Vrsta aktivnosti",
     "description": "Opis",
     "privateNotes": "Privatne bilješke",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Sakrij serije i korake treninga",
     "hideGear": "Sakrij opremu",
     "success": "Aktivnost je ažurirana",
-    "error": "Nije moguće ažurirati aktivnost"
+    "error": "Nije moguće ažurirati aktivnost",
+    "staleError": "Ova je aktivnost promijenjena na drugom mjestu dok ste je uređivali. Vaše promjene nisu spremljene. Ponovno je otvorite da vidite trenutnu verziju."
   },
   "alerts": {
     "hidden": "Ova je aktivnost skrivena. Samo je vi možete vidjeti.",

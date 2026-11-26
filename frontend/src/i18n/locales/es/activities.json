@@ -11,7 +11,7 @@
     "subtitle": "Explora, filtra y ordena todas tus actividades.",
     "searchPlaceholder": "Buscar por nombre o ubicación",
     "clearSearch": "Borrar búsqueda",
-    "resultCount": "{count} actividades",
+    "resultCount": "{count} actividad | {count} actividades",
     "filters": {
       "type": "Tipo de actividad",
       "allTypes": "Todos los tipos",
@@ -39,7 +39,6 @@
       "distance": "Distancia",
       "duration": "Duración",
       "pace": "Ritmo",
-      "speed": "Velocidad",
       "paceSpeed": "Ritmo / Velocidad",
       "elevation": "Desnivel",
       "calories": "Calorías",
@@ -66,7 +65,6 @@
     "recenter": "Centrar mapa"
   },
   "metrics": {
-    "title": "Métricas",
     "time": "Tiempo",
     "distance": "Distancia",
     "movingTime": "Tiempo en movimiento",
@@ -109,7 +107,12 @@
     "elevation": "Desnivel",
     "strokeRate": "Cadencia de brazada",
     "cycles": "Ciclos",
-    "hr": "Frecuencia cardíaca"
+    "strokes": "Brazadas",
+    "revolutions": "Revoluciones",
+    "strides": "Zancadas",
+    "jumps": "Saltos",
+    "hr": "Frecuencia cardíaca",
+    "activeSummary": "Total activo"
   },
   "workout": {
     "title": "Entrenamiento",
@@ -118,7 +121,7 @@
     "number": "#",
     "type": "Tipo",
     "duration": "Duración",
-    "reps": "Reps",
+    "reps": "Repeticiones",
     "exercise": "Ejercicio",
     "stroke": "Estilo",
     "weight": "Peso"
@@ -126,7 +129,7 @@
   "gear": {
     "title": "Equipamiento",
     "notSet": "Sin equipamiento asignado",
-    "loading": "Cargando\u2026",
+    "loading": "Cargando…",
     "add": "Añadir equipamiento",
     "change": "Cambiar equipamiento",
     "remove": "Eliminar equipamiento",
@@ -157,7 +160,6 @@
     "deleteError": "No se pudo eliminar la actividad"
   },
   "media": {
-    "title": "Fotos",
     "alt": "Foto de la actividad",
     "addMedia": "Añadir foto",
     "uploadSuccess": "Foto subida",
@@ -170,7 +172,8 @@
     "close": "Cerrar",
     "deleteSuccess": "Foto eliminada",
     "deleteError": "No se pudo eliminar la foto",
-    "expand": "Ver a tamaño completo"
+    "expand": "Ver a tamaño completo",
+    "thumbnailPending": "Generando la vista previa del mapa…"
   },
   "gallery": {
     "previous": "Anterior",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Editar actividad",
+    "loading": "Cargando la actividad",
+    "loadError": "No se pudo cargar la actividad",
     "save": "Guardar cambios",
     "cancel": "Cancelar",
     "close": "Cerrar",
     "name": "Nombre",
+    "nameRequired": "Introduce un nombre para la actividad",
     "type": "Tipo de actividad",
     "description": "Descripción",
     "privateNotes": "Notas privadas",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Ocultar series y pasos del entrenamiento",
     "hideGear": "Ocultar equipamiento",
     "success": "Actividad actualizada",
-    "error": "No se pudo actualizar la actividad"
+    "error": "No se pudo actualizar la actividad",
+    "staleError": "Esta actividad se modificó en otro lugar mientras la editabas. Tus cambios no se guardaron. Vuelve a abrirla para ver la versión actual."
   },
   "alerts": {
     "hidden": "Esta actividad está oculta. Solo tú puedes verla.",

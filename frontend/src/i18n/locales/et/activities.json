@@ -11,7 +11,7 @@
     "subtitle": "Sirvi, filtreeri ja sorteeri kõiki oma tegevusi.",
     "searchPlaceholder": "Otsi nime või asukoha järgi",
     "clearSearch": "Tühjenda otsing",
-    "resultCount": "{count} tegevust",
+    "resultCount": "{count} tegevus | {count} tegevust",
     "filters": {
       "type": "Tegevuse tüüp",
       "allTypes": "Kõik tüübid",
@@ -39,7 +39,6 @@
       "distance": "Vahemaa",
       "duration": "Kestus",
       "pace": "Tempo",
-      "speed": "Kiirus",
       "paceSpeed": "Tempo / kiirus",
       "elevation": "Tõus",
       "calories": "Kalorid",
@@ -66,11 +65,10 @@
     "recenter": "Tsentreeri kaart uuesti"
   },
   "metrics": {
-    "title": "Näitajad",
     "time": "Aeg",
     "distance": "Vahemaa",
     "movingTime": "Liikumisaeg",
-    "elapsedTime": "Möödunud aeg",
+    "elapsedTime": "Kulunud aeg",
     "avgPace": "Keskmine tempo",
     "avgSpeed": "Keskmine kiirus",
     "maxSpeed": "Maksimaalne kiirus",
@@ -109,7 +107,12 @@
     "elevation": "Tõus",
     "strokeRate": "Tõmbesagedus",
     "cycles": "Tsüklid",
-    "hr": "Pulss"
+    "strokes": "Tõmbed",
+    "revolutions": "Pöörded",
+    "strides": "Sammud",
+    "jumps": "Hüpped",
+    "hr": "Pulss",
+    "activeSummary": "Aktiivne kokku"
   },
   "workout": {
     "title": "Treening",
@@ -157,7 +160,6 @@
     "deleteError": "Tegevust ei õnnestunud kustutada"
   },
   "media": {
-    "title": "Fotod",
     "alt": "Tegevuse foto",
     "addMedia": "Lisa foto",
     "uploadSuccess": "Foto üles laaditud",
@@ -170,7 +172,8 @@
     "close": "Sulge",
     "deleteSuccess": "Foto kustutatud",
     "deleteError": "Fotot ei õnnestunud kustutada",
-    "expand": "Vaata täissuuruses"
+    "expand": "Vaata täissuuruses",
+    "thumbnailPending": "Kaardi eelvaate loomine…"
   },
   "gallery": {
     "previous": "Eelmine",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Muuda tegevust",
+    "loading": "Tegevuse laadimine",
+    "loadError": "Tegevust ei õnnestunud laadida",
     "save": "Salvesta muudatused",
     "cancel": "Tühista",
     "close": "Sulge",
     "name": "Nimi",
+    "nameRequired": "Sisesta tegevuse nimi",
     "type": "Tegevuse tüüp",
     "description": "Kirjeldus",
     "privateNotes": "Privaatsed märkmed",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Peida treeningu seeriad ja sammud",
     "hideGear": "Peida varustus",
     "success": "Tegevus uuendatud",
-    "error": "Tegevust ei õnnestunud uuendada"
+    "error": "Tegevust ei õnnestunud uuendada",
+    "staleError": "Seda tegevust muudeti mujal, kui sa seda redigeerisid. Sinu muudatusi ei salvestatud. Ava see uuesti, et näha praegust versiooni."
   },
   "alerts": {
     "hidden": "See tegevus on peidetud. Ainult sina näed seda.",

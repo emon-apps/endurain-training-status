@@ -1,26 +1,43 @@
 import type { Schemas } from '@/types'
 
-import { apiFetch, HttpError } from '@/services/http'
+import { apiFetch } from '@/services/http'
+import { isProblem } from '@/services/problems'
+import { ifMatchHeaders, rowVersion } from '@/services/ifMatch'
+import { followJob, JobTimeoutError, type JobOf } from '@/services/jobStatus'
+import { fetchAllPages } from '@/services/pagination'
+import { mapEmbeddedUsers } from '@/features/users/services/publicUsers'
+import { pastWeekRange, todayIsoDate } from '@/utils/datetime'
+
+import { isActivityType } from '../utils/activityType'
+import { mapActivityOwner } from './activityOwner'
+import { mapActivityMedia } from './activityMedia'
+
+/** Job handle returned by the refresh endpoint; followed with `followJob`. */
+type ActivityIngestionJob = Schemas['ActivityIngestionJobRead']
 
 import type {
   ActivitiesPage,
   Activity,
+  ActivityDetail,
   ActivityDto,
   ActivityEditDto,
   ActivityEditInput,
   ActivityExerciseTitle,
   ActivityExerciseTitleDto,
+  ActivityFeedSlice,
   ActivityLap,
   ActivityLapDto,
   ActivitySetDto,
   ActivityStats,
   ActivityStream,
   ActivityStreamDto,
+  ActivitySummary,
+  ActivitySummaryDto,
+  ActivityType,
   ActivityWorkoutSet,
   ActivityWorkoutStep,
   ActivityWorkoutStepDto,
   HrZoneBucket,
-  StreamWaypoint,
 } from '../types'
 
 /** Context controlling whether to hit the authenticated or public endpoints. */
@@ -36,26 +53,42 @@ function resourcePath(authenticated: boolean, authedPath: string, publicPath: st
   return authenticated ? authedPath : publicPath
 }
 
+/** Reads every row of an activity sub-collection on the authenticated or public endpoint. */
+function fetchAllChildRows<T>(path: string, context: ActivityFetchContext): Promise<T[]> {
+  return fetchAllPages<T>(path, undefined, { auth: context.authenticated, signal: context.signal })
+}
+
+/** One page of an activity child collection, as the API returns it. */
+interface ChildPage<T> {
+  items: T[] | null
+  /** Next page number, or `null`/absent on the last page. */
+  next?: number | null
+}
+
 /**
- * Maps an activity DTO to the clean camelCase domain model, collapsing the
- * nullable wire fields into stable defaults.
+ * Maps an activity list item to the clean camelCase summary model, collapsing the nullable wire
+ * fields into stable defaults.
  *
- * @param dto - The activity wire payload.
- * @returns The activity domain model.
+ * @param dto - The activity summary wire payload.
+ * @returns The activity summary domain model.
  */
-export function mapActivity(dto: ActivityDto): Activity {
+export function mapActivitySummary(dto: ActivitySummaryDto): ActivitySummary {
   return {
-    id: dto.id ?? 0,
+    id: dto.id,
     userId: dto.user_id ?? null,
     name: dto.name,
     description: dto.description ?? null,
-    privateNotes: dto.private_notes ?? null,
     activityType: dto.activity_type,
-    visibility: dto.visibility ?? 0,
+    visibility: dto.visibility ?? 'public',
     isHidden: dto.is_hidden,
     gearId: dto.gear_id ?? null,
+    version: rowVersion(dto.version),
 
-    startTime: dto.start_time_tz_applied ?? dto.start_time ?? null,
+    // The UTC instant plus the recording timezone. Views localize for display
+    // via `formatZonedDateTime`, so the athlete's own wall clock is shown to
+    // every viewer regardless of where they are.
+    startTime: dto.start_time ?? null,
+    timezone: dto.timezone ?? null,
     city: dto.city ?? null,
     town: dto.town ?? null,
     country: dto.country ?? null,
@@ -81,7 +114,8 @@ export function mapActivity(dto: ActivityDto): Activity {
     stravaActivityId: dto.strava_activity_id ?? null,
     garminActivityId: dto.garminconnect_activity_id ?? null,
 
-    mapThumbnailPath: dto.map_thumbnail_path ?? null,
+    mapThumbnailUrl: dto.map_thumbnail_url ?? null,
+    media: (dto.media ?? []).map(mapActivityMedia),
 
     privacy: {
       hideStartTime: dto.hide_start_time ?? false,
@@ -101,44 +135,41 @@ export function mapActivity(dto: ActivityDto): Activity {
 }
 
 /**
- * Decodes the HR stream's `zone_percentages.hr` block into ordered zone buckets
- * (zones 1–5). Returns `null` when the payload is absent or malformed.
+ * Maps a full activity DTO to the clean camelCase domain model: the summary plus the private
+ * notes.
  *
- * Wire shape: `{ hr: { zone_1: { percent, hr, time_seconds }, … } }`.
- *
- * @param zonePercentages - The stream's raw `zone_percentages` field.
- * @returns Ordered zone buckets, or `null`.
+ * @param dto - The activity wire payload.
+ * @returns The activity domain model.
  */
-function mapHrZones(zonePercentages: ActivityStreamDto['zone_percentages']): HrZoneBucket[] | null {
-  if (!zonePercentages || typeof zonePercentages !== 'object') {
-    return null
-  }
-  const hr = (zonePercentages as Record<string, unknown>).hr
-  if (!hr || typeof hr !== 'object') {
-    return null
-  }
-  const block = hr as Record<string, unknown>
-  const buckets: HrZoneBucket[] = []
-  for (let zone = 1; zone <= 5; zone += 1) {
-    const entry = block[`zone_${zone}`]
-    if (entry && typeof entry === 'object') {
-      const record = entry as Record<string, unknown>
-      buckets.push({
-        zone,
-        percent: typeof record.percent === 'number' ? record.percent : 0,
-        hrRange: typeof record.hr === 'string' ? record.hr : '',
-        timeSeconds: typeof record.time_seconds === 'number' ? record.time_seconds : 0,
-      })
-    }
-  }
-  return buckets.length > 0 ? buckets : null
+export function mapActivity(dto: ActivityDto): Activity {
+  return { ...mapActivitySummary(dto), privateNotes: dto.private_notes ?? null }
 }
 
 /**
- * Maps a stream DTO to the domain model. The wire `stream_waypoints` are an
- * untyped object array; they are narrowed to {@link StreamWaypoint} here and
- * read defensively downstream. The HR stream's zone percentages are decoded
- * into {@link HrZoneBucket}s.
+ * Flattens the HR stream's `zone_percentages.hr` breakdown into ordered zone
+ * buckets (zones 1–5). Returns `null` when the stream carries no breakdown.
+ *
+ * @param zonePercentages - The stream's `zone_percentages` field.
+ * @returns Ordered zone buckets, or `null`.
+ */
+function mapHrZones(zonePercentages: ActivityStreamDto['zone_percentages']): HrZoneBucket[] | null {
+  if (!zonePercentages) {
+    return null
+  }
+  const { hr } = zonePercentages
+  return [hr.zone_1, hr.zone_2, hr.zone_3, hr.zone_4, hr.zone_5].map((entry, index) => ({
+    zone: index + 1,
+    percent: entry.percent,
+    hrRange: entry.hr,
+    timeSeconds: entry.time_seconds,
+  }))
+}
+
+/**
+ * Maps a stream DTO to the domain model. The wire `stream_waypoints` are typed
+ * per stream type; every shape fits the domain `StreamWaypoint`, whose keys are read
+ * defensively downstream. The HR stream's zone percentages are decoded into
+ * {@link HrZoneBucket}s.
  *
  * @param dto - The stream wire payload.
  * @returns The stream domain model.
@@ -147,7 +178,7 @@ export function mapActivityStream(dto: ActivityStreamDto): ActivityStream {
   return {
     id: dto.id,
     streamType: dto.stream_type,
-    waypoints: (dto.stream_waypoints ?? []) as StreamWaypoint[],
+    waypoints: dto.stream_waypoints,
     hrZones: mapHrZones(dto.zone_percentages),
   }
 }
@@ -177,27 +208,18 @@ export function mapActivityLap(dto: ActivityLapDto): ActivityLap {
 }
 
 /**
- * Fetches a single activity by id. Uses the authenticated endpoint when the
- * viewer is logged in, otherwise the public shareable-link endpoint. Returns
- * `null` when the activity is missing or not publicly shareable.
+ * Fetches a single activity by id for the signed-in viewer. Returns `null`
+ * when the activity is missing or not visible to them.
  *
  * @param id - Activity identifier.
- * @param context - Auth + cancellation context.
  * @returns The activity, or `null` when not found/accessible.
  */
-export async function fetchActivity(
-  id: number,
-  context: ActivityFetchContext,
-): Promise<Activity | null> {
-  const path = resourcePath(context.authenticated, `/activities/${id}`, `/public/activities/${id}`)
+export async function fetchActivity(id: string): Promise<Activity | null> {
   try {
-    const dto = await apiFetch<ActivityDto | null>(path, {
-      auth: context.authenticated,
-      signal: context.signal,
-    })
+    const dto = await apiFetch<ActivityDto | null>(`/activities/${id}`)
     return dto ? mapActivity(dto) : null
   } catch (error) {
-    if (error instanceof HttpError && (error.status === 404 || error.status === 422)) {
+    if (isProblem(error, 'not-found', 'validation-failed')) {
       return null
     }
     throw error
@@ -205,9 +227,57 @@ export async function fetchActivity(
 }
 
 /**
- * Searches the viewer's activities whose name contains the given term. The
- * backend scopes the result to activities the caller may see (their own plus
- * any visible to them).
+ * Maps one child collection of a detail response to its rows, or `null` when the response held only
+ * its first page (so the collection must be read in full from its own route).
+ *
+ * @param page - The collection's page envelope.
+ * @param map - Maps one row to the domain model.
+ * @returns Every row, or `null` for an incomplete collection.
+ */
+function completeRows<Dto, T>(page: ChildPage<Dto>, map: (dto: Dto) => T): T[] | null {
+  return page.next ? null : (page.items ?? []).map(map)
+}
+
+/**
+ * Fetches an activity together with its laps, sets and workout steps in one request (auth or
+ * public endpoint), so the page needs neither the activity before the collections nor a request
+ * for each. Returns `null` when the activity is missing or not publicly shareable.
+ *
+ * @param id - Activity identifier.
+ * @param context - Auth + cancellation context.
+ * @returns The activity and each collection that arrived in full, or `null` when not found/accessible.
+ */
+export async function fetchActivityDetail(
+  id: string,
+  context: ActivityFetchContext,
+): Promise<ActivityDetail | null> {
+  const path = resourcePath(
+    context.authenticated,
+    `/activities/${id}/detail`,
+    `/public/activities/${id}/detail`,
+  )
+  try {
+    const dto = await apiFetch<Schemas['ActivityDetailRead']>(path, {
+      auth: context.authenticated,
+      signal: context.signal,
+    })
+    return {
+      activity: mapActivity(dto.activity),
+      laps: completeRows(dto.laps, mapActivityLap),
+      sets: completeRows(dto.sets, mapActivitySet),
+      workoutSteps: completeRows(dto.workout_steps, mapActivityWorkoutStep),
+      owner: dto.owner ? mapActivityOwner(dto.owner) : null,
+    }
+  } catch (error) {
+    if (isProblem(error, 'not-found', 'validation-failed')) {
+      return null
+    }
+    throw error
+  }
+}
+
+/**
+ * Searches the viewer's own activities whose name contains the given term.
  *
  * @param name - The search term.
  * @param signal - Optional abort signal for cancellation.
@@ -217,87 +287,100 @@ export async function fetchActivity(
 export async function searchActivitiesByName(
   name: string,
   signal?: AbortSignal,
-): Promise<Activity[]> {
-  const dtos = await apiFetch<ActivityDto[] | null>(
-    `/activities/name/contains/${encodeURIComponent(name)}`,
-    { signal },
+): Promise<ActivitySummary[]> {
+  const params = new URLSearchParams({ name_contains: name })
+  const page_ = await apiFetch<Schemas['Page_ActivitySummaryRead_']>(
+    `/activities?${params.toString()}`,
+    {
+      signal,
+    },
   )
-  return (dtos ?? []).map(mapActivity)
+  return (page_.items ?? []).map(mapActivitySummary)
 }
 
 /** A timeframe accepted by the activity stats endpoints. */
-export type ActivityStatsTimeframe = 'week' | 'month'
+export type ActivityStatsTimeframe = Schemas['StatsPeriod']
 
 /**
- * Fetches one page of a user's own activities for the home feed, newest first.
- * Authenticated-only; the backend scopes the result to the viewer's followees
- * and visibility rules.
+ * Fetches one slice of the activity feed, newest first: the activities of the people the viewer
+ * follows, or the viewer's own. Authenticated-only.
  *
- * @param userId - The feed owner's user id (the authenticated viewer).
- * @param page - 1-based page number.
- * @param numRecords - Page size.
- * @param signal - Optional abort signal for cancellation.
- * @returns The page's activities, mapped to the clean model.
- * @throws {HttpError} When the request fails.
- */
-export async function fetchUserActivities(
-  userId: number,
-  page: number,
-  numRecords: number,
-  signal?: AbortSignal,
-): Promise<Activity[]> {
-  const dtos = await apiFetch<ActivityDto[] | null>(
-    `/activities/user/${userId}/page_number/${page}/num_records/${numRecords}`,
-    { signal },
-  )
-  return (dtos ?? []).map(mapActivity)
-}
-
-/**
- * Fetches one page of activities from the people a user follows, newest first.
- * Authenticated-only.
+ * Keyset- rather than offset-paginated: the feed takes inserts at the head
+ * continuously, so paging by offset would repeat the boundary activity and skip
+ * whatever it displaced.
  *
- * @param userId - The viewer's user id.
- * @param page - 1-based page number.
- * @param numRecords - Page size.
+ * @param cursor - Opaque cursor from the previous slice, or null to start.
+ * @param numRecords - Slice size.
+ * @param scope - `following` for the followed users' activities, `mine` for the viewer's own.
  * @param signal - Optional abort signal for cancellation.
- * @returns The page's activities, mapped to the clean model.
+ * @returns The slice's activities, the cursor for the next one, and each owner's profile.
  * @throws {HttpError} When the request fails.
  */
 export async function fetchFollowersActivities(
-  userId: number,
-  page: number,
+  cursor: string | null,
   numRecords: number,
+  scope: Schemas['FeedScope'],
   signal?: AbortSignal,
-): Promise<Activity[]> {
-  const dtos = await apiFetch<ActivityDto[] | null>(
-    `/activities/user/${userId}/followed/page_number/${page}/num_records/${numRecords}`,
+): Promise<ActivityFeedSlice> {
+  const params = new URLSearchParams({ num_records: String(numRecords), scope })
+  if (cursor) {
+    params.set('cursor', cursor)
+  }
+  const slice = await apiFetch<Schemas['ActivityFeedPage']>(
+    `/activities/feed?${params.toString()}`,
     { signal },
   )
-  return (dtos ?? []).map(mapActivity)
+  const items = (slice.items ?? []).map(mapActivitySummary)
+  return {
+    items,
+    nextCursor: slice.next_cursor ?? null,
+    owners: mapEmbeddedUsers(
+      items.flatMap((activity) => (activity.userId === null ? [] : [activity.userId])),
+      slice.users,
+      mapActivityOwner,
+    ),
+  }
 }
 
 /**
- * Fetches a user's activities for a single ISO week, newest first. Week `0` is
- * the current week and each increment steps one week into the past (mirrors
- * v1's public-profile week browser). Authenticated-only; the backend applies
- * the viewer's visibility rules.
+ * The week-browser bucket that holds everything older than the dated weeks: it
+ * has no start date, only an end date just before the previous bucket begins.
+ */
+export const OLDEST_WEEK_BUCKET = 51
+
+/**
+ * Fetches a user's activities for a single week, newest first. Week `0` is the
+ * current week and each increment steps one week into the past (mirrors v1's
+ * public-profile week browser). Weeks begin on the viewer's first day of the
+ * week, using the viewer's local calendar; {@link OLDEST_WEEK_BUCKET} reaches
+ * back without limit. Authenticated-only; the backend applies the viewer's
+ * visibility rules.
  *
  * @param userId - The profile owner's user id.
  * @param week - Week offset (0 = this week).
+ * @param firstDayOfWeek - The viewer's configured first weekday.
  * @param signal - Optional abort signal for cancellation.
  * @returns That week's activities, mapped to the clean model.
  * @throws {HttpError} When the request fails.
  */
 export async function fetchUserWeekActivities(
-  userId: number,
+  userId: string,
   week: number,
+  firstDayOfWeek: Schemas['WeekDay'],
   signal?: AbortSignal,
-): Promise<Activity[]> {
-  const dtos = await apiFetch<ActivityDto[] | null>(`/activities/user/${userId}/week/${week}`, {
-    signal,
-  })
-  return (dtos ?? []).map(mapActivity)
+): Promise<ActivitySummary[]> {
+  const { start, end } = pastWeekRange(week, firstDayOfWeek)
+  const params = new URLSearchParams()
+  if (week < OLDEST_WEEK_BUCKET) {
+    params.set('start_date', start)
+  }
+  params.set('end_date', end)
+  params.set('num_records', '200')
+  const page_ = await apiFetch<Schemas['Page_ActivitySummaryRead_']>(
+    `/users/${userId}/activities?${params.toString()}`,
+    { signal },
+  )
+  return (page_.items ?? []).map(mapActivitySummary)
 }
 
 /** Backend-validated sortable columns for the user activities list. */
@@ -318,8 +401,8 @@ export type ActivitySortOrder = 'asc' | 'desc'
 
 /** Server-side filters for the user activities list. */
 export interface ActivityListFilters {
-  /** Activity-type code, or `0`/`null` for all types. */
-  type: number | null
+  /** Activity type, or `null` for all types. */
+  type: ActivityType | null
   /** Inclusive start date (`YYYY-MM-DD`), or `null`. */
   startDate: string | null
   /** Inclusive end date (`YYYY-MM-DD`), or `null`. */
@@ -331,7 +414,7 @@ export interface ActivityListFilters {
 /** Page + filter + sort input for a user activities list request. */
 export interface ActivityListParams {
   /** The list owner's user id (the authenticated viewer). */
-  userId: number
+  userId: string
   /** 1-based page number. */
   page: number
   /** Page size (records per page). */
@@ -352,8 +435,8 @@ export interface ActivityListParams {
  * @param filters - The active filters.
  */
 function appendActivityFilters(params: URLSearchParams, filters: ActivityListFilters): void {
-  if (filters.type !== null && filters.type > 0) {
-    params.set('type', String(filters.type))
+  if (filters.type !== null) {
+    params.set('type', filters.type)
   }
   if (filters.startDate) {
     params.set('start_date', filters.startDate)
@@ -363,92 +446,64 @@ function appendActivityFilters(params: URLSearchParams, filters: ActivityListFil
   }
   const name = filters.nameSearch?.trim()
   if (name) {
-    params.set('name_search', name)
+    params.set('name_contains', name)
   }
 }
 
 /**
  * Fetches one filtered, sorted page of a user's own activities together with the
- * total matching count, powering the activities list view. The list and count
- * requests run in parallel and share the same filters; only the list request
- * carries the paging and sort parameters. Authenticated-only.
+ * total matching count, powering the activities list view. The backend returns
+ * both in a single page envelope, so the filters cannot drift between a list and
+ * a separate count request. Authenticated-only.
  *
  * @param params - The list owner, page, size, filters, and sort.
  * @param signal - Optional abort signal for cancellation.
  * @returns The page's activities (mapped) plus the total matching count.
- * @throws {HttpError} When either request fails.
+ * @throws {HttpError} When the request fails.
  */
 export async function fetchUserActivitiesPage(
-  { userId, page, numRecords, filters, sortBy, sortOrder }: ActivityListParams,
+  { page, numRecords, filters, sortBy, sortOrder }: ActivityListParams,
   signal?: AbortSignal,
 ): Promise<ActivitiesPage> {
   const listParams = new URLSearchParams()
   appendActivityFilters(listParams, filters)
   listParams.set('sort_by', sortBy)
   listParams.set('sort_order', sortOrder)
+  listParams.set('page_number', String(page))
+  listParams.set('num_records', String(numRecords))
 
-  const countParams = new URLSearchParams()
-  appendActivityFilters(countParams, filters)
-  const countQuery = countParams.toString()
+  const page_ = await apiFetch<Schemas['Page_ActivitySummaryRead_']>(
+    `/activities?${listParams.toString()}`,
+    {
+      signal,
+    },
+  )
 
-  const [dtos, total] = await Promise.all([
-    apiFetch<ActivityDto[] | null>(
-      `/activities/user/${userId}/page_number/${page}/num_records/${numRecords}?${listParams.toString()}`,
-      { signal },
-    ),
-    apiFetch<number | null>(
-      countQuery ? `/activities/number?${countQuery}` : '/activities/number',
-      { signal },
-    ),
-  ])
-
-  return { records: (dtos ?? []).map(mapActivity), total: total ?? 0 }
+  return { records: (page_.items ?? []).map(mapActivitySummary), total: page_.total }
 }
 
 /**
- * Fetches the authenticated user's owned activity types as a `code → name` map.
- * The backend returns a `{ code: name }` object keyed by stringified codes; this
- * normalizes the keys to numbers and drops any non-numeric entries. Backs both
- * the activity-type filter options and the summary view's name-based type filter
- * (the summary endpoint filters by type name, not code).
+ * Fetches the activity types the authenticated user owns, ordered as the backend
+ * returns them. Backs the activity and summary type filters, so they only offer
+ * types the user has.
  *
  * @param signal - Optional abort signal for cancellation.
- * @returns A map of activity-type code to backend type name.
+ * @returns The activity types the user has recorded.
  * @throws {HttpError} When the request fails.
  */
-export async function fetchUserActivityTypeMap(signal?: AbortSignal): Promise<Map<number, string>> {
-  const types = await apiFetch<Record<string, string> | null>('/activities/types', { signal })
-  const map = new Map<number, string>()
-  if (!types) {
-    return map
-  }
-  for (const [code, name] of Object.entries(types)) {
-    const numericCode = Number(code)
-    if (Number.isFinite(numericCode)) {
-      map.set(numericCode, name)
-    }
-  }
-  return map
-}
-
-/**
- * Fetches the distinct activity-type codes the authenticated user owns, sorted
- * ascending. Backs the activity-type filter so it only offers types the user
- * actually has. Derives from {@link fetchUserActivityTypeMap}; the labels are
- * localized client-side via `presentActivityType`.
- *
- * @param signal - Optional abort signal for cancellation.
- * @returns The user's distinct activity-type codes, ascending.
- * @throws {HttpError} When the request fails.
- */
-export async function fetchUserActivityTypeCodes(signal?: AbortSignal): Promise<number[]> {
-  const map = await fetchUserActivityTypeMap(signal)
-  return [...map.keys()].sort((a, b) => a - b)
+export async function fetchUserActivityTypes(signal?: AbortSignal): Promise<ActivityType[]> {
+  const types = await apiFetch<Partial<Record<ActivityType, string>> | null>('/activities/types', {
+    signal,
+  })
+  return Object.keys(types ?? {}).filter(isActivityType)
 }
 
 /**
  * Fetches a user's per-sport aggregated stats for the current week or month,
  * powering the home dashboard's distance/time/calories summary.
+ *
+ * Sends the viewer's local calendar date so the backend resolves "this week" /
+ * "this month" against their calendar rather than the server's UTC one.
  *
  * @param userId - The user whose stats to fetch.
  * @param timeframe - `week` (this week) or `month` (this month).
@@ -457,47 +512,32 @@ export async function fetchUserActivityTypeCodes(signal?: AbortSignal): Promise<
  * @throws {HttpError} When the request fails.
  */
 export async function fetchActivityStats(
-  userId: number,
+  userId: string,
   timeframe: ActivityStatsTimeframe,
   signal?: AbortSignal,
 ): Promise<ActivityStats> {
-  const window = timeframe === 'week' ? 'thisweek' : 'thismonth'
-  const stats = await apiFetch<ActivityStats | null>(`/activities/user/${userId}/${window}/stats`, {
-    signal,
-  })
+  const params = new URLSearchParams({ period: timeframe, date: todayIsoDate() })
+  const stats = await apiFetch<ActivityStats | null>(
+    `/users/${userId}/activities/stats?${params.toString()}`,
+    { signal },
+  )
   return stats ?? {}
 }
 
 /**
- * Fetches the number of activities a user recorded in the current month,
- * surfaced as the headline figure on the public-profile header.
+ * Queues a refresh of the viewer's linked-integration activities (Strava /
+ * Garmin Connect). Authenticated-only.
  *
- * @param userId - The user whose monthly activity count to load.
- * @param signal - Optional abort signal for cancellation.
- * @returns The count of this-month activities (`0` when none).
- * @throws {HttpError} When the request fails.
- */
-export async function fetchUserThisMonthActivityCount(
-  userId: number,
-  signal?: AbortSignal,
-): Promise<number> {
-  const count = await apiFetch<number | null>(`/activities/user/${userId}/thismonth/number`, {
-    signal,
-  })
-  return count ?? 0
-}
-
-/**
- * Triggers a refresh of the viewer's linked-integration activities (Strava /
- * Garmin Connect) and returns the freshly imported ones. Authenticated-only.
+ * Resolves as soon as the sync is queued, not when it finishes: the endpoint
+ * answers `202` and pulls the providers on a background worker, so the caller
+ * must follow the job (`followJob`) for the outcome.
  *
  * @param signal - Optional abort signal for cancellation.
- * @returns The newly imported activities, mapped to the clean model.
+ * @returns The accepted refresh job, in the pending state.
  * @throws {HttpError} When the request fails.
  */
-export async function refreshActivities(signal?: AbortSignal): Promise<Activity[]> {
-  const dtos = await apiFetch<ActivityDto[] | null>('/activities/refresh', { signal })
-  return (dtos ?? []).map(mapActivity)
+export async function refreshActivities(signal?: AbortSignal): Promise<ActivityIngestionJob> {
+  return apiFetch<ActivityIngestionJob>('/activities/refresh', { method: 'POST', signal })
 }
 
 /**
@@ -508,19 +548,16 @@ export async function refreshActivities(signal?: AbortSignal): Promise<Activity[
  * @returns The activity's streams.
  */
 export async function fetchActivityStreams(
-  id: number,
+  id: string,
   context: ActivityFetchContext,
 ): Promise<ActivityStream[]> {
   const path = resourcePath(
     context.authenticated,
-    `/activities_streams/activity_id/${id}/all`,
-    `/public/activities_streams/activity_id/${id}/all`,
+    `/activities/${id}/streams`,
+    `/public/activities/${id}/streams`,
   )
-  const dtos = await apiFetch<ActivityStreamDto[] | null>(path, {
-    auth: context.authenticated,
-    signal: context.signal,
-  })
-  return (dtos ?? []).map(mapActivityStream)
+  const dtos = await fetchAllChildRows<ActivityStreamDto>(path, context)
+  return dtos.map(mapActivityStream)
 }
 
 /**
@@ -531,19 +568,16 @@ export async function fetchActivityStreams(
  * @returns The activity's laps.
  */
 export async function fetchActivityLaps(
-  id: number,
+  id: string,
   context: ActivityFetchContext,
 ): Promise<ActivityLap[]> {
   const path = resourcePath(
     context.authenticated,
-    `/activities_laps/activity_id/${id}/all`,
-    `/public/activities_laps/activity_id/${id}/all`,
+    `/activities/${id}/laps`,
+    `/public/activities/${id}/laps`,
   )
-  const dtos = await apiFetch<ActivityLapDto[] | null>(path, {
-    auth: context.authenticated,
-    signal: context.signal,
-  })
-  return (dtos ?? []).map(mapActivityLap)
+  const dtos = await fetchAllChildRows<ActivityLapDto>(path, context)
+  return dtos.map(mapActivityLap)
 }
 
 /**
@@ -607,19 +641,16 @@ export function mapActivityExerciseTitle(dto: ActivityExerciseTitleDto): Activit
  * @returns The activity's workout steps.
  */
 export async function fetchActivityWorkoutSteps(
-  id: number,
+  id: string,
   context: ActivityFetchContext,
 ): Promise<ActivityWorkoutStep[]> {
   const path = resourcePath(
     context.authenticated,
-    `/activities_workout_steps/activity_id/${id}/all`,
-    `/public/activities_workout_steps/activity_id/${id}/all`,
+    `/activities/${id}/workout-steps`,
+    `/public/activities/${id}/workout-steps`,
   )
-  const dtos = await apiFetch<ActivityWorkoutStepDto[] | null>(path, {
-    auth: context.authenticated,
-    signal: context.signal,
-  })
-  return (dtos ?? []).map(mapActivityWorkoutStep)
+  const dtos = await fetchAllChildRows<ActivityWorkoutStepDto>(path, context)
+  return dtos.map(mapActivityWorkoutStep)
 }
 
 /**
@@ -630,19 +661,16 @@ export async function fetchActivityWorkoutSteps(
  * @returns The activity's workout sets.
  */
 export async function fetchActivitySets(
-  id: number,
+  id: string,
   context: ActivityFetchContext,
 ): Promise<ActivityWorkoutSet[]> {
   const path = resourcePath(
     context.authenticated,
-    `/activities_sets/activity_id/${id}/all`,
-    `/public/activities_sets/activity_id/${id}/all`,
+    `/activities/${id}/sets`,
+    `/public/activities/${id}/sets`,
   )
-  const dtos = await apiFetch<ActivitySetDto[] | null>(path, {
-    auth: context.authenticated,
-    signal: context.signal,
-  })
-  return (dtos ?? []).map(mapActivitySet)
+  const dtos = await fetchAllChildRows<ActivitySetDto>(path, context)
+  return dtos.map(mapActivitySet)
 }
 
 /**
@@ -658,40 +686,31 @@ export async function fetchActivityExerciseTitles(
 ): Promise<ActivityExerciseTitle[]> {
   const path = resourcePath(
     context.authenticated,
-    `/activities_exercise_titles/all`,
-    `/public/activities_exercise_titles/all`,
+    `/activities/exercise-titles`,
+    `/public/activities/exercise-titles`,
   )
-  const dtos = await apiFetch<ActivityExerciseTitleDto[] | null>(path, {
-    auth: context.authenticated,
-    signal: context.signal,
-  })
-  return (dtos ?? []).map(mapActivityExerciseTitle)
+  const dtos = await fetchAllChildRows<ActivityExerciseTitleDto>(path, context)
+  return dtos.map(mapActivityExerciseTitle)
 }
 
 /**
  * Sets the gear associated with an activity, or clears it when `gearId` is
- * `null`. The backend `PUT /activities/edit` applies a partial update, but the
- * `ActivityEdit` contract requires `id`, `name`, and `activity_type`, so those
- * are sent alongside the gear (mirroring v1's editActivity payload).
+ * `null`, via a partial `PATCH /activities/{id}` update.
  *
- * @param activity - The activity to update (supplies the required fields).
+ * @param activity - The activity to update (supplies its id and version).
  * @param gearId - The gear to associate, or `null` to remove the association.
  * @returns The updated activity domain model.
- * @throws {HttpError} When the update fails.
+ * @throws {HttpError} When the update fails, including 412 when the copy is stale.
  */
 export async function setActivityGear(
   activity: Activity,
-  gearId: number | null,
+  gearId: string | null,
 ): Promise<Activity> {
-  const body: ActivityEditDto = {
-    id: activity.id,
-    name: activity.name,
-    activity_type: activity.activityType,
-    gear_id: gearId,
-  }
-  const dto = await apiFetch<ActivityDto>('/activities/edit', {
-    method: 'PUT',
+  const body: ActivityEditDto = { gear_id: gearId }
+  const dto = await apiFetch<ActivityDto>(`/activities/${activity.id}`, {
+    method: 'PATCH',
     body: JSON.stringify(body),
+    headers: ifMatchHeaders(activity.version),
   })
   return mapActivity(dto)
 }
@@ -700,42 +719,70 @@ export async function setActivityGear(
  * Permanently deletes an activity owned by the current user.
  *
  * @param id - Activity identifier.
- * @throws {HttpError} When the delete fails (e.g. not found or not owned).
+ * @param version - The activity version the caller read, for `If-Match`.
+ * @throws {HttpError} When the delete fails (e.g. not found, not owned, or `412` when stale).
  */
-export async function deleteActivity(id: number): Promise<void> {
-  await apiFetch(`/activities/${id}/delete`, { method: 'DELETE' })
+export async function deleteActivity(id: string, version: number): Promise<void> {
+  await apiFetch(`/activities/${id}`, { method: 'DELETE', headers: ifMatchHeaders(version) })
 }
+
+/** How often the bulk visibility edit is checked while it runs. */
+const BULK_EDIT_POLL_MS = 2_000
+
+/** How long the bulk visibility edit is followed before giving up. */
+const BULK_EDIT_TIMEOUT_MS = 10 * 60_000
 
 /**
  * Changes the visibility of every existing activity owned by the current user.
- * New activities keep using the profile default configured separately.
+ * New activities keep using the profile default configured separately. The server
+ * queues the edit, because it can touch a whole library, so this follows the queued
+ * job until it finishes.
  *
  * @param visibility - The visibility to apply to all existing activities.
- * @throws {HttpError} When the update fails.
+ * @throws {HttpError} When the request is refused (e.g. an edit is already running).
+ * @throws {Error} When the edit fails on the server or does not finish in time.
  */
 export async function updateUserActivitiesVisibility(
   visibility: Schemas['ActivityVisibility'],
 ): Promise<void> {
-  await apiFetch<void>(`/activities/visibility/${visibility}`, {
-    method: 'PUT',
-    responseType: 'void',
+  const queued = await apiFetch<Schemas['ActivitiesBulkEditStatus']>('/activities', {
+    method: 'PATCH',
+    body: JSON.stringify({ visibility }),
   })
+  let job: JobOf<'activities_bulk_edit'>
+  try {
+    job = await followJob<'activities_bulk_edit'>(queued.id, {
+      intervalMs: BULK_EDIT_POLL_MS,
+      timeoutMs: BULK_EDIT_TIMEOUT_MS,
+    })
+  } catch (error) {
+    throw error instanceof JobTimeoutError
+      ? new Error('Updating the activities visibility did not finish in time')
+      : error
+  }
+  if (job.status === 'failed') {
+    throw new Error('Updating the activities visibility failed')
+  }
 }
 
 /**
- * Applies a full edit to an activity. Empty description / private notes are sent
- * as `null` to clear them. `id`, `name`, and `activity_type` are required by the
- * `ActivityEdit` contract; the remaining fields are sent so the partial update
- * (backend `exclude_unset`) applies every editable value, mirroring v1.
+ * Applies a full edit to an activity via `PATCH /activities/{id}`. Empty
+ * description / private notes are sent as `null` to clear them; the remaining
+ * fields are sent so the partial update (backend `exclude_unset`) applies every
+ * editable value, mirroring v1.
  *
  * @param id - Activity identifier.
  * @param input - The edited field values from the form.
+ * @param version - The row version the form was loaded at, for `If-Match`.
  * @returns The updated activity domain model.
- * @throws {HttpError} When the update fails.
+ * @throws {HttpError} When the update fails, including 412 when the copy is stale.
  */
-export async function editActivity(id: number, input: ActivityEditInput): Promise<Activity> {
+export async function editActivity(
+  id: string,
+  input: ActivityEditInput,
+  version: number,
+): Promise<Activity> {
   const body: ActivityEditDto = {
-    id,
     name: input.name,
     activity_type: input.activityType,
     description: input.description.trim() ? input.description : null,
@@ -755,9 +802,10 @@ export async function editActivity(id: number, input: ActivityEditInput): Promis
     hide_workout_sets_steps: input.hideWorkoutSetsSteps,
     hide_gear: input.hideGear,
   }
-  const dto = await apiFetch<ActivityDto>('/activities/edit', {
-    method: 'PUT',
+  const dto = await apiFetch<ActivityDto>(`/activities/${id}`, {
+    method: 'PATCH',
     body: JSON.stringify(body),
+    headers: ifMatchHeaders(version),
   })
   return mapActivity(dto)
 }

@@ -11,7 +11,7 @@
     "subtitle": "Naršykite, filtruokite ir rūšiuokite visas savo veiklas.",
     "searchPlaceholder": "Ieškoti pagal pavadinimą ar vietą",
     "clearSearch": "Išvalyti paiešką",
-    "resultCount": "{count} veiklų",
+    "resultCount": "{count} veikla | {count} veiklos | {count} veiklų",
     "filters": {
       "type": "Veiklos tipas",
       "allTypes": "Visi tipai",
@@ -39,7 +39,6 @@
       "distance": "Atstumas",
       "duration": "Trukmė",
       "pace": "Tempas",
-      "speed": "Greitis",
       "paceSpeed": "Tempas / greitis",
       "elevation": "Aukščio pokytis",
       "calories": "Kalorijos",
@@ -66,7 +65,6 @@
     "recenter": "Centruoti žemėlapį iš naujo"
   },
   "metrics": {
-    "title": "Rodikliai",
     "time": "Laikas",
     "distance": "Atstumas",
     "movingTime": "Judėjimo laikas",
@@ -109,7 +107,12 @@
     "elevation": "Aukščio pokytis",
     "strokeRate": "Mostų dažnis",
     "cycles": "Ciklai",
-    "hr": "Pulsas"
+    "strokes": "Mostai",
+    "revolutions": "Apsisukimai",
+    "strides": "Žingsniai",
+    "jumps": "Šuoliai",
+    "hr": "Pulsas",
+    "activeSummary": "Iš viso aktyvu"
   },
   "workout": {
     "title": "Treniruotė",
@@ -157,7 +160,6 @@
     "deleteError": "Nepavyko ištrinti veiklos"
   },
   "media": {
-    "title": "Nuotraukos",
     "alt": "Veiklos nuotrauka",
     "addMedia": "Pridėti nuotrauką",
     "uploadSuccess": "Nuotrauka įkelta",
@@ -170,7 +172,8 @@
     "close": "Uždaryti",
     "deleteSuccess": "Nuotrauka ištrinta",
     "deleteError": "Nepavyko ištrinti nuotraukos",
-    "expand": "Žiūrėti viso dydžio"
+    "expand": "Žiūrėti viso dydžio",
+    "thumbnailPending": "Kuriama žemėlapio peržiūra…"
   },
   "gallery": {
     "previous": "Ankstesnė",
@@ -181,10 +184,13 @@
   },
   "edit": {
     "title": "Redaguoti veiklą",
+    "loading": "Įkeliama veikla",
+    "loadError": "Nepavyko įkelti veiklos",
     "save": "Išsaugoti pakeitimus",
     "cancel": "Atšaukti",
     "close": "Uždaryti",
     "name": "Pavadinimas",
+    "nameRequired": "Įveskite veiklos pavadinimą",
     "type": "Veiklos tipas",
     "description": "Aprašymas",
     "privateNotes": "Privačios pastabos",
@@ -204,7 +210,8 @@
     "hideWorkoutSetsSteps": "Slėpti treniruotės serijas ir žingsnius",
     "hideGear": "Slėpti įrangą",
     "success": "Veikla atnaujinta",
-    "error": "Nepavyko atnaujinti veiklos"
+    "error": "Nepavyko atnaujinti veiklos",
+    "staleError": "Ši veikla buvo pakeista kitur, kol ją redagavote. Jūsų pakeitimai neišsaugoti. Atidarykite ją iš naujo, kad pamatytumėte dabartinę versiją."
   },
   "alerts": {
     "hidden": "Ši veikla paslėpta. Tik jūs galite ją matyti.",

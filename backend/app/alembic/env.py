@@ -1,12 +1,12 @@
-import pathlib
-from importlib import import_module
+from contextlib import nullcontext
 from logging.config import fileConfig
 
 from alembic import context
 
-
 # import Base and engine from database file
+import model_registry as orm_model_registry
 from core.database import Base, engine
+from migrations.schema_scope import include_object
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -18,33 +18,16 @@ if config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 
-def _import_all_models() -> None:
-    """
-    Import every models.py so Base.metadata is complete.
-
-    Autogenerate diffs Base.metadata against the live
-    database. A model's table only registers on the
-    metadata when its module is imported. The Alembic CLI
-    runs only this env.py, which would otherwise leave the
-    metadata empty and make autogenerate emit drop_table
-    for the entire schema.
-
-    Returns:
-        None.
-    """
-    app_dir = pathlib.Path(__file__).resolve().parents[1]
-    for path in sorted(app_dir.glob("**/models.py")):
-        module = ".".join(path.relative_to(app_dir).with_suffix("").parts)
-        import_module(module)
-
-
 # Populate Base.metadata with every ORM model before
-# autogenerate compares it against the database.
-_import_all_models()
+# autogenerate compares it against the database. The CLI
+# runs only this env.py, which would otherwise leave the
+# metadata empty and emit drop_table for the whole schema.
+orm_model_registry.import_all_models()
 
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata
+
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -68,6 +51,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -84,14 +68,14 @@ def run_migrations_online() -> None:
 
     """
 
-    # Here, instead of creating a new engine, we use the existing engine
-    # from database configuration.
-    connectable = engine
-
-    with connectable.connect() as connection:
+    # A caller that owns the connection (the upgrade tests) passes it in and keeps it open afterwards; Alembic
+    # still owns the transaction. Otherwise use the existing engine from database configuration.
+    given = config.attributes.get("connection")
+    with nullcontext(given) if given is not None else engine.connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
+            include_object=include_object,
         )
 
         with context.begin_transaction():

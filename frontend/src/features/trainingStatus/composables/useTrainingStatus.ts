@@ -50,7 +50,7 @@ export function useSettingsMutation() {
 export function useRaceFlagMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { activityId: number; isRace: boolean | null }) =>
+    mutationFn: (input: { activityId: string; isRace: boolean | null }) =>
       saveRaceFlag(input.activityId, input.isRace),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
   })
@@ -59,7 +59,7 @@ export function useRaceFlagMutation() {
 export function useEffortFlagMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { activityId: number; ignored: boolean }) =>
+    mutationFn: (input: { activityId: string; ignored: boolean }) =>
       saveEffortFlag(input.activityId, input.ignored),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
   })
@@ -74,7 +74,7 @@ export function useRunSearchQuery(search: MaybeRefOrGetter<string>) {
   })
 }
 
-export function useActivityDetailQuery(activityId: MaybeRefOrGetter<number>) {
+export function useActivityDetailQuery(activityId: MaybeRefOrGetter<string>) {
   const { isAuthenticated } = storeToRefs(useAuthStore())
   return useQuery({
     queryKey: [...queryKeys.trainingStatus.all(), 'activity', activityId] as const,

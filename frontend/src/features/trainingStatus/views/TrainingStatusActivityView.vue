@@ -39,7 +39,7 @@ function back(): void {
   if (window.history.state?.back) router.back()
   else router.push({ name: 'training-status-data' })
 }
-const activityId = computed(() => Number(route.params.id))
+const activityId = computed(() => String(route.params.id))
 const query = useActivityDetailQuery(activityId)
 const raceFlag = useRaceFlagMutation()
 
