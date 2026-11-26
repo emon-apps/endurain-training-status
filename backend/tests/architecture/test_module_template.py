@@ -21,6 +21,7 @@ import modules.gears.model_registry as gears_model_registry
 import modules.health.model_registry as health_model_registry
 import modules.notifications.model_registry as notifications_model_registry
 import modules.server_settings.model_registry as server_settings_model_registry
+import modules.training_status.model_registry as training_status_model_registry
 import modules.users.model_registry as users_model_registry
 
 _MODULES_DIR = Path(__file__).resolve().parents[2] / "app" / "modules"
@@ -172,6 +173,7 @@ def test_model_registries_collect_every_model() -> None:
         | expected_health
         | set(notifications_model_registry.MODEL_MODULES)
         | set(server_settings_model_registry.MODEL_MODULES)
+        | set(training_status_model_registry.MODEL_MODULES)
         | expected_users
         # The data-migration bookkeeping table is the application's own, outside any module.
         | {"migrations.models"}

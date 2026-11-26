@@ -1,6 +1,4 @@
 import uuid
-from collections.abc import Callable
-from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Security, status
 from sqlalchemy import select
@@ -19,9 +17,9 @@ router = APIRouter()
     status_code=status.HTTP_200_OK,
     response_model=ts_schema.TrainingStatus,
     response_model_exclude_unset=True,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
 def read_training_status(
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
     background_tasks: BackgroundTasks,
@@ -33,10 +31,14 @@ def read_training_status(
     return result
 
 
-@router.put("/fatigue", status_code=status.HTTP_200_OK, response_model=ts_schema.FatigueRating)
+@router.put(
+    "/fatigue",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.FatigueRating,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
+)
 def set_fatigue_rating(
     payload: ts_schema.FatigueRating,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:
@@ -58,10 +60,14 @@ def set_fatigue_rating(
     return {"date": payload.date.isoformat(), "rating": payload.rating}
 
 
-@router.put("/settings", status_code=status.HTTP_200_OK, response_model=ts_schema.Settings)
+@router.put(
+    "/settings",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.Settings,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
+)
 def set_settings(
     payload: ts_schema.Settings,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:
@@ -77,11 +83,15 @@ def set_settings(
     return {"easy_hr": payload.easy_hr}
 
 
-@router.put("/activities/{activity_id}/race", status_code=status.HTTP_200_OK, response_model=ts_schema.RaceFlagResult)
+@router.put(
+    "/activities/{activity_id}/race",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.RaceFlagResult,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
 def set_race_flag(
     activity_id: uuid.UUID,
     payload: ts_schema.RaceFlag,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:
@@ -100,12 +110,14 @@ def set_race_flag(
 
 
 @router.put(
-    "/activities/{activity_id}/effort", status_code=status.HTTP_200_OK, response_model=ts_schema.EffortFlagResult
+    "/activities/{activity_id}/effort",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.EffortFlagResult,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
 )
 def set_effort_flag(
     activity_id: uuid.UUID,
     payload: ts_schema.EffortFlag,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:
@@ -124,10 +136,14 @@ def set_effort_flag(
     return {"activity_id": activity_id, "ignored": payload.ignored}
 
 
-@router.get("/activities", status_code=status.HTTP_200_OK, response_model=list[ts_schema.ActivitySummary])
+@router.get(
+    "/activities",
+    status_code=status.HTTP_200_OK,
+    response_model=list[ts_schema.ActivitySummary],
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
 def search_activities(
     search: str,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> list[dict]:
@@ -135,10 +151,14 @@ def search_activities(
     return ts_service.search_runs(token_user_id, search, db)
 
 
-@router.get("/activities/{activity_id}", status_code=status.HTTP_200_OK, response_model=ts_schema.ActivityDetail)
-def read_activity_detail(
+@router.get(
+    "/activities/{activity_id}",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.ActivityDetail,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_training_status_activity(
     activity_id: uuid.UUID,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:
@@ -149,10 +169,14 @@ def read_activity_detail(
     return detail
 
 
-@router.get("/activities/{activity_id}/laps", status_code=status.HTTP_200_OK, response_model=ts_schema.LapLabels)
+@router.get(
+    "/activities/{activity_id}/laps",
+    status_code=status.HTTP_200_OK,
+    response_model=ts_schema.LapLabels,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
 def read_lap_labels(
     activity_id: uuid.UUID,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict:

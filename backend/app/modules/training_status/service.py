@@ -221,7 +221,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
                         store_analysis(activity, result, db)
                         db.flush()
                 except Exception as err:
-                    logger.warning("Training status: activity %s not analysed: %s", activity_id, err)
+                    logger.warning("Training status: activity %s not analysed: %s", activity_id, err, exc_info=err)
                     store_analysis(activity, empty_analysis(activity), db, failed=True)
                 if position % BATCH == BATCH - 1:
                     db.commit()
@@ -764,7 +764,7 @@ def refresh_all() -> None:
             with SessionLocal() as db:
                 get_status(user_id, db)
         except Exception as err:
-            logger.warning("Training status: status of user %s not prepared: %s", user_id, err)
+            logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
 
 
 def get_status(user_id: uuid.UUID, db: Session) -> dict:
