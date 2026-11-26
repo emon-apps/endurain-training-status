@@ -1,0 +1,545 @@
+"""What to run today and until Sunday, for a runner with no race in view.
+
+Rules of a coach written down, not an optimum: no trial tells what the ideal week is. Each number below is
+a convention unless a source is named. They were replayed day by day on fourteen months of one athlete's
+history before being written here.
+
+Nothing asks for an entry: a session not run is taken as a day without time and is neither chased nor
+counted against the athlete.
+"""
+
+import math
+import statistics
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+# Coaching conventions unless a line names its source; the cut-offs were set on a replay of one athlete's
+# history, not taken from a trial.
+# A day counts as a session when sustained load and fast running add up to one. On the workouts the athlete
+# programmed over eighteen months this finds 48 session days of 53 and takes 1 easy day of 34 for one.
+SESSION_HIGH = 40.0
+SESSION_FAST_S = 300.0
+# Fast running read on a poor track is not trusted: nothing under the first score, all above the second.
+FAST_SPEED_SCORE = (0.90, 0.97)
+# Easy days owed after a day: its sustained load or its whole load, whichever asks for more.
+RECOVER_HIGH = 65.0
+RECOVER_LOAD = 150.0
+# A later outing the same day is not part of the usual slot.
+SECOND_OUTING_S = 4 * 3600
+SLOT_SHARE = 0.35
+SLOT_WEEKS = (8, 26)  # a weekday is a slot if it was run often lately or over six months
+QUALITY_PER_WEEK = 2  # what the trials in trained runners use; three has not been shown to help
+QUALITY_WEEKDAYS = (1, 4, 2, 3, 0, 5)  # Tuesday and Friday first
+USUAL_WEEKS = 6
+WEEK_RAISE = 0.05
+LIGHT_SHARE = 0.8
+WEEK_STEP = 1.3  # a week aims at most this far above the better of the last two
+GAP_DAYS = 4  # days without a run from which the return starts gently
+GAP_SHARE = 2.5  # one easy day for every 2.5 days without running
+GAP_EASY_MINUTES = 40.0
+LONG_STEP = 1.10  # Frandsen 2025: no run over 10 % longer than the longest of the last 30 days
+LONG_RAISE = 1.08
+LONG_DAYS = 30
+LONG_WEEK_SHARE = 0.33  # of the usual weekly distance
+LONG_MIN = 1.25  # a long run is at least this many ordinary outings
+LONG_PACE = 5.1  # minutes per kilometre a long run is counted at
+BIG_LONG_SHARE = 0.5  # long run after a big day, for twice the easy days it asked for
+EASY_SCALE = (0.75, 1.3)
+EASY_MAX_MINUTES = 75.0
+OPTIONAL_MINUTES = 30.0
+BLOCKS = ("threshold", "vo2max", "hills")
+BLOCK_WEEKS = 4
+CYCLE_START = date(2026, 10, 5)  # a Monday; the blocks follow the calendar, nothing is stored
+# Markers over a week that have been on this many mornings in a row are the usual state by now.
+STALE_DAYS = 5
+SLOW_SIGNALS = ("hrv_below", "resting_hr_elevated", "sleep_below_usual")
+HELD_SIGNALS = ("unusual_night", "possible_illness")
+# One night with the resting pulse up and the HRV under its range: fires on 2.3 % of 644 nights.
+NIGHT_BPM = 3.0
+NIGHT_PULSE_NIGHTS = 28
+NIGHT_HRV_NIGHTS = 60
+NIGHT_MIN_NIGHTS = 14
+# Metres the athlete can spend above the 30-minute speed. With it the six-minute speed came out at 17.6 and
+# 18.1 km/h on the mornings of two track tests that gave 17.6 and 18.1 to 18.4.
+RESERVE_M = 200.0
+VO2MAX_SHARE = 0.97  # repetitions of two to three minutes are run a little under the six-minute speed
+
+# Repetitions and seconds of each, by week of the block; then the upkeep session and the light one.
+# Convention: formats the trials in trained runners use, 16 to 32 minutes of work in the main session.
+# Seconds between repetitions: two minutes at threshold pace, as long as the repetition near the six-minute
+# speed; on a hill the way back down decides.
+RECOVERIES = {"threshold": 120, "vo2max": None, "hills": None}
+SESSIONS = {
+    "threshold": (((3, 480), (3, 600), (2, 900), (2, 480)), (2, 600), (2, 480)),
+    "vo2max": (((6, 120), (6, 150), (5, 180), (6, 90)), (6, 120), (6, 90)),
+    "hills": (((8, 40), (10, 40), (6, 160), (6, 40)), (6, 40), (6, 40)),
+}
+
+
+def ramp(value: float, low: float, high: float) -> float:
+    """Share of the way from low to high, held between 0 and 1."""
+    return min(1.0, max(0.0, (value - low) / (high - low)))
+
+
+@dataclass
+class Day:
+    """What was recorded on one day."""
+
+    day: date
+    load: float = 0.0
+    high: float = 0.0
+    fast: float = 0.0  # seconds above the 30-minute pace, weighted by how far the speed can be trusted
+    run_minutes: float = 0.0  # of the first outing
+    slot_load: float = 0.0
+    run_km: float = 0.0
+    longest_km: float = 0.0
+
+    @property
+    def ran(self) -> bool:
+        """Whether a run was recorded that day."""
+        return self.run_minutes >= 10
+
+    @property
+    def score(self) -> float:
+        """One or more for a session: sustained load and fast running together."""
+        return self.high / SESSION_HIGH + self.fast / SESSION_FAST_S
+
+    @property
+    def hard(self) -> bool:
+        """Whether the day counts as a session."""
+        return self.score >= 1.0
+
+    @property
+    def recover(self) -> int:
+        """Easy days the day asks for afterwards."""
+        return max(1 if self.hard else 0, math.floor(max(self.high / RECOVER_HIGH, self.load / RECOVER_LOAD)))
+
+
+@dataclass
+class View:
+    """Everything the rules read on the morning of a day: only what was recorded before it."""
+
+    day: date
+    days: dict[date, Day]
+    signals: list[str]
+    held: list[str] = field(default_factory=list)  # yesterday's night signals, when this morning is clear
+    monday_signals: list[str] = field(default_factory=list)
+    pace_60: float | None = None  # s/km
+    pace_vo2max: tuple[float, float] | None = None  # slow and fast ends, s/km
+    paused: frozenset[date] = frozenset()
+
+    def get(self, day: date) -> Day:
+        """The day as recorded, empty when nothing was."""
+        return self.days.get(day) or Day(day)
+
+
+@dataclass
+class Suggestion:
+    """What one day is given to do, and why."""
+
+    day: date
+    kind: str  # rest, easy, quality, long, pause
+    minutes: float = 0.0
+    load: float = 0.0
+    reasons: list[dict] = field(default_factory=list)
+    optional: bool = False  # rest would do as well: not counted in the week
+    session: dict | None = None
+    distance_km: float | None = None
+
+
+def monday(day: date) -> date:
+    """Monday of the week of a day."""
+    return day - timedelta(days=day.weekday())
+
+
+def gather(activities: list, parts: dict, before: date, days: int = 220) -> dict[date, Day]:
+    """Days of training from the analysed activities and their load split, up to the eve of a day."""
+    out: dict[date, Day] = {}
+    first: dict[date, object] = {}
+    for a in sorted(activities, key=lambda a: (a.day, a.start is None, a.start, str(a.activity_id))):
+        if a.day >= before or (before - a.day).days > days:
+            continue
+        part = parts[a.activity_id]
+        d = out.setdefault(a.day, Day(a.day))
+        d.load += part["load"]
+        d.high += max(0.0, part["high"])
+        if a.sport != "running":
+            continue
+        start = first.setdefault(a.day, a.start)
+        if not (a.start and start and (a.start - start).total_seconds() > SECOND_OUTING_S):
+            d.run_minutes += a.minutes
+            d.slot_load += part["load"]
+        d.fast += part["fast_seconds"] * ramp(a.speed_score, *FAST_SPEED_SCORE)
+        d.run_km += a.distance / 1000
+        d.longest_km = max(d.longest_km, a.distance / 1000)
+    return out
+
+
+def unusual_night(day: date, resting: dict[date, float], hrv: dict[date, float]) -> bool:
+    """A night with the resting pulse up and the HRV under its usual range, both against the athlete's own past."""
+    pulses = [resting[d] for i in range(1, NIGHT_PULSE_NIGHTS + 1) if (d := day - timedelta(days=i)) in resting]
+    past = [math.log(hrv[d]) for i in range(1, NIGHT_HRV_NIGHTS + 1) if (d := day - timedelta(days=i)) in hrv]
+    if day not in resting or day not in hrv or len(pulses) < NIGHT_MIN_NIGHTS or len(past) < NIGHT_MIN_NIGHTS:
+        return False
+    return resting[day] >= statistics.median(pulses) + NIGHT_BPM and math.log(hrv[day]) < statistics.fmean(
+        past
+    ) - statistics.pstdev(past)
+
+
+def raw_signals(markers: dict, night: bool) -> list[str]:
+    """Recovery signs of one morning. The fatigue rating is left out: the suggestion asks for no entry."""
+    out = []
+    if markers["hrv"] and markers["hrv"]["below"]:
+        out.append("hrv_below")
+    if markers["resting_hr"] and (markers["resting_hr"]["elevated"] or markers["resting_hr"]["acute"]):
+        out.append("resting_hr_elevated")
+    if markers["sleep"] and markers["sleep"]["below_usual"]:
+        out.append("sleep_below_usual")
+    if markers["resting_hr"] and markers["resting_hr"]["acute"]:
+        out.append("possible_illness")
+    if night:
+        out.append("unusual_night")
+    return out
+
+
+def fresh_signals(mornings: list[list[str]]) -> list[str]:
+    """Signs of the last morning given, without the week-long markers that every earlier morning showed too."""
+    now, earlier = mornings[-1], mornings[:-1]
+    stale = {s for s in now if s in SLOW_SIGNALS and len(earlier) >= STALE_DAYS and all(s in m for m in earlier)}
+    return [s for s in now if s not in stale]
+
+
+def vo2max_paces(pace_30: float, gamma: float) -> tuple[float, float]:
+    """Pace of two to three minute repetitions, between what the long model and the reserve above it give."""
+    speed = 1000.0 / pace_30
+    ends = (speed / (1 - gamma * math.log(5.0)), speed + RESERVE_M / 360.0)
+    return 1000.0 / (VO2MAX_SHARE * min(ends)), 1000.0 / (VO2MAX_SHARE * max(ends))
+
+
+def week_days(view: View, start: date) -> list[Day]:
+    """The seven days of the week starting on a Monday."""
+    return [view.get(start + timedelta(days=i)) for i in range(7)]
+
+
+def past_weeks(view: View, before: date, weeks: int) -> list[list[Day]]:
+    """Complete calendar weeks before a Monday, oldest first, without those mostly spent in a declared pause."""
+    out = []
+    for k in range(weeks, 0, -1):
+        start = before - timedelta(days=7 * k)
+        if sum(1 for i in range(7) if start + timedelta(days=i) in view.paused) < 3:
+            out.append(week_days(view, start))
+    return out
+
+
+def slots(view: View, before: date) -> tuple[dict[int, tuple[float, float]], float]:
+    """Share of weeks with a run and usual length for each weekday; share of weekends with a run."""
+    out = {}
+    for weekday in range(7):
+        shares, minutes = [], 0.0
+        for weeks in SLOT_WEEKS:
+            days = [w[weekday] for w in past_weeks(view, before, weeks)]
+            ran = [d for d in days if d.ran]
+            shares.append(len(ran) / len(days) if days else 0.0)
+            if not minutes and len(ran) >= 3:
+                minutes = statistics.median(d.run_minutes for d in ran)
+        out[weekday] = (max(shares), minutes)
+    weekends = []
+    for weeks in SLOT_WEEKS:
+        past = past_weeks(view, before, weeks)
+        weekends.append(sum(1 for w in past if w[5].ran or w[6].ran) / len(past) if past else 0.0)
+    return out, max(weekends)
+
+
+def rates(view: View, before: date) -> tuple[float, float, float]:
+    """Load per easy minute, load of a session day and usual length of a run, from the last eight weeks."""
+    easy, quality, km = [], [], []
+    for i in range(1, 57):
+        d = view.get(before - timedelta(days=i))
+        if not d.ran:
+            continue
+        km.append(d.longest_km)
+        if d.hard:
+            quality.append(d.load)
+        elif d.run_minutes >= 20:
+            easy.append((d.slot_load or d.load) / d.run_minutes)
+    return (
+        statistics.median(easy) if easy else 1.2,
+        statistics.median(quality) if len(quality) >= 2 else 105.0,
+        statistics.median(km) if km else 8.0,
+    )
+
+
+def restart(view: View) -> tuple[int, int] | None:
+    """Easy days left after a stretch without running, today included, and the length of that stretch."""
+    day = view.day
+    runs = sorted(d.day for d in view.days.values() if d.ran and d.day < day)
+    if not runs:
+        return None
+
+    def owed(gap: int, declared: int) -> int:
+        if declared >= 2:
+            gap = max(gap, GAP_DAYS)
+        return min(14, round(gap / GAP_SHARE)) if gap >= GAP_DAYS else 0
+
+    gap = (day - runs[-1]).days - 1
+    if owed(gap, 0):
+        return owed(gap, 0), gap
+    for k in range(len(runs) - 1, 0, -1):
+        if (day - runs[k]).days > 14:
+            break
+        gap = (runs[k] - runs[k - 1]).days - 1
+        declared = sum(1 for i in range(1, gap + 1) if runs[k - 1] + timedelta(days=i) in view.paused)
+        left = owed(gap, declared) - (day - runs[k]).days
+        if left > 0:
+            return left, gap
+    return None
+
+
+def week_target(view: View, start: date) -> tuple[float, dict]:
+    """Load aimed at for the week starting on a Monday, and why."""
+    weeks = past_weeks(view, start, USUAL_WEEKS)
+    loads = [sum(d.load for d in w) for w in weeks] or [0.0]
+    usual = statistics.median(loads)
+    recent = loads[-2:]
+    ceiling = max(WEEK_STEP * max(recent), 0.4 * usual)
+    if view.monday_signals:
+        target, why = LIGHT_SHARE * usual, {"code": "light_signals", "signals": view.monday_signals}
+    elif len(loads) >= 3 and all(w >= usual for w in loads[-3:]):
+        target, why = LIGHT_SHARE * usual, {"code": "light_full_weeks"}
+    else:
+        held = ramp(min(recent) / usual, 0.8, 1.0) if usual else 0.0
+        target, why = usual * (1 + WEEK_RAISE * held), {"code": "usual", "usual": usual, "raised": WEEK_RAISE * held}
+    if target > ceiling:
+        target, why = ceiling, {"code": "gradual_return", "best_recent": max(recent)}
+    return target, why
+
+
+def long_run(view: View, start: date) -> tuple[float, float, float]:
+    """Distance of the week's long run, the recent long runs it starts from, and its ceiling."""
+    weeks = [w for w in past_weeks(view, start, USUAL_WEEKS) if any(d.ran for d in w)]
+    # A race or any other big day is not a long run to build on.
+    longest = [km for w in weeks if (km := max((d.longest_km for d in w if d.recover <= 1), default=0.0)) > 0]
+    volume = statistics.median(sum(d.run_km for d in w) for w in weeks) if weeks else 0.0
+    month = max((view.get(view.day - timedelta(days=i)).longest_km for i in range(1, LONG_DAYS + 1)), default=0.0)
+    recent = statistics.mean(longest[-3:]) if longest else month
+    km = min(LONG_RAISE * recent, LONG_STEP * month, LONG_WEEK_SHARE * volume if volume else 99.0)
+    return km, recent, LONG_STEP * month
+
+
+def block(start: date) -> tuple[str, int]:
+    """Quality the week of a Monday works on, and its place in the four weeks of the block."""
+    weeks = (start - CYCLE_START).days // 7
+    return BLOCKS[(weeks // BLOCK_WEEKS) % len(BLOCKS)], weeks % BLOCK_WEEKS
+
+
+def session(name: str, week: int, main: bool, light: bool, view: View) -> dict:
+    """Repetitions and paces of a session."""
+    by_week, upkeep, lighter = SESSIONS[name]
+    reps, seconds = lighter if light else by_week[week] if main else upkeep
+    recovery = seconds if name == "vo2max" else RECOVERIES[name]
+    out = {
+        "type": name,
+        "main": main,
+        "reps": reps,
+        "rep_seconds": seconds,
+        "recovery_seconds": recovery,
+        "pace_slow": None,
+        "pace_fast": None,
+    }
+    if name == "threshold":
+        out["pace_slow"] = out["pace_fast"] = view.pace_60
+    elif name == "vo2max" and view.pace_vo2max:
+        out["pace_slow"], out["pace_fast"] = view.pace_vo2max
+    return out
+
+
+def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
+    """Suggestions from this morning to Sunday, and the figures of the week."""
+    today = view.day
+    start = monday(today)
+    days = [today + timedelta(days=i) for i in range((start + timedelta(days=6) - today).days + 1)]
+    info: dict = {"start": start}
+
+    if today in view.paused:
+        return {d: Suggestion(d, "pause", reasons=[{"code": "paused"}]) for d in days}, info
+
+    target, target_why = week_target(view, start)
+    light = target_why["code"].startswith("light")
+    name, week = block(start)
+    other = "vo2max" if name == "threshold" else "threshold"
+    slot, weekend = slots(view, start)
+    easy_rate, quality_load, usual_km = rates(view, start)
+    done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
+    done_load = sum(d.load for d in done)
+    info.update(target=target, target_why=target_why, block=name, block_week=week + 1, done=done_load)
+
+    def has_slot(d: date) -> bool:
+        return slot[d.weekday()][0] >= SLOT_SHARE
+
+    # Days that must stay easy: the return from a stop, what recent big days still ask for, this morning's signs.
+    forced: dict[date, tuple[str, dict]] = {}
+    back = restart(view)
+    if back:
+        left, gap = back
+        for d in days[:left]:
+            forced[d] = ("restart", {"code": "restart", "days_off": gap})
+    for i in range(1, 8):
+        past = view.get(today - timedelta(days=i))
+        for k in range(1, past.recover + 1):
+            d = past.day + timedelta(days=k)
+            if d in days and d not in forced:
+                kind = "big" if past.recover > 1 else "recover"
+                forced[d] = (kind, {"code": "after_" + kind, "day": past.day.isoformat(), "easy_days": past.recover})
+    signs = view.signals or view.held
+    if signs and today not in forced:
+        forced[today] = ("signal", {"code": "signals" if view.signals else "day_after_signals", "signals": signs})
+
+    long_km, recent_km, cap_km = long_run(view, start)
+    if light:
+        long_km *= LIGHT_SHARE
+    # A long run is longer than an ordinary outing, and only Saturday's can stand in for Sunday's.
+    long_km = min(max(long_km, LONG_MIN * usual_km), cap_km) if cap_km else long_km
+    long_done = any(d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km for d in done)
+    long_day = start + timedelta(days=6)
+    # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
+    plan_long = (
+        weekend >= SLOT_SHARE
+        and not long_done
+        and long_day in days
+        and forced.get(long_day, ("signal",))[0] == "signal"
+    )
+    long_why = [{"code": "long_basis", "recent_km": recent_km, "cap_km": cap_km}]
+    if signs and long_day == today:
+        long_km *= LIGHT_SHARE
+        long_why.insert(0, {"code": "long_shortened", "signals": signs})
+    for i in range(1, 15):
+        past = view.get(long_day - timedelta(days=i))
+        if past.recover > 1 and i <= 2 * past.recover:
+            long_km *= BIG_LONG_SHARE
+            long_why.insert(0, {"code": "long_halved", "day": past.day.isoformat()})
+            break
+    if long_km < LONG_MIN * usual_km:
+        plan_long = False  # too short to be called a long run: an ordinary easy run instead
+    info.update(long_km=long_km)
+
+    needed = max(0, QUALITY_PER_WEEK - sum(1 for d in done if d.hard))
+    chosen: list[date] = []
+    for weekday in QUALITY_WEEKDAYS:
+        d = start + timedelta(days=weekday)
+        if len(chosen) >= needed or d not in days or d in forced or not has_slot(d):
+            continue
+        near = (d - timedelta(days=1), d + timedelta(days=1))
+        if any(n in chosen or (plan_long and n == long_day) for n in near):
+            continue
+        chosen.append(d)
+    chosen.sort()
+
+    out = {}
+    for d in days:
+        share, minutes = slot[d.weekday()]
+        why = [forced[d][1]] if d in forced and not (plan_long and d == long_day) else []
+        if d in chosen:
+            main = d == chosen[-1]
+            load = quality_load * (0.75 if light else 1.0 if main else 0.85)
+            why.append({"code": "block_main" if main else "block_upkeep", "block": name})
+            out[d] = Suggestion(
+                d,
+                "quality",
+                max(minutes, 45.0),
+                load,
+                why,
+                session=session(name if main else other, week, main, light, view),
+            )
+        elif plan_long and d == long_day:
+            minutes = long_km * LONG_PACE
+            out[d] = Suggestion(d, "long", minutes, minutes * easy_rate * 1.1, why + long_why, distance_km=long_km)
+        elif d == long_day and long_done:
+            out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [{"code": "long_done"}], optional=True)
+        elif has_slot(d):
+            if d - timedelta(days=1) in chosen:
+                why.append({"code": "after_session"})
+            out[d] = Suggestion(d, "easy", minutes or OPTIONAL_MINUTES, (minutes or OPTIONAL_MINUTES) * easy_rate, why)
+        elif back and d == today:
+            out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, OPTIONAL_MINUTES * easy_rate, why)
+        elif d.weekday() == 5 and plan_long:
+            out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "or_long_run"}], optional=True)
+        else:
+            out[d] = Suggestion(
+                d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "rare_day", "share": share}], optional=True
+            )
+
+    if "possible_illness" in view.signals and out[today].kind in ("easy", "long"):
+        out[today] = Suggestion(today, "rest", reasons=[{"code": "possible_illness"}])
+
+    # Easy runs stretch or shrink so that the week lands near its target; nothing is caught up beyond that.
+    easy = [s for s in out.values() if s.kind == "easy" and not s.optional]
+    fixed = done_load + sum(s.load for s in out.values() if s.kind != "easy")
+    if easy:
+        wanted = (target - fixed) / sum(s.load for s in easy)
+        scale = min(max(wanted, EASY_SCALE[0]), EASY_SCALE[1])
+        for s in easy:
+            short = s.day in forced and forced[s.day][0] in ("restart", "big")
+            s.minutes = min(s.minutes * scale, GAP_EASY_MINUTES if short else EASY_MAX_MINUTES)
+            s.load = s.minutes * easy_rate
+    info["projected"] = done_load + sum(s.load for s in out.values())
+    info["mode"] = "restart" if back else "light" if light else "normal"
+    return out, info
+
+
+def describe(s: Suggestion) -> dict:
+    """A suggestion as the page receives it."""
+    return {
+        "day": s.day.isoformat(),
+        "kind": s.kind,
+        "minutes": round(s.minutes),
+        "load": round(s.load),
+        "optional": s.optional,
+        "session": s.session,
+        "distance_km": s.distance_km,
+        "reasons": s.reasons,
+    }
+
+
+def build(
+    comp,
+    activities: list,
+    parts: dict,
+    pace_30: float,
+    pace_60: float,
+    gamma: float,
+    today: date,
+    paused: frozenset[date] = frozenset(),
+) -> dict:
+    """The suggestion of a day as the page shows it.
+
+    It is drawn from what was recorded before that day, so that it does not change once the athlete has
+    run; what was run today is given beside it. comp: the status computation, read for the recovery
+    markers of the last mornings.
+    """
+
+    def signals(day: date) -> list[str]:
+        mornings = []
+        for k in range(STALE_DAYS, -1, -1):
+            d = day - timedelta(days=k)
+            mornings.append(raw_signals(comp.markers(d), unusual_night(d, comp.resting, comp.hrv_values)))
+        return fresh_signals(mornings)
+
+    now = signals(today)
+    held = [] if now else [s for s in signals(today - timedelta(days=1)) if s in HELD_SIGNALS]
+    paces = vo2max_paces(pace_30, gamma)
+    days = gather(activities, parts, today)
+    view = View(today, days, now, held, signals(monday(today)), pace_60, paces, paused)
+    suggestions, week = plan(view)
+    ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
+    week["start"] = week["start"].isoformat()
+    return {
+        "day": today.isoformat(),
+        "signals": now,
+        "held": held,
+        "week": week,
+        "days": [describe(s) for s in suggestions.values()],
+        "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
+        if ran
+        else None,
+        "paces": {"threshold": pace_60, "vo2max_slow": paces[0], "vo2max_fast": paces[1]},
+    }

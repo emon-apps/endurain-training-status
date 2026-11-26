@@ -1,0 +1,186 @@
+"""What the day's suggestion says in the situations it was written for."""
+
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+
+from modules.training_status.engine import suggest
+from modules.training_status.engine.suggest import Day, View
+
+MONDAY = date(2026, 11, 30)
+EASY = {0: 35.0, 2: 45.0, 3: 30.0}  # weekday: minutes
+SESSIONS = (1, 4)
+LONG_KM = 15.0
+
+
+def routine(until: date, weeks: int = 30) -> dict[date, Day]:
+    """
+    Weeks of the same training: easy runs, sessions on Tuesday and Friday, a long run on Sunday. One week in
+    four has shorter easy runs, the last one before `until` among them, as three full weeks in a row would
+    call for a light one.
+    """
+    days = {}
+    for i in range(1, 7 * weeks + 1):
+        d = until - timedelta(days=i)
+        weekday = d.weekday()
+        if weekday in EASY:
+            minutes = EASY[weekday] * (0.5 if ((until - d).days - 1) // 7 % 4 == 0 else 1.0)
+            days[d] = Day(d, minutes * 1.3, 0.0, 0.0, minutes, minutes * 1.3, minutes / 5.5, minutes / 5.5)
+        elif weekday in SESSIONS:
+            days[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0)
+        elif weekday == 6:
+            days[d] = Day(d, 100.0, 0.0, 0.0, LONG_KM * 5.2, 100.0, LONG_KM, LONG_KM)
+    return days
+
+
+def view(today: date, days: dict[date, Day] | None = None, **more) -> View:
+    days = routine(today) if days is None else {d: x for d, x in days.items() if d < today}
+    return View(today, days, more.pop("signals", []), pace_60=232.0, pace_vo2max=(214.0, 205.0), **more)
+
+
+def kinds(v: View) -> dict[int, str]:
+    plan, _ = suggest.plan(v)
+    return {d.weekday(): s.kind for d, s in plan.items()}
+
+
+def test_a_usual_week_holds_two_sessions_and_a_long_run():
+    plan, week = suggest.plan(view(MONDAY))
+    by_weekday = {d.weekday(): s for d, s in plan.items()}
+    assert [s.kind for s in by_weekday.values()] == ["easy", "quality", "easy", "easy", "quality", "easy", "long"]
+    assert by_weekday[4].session["main"] and not by_weekday[1].session["main"]
+    assert by_weekday[5].optional, "Saturday is rarely run: an easy run is offered, rest would do"
+    assert week["mode"] == "normal"
+
+
+def test_no_session_on_the_day_after_one():
+    days = routine(MONDAY + timedelta(days=7))
+    wednesday = MONDAY + timedelta(days=2)
+    plan, _ = suggest.plan(view(wednesday, days))
+    assert plan[wednesday].kind == "easy"
+    assert plan[wednesday].reasons[0]["code"] == "after_recover"
+    assert [d.weekday() for d, s in plan.items() if s.kind == "quality"] == [4]
+
+
+def test_a_session_not_run_moves_to_the_next_day_then_is_dropped():
+    days = routine(MONDAY + timedelta(days=7))
+    for weekday in (1, 2):
+        days.pop(MONDAY + timedelta(days=weekday))
+    assert kinds(view(MONDAY + timedelta(days=2), days))[2] == "quality"
+    thursday = kinds(view(MONDAY + timedelta(days=3), days))
+    assert [w for w, kind in thursday.items() if kind == "quality"] == [4], "one session is left, not two in a row"
+
+
+def test_short_fast_repetitions_count_as_a_session_and_strides_do_not():
+    assert Day(MONDAY, load=82.0, high=18.0, fast=303.0).hard
+    assert not Day(MONDAY, load=60.0, high=5.0, fast=120.0).hard
+
+
+def test_a_big_day_is_followed_by_short_easy_days_and_is_not_a_long_run_to_build_on():
+    days = routine(MONDAY)
+    race = MONDAY - timedelta(days=1)
+    days[race] = Day(race, 204.0, 202.0, 1200.0, 67.0, 204.0, 17.0, 17.0)
+    assert days[race].recover == 3
+    plan, _ = suggest.plan(view(MONDAY, days))
+    owed = [plan[MONDAY + timedelta(days=i)] for i in range(3)]
+    assert all(s.kind == "easy" and s.minutes <= suggest.GAP_EASY_MINUTES for s in owed)
+    assert owed[0].reasons[0]["code"] == "after_big"
+    sunday = plan[MONDAY + timedelta(days=6)]
+    assert sunday.kind == "long"
+    assert sunday.distance_km < 17.0, "the long run builds on the long runs before, not on the race"
+
+
+def test_the_long_run_after_a_very_big_day_is_halved_or_left_out():
+    days = routine(MONDAY)
+    race = MONDAY - timedelta(days=1)
+    days[race] = Day(race, 440.0, 432.0, 0.0, 171.0, 440.0, 42.4, 42.4)
+    plan, week = suggest.plan(view(MONDAY, days))
+    assert all(plan[MONDAY + timedelta(days=i)].minutes <= suggest.GAP_EASY_MINUTES for i in range(6))
+    assert week["long_km"] < 0.6 * LONG_KM
+    assert plan[MONDAY + timedelta(days=6)].kind == "easy", "too short to be called a long run"
+
+
+def test_days_without_running_bring_a_gentle_return():
+    days = {d: x for d, x in routine(MONDAY).items() if (MONDAY - d).days > 8}
+    plan, week = suggest.plan(view(MONDAY, days))
+    assert week["mode"] == "restart"
+    first = [plan[MONDAY + timedelta(days=i)] for i in range(3)]
+    assert all(s.kind == "easy" and s.minutes <= suggest.GAP_EASY_MINUTES for s in first)
+    assert first[0].reasons[0] == {"code": "restart", "days_off": 9}
+
+
+def test_a_sign_puts_the_session_off_and_so_does_the_morning_after_a_bad_night():
+    tuesday = MONDAY + timedelta(days=1)
+    days = routine(MONDAY + timedelta(days=7))
+    days.pop(tuesday)
+    off = suggest.plan(view(tuesday, days, signals=["hrv_below"]))[0][tuesday]
+    assert off.kind == "easy" and off.reasons[0]["code"] == "signals"
+    after = suggest.plan(view(tuesday, days, held=["unusual_night"]))[0][tuesday]
+    assert after.kind == "easy" and after.reasons[0]["code"] == "day_after_signals"
+    assert suggest.plan(view(tuesday, days))[0][tuesday].kind == "quality"
+
+
+def test_a_likely_illness_asks_for_rest():
+    plan, _ = suggest.plan(view(MONDAY, signals=["resting_hr_elevated", "possible_illness"]))
+    assert plan[MONDAY].kind == "rest"
+
+
+def test_a_week_starting_with_a_sign_is_lighter():
+    _, usual = suggest.plan(view(MONDAY))
+    _, light = suggest.plan(view(MONDAY, monday_signals=["sleep_below_usual"]))
+    assert light["mode"] == "light"
+    assert light["target"] < 0.85 * usual["target"]
+
+
+def test_a_marker_on_for_days_stops_counting_but_a_night_sign_does_not():
+    stuck = [["sleep_below_usual"]] * (suggest.STALE_DAYS + 1)
+    assert suggest.fresh_signals(stuck) == []
+    assert suggest.fresh_signals([[], *stuck[1:]]) == ["sleep_below_usual"]
+    nights = [["unusual_night"]] * (suggest.STALE_DAYS + 1)
+    assert suggest.fresh_signals(nights) == ["unusual_night"]
+
+
+def test_a_declared_pause_suggests_nothing():
+    plan, week = suggest.plan(view(MONDAY, paused=frozenset({MONDAY})))
+    assert {s.kind for s in plan.values()} == {"pause"}
+    assert "target" not in week
+
+
+def test_the_long_run_never_jumps_past_the_longest_of_the_month():
+    days = routine(MONDAY)
+    plan, week = suggest.plan(view(MONDAY, days))
+    assert LONG_KM < week["long_km"] <= suggest.LONG_STEP * LONG_KM
+    assert plan[MONDAY + timedelta(days=6)].kind == "long"
+    for d in list(days):
+        if d.weekday() == 6:
+            days.pop(d)
+    plan, _ = suggest.plan(view(MONDAY, days))
+    assert plan[MONDAY + timedelta(days=6)].kind == "easy", "no long run lately: none is invented"
+
+
+def test_the_blocks_follow_the_calendar_before_and_after_the_start():
+    assert suggest.block(suggest.CYCLE_START) == ("threshold", 0)
+    assert suggest.block(suggest.CYCLE_START + timedelta(weeks=4)) == ("vo2max", 0)
+    assert suggest.block(suggest.CYCLE_START - timedelta(weeks=1)) == ("hills", 3)
+
+
+def test_only_the_first_outing_of_a_day_sets_the_usual_slot():
+    def outing(hour: int, minutes: float):
+        return SimpleNamespace(
+            activity_id=hour,
+            day=MONDAY,
+            start=datetime(2026, 11, 30, hour),
+            sport="running",
+            minutes=minutes,
+            distance=minutes * 180.0,
+            speed_score=1.0,
+        )
+
+    runs = [outing(19, 50.0), outing(12, 35.0)]
+    parts = {a.activity_id: {"load": a.minutes, "high": 0.0, "fast_seconds": 0.0} for a in runs}
+    day = suggest.gather(runs, parts, MONDAY + timedelta(days=1))[MONDAY]
+    assert day.run_minutes == 35.0
+    assert day.load == 85.0
+
+
+def test_repetition_paces_go_from_the_long_model_to_the_reserve_above_it():
+    slow, fast = suggest.vo2max_paces(224.0, 0.0465)
+    assert fast < slow < 224.0

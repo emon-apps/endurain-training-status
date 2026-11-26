@@ -405,6 +405,108 @@ class Quality(BaseModel):
     steep_grade: float
 
 
+SuggestionSignal = Literal["hrv_below", "resting_hr_elevated", "sleep_below_usual", "possible_illness", "unusual_night"]
+
+
+class SuggestionReason(BaseModel):
+    """Why a day is what it is. Only the fields its code needs are present."""
+
+    code: Literal[
+        "paused",
+        "restart",
+        "after_recover",
+        "after_big",
+        "signals",
+        "day_after_signals",
+        "block_main",
+        "block_upkeep",
+        "after_session",
+        "long_basis",
+        "long_shortened",
+        "long_halved",
+        "long_done",
+        "or_long_run",
+        "rare_day",
+        "possible_illness",
+    ]
+    signals: list[SuggestionSignal] | None = None
+    day: datetime_date | None = None
+    easy_days: int | None = None
+    days_off: int | None = None
+    block: str | None = None
+    recent_km: float | None = None
+    cap_km: float | None = None
+    share: float | None = None
+
+
+class SuggestedSession(BaseModel):
+    type: Literal["threshold", "vo2max", "hills"]
+    main: bool = Field(description="The session of the block, as opposed to the upkeep of the other quality")
+    reps: int
+    rep_seconds: int
+    recovery_seconds: int | None = Field(description="Null on a hill: the way back down")
+    pace_slow: float | None = Field(description="Seconds per kilometre; null when the session is run by feel")
+    pace_fast: float | None
+
+
+class SuggestedDay(BaseModel):
+    day: datetime_date
+    kind: Literal["rest", "easy", "quality", "long", "pause"]
+    minutes: int
+    load: int
+    optional: bool = Field(description="Rest would do as well; not counted in the week")
+    session: SuggestedSession | None
+    distance_km: float | None
+    reasons: list[SuggestionReason]
+
+
+class SuggestionWeekReason(BaseModel):
+    code: Literal["light_signals", "light_full_weeks", "usual", "gradual_return"]
+    signals: list[SuggestionSignal] | None = None
+    usual: float | None = None
+    raised: float | None = None
+    best_recent: float | None = None
+
+
+class SuggestionWeek(BaseModel):
+    """Figures of the week. Only the start is present during a declared pause."""
+
+    start: datetime_date
+    target: float | None = None
+    target_why: SuggestionWeekReason | None = None
+    block: Literal["threshold", "vo2max", "hills"] | None = None
+    block_week: int | None = None
+    done: float | None = None
+    projected: float | None = None
+    long_km: float | None = None
+    mode: Literal["normal", "light", "restart"] | None = None
+
+
+class SuggestionDone(BaseModel):
+    load: int
+    minutes: int
+    km: float
+    hard: bool
+
+
+class SuggestionPaces(BaseModel):
+    threshold: float
+    vo2max_slow: float
+    vo2max_fast: float
+
+
+class Suggestion(BaseModel):
+    """What to run today and until Sunday, from what was recorded before today."""
+
+    day: datetime_date
+    signals: list[SuggestionSignal]
+    held: list[SuggestionSignal] = Field(description="Yesterday's night signals, when this morning is clear")
+    week: SuggestionWeek
+    days: list[SuggestedDay]
+    done_today: SuggestionDone | None
+    paces: SuggestionPaces
+
+
 class TrainingStatus(BaseModel):
     generated_at: str
     activities_total: int
@@ -423,6 +525,7 @@ class TrainingStatus(BaseModel):
     quality: Quality | None = None
     races: list[ActivitySummary] | None = None
     activities: list[ActivitySummary] | None = None
+    suggestion: Suggestion | None = None
 
 
 class FastBout(BaseModel):

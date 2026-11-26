@@ -20,7 +20,7 @@ import modules.health.health_sleep.models as sleep_models
 import modules.training_status.models as ts_models
 import modules.users.users.models as users_models
 from core.database import SessionLocal
-from modules.training_status.engine import analysis, efforts, laps, load, predict, status, track
+from modules.training_status.engine import analysis, efforts, laps, load, predict, status, suggest, track
 
 # Endurain activity type to (sport, sub sport)
 logger = core_logger.get_logger(__name__)
@@ -279,7 +279,7 @@ def int_keys(mapping: dict | None) -> dict[int, float]:
 
 def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity], list[status.HealthDay]]:
     rows = db.execute(
-        select(ts_models.TrainingStatusActivity, activity_models.Activity.name)
+        select(ts_models.TrainingStatusActivity, activity_models.Activity.name, activity_models.Activity.start_time)
         .join(activity_models.Activity, activity_models.Activity.id == ts_models.TrainingStatusActivity.activity_id)
         .where(
             ts_models.TrainingStatusActivity.user_id == user_id,
@@ -288,7 +288,7 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
     ).all()
     files = fit_index()
     items = []
-    for row, name in rows:
+    for row, name, start in rows:
         details = row.details or {}
         items.append(
             status.Activity(
@@ -317,6 +317,7 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
                 is_race=row.is_race,
                 ignored=row.ignore_effort,
                 source=files.get(row.activity_id),
+                start=start,
             )
         )
     health: dict[date, status.HealthDay] = {}
@@ -629,7 +630,7 @@ def compute_status(
             }
         )
 
-    ordered = sorted(activities, key=lambda a: (a.day, a.activity_id), reverse=True)
+    ordered = sorted(activities, key=status.day_order, reverse=True)
     summaries = {a.activity_id: describe(a) for a in activities}
     context = {
         "critical_speed": critical_speed,
@@ -751,6 +752,9 @@ def compute_status(
         "races": [describe(a) for a in ordered if a.race][:40],
         "activities": [describe(a) for a in ordered[:60]],
     }
+    body["suggestion"] = suggest.build(
+        comp, activities, summaries, sustained["30"]["pace"], sustained["60"]["pace"], history.gamma, today
+    )
     return body, summaries, context
 
 

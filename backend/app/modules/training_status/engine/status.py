@@ -2,7 +2,7 @@
 
 from bisect import bisect_left
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from itertools import pairwise
 
 import numpy as np
@@ -108,6 +108,11 @@ class Activity:
     race: bool = False
     ignored: bool = False  # set by the athlete: not to be used as a reference effort
     source: str | None = None  # recording the activity comes from, shared by the segments of a multisport file
+    start: datetime | None = None
+
+
+def day_order(a: Activity) -> tuple:
+    return (a.day, a.start is None, a.start, str(a.activity_id))
 
 
 @dataclass
@@ -293,7 +298,8 @@ class StatusComputation:
         hr_rest_fallback: float | None = None,
         easy_hr: float | None = None,
     ):
-        self.activities = sorted(activities, key=lambda a: (a.day, a.activity_id))
+        # Ids are random: the outings of one day go in the order they were run.
+        self.activities = sorted(activities, key=day_order)
         self.health = {h.day: h for h in health}
         self.hr_max = hr_max
         self.sex = sex
