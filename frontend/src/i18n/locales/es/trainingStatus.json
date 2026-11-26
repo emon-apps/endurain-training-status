@@ -455,5 +455,72 @@
   },
   "more": "Learn more",
   "undo": "Undo",
-  "analysing": "Your training status will show once nearly all your activities are analysed."
+  "analysing": "Your training status will show once nearly all your activities are analysed.",
+  "today": {
+    "title": "Today",
+    "kinds": {
+      "rest": "Rest, or a very easy run",
+      "pause": "Paused",
+      "easy": "Easy run, {minutes}",
+      "easyOptional": "{minutes} easy, or rest",
+      "long": "Easy long run, {km}",
+      "quality": "Session: {session}"
+    },
+    "sessions": {
+      "threshold": "threshold {reps} × {rep} at {pace}",
+      "vo2max": "VO2max {reps} × {rep} between {slow} and {fast}",
+      "hills": "hills {reps} × {rep}"
+    },
+    "recovery": "{duration} between repetitions",
+    "recoveryDown": "easy back down between repetitions",
+    "whole": "{minutes} in all, warm-up and cool-down included",
+    "about": "about {minutes}",
+    "load": "expected load {load}",
+    "provisional": "The VO2max pace is provisional until your sessions confirm it.",
+    "done": "Done today: {minutes}, {km}",
+    "doneHard": "Session done today: {minutes}, {km}",
+    "why": "Why?",
+    "signals": {
+      "hrv_below": "HRV under your usual range",
+      "resting_hr_elevated": "resting pulse higher than usual",
+      "sleep_below_usual": "shorter sleep than usual",
+      "possible_illness": "possible illness",
+      "unusual_night": "unusual night (resting pulse up, HRV down)"
+    },
+    "reasons": {
+      "paused": "You declared a pause.",
+      "restart": "Back after {days} days without running: a few short, easy days first.",
+      "after_recover": "An easy day after the session of {day}.",
+      "after_big": "{days} easy days after the big day of {day}.",
+      "signals": "No session this morning: {signals}.",
+      "day_after_signals": "One more easy day after yesterday: {signals}.",
+      "block_main": "Main session of the {block} block.",
+      "block_upkeep": "Upkeep session during the {block} block.",
+      "after_session": "The day after a session.",
+      "long_basis": "Your recent long runs average {recent}; no more than {cap} this week, 10 % above the longest of the last 30 days.",
+      "long_shortened": "Shortened: {signals}.",
+      "long_halved": "Halved after the big day of {day}.",
+      "long_done": "The long run of the week is already done.",
+      "or_long_run": "Or the long run, if Sunday is taken.",
+      "rare_day": "You rarely run on this day.",
+      "possible_illness": "Resting pulse high two nights in a row."
+    },
+    "week": {
+      "title": "Until Sunday",
+      "load": "Load aimed at this week: {target}; done so far: {done}",
+      "why": {
+        "light_signals": "Lighter week: {signals} on Monday.",
+        "light_full_weeks": "Lighter week after three full ones.",
+        "usual": "Your usual week ({usual}).",
+        "gradual_return": "Gradual return: at most 30 % above the better of your last two weeks ({best})."
+      },
+      "block": "{block} block, week {week} of 4",
+      "blocks": {
+        "threshold": "Threshold",
+        "vo2max": "VO2max",
+        "hills": "Speed and hills"
+      }
+    },
+    "disclaimer": "A coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is. A session you did not run is not caught up."
+  }
 }

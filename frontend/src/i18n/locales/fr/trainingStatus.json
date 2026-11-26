@@ -455,5 +455,72 @@
   },
   "more": "En savoir plus",
   "undo": "Annuler",
-  "analysing": "Votre état d'entraînement s'affichera quand presque toutes vos activités seront analysées."
+  "analysing": "Votre état d'entraînement s'affichera quand presque toutes vos activités seront analysées.",
+  "today": {
+    "title": "Aujourd'hui",
+    "kinds": {
+      "rest": "Repos, ou très facile",
+      "pause": "En pause",
+      "easy": "Footing facile, {minutes}",
+      "easyOptional": "{minutes} faciles, ou repos",
+      "long": "Sortie longue facile, {km}",
+      "quality": "Séance : {session}"
+    },
+    "sessions": {
+      "threshold": "seuil {reps} × {rep} à {pace}",
+      "vo2max": "VMA {reps} × {rep} entre {slow} et {fast}",
+      "hills": "côtes {reps} × {rep}"
+    },
+    "recovery": "{duration} de récupération entre les répétitions",
+    "recoveryDown": "retour tranquille en descente entre les répétitions",
+    "whole": "{minutes} en tout, échauffement et retour au calme compris",
+    "about": "environ {minutes}",
+    "load": "charge prévue {load}",
+    "provisional": "L'allure de VMA est provisoire, tant que vos séances ne l'ont pas confirmée.",
+    "done": "Fait aujourd'hui : {minutes}, {km}",
+    "doneHard": "Séance faite aujourd'hui : {minutes}, {km}",
+    "why": "Pourquoi ?",
+    "signals": {
+      "hrv_below": "VFC sous votre plage habituelle",
+      "resting_hr_elevated": "pouls au repos plus haut que d'habitude",
+      "sleep_below_usual": "sommeil plus court que d'habitude",
+      "possible_illness": "maladie possible",
+      "unusual_night": "nuit inhabituelle (pouls au repos en hausse, VFC en baisse)"
+    },
+    "reasons": {
+      "paused": "Vous avez déclaré une pause.",
+      "restart": "Reprise après {days} jours sans courir : d'abord quelques jours courts et faciles.",
+      "after_recover": "Un jour facile après la séance du {day}.",
+      "after_big": "{days} jours faciles après la grosse journée du {day}.",
+      "signals": "Pas de séance ce matin : {signals}.",
+      "day_after_signals": "Encore un jour facile après hier : {signals}.",
+      "block_main": "Séance principale du bloc {block}.",
+      "block_upkeep": "Séance d'entretien pendant le bloc {block}.",
+      "after_session": "Lendemain de séance.",
+      "long_basis": "Vos dernières sorties longues font {recent} en moyenne ; pas plus de {cap} cette semaine, soit 10 % de plus que la plus longue des 30 derniers jours.",
+      "long_shortened": "Raccourcie : {signals}.",
+      "long_halved": "Réduite de moitié après la grosse journée du {day}.",
+      "long_done": "La sortie longue de la semaine est déjà faite.",
+      "or_long_run": "Ou la sortie longue, si dimanche est pris.",
+      "rare_day": "Vous courez rarement ce jour-là.",
+      "possible_illness": "Pouls au repos haut deux nuits de suite."
+    },
+    "week": {
+      "title": "Jusqu'à dimanche",
+      "load": "Charge visée cette semaine : {target} ; déjà faite : {done}",
+      "why": {
+        "light_signals": "Semaine allégée : {signals} lundi.",
+        "light_full_weeks": "Semaine allégée après trois semaines pleines.",
+        "usual": "Votre semaine habituelle ({usual}).",
+        "gradual_return": "Retour progressif : au plus 30 % de plus que la meilleure de vos deux dernières semaines ({best})."
+      },
+      "block": "Bloc {block}, semaine {week} sur 4",
+      "blocks": {
+        "threshold": "seuil",
+        "vo2max": "VMA",
+        "hills": "vitesse et côtes"
+      }
+    },
+    "disclaimer": "Des repères d'entraîneur tirés de vos données, pas un plan optimal : aucun essai ne dit quelle est la semaine idéale. Une séance non faite n'est pas rattrapée."
+  }
 }

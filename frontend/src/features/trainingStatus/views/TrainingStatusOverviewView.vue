@@ -12,6 +12,7 @@ import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
+import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import {
   daysSince,
   formatPredicted,
@@ -132,6 +133,8 @@ function action(status: StatusLabel): string | null {
           <p>{{ t('trainingStatus.overview.disclaimer') }}</p>
         </MoreInfo>
       </Card>
+
+      <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" />
 
       <div class="grid gap-3 sm:grid-cols-3">
         <StatTile

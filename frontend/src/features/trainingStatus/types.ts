@@ -211,6 +211,91 @@ export interface ReferenceEffort extends ActivitySummary {
   effort_pace: number
 }
 
+export type SuggestionSignal =
+  'hrv_below' | 'resting_hr_elevated' | 'sleep_below_usual' | 'possible_illness' | 'unusual_night'
+
+export type SuggestionKind = 'rest' | 'easy' | 'quality' | 'long' | 'pause'
+export type SessionType = 'threshold' | 'vo2max' | 'hills'
+
+/** Why a day is what it is; only the fields its code needs are sent. */
+export interface SuggestionReason {
+  code:
+    | 'paused'
+    | 'restart'
+    | 'after_recover'
+    | 'after_big'
+    | 'signals'
+    | 'day_after_signals'
+    | 'block_main'
+    | 'block_upkeep'
+    | 'after_session'
+    | 'long_basis'
+    | 'long_shortened'
+    | 'long_halved'
+    | 'long_done'
+    | 'or_long_run'
+    | 'rare_day'
+    | 'possible_illness'
+  signals?: SuggestionSignal[] | null
+  day?: string | null
+  easy_days?: number | null
+  days_off?: number | null
+  block?: SessionType | null
+  recent_km?: number | null
+  cap_km?: number | null
+  share?: number | null
+}
+
+export interface SuggestedSession {
+  type: SessionType
+  main: boolean
+  reps: number
+  rep_seconds: number
+  recovery_seconds: number | null
+  pace_slow: number | null
+  pace_fast: number | null
+}
+
+export interface SuggestedDay {
+  day: string
+  kind: SuggestionKind
+  minutes: number
+  load: number
+  optional: boolean
+  session: SuggestedSession | null
+  distance_km: number | null
+  reasons: SuggestionReason[]
+}
+
+export interface SuggestionWeek {
+  start: string
+  target?: number | null
+  target_why?: {
+    code: 'light_signals' | 'light_full_weeks' | 'usual' | 'gradual_return'
+    signals?: SuggestionSignal[] | null
+    usual?: number | null
+    raised?: number | null
+    best_recent?: number | null
+  } | null
+  block?: SessionType | null
+  block_week?: number | null
+  done?: number | null
+  projected?: number | null
+  long_km?: number | null
+  mode?: 'normal' | 'light' | 'restart' | null
+}
+
+/** What to run today and until Sunday, drawn from what was recorded before today. */
+export interface Suggestion {
+  day: string
+  signals: SuggestionSignal[]
+  held: SuggestionSignal[]
+  week: SuggestionWeek
+  days: SuggestedDay[]
+  done_today: { load: number; minutes: number; km: number; hard: boolean } | null
+  paces: { threshold: number; vo2max_slow: number; vo2max_fast: number }
+}
+
 export interface TrainingStatus {
   generated_at: string
   activities_total: number
@@ -325,6 +410,7 @@ export interface TrainingStatus {
   }
   races?: ActivitySummary[]
   activities?: ActivitySummary[]
+  suggestion?: Suggestion | null
 }
 
 export interface FastBout {
