@@ -195,7 +195,7 @@
     "ignoredTitle": "Sessions left out",
     "restore": "Count it again",
     "unconfirm": "Remove the confirmation",
-    "detectedTitle": "{n} unconfirmed detection | {n} unconfirmed detections",
+    "detectedTitle": "{n} unconfirmed detection | {n} unconfirmed detections | {n} unconfirmed detections | {n} unconfirmed detections",
     "verdict": {
       "fresh": "Predictions backed by a recent time",
       "stale": "Predictions to be confirmed",
@@ -228,9 +228,13 @@
     "trendTitle": "Between two reference times",
     "trendIntro": "Your easy runs with a strap show which way your fitness is heading, without a test.",
     "verdict": {
-      "stable": "Level stable | Level stable for {weeks} week | Level stable for {weeks} weeks",
+      "stable": "Level stable for {weeks} week | Level stable for {weeks} weeks | Level stable for {weeks} weeks | Level stable for {weeks} weeks",
       "rising": "Level rising over {weeks} weeks",
-      "uncertain": "Level uncertain | Level uncertain for {weeks} week | Level uncertain for {weeks} weeks"
+      "uncertain": "Level uncertain for {weeks} week | Level uncertain for {weeks} weeks | Level uncertain for {weeks} weeks | Level uncertain for {weeks} weeks"
+    },
+    "verdictPlain": {
+      "stable": "Level stable",
+      "uncertain": "Level uncertain"
     },
     "verdictPace": "One-hour pace: {pace} (between {low} and {high})",
     "verdictLine": {
@@ -260,8 +264,8 @@
     "restingChart": "Resting pulse",
     "sleepChart": "Sleep duration",
     "allNormal": "Everything is as usual",
-    "someOff": "{n} unusual marker | {n} unusual markers",
-    "markersChecked": "{n} marker tracked | {n} markers tracked",
+    "someOff": "{n} unusual marker | {n} unusual markers | {n} unusual markers | {n} unusual markers",
+    "markersChecked": "{n} marker tracked | {n} markers tracked | {n} markers tracked | {n} markers tracked",
     "names": {
       "hrv": "HRV",
       "resting_hr": "resting pulse",

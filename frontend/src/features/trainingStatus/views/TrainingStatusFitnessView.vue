@@ -84,7 +84,11 @@ function verdict(data: TrainingStatus) {
   const pace = data.fitness!.thresholds['60']
   return {
     tone: code === 'rising' ? ('good' as const) : ('neutral' as const),
-    title: t(`trainingStatus.fitness.verdict.${code}`, { weeks: weeks ?? 0 }, weeks ?? 0),
+    // Without a count the plain wording is used, as plural forms differ by language.
+    title:
+      weeks || code === 'rising'
+        ? t(`trainingStatus.fitness.verdict.${code}`, { weeks: weeks ?? 0 }, weeks ?? 0)
+        : t(`trainingStatus.fitness.verdictPlain.${code}`),
     lines: [
       t('trainingStatus.fitness.verdictPace', {
         pace: formatPaceKm(pace.pace),

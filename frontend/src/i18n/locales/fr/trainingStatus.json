@@ -228,9 +228,13 @@
     "trendTitle": "Entre deux chronos",
     "trendIntro": "Vos footings à la ceinture montrent dans quel sens évolue votre forme, sans test.",
     "verdict": {
-      "stable": "Niveau stable | Niveau stable depuis {weeks} semaine | Niveau stable depuis {weeks} semaines",
+      "stable": "Niveau stable depuis {weeks} semaine | Niveau stable depuis {weeks} semaines",
       "rising": "Niveau en hausse sur {weeks} semaines",
-      "uncertain": "Niveau incertain | Niveau incertain depuis {weeks} semaine | Niveau incertain depuis {weeks} semaines"
+      "uncertain": "Niveau incertain depuis {weeks} semaine | Niveau incertain depuis {weeks} semaines"
+    },
+    "verdictPlain": {
+      "stable": "Niveau stable",
+      "uncertain": "Niveau incertain"
     },
     "verdictPace": "Allure 1 h : {pace} (entre {low} et {high})",
     "verdictLine": {

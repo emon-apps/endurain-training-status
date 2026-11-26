@@ -186,7 +186,7 @@ describe('summarizeActiveLaps', () => {
 describe('lapIntensities', () => {
   it('lists distinct intensities in order of first appearance', () => {
     const laps = ['warmup', 'interval', 'recovery', 'interval', null, 'cooldown'].map(
-      (intensity, index) => makeLap({ id: index, intensity }),
+      (intensity, index) => makeLap({ id: activityUuid(index), intensity }),
     )
     expect(lapIntensities(laps)).toEqual(['warmup', 'interval', 'recovery', 'cooldown'])
   })
@@ -249,8 +249,16 @@ describe('summarizeLaps', () => {
 
 describe('labelFastLaps', () => {
   it('labels the fast laps and calls the rest "other"', () => {
-    const laps = [makeLap({ id: activityUuid(1) }), makeLap({ id: activityUuid(2) }), makeLap({ id: activityUuid(3) })]
-    expect(labelFastLaps(laps, [activityUuid(2)]).map((lap) => lap.intensity)).toEqual(['other', 'fast', 'other'])
+    const laps = [
+      makeLap({ id: activityUuid(1) }),
+      makeLap({ id: activityUuid(2) }),
+      makeLap({ id: activityUuid(3) }),
+    ]
+    expect(labelFastLaps(laps, [activityUuid(2)]).map((lap) => lap.intensity)).toEqual([
+      'other',
+      'fast',
+      'other',
+    ])
   })
 
   it('leaves the laps alone when none is fast', () => {
@@ -259,7 +267,10 @@ describe('labelFastLaps', () => {
   })
 
   it('never replaces labels given by the device', () => {
-    const laps = [makeLap({ id: activityUuid(1), intensity: 'warmup' }), makeLap({ id: activityUuid(2) })]
+    const laps = [
+      makeLap({ id: activityUuid(1), intensity: 'warmup' }),
+      makeLap({ id: activityUuid(2) }),
+    ]
     expect(labelFastLaps(laps, [activityUuid(2)])).toBe(laps)
   })
 })
