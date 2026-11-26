@@ -173,6 +173,16 @@ try {
     await sleep(300)
     await shot('05b-training-online-light-scrolled')
     await page.evaluate(() => window.scrollTo(0, 0))
+    // the day's suggestion, when the fixture carries one: open its week and its reasons
+    const week = page.locator('summary', { hasText: /dimanche|Sunday/ })
+    if (await week.count()) {
+      await week.first().click()
+      await page.locator('summary', { hasText: /Pourquoi|Why/ }).nth(1).click().catch(() => {})
+      await week.first().scrollIntoViewIfNeeded()
+      await sleep(300)
+      await noSideScroll('suggestion opened')
+      await page.screenshot({ path: `${SHOTS}05c-suggestion-week.png`, fullPage: true })
+    }
   })
 
   await check('prefetch finishes', async () => {
