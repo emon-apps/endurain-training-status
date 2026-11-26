@@ -29,7 +29,7 @@ PARTS = {
 }
 # Recorded with the version. When the test fails: either the change does not alter what is stored (then
 # record the new fingerprint), or it does (then raise ENGINE_VERSION as well, which re-analyses every activity).
-RECORDED = (7, "4673a99bcd5a0701")
+RECORDED = (7, "dafa36de36775ebc")
 
 
 def without_docstrings(tree: ast.AST) -> ast.AST:

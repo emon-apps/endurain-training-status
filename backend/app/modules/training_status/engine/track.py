@@ -61,11 +61,17 @@ def resample(times: np.ndarray, values: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
-def read_fit(path: str, start: datetime | None = None, end: datetime | None = None) -> Track | None:
-    """Read a FIT file, optionally keeping only the records between start and end (multisport files)."""
+def read_fit(
+    path: str, start: datetime | None = None, end: datetime | None = None, multi_only: bool = False
+) -> Track | None:
+    """Read a FIT file, optionally keeping only the records between start and end (multisport files).
+
+    With multi_only the window applies only to a file that holds several sessions.
+    """
     rows = []
     laps = []
     session = {}
+    sessions = 0
     sport = sub_sport = "generic"
     has_strap = False
     with fitdecode.FitReader(path) as reader:
@@ -118,6 +124,7 @@ def read_fit(path: str, start: datetime | None = None, end: datetime | None = No
                     }
                 )
             elif name == "session":
+                sessions += 1
                 for key in (
                     "total_distance",
                     "total_timer_time",
@@ -132,6 +139,8 @@ def read_fit(path: str, start: datetime | None = None, end: datetime | None = No
                     sub_sport = str(frame.get_value("sub_sport", fallback="generic"))
 
     rows = [r for r in rows if r[0] is not None]
+    if multi_only and sessions < 2:
+        start = end = None
     if start is not None and end is not None:
         rows = [r for r in rows if start <= r[0] <= end]
     if len(rows) < 2:

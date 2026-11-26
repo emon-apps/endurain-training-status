@@ -112,7 +112,10 @@ def load_track(activity: activity_models.Activity, files: dict[uuid.UUID, str], 
     path = files.get(activity.id)
     loaded = None
     if path:
-        loaded = track.read_fit(path, None, None)
+        # each activity of a multisport file keeps its own copy of the whole file
+        start = activity.start_time.astimezone(UTC)
+        end = activity.end_time.astimezone(UTC) if activity.end_time else None
+        loaded = track.read_fit(path, start, end, multi_only=True)
     else:
         rows = db.execute(
             select(stream_models.ActivityStreams).where(stream_models.ActivityStreams.activity_id == activity.id)
