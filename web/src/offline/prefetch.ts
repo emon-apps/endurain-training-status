@@ -8,7 +8,7 @@ import { whenIdle } from './reads'
 import { getSession } from './session'
 import { syncState } from './state'
 
-const LIST_PAGES = 3
+const FEED_PAGES = 3
 const DETAILED_ACTIVITIES = 30
 const PAUSE_MS = 120
 const MIN_INTERVAL_MS = 30 * 60_000
@@ -51,7 +51,6 @@ async function run(): Promise<void> {
     training,
     activities,
     media,
-    owner,
     health,
     gears,
     gearComponents,
@@ -64,7 +63,6 @@ async function run(): Promise<void> {
     import('@/features/trainingStatus/services/trainingStatus'),
     import('@/features/activities/services/activities'),
     import('@/features/activities/services/activityMedia'),
-    import('@/features/activities/services/activityOwner'),
     import('@/features/health/services/health'),
     import('@/features/gears/services/gears'),
     import('@/features/gears/services/gearComponents'),
@@ -79,16 +77,15 @@ async function run(): Promise<void> {
   await whenIdle()
 
   // first what the home and training pages show
-  const feed: Awaited<ReturnType<typeof activities.fetchUserActivities>> = []
+  const feedIds: string[] = []
+  let cursor: string | null = null
   await drain([
     () => training.fetchTrainingStatus(),
     () => activities.fetchActivityStats(user.id, 'week'),
     () => activities.fetchActivityStats(user.id, 'month'),
-    () => activities.fetchUserThisMonthActivityCount(user.id),
     () => goals.fetchGoalResults(),
-    () => notifications.fetchNotifications({ page: 1, numRecords: perPage }),
-    () => owner.fetchActivityOwner(user.id, true),
-    () => activities.fetchUserActivityTypeMap(),
+    () => notifications.fetchUnreadNotificationsCount(),
+    () => activities.fetchUserActivityTypes(),
     () =>
       activities.fetchUserActivitiesPage({
         userId: user.id,
@@ -98,16 +95,18 @@ async function run(): Promise<void> {
         sortBy: 'start_time',
         sortOrder: 'desc',
       }),
-    ...Array.from({ length: LIST_PAGES }, (_, index) => async () => {
-      feed.push(
-        ...(await activities.fetchUserActivities(user.id, index + 1, DEFAULT_FEED_PAGE_SIZE)),
-      )
+    // the feed is read page after page, each one giving the cursor of the next
+    ...Array.from({ length: FEED_PAGES }, (_, index) => async () => {
+      if (index > 0 && cursor === null) return
+      const slice = await activities.fetchFollowersActivities(cursor, DEFAULT_FEED_PAGE_SIZE, 'mine')
+      cursor = slice.nextCursor
+      feedIds.push(...slice.items.map((activity) => activity.id))
     }),
   ])
 
   // health and gear are small
   const list = { page: 1, numRecords: perPage }
-  const gearIds: number[] = []
+  const gearIds: string[] = []
   await drain([
     () => health.fetchHealthDashboard(),
     () => health.fetchHealthTargets(),
@@ -115,8 +114,6 @@ async function run(): Promise<void> {
     () => health.fetchWeightEntries({ ...list, interval: 'last_7_days' }),
     () => health.fetchRhrEntries({ ...list, interval: 'last_7_days' }),
     () => health.fetchStepsEntries({ ...list, interval: 'last_7_days' }),
-    () => health.fetchSleepEntries({ ...list, interval: 'last_30_days' }),
-    () => health.fetchWeightEntries({ ...list, interval: 'last_30_days' }),
     () => gearComponents.fetchGearComponentTypes(),
     async () => {
       const page = await gears.fetchGears({ ...list, showInactive: false })
@@ -134,22 +131,22 @@ async function run(): Promise<void> {
   // then the heavy part: detail, streams and laps of the latest activities.
   // An activity fetched once is not downloaded again; opening it refreshes it.
   const context = { authenticated: true }
-  const warmed = new Set((await readMeta<number[]>(WARMED_KEY)) ?? [])
-  for (const activity of feed.slice(0, DETAILED_ACTIVITIES)) {
-    if (warmed.has(activity.id)) continue
+  const warmed = new Set((await readMeta<string[]>(WARMED_KEY)) ?? [])
+  for (const id of feedIds.slice(0, DETAILED_ACTIVITIES)) {
+    if (warmed.has(id)) continue
     const complete = await drain([
-      () => activities.fetchActivity(activity.id, context),
-      () => activities.fetchActivityStreams(activity.id, context),
-      () => activities.fetchActivityLaps(activity.id, context),
-      () => activities.fetchActivityWorkoutSteps(activity.id, context),
-      () => activities.fetchActivitySets(activity.id, context),
-      () => media.fetchActivityMedia(activity.id),
-      () => training.fetchActivityDetail(activity.id),
-      () => training.fetchLapLabels(activity.id),
+      () => activities.fetchActivityDetail(id, context),
+      () => activities.fetchActivityStreams(id, context),
+      () => activities.fetchActivityLaps(id, context),
+      () => activities.fetchActivityWorkoutSteps(id, context),
+      () => activities.fetchActivitySets(id, context),
+      () => media.fetchActivityMedia(id),
+      () => training.fetchActivityDetail(id),
+      () => training.fetchLapLabels(id),
     ])
     if (syncState.reachable !== true || !getSession()) return
     if (!complete) continue
-    warmed.add(activity.id)
+    warmed.add(id)
     await writeMeta(WARMED_KEY, [...warmed].slice(-300))
   }
 }

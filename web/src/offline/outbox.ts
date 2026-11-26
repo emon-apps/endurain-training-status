@@ -9,6 +9,8 @@ interface QueuedWrite {
   method: string
   path: string
   body: string | null
+  /** Headers that belong to the edit itself (`If-Match` version of the record). */
+  headers?: Record<string, string>
   at: number
   attempts: number
 }
@@ -56,25 +58,33 @@ const RULES: QueueRule[] = [
       return null
     },
   },
-  // activity name, notes, visibility: editActivity(id, input)
+  // activity name, notes, visibility: editActivity(id, input, version)
   {
-    method: 'PUT',
-    path: /^\/activities\/edit$/,
+    method: 'PATCH',
+    path: /^\/activities\/[^/?]+$/,
+    // the If-Match version makes a second delivery a refusal, not a second edit
     idempotent: true,
-    apply: async (body) => {
-      const id = body.id
+    apply: async (body, path) => {
+      const id = path.slice('/activities/'.length)
       const merge = (activity: unknown) =>
         isRecord(activity) && activity.id === id ? { ...activity, ...body } : activity
       await patchCached(
-        (path) => path.startsWith('/activities/'),
+        (cached) => /^\/(activities|users\/[^/]+\/activities)([/?]|$)/.test(cached),
         (value) => {
-          if (Array.isArray(value)) return value.map(merge)
-          if (isRecord(value) && value.id === id) return merge(value)
+          if (!isRecord(value)) return undefined
+          if (value.id === id) return merge(value)
+          if (isRecord(value.activity) && value.activity.id === id) {
+            return { ...value, activity: merge(value.activity) }
+          }
+          if (Array.isArray(value.items)) return { ...value, items: value.items.map(merge) }
           return undefined
         },
       )
-      const cached = await peekCached<Json>(`/activities/${String(id)}`)
-      return cached ?? body
+      const plain = await peekCached<Json>(path)
+      if (plain) return plain
+      const detail = await peekCached<Json>(`${path}/detail`)
+      const inner = detail ? detail.activity : null
+      return isRecord(inner) ? inner : { id, ...body }
     },
   },
   // new weight entry: createWeightEntry(input)
@@ -83,16 +93,16 @@ const RULES: QueueRule[] = [
     path: /^\/health\/weight$/,
     idempotent: false,
     apply: async (body) => {
-      const entry = { ...body, id: -Date.now() }
+      const entry = { ...body, id: `local-${Date.now()}` }
       await patchCached(
         (path) => /^\/health\/weight\?.*page_number=1(&|$)/.test(path),
         (value) => {
           if (!isRecord(value)) return undefined
-          const records = Array.isArray(value.records) ? value.records : []
+          const items = Array.isArray(value.items) ? value.items : []
           return {
             ...value,
-            records: [entry, ...records],
-            total: (typeof value.total === 'number' ? value.total : records.length) + 1,
+            items: [entry, ...items],
+            total: (typeof value.total === 'number' ? value.total : items.length) + 1,
           }
         },
       )
@@ -136,6 +146,7 @@ export async function enqueue<T>(
   method: string,
   path: string,
   body: string | null,
+  headers?: Record<string, string>,
 ): Promise<T> {
   let parsed: Json = {}
   try {
@@ -149,6 +160,7 @@ export async function enqueue<T>(
     method,
     path,
     body,
+    headers,
     at: Date.now(),
     attempts: 0,
   })
@@ -164,7 +176,11 @@ export function replayOutbox(): Promise<void> {
     while (queue.length > 0) {
       const next = queue[0] as QueuedWrite
       try {
-        await send(next.path, { method: next.method, body: next.body ?? undefined })
+        await send(next.path, {
+          method: next.method,
+          body: next.body ?? undefined,
+          headers: next.headers,
+        })
         sent += 1
       } catch (error) {
         if (error instanceof OfflineError) break

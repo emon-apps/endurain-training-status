@@ -1,6 +1,8 @@
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 
 import i18n, { getInitialLocale, loadLocaleMessages, setI18nLocale } from '@/i18n'
+import { VueQueryPlugin, vueQueryOptions } from '@/plugins/vueQuery'
 
 import { installMobileMessages } from '~/locales'
 import { firstViewReady, initNative } from '~/native'
@@ -13,7 +15,8 @@ export async function mountSetup(): Promise<void> {
   await loadLocaleMessages(locale)
   setI18nLocale(locale)
   installMobileMessages()
-  createApp(ServerSetup).use(i18n).mount('#app')
+  // upstream's theme and language switches read stores and queries
+  createApp(ServerSetup).use(createPinia()).use(i18n).use(VueQueryPlugin, vueQueryOptions).mount('#app')
   initNative(null)
   firstViewReady()
 }

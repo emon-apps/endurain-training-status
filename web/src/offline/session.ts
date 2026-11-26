@@ -6,6 +6,8 @@ export interface StoredSession {
   user: string
   refreshToken: string
   sessionId: string
+  /** Device id the server handed out, sent back as `X-Device-Id`. */
+  deviceId?: string | null
 }
 
 const SERVER_KEY = 'endurain.server'

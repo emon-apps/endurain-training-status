@@ -1,4 +1,6 @@
+import type { Schemas } from '@/types'
 import { clearAuthTokens, getAccessToken, setAuthTokens } from '@/services/authTokens'
+import { emitMfaEnrolmentRequired } from '@/services/mfaEnrolment'
 import { getApiBaseUrl } from '@/services/runtime'
 import { emitSessionExpired } from '@/services/sessionExpiry'
 
@@ -13,7 +15,12 @@ export const OFFLINE_TOKEN = 'offline'
 const CONNECT_TIMEOUT_MS = 4_000
 const SLOW_TIMEOUT_MS = 25_000
 const WRITE_TIMEOUT_MS = 30_000
-const PROBE_PATH = '/public/server_settings'
+const PROBE_PATH = '/public/server-settings'
+
+// problem types of the v0.21 API (RFC 9457 `type`)
+const INVALID_TOKEN_PROBLEM = 'urn:endurain:error:invalid-token'
+const SESSION_ENDED_PROBLEM = 'urn:endurain:error:session-ended'
+const MFA_ENROLMENT_REQUIRED_PROBLEM = 'urn:endurain:error:mfa-enrolment-required'
 
 type ResponseType = 'json' | 'text' | 'blob' | 'void'
 
@@ -24,12 +31,17 @@ export interface ApiFetchOptions extends RequestInit {
   timeoutMs?: number
 }
 
-/** Same contract as upstream: non-2xx answers carry the HTTP status. */
+/** Same contract as upstream: non-2xx answers carry the HTTP status and the problem fields. */
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     statusText: string,
     readonly detail: unknown = null,
+    readonly type: string | null = null,
+    readonly requestId: string | null = null,
+    readonly errors: readonly Schemas['FieldError'][] = [],
+    readonly retryAfterSeconds: number | null = null,
+    readonly jobId: string | null = null,
   ) {
     super(
       typeof detail === 'string' && detail.length > 0
@@ -61,6 +73,18 @@ interface Exchange {
   statusText: string
   ok: boolean
   body: string | Blob
+  retryAfter: string | null
+}
+
+// device id received during a sign-in that is not finished yet
+let pendingDeviceId: string | null = null
+
+export function rememberDeviceId(deviceId: unknown): void {
+  if (typeof deviceId === 'string' && deviceId) pendingDeviceId = deviceId
+}
+
+export function knownDeviceId(): string | null {
+  return getSession()?.deviceId ?? pendingDeviceId
 }
 
 function buildHeaders(init: ApiFetchOptions, bearer: string | null): Headers {
@@ -77,6 +101,8 @@ function buildHeaders(init: ApiFetchOptions, bearer: string | null): Headers {
     headers.set('Content-Type', 'application/json')
   }
   if (bearer) headers.set('Authorization', `Bearer ${bearer}`)
+  const deviceId = getSession()?.deviceId ?? pendingDeviceId
+  if (deviceId) headers.set('X-Device-Id', deviceId)
   return headers
 }
 
@@ -109,7 +135,13 @@ async function exchange(
       signal: controller.signal,
     })
     const body = init.responseType === 'blob' ? await response.blob() : await response.text()
-    return { status: response.status, statusText: response.statusText, ok: response.ok, body }
+    return {
+      status: response.status,
+      statusText: response.statusText,
+      ok: response.ok,
+      body,
+      retryAfter: response.headers.get('Retry-After'),
+    }
   })()
 
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -136,19 +168,45 @@ async function exchange(
   }
 }
 
-function parseDetail(text: string): unknown {
-  if (!text) return null
-  try {
-    const parsed = JSON.parse(text) as { detail?: unknown }
-    return parsed.detail ?? parsed
-  } catch {
-    return text
-  }
+interface ProblemDocument {
+  type?: unknown
+  detail?: unknown
+  request_id?: unknown
+  errors?: unknown
+  job_id?: unknown
+}
+
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null) return null
+  const trimmed = value.trim()
+  const seconds = /^\d+$/.test(trimmed)
+    ? Number(trimmed)
+    : (Date.parse(trimmed) - Date.now()) / 1000
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
 }
 
 function toError(result: Exchange): HttpError {
   const text = typeof result.body === 'string' ? result.body : ''
-  return new HttpError(result.status, result.statusText, parseDetail(text))
+  const retryAfter = parseRetryAfter(result.retryAfter)
+  if (!text) return new HttpError(result.status, result.statusText, null, null, null, [], retryAfter)
+  let parsed: ProblemDocument
+  try {
+    parsed = JSON.parse(text) as ProblemDocument
+  } catch {
+    return new HttpError(result.status, result.statusText, text, null, null, [], retryAfter)
+  }
+  const error = new HttpError(
+    result.status,
+    result.statusText,
+    parsed.detail ?? parsed,
+    typeof parsed.type === 'string' ? parsed.type : null,
+    typeof parsed.request_id === 'string' ? parsed.request_id : null,
+    Array.isArray(parsed.errors) ? (parsed.errors as Schemas['FieldError'][]) : [],
+    retryAfter,
+    typeof parsed.job_id === 'string' ? parsed.job_id : null,
+  )
+  if (error.type === MFA_ENROLMENT_REQUIRED_PROBLEM) emitMfaEnrolmentRequired()
+  return error
 }
 
 // ---- reachability ---------------------------------------------------------
@@ -217,11 +275,12 @@ interface MobileTokens {
   session_id: string
   access_token: string
   refresh_token: string
+  device_id?: string | null
 }
 
 let refreshing: Promise<void> | null = null
 
-/** Trades the stored refresh token for fresh tokens. */
+/** Trades the stored refresh token for fresh tokens (mobile mode: it travels in the body). */
 export function refreshTokens(): Promise<void> {
   refreshing ??= (async () => {
     const stored = getSession()
@@ -230,13 +289,13 @@ export function refreshTokens(): Promise<void> {
     }
     const result = await exchange(
       '/auth/refresh',
-      { method: 'POST' },
-      stored.refreshToken,
+      { method: 'POST', body: JSON.stringify({ refresh_token: stored.refreshToken }) },
+      null,
       CONNECT_TIMEOUT_MS * 2,
     )
     if (!result.ok) {
       const error = toError(result)
-      if (result.status === 401) {
+      if (result.status === 401 || error.type === SESSION_ENDED_PROBLEM) {
         // the server no longer knows this session: sign in again
         await clearSession()
         clearAuthTokens()
@@ -249,8 +308,9 @@ export function refreshTokens(): Promise<void> {
       user: stored.user,
       refreshToken: tokens.refresh_token,
       sessionId: tokens.session_id,
+      deviceId: tokens.device_id ?? stored.deviceId ?? null,
     })
-    setAuthTokens(tokens.access_token, '')
+    setAuthTokens(tokens.access_token)
     setReachable(true)
   })().finally(() => {
     refreshing = null
@@ -269,6 +329,16 @@ async function currentBearer(init: ApiFetchOptions): Promise<string | null> {
 }
 
 // ---- requests -------------------------------------------------------------
+
+/** Only an expired or unknown access token is worth a refresh and a second try. */
+function isInvalidToken(result: Exchange): boolean {
+  if (typeof result.body !== 'string') return false
+  try {
+    return (JSON.parse(result.body) as ProblemDocument).type === INVALID_TOKEN_PROBLEM
+  } catch {
+    return false
+  }
+}
 
 /**
  * Sends a request with auth, one retry after a token refresh, and offline
@@ -290,6 +360,7 @@ export async function send(
   )
   const canRetry =
     result.status === 401 &&
+    isInvalidToken(result) &&
     !bearerOverride &&
     init.auth !== false &&
     init.retryOnUnauthorized !== false &&

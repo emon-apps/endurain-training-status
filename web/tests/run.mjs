@@ -117,7 +117,7 @@ try {
 
   await check('activity detail renders online', async () => {
     await text('Sortie du matin').click()
-    await page.waitForURL(/#\/activity\/103/, { timeout: 10_000 })
+    await page.waitForURL(/#\/activity\/0b7a0c1e-0000-4000-8000-000000000103/, { timeout: 10_000 })
     await page.locator('canvas').first().waitFor({ timeout: 15_000 })
     await sleep(800)
     await noSideScroll('activity')
@@ -143,7 +143,7 @@ try {
     const started = Date.now()
     for (;;) {
       const log = await mockLog()
-      const warmed = log.some((entry) => entry.path === '/activities_streams/activity_id/101/all')
+      const warmed = log.some((entry) => entry.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams')
       const busy = await page.getByTestId('prefetch-progress').count()
       if (warmed && busy === 0) break
       if (Date.now() - started > 60_000) throw new Error('prefetch did not reach activity 101')
@@ -163,7 +163,7 @@ try {
 
   await check('offline: an activity that was only prefetched opens', async () => {
     await text('Sortie longue').click()
-    await page.waitForURL(/#\/activity\/101/, { timeout: 5000 })
+    await page.waitForURL(/#\/activity\/0b7a0c1e-0000-4000-8000-000000000101/, { timeout: 5000 })
     await page.locator('canvas').first().waitFor({ timeout: 8000 })
     await sleep(800)
     await shot('07-activity-offline-light')
@@ -233,7 +233,7 @@ try {
     await pageRendered('training status dark')
     await shot('12-training-online-dark')
     await setMode('refuse')
-    await page.goto(`${BASE}/index.html#/activity/102`)
+    await page.goto(`${BASE}/index.html#/activity/0b7a0c1e-0000-4000-8000-000000000102`)
     await page.reload()
     await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
     await page.locator('canvas').first().waitFor({ timeout: 8000 })
@@ -248,7 +248,7 @@ try {
 
   await check('no sideways scroll at 360 px', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
-    for (const route of ['#/', '#/activity/103', '#/training-status/overview', '#/health/dashboard', '#/gears', '#/menu']) {
+    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', '#/training-status/overview', '#/health/dashboard', '#/gears', '#/menu']) {
       await page.goto(`${BASE}/index.html${route}`)
       await sleep(1200)
       await pageRendered(route)

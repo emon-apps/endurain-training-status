@@ -4,8 +4,9 @@ The page that runs inside the Capacitor webview. It is the upstream Endurain
 frontend (Vue 3, Vite, Tailwind, TanStack Query) with a thin mobile layer on top:
 
 - the server address is asked on first launch and kept on the phone;
-- login uses the backend's **mobile** mode (`X-Client-Type: mobile`): no cookie, no CSRF,
-  the refresh token is kept in Capacitor Preferences and sent as a Bearer token;
+- login uses the backend's **mobile** mode of Endurain v0.21 (`X-Client-Type: mobile`): PKCE
+  login, session exchange, no cookie; the refresh token is kept in Capacitor Preferences and
+  sent in the body of `/auth/refresh`;
 - every JSON `GET` is kept in IndexedDB and served from there first
   (stale-while-revalidate), so the app opens at once and works without the server;
 - a few simple edits made offline are queued and sent when the server is back;
@@ -23,32 +24,29 @@ npm run type-check   # vue-tsc
 ```
 
 `ENDURAIN_FRONTEND` points at the upstream frontend folder (the one holding `src/` and
-`package.json`). Default: `/home/pi/projects/endurain/frontend`.
+`package.json`). Default: `/home/pi/projects/endurain-next/frontend` (v0.21.0 plus the
+training-status feature). The layer follows the v0.21 API; it no longer builds against v0.19.
 
 ```sh
-ENDURAIN_FRONTEND=/home/pi/projects/endurain-next/frontend npm run build
+ENDURAIN_FRONTEND=/some/other/checkout/frontend npm run build
 ```
 
 On this machine node only exists in Docker; `scripts/dx.sh` wraps that
 (`scripts/dx.sh npm ci`, `scripts/dx.sh npm run build`). It mounts `web/` and the
 upstream frontend at their host paths and takes the shared build lock.
 
-> **`npm ci` has not been run yet.** On 2026-11-26 the npm registry kept timing out from
-> this machine, so `node_modules` was assembled by hand: the upstream frontend's installed
-> modules (Docker volume `endurain_fe_modules`) plus `npm install --offline` for Capacitor
-> and idb-keyval out of the cache in `/tmp/claude-1000/npm-cache`. `package-lock.json` is
-> upstream's lock file rewritten by that install. `npm ci` deletes `node_modules` first: with
-> a registry that does not answer it leaves nothing to build with. Until it has passed once,
-> prefer `npm run build` on the existing tree (or `../build-apk.sh --skip-web` with the
-> existing `dist/`). To rebuild the tree without the registry:
+> **`npm ci` has not been run yet.** `node_modules` was assembled by hand both times: the
+> upstream frontend's installed modules (Docker volume `endurain_fe_modules_next` for v0.21)
+> plus `npm install --prefer-offline` for Capacitor and idb-keyval. `package-lock.json` is
+> upstream's lock file rewritten by that install. `npm ci` deletes `node_modules` first, so
+> with a registry that does not answer it leaves nothing to build with. To rebuild the tree
+> without the registry:
 >
 > ```sh
-> docker run --rm -v endurain_fe_modules:/src:ro -v "$PWD:/web" node:24-slim \
+> docker run --rm -v endurain_fe_modules_next:/src:ro -v "$PWD:/web" node:24-slim \
 >   sh -c 'mkdir -p /web/node_modules && cp -a /src/. /web/node_modules/ && chown -R 1000:1000 /web/node_modules'
 > scripts/dx.sh npm install --offline --no-audit --no-fund
 > ```
->
-> A copy of the working tree was also left in `/tmp/claude-1000/endurain-android-web-node_modules.tar`.
 
 `.npmrc` sets `legacy-peer-deps=true`: npm 11 refused the Capacitor peer ranges while the
 registry was unreachable. It can probably go once `npm install` runs with a healthy network.
@@ -56,7 +54,7 @@ registry was unreachable. It can probably go once `npm install` runs with a heal
 ### How upstream is consumed
 
 `scripts/sync-upstream.mjs` runs before `build`, `dev` and `type-check`. It mirrors
-`$ENDURAIN_FRONTEND/src`, `public/` and `env.d.ts` into `web/upstream/` (wiped each time,
+`$ENDURAIN_FRONTEND/src`, `public/`, `env.d.ts` and `package.json` into `web/upstream/` (wiped each time,
 git-ignored, never edited) and writes `upstream/UPSTREAM.json` (path, version, commit when
 visible). The mirror exists only so that upstream files resolve their npm packages from
 `web/node_modules`; nothing of upstream is committed here. The script also warns when
@@ -91,12 +89,27 @@ Upstream code the layer calls by name (type-check catches a rename):
 `authTokens`, `runtime`, `sessionExpiry`, the auth store, `useToasts`, `useTheme`, the i18n
 module, `plugins/vueQuery`, and the service functions listed in `src/offline/prefetch.ts`.
 
-Assumptions about the backend, all in `src/overrides/http.ts` and `src/offline/net.ts`:
-`/auth/login`, `/auth/mfa/verify`, `/auth/refresh`, `/auth/logout` and their mobile
-behaviour, and `/public/server_settings` as the "is the server there" probe.
+Assumptions about the backend (v0.21 mobile mode), all in `src/overrides/http.ts` and
+`src/offline/net.ts`:
 
-Offline edits are an allow-list in `src/offline/outbox.ts` (fatigue rating, activity edit,
-new weight entry). Each rule mirrors one upstream service call and its cached answers.
+- `POST /auth/login` (form) must carry `code_challenge` + `code_challenge_method=S256`; it
+  answers `next_step: "exchange" | "mfa" | "password_change"`;
+- `POST /auth/sessions/{session_id}/tokens` with `{code_verifier}` gives the tokens
+  (`next_step: "tokens"`, `refresh_token` in the body); the layer strips the refresh token
+  before upstream sees the answer, because upstream only accepts a web token answer;
+- `/auth/mfa/verify` and `/auth/password-change` go through the same path (an `exchange`
+  answer is traded with the verifier kept from the login);
+- `POST /auth/refresh` and `POST /auth/logout` take `{refresh_token}` in the body;
+- errors are problem documents: `urn:endurain:error:invalid-token` triggers one refresh and
+  a retry, `...:session-ended` (or a 401 on refresh) ends the session,
+  `...:mfa-enrolment-required` opens upstream's enrolment page;
+- the `device_id` the server returns is kept and sent back as `X-Device-Id`;
+- `/public/server-settings` is the "is the server there" probe.
+
+Offline edits are an allow-list in `src/offline/outbox.ts`: fatigue rating
+(`PUT /training_status/fatigue`), activity edit (`PATCH /activities/{id}`, queued with its
+`If-Match` version, so the server refuses it if the activity changed meanwhile) and a new
+weight entry (`POST /health/weight`). Each rule mirrors one upstream service call and its cached answers.
 
 ## How it behaves
 
@@ -104,7 +117,7 @@ new weight entry). Each rule mirrors one upstream service call and its cached an
   reachable, it is refreshed in the background, and the page re-reads its data when the
   answer changed. Unknown data is asked directly (4 s to connect, 25 s once the server is
   known to be there). After a write, shown data is re-asked before being served.
-- **Reachability.** A small public request (`/public/server_settings`, 4 s) decides. It runs
+- **Reachability.** A small public request (`/public/server-settings`, 4 s) decides. It runs
   at start, on network change, on app resume, every 20 s while away, and on manual refresh.
 - **Writes.** Online: sent as usual. Offline: allow-listed edits go to the outbox and are
   shown optimistically; everything else fails with a "needs the server" toast. Pages that
@@ -154,3 +167,13 @@ scripts/e2e.sh          # screenshots land in web/screenshots/ (git-ignored)
 `node_modules` that has it (`PLAYWRIGHT_MODULES`). The training-status page is fed from
 `TRAINING_STATUS_FIXTURE` (a real payload outside this repo), which is why the screenshots
 are not committed.
+
+`tests/real.mjs` runs the same kind of flow against a real backend, reached through the
+mock server in proxy mode (so the "server away" switch still works):
+
+```sh
+E2E_SCRIPT=tests/real.mjs BACKEND=http://<container>:8080 E2E_NETWORK=<docker network> \
+  E2E_USER=<user> E2E_PASSWORD=<password> scripts/e2e.sh
+```
+
+Use a throwaway backend for this, never a live instance: the test signs in and out.

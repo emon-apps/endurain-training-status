@@ -23,7 +23,7 @@ async function ask(url: string): Promise<'ok' | 'unreachable' | 'notEndurain'> {
   const timer = setTimeout(() => controller.abort(), 6000)
   try {
     const response = await Promise.race([
-      fetch(`${url}/api/v1/public/server_settings`, {
+      fetch(`${url}/api/v1/public/server-settings`, {
         headers: { Accept: 'application/json', 'X-Client-Type': 'mobile' },
         credentials: 'omit',
         signal: controller.signal,

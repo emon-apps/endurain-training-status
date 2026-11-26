@@ -27,6 +27,8 @@ cpSync(join(source, 'public'), join(target, 'public'), {
   filter: (path) => !/(env\.js|site\.webmanifest)$/.test(path),
 })
 cpSync(join(source, 'env.d.ts'), join(target, 'env.d.ts'))
+// upstream reads its own version from ../../package.json
+cpSync(join(source, 'package.json'), join(target, 'package.json'))
 
 const upstreamPkg = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
 const ownPkg = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8'))
