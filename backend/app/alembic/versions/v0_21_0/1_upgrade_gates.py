@@ -32,7 +32,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c5cfe02a11c2"
-down_revision: str | None = "d54bdd779392"
+down_revision: str | None = "8a1c4e7b2d90"  # after the training status join
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

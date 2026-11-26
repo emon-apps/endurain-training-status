@@ -33,12 +33,13 @@ def test_revision_graph_has_exactly_one_head(script_directory: ScriptDirectory) 
 
 
 def test_the_head_is_revision_95() -> None:
-    assert alembic_chain.script_directory().get_heads() == ["e95a7c1d4b36"]
+    assert alembic_chain.script_directory().get_heads() == ["b3f6d1a9c247"]
 
 
 def test_the_v0_21_chain_starts_from_the_v0_20_head() -> None:
     script = alembic_chain.script_directory()
-    assert script.get_revision("c5cfe02a11c2").down_revision == alembic_chain.V0_20_HEAD
+    assert script.get_revision("c5cfe02a11c2").down_revision == "8a1c4e7b2d90"
+    assert alembic_chain.V0_20_HEAD in script.get_revision("8a1c4e7b2d90").down_revision
 
 
 def test_every_down_revision_resolves(script_directory: ScriptDirectory) -> None:
