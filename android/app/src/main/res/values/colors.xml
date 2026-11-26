@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#1D9E75</color>
+    <color name="colorPrimaryDark">#178060</color>
+    <color name="colorAccent">#1D9E75</color>
+    <color name="splashBackground">#1D9E75</color>
+    <!-- same as the page's top bar in each theme -->
+    <color name="systemBar">#FFFFFF</color>
+    <bool name="lightSystemBars">true</bool>
+</resources>

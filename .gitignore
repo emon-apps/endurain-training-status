@@ -1,0 +1,19 @@
+node_modules/
+dist/
+web/dist/
+web/node_modules/
+
+# signing material never belongs here (it lives in ~/.config/endurain-android)
+*.jks
+*.keystore
+*.p12
+*.pass
+keystore.properties
+local.properties
+
+.gradle/
+.idea/
+*.iml
+.DS_Store
+*.log
+emulator-out/
