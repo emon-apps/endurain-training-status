@@ -19,9 +19,17 @@ MAX_STEEP_SHARE = 0.5
 def best_efforts(
     track: Track, quality: Quality, hr: np.ndarray | None = None
 ) -> tuple[dict[int, float], dict[int, float]]:
-    """
-    Highest mean grade-adjusted speed (m/s) held for each duration, and the mean heart rate over that stretch
-    when it was recorded. Pauses count as standing still.
+    """Highest mean grade-adjusted speed (m/s) held for each duration, and the mean heart rate over it.
+
+    Pauses count as standing still. A duration gets a heart rate only when it was recorded over that stretch.
+
+    Args:
+        track: The recording.
+        quality: Validity of each second of the recording.
+        hr: Heart rate per second with short gaps filled, or None to leave heart rate out.
+
+    Returns:
+        The best speed for each duration in seconds, and the mean heart rate over each of those efforts.
     """
     if not track.is_run:
         return {}, {}

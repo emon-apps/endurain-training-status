@@ -1,6 +1,9 @@
+"""Tables of the training status: analysed activities, settings, fatigue ratings, pauses and the week plan."""
+
 import uuid
 from datetime import date as date_type
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -69,7 +72,9 @@ class TrainingStatusActivity(Base):
     track_lock_id: Mapped[uuid.UUID | None] = mapped_column(
         nullable=True, comment="Track lock the analysis read, if any"
     )
-    details: Mapped[dict | None] = mapped_column(JSON, nullable=True, comment="Flags, best efforts and steady blocks")
+    details: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True, comment="Flags, best efforts and steady blocks"
+    )
 
 
 class TrainingStatusSettings(Base):

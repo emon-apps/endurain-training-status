@@ -23,6 +23,8 @@ TURN_ANGLE_DEG = 120
 
 @dataclass
 class Quality:
+    """Which seconds of a recording have usable heart rate, speed and gradient, and why the others do not."""
+
     hr_ok: np.ndarray
     speed_ok: np.ndarray
     moving: np.ndarray
@@ -32,22 +34,33 @@ class Quality:
     # False where the altitude is suspect: the speed stands, its gradient correction does not.
     grade_ok: np.ndarray | None = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """Take every gradient as usable when no altitude check was given."""
         if self.grade_ok is None:
             self.grade_ok = np.ones(len(self.moving), dtype=bool)
 
     @property
     def hr_score(self) -> float:
+        """Share of the moving seconds with usable heart rate."""
         base = self.moving.sum()
         return float((self.hr_ok & self.moving).sum() / base) if base else 0.0
 
     @property
     def speed_score(self) -> float:
+        """Share of the moving seconds with usable speed."""
         base = self.moving.sum()
         return float((self.speed_ok & self.moving).sum() / base) if base else 0.0
 
 
 def moving_mask(track: Track) -> np.ndarray:
+    """Seconds recorded while moving, from speed, or from cadence on foot.
+
+    Args:
+        track: The recording.
+
+    Returns:
+        True for each moving second.
+    """
     if track.is_foot:
         with np.errstate(invalid="ignore"):
             return track.recorded & ((track.speed > 0.4) | (track.cad > 60))
@@ -58,6 +71,16 @@ def moving_mask(track: Track) -> np.ndarray:
 
 
 def check_hr(track: Track, hr_max: float, moving: np.ndarray) -> tuple[np.ndarray, dict[str, int]]:
+    """Seconds with a believable heart rate, and how many seconds each check set aside.
+
+    Args:
+        track: The recording.
+        hr_max: Maximum heart rate of the athlete.
+        moving: Moving seconds.
+
+    Returns:
+        The usable seconds and the count of each check that fired.
+    """
     hr = track.hr
     present = ~np.isnan(hr)
     flags: dict[str, np.ndarray] = {}
@@ -123,6 +146,15 @@ def start_spike(hr: np.ndarray, speed: np.ndarray, moving: np.ndarray) -> np.nda
 
 
 def check_speed(track: Track, moving: np.ndarray) -> tuple[np.ndarray, dict[str, int], int]:
+    """Seconds with a believable speed, how many seconds each check set aside, and the number of sharp turns.
+
+    Args:
+        track: The recording.
+        moving: Moving seconds.
+
+    Returns:
+        The usable seconds, the count of each check that fired, and the sharp turns.
+    """
     speed = track.speed
     present = ~np.isnan(speed)
     flags: dict[str, np.ndarray] = {}
@@ -190,6 +222,15 @@ def stride_outliers(track: Track, moving: np.ndarray) -> np.ndarray:
 
 
 def sharp_turns(track: Track, lag: int = 6) -> np.ndarray:
+    """Seconds where the path turns back by more than TURN_ANGLE_DEG, comparing positions lag seconds apart.
+
+    Args:
+        track: The recording.
+        lag: Seconds between the positions compared.
+
+    Returns:
+        True for each second of a sharp turn.
+    """
     out = np.zeros(track.n, dtype=bool)
     if track.n <= 2 * lag:
         return out
@@ -207,6 +248,15 @@ def sharp_turns(track: Track, lag: int = 6) -> np.ndarray:
 
 
 def assess(track: Track, hr_max: float) -> Quality:
+    """Run every check on a recording.
+
+    Args:
+        track: The recording.
+        hr_max: Maximum heart rate of the athlete.
+
+    Returns:
+        The validity of each second.
+    """
     moving = moving_mask(track)
     hr_ok, hr_flags = check_hr(track, hr_max, moving)
     speed_ok, speed_flags, turns = check_speed(track, moving)

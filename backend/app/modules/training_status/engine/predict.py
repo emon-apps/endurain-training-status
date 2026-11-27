@@ -7,6 +7,7 @@ only count as evidence that the athlete is at least that good. What is known abo
 for each side: an effort that was not all-out says nothing about how much faster the athlete could be.
 """
 
+import uuid
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -69,16 +70,37 @@ UNREADY_SD = 0.05
 # Fading out of the last weeks of the window the weekly distance is averaged over. Judgement.
 VOLUME_DAYS = (42.0, 70.0)
 
+
 def endurance_ratio(duration_s: float, gamma: float) -> float:
     """Sustainable speed at this duration relative to the one-hour speed."""
     return (1 - gamma * np.log(duration_s / 360.0)) / (1 - gamma * np.log(REFERENCE_S / 360.0))
 
 
 def implied_level(speed: float, duration_s: float, gamma: float) -> float:
+    """Level, the log of the one-hour speed, that a speed held for this duration shows.
+
+    Args:
+        speed: Flat-equivalent speed, m/s.
+        duration_s: Seconds it was held.
+        gamma: Endurance coefficient.
+
+    Returns:
+        The level.
+    """
     return float(np.log(speed / endurance_ratio(duration_s, gamma)))
 
 
 def race_time(level: float, distance_m: float, gamma: float) -> float:
+    """Seconds the athlete at this level would take over a distance.
+
+    Args:
+        level: Log of the one-hour speed.
+        distance_m: Metres.
+        gamma: Endurance coefficient.
+
+    Returns:
+        The time, in seconds.
+    """
     speed_1h = np.exp(level)
     duration = distance_m / speed_1h
     for _ in range(50):
@@ -87,6 +109,16 @@ def race_time(level: float, distance_m: float, gamma: float) -> float:
 
 
 def ramp(value: float, low: float, high: float) -> float:
+    """Share of the way from low to high, held between 0 and 1; NaN stays NaN.
+
+    Args:
+        value: Value placed.
+        low: Where the share is 0.
+        high: Where the share is 1.
+
+    Returns:
+        The share.
+    """
     x = float((value - low) / (high - low))
     if x != x:
         return x
@@ -115,12 +147,14 @@ def official_distance(distance_m: float) -> float:
 
 @dataclass
 class Effort:
+    """Speeds held over some durations on one day, from a race or a training run."""
+
     day: int
     points: list[tuple[float, float]]  # (duration in s, flat-equivalent speed in m/s)
     race: bool = False
     confirmed: bool = False  # marked as a race by the athlete
     flat: bool = True
-    activity_id: int | None = None
+    activity_id: uuid.UUID | None = None
     maximal: set[float] = field(default_factory=set)  # durations whose heart rate shows an all-out effort
 
     def best(self, gamma: float) -> tuple[float, float, float] | None:
@@ -129,12 +163,22 @@ class Effort:
         return max(levels) if levels else None
 
     def level(self, gamma: float) -> float | None:
+        """Level shown by the point that says most about the athlete, None without a long enough one.
+
+        Args:
+            gamma: Endurance coefficient.
+
+        Returns:
+            The level, or None.
+        """
         best = self.best(gamma)
         return best[0] if best else None
 
 
 @dataclass
 class DayLevel:
+    """The level on one day, how far it is known on each side, and what it rests on."""
+
     day: int
     level: float
     sd: float  # how much better the athlete may be
@@ -145,13 +189,16 @@ class DayLevel:
     aged: float = 0.0  # variance the slow side gained since the first day
     slow_duration: float | None = None  # duration of the effort the slow side rests on
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
+        """Make the slow side as wide as the fast side when it is not given."""
         if self.sd_slow is None:
             self.sd_slow = self.sd
 
 
 @dataclass
 class LevelHistory:
+    """The level of each day, with the endurance coefficient it was computed with."""
+
     gamma: float
     gamma_personal: bool
     days: list[DayLevel] = field(default_factory=list)
@@ -166,11 +213,22 @@ def run_filter(
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
 ) -> list[DayLevel]:
-    """
-    chronic_load, daily_load: usual and daily training load for each day from first_day to last_day. The level
-    holds as long as training goes on. It only falls after some ten days of near rest, or slowly after six weeks
-    well below the load it rests on; in between, a lower load widens the slow side of the range and holds the
-    fast side at the level of the last showing.
+    """Level of each day from first_day to last_day, from the efforts and the training load.
+
+    The level holds as long as training goes on. It only falls after some ten days of near rest, or slowly
+    after six weeks well below the load it rests on; in between, a lower load widens the slow side of the range
+    and holds the fast side at the level of the last showing.
+
+    Args:
+        efforts: Races and training efforts.
+        gamma: Endurance coefficient.
+        first_day: First day, as a date ordinal.
+        last_day: Last day, as a date ordinal.
+        chronic_load: Usual training load of each day, or None to leave detraining out.
+        daily_load: Training load of each day.
+
+    Returns:
+        The level of each day.
     """
     by_day: dict[int, list[Effort]] = {}
     for effort in efforts:
@@ -284,10 +342,16 @@ def run_filter(
 
 
 def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float]:
-    """
-    Endurance coefficient from pairs of races of clearly different durations, pulled towards the population
-    value, with its standard deviation. Only flat races the athlete confirmed are used: a detected race may not
-    have been all-out, and a hilly one is slow for reasons that have nothing to do with endurance.
+    """Endurance coefficient from pairs of races of clearly different durations, pulled towards the population value.
+
+    Only flat races the athlete confirmed are used: a detected race may not have been all-out, and a hilly one
+    is slow for reasons that have nothing to do with endurance.
+
+    Args:
+        efforts: Races and training efforts.
+
+    Returns:
+        The coefficient, whether races moved it, and its standard deviation.
     """
     races = sorted((e for e in efforts if e.race and e.confirmed and e.flat and e.points), key=lambda e: e.day)
     mean, sd = GAMMA_PRIOR
@@ -323,6 +387,18 @@ def track_level(
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
 ) -> LevelHistory:
+    """Level of each day from first_day to last_day, with the endurance coefficient of all the races.
+
+    Args:
+        efforts: Races and training efforts.
+        first_day: First day, as a date ordinal.
+        last_day: Last day, as a date ordinal.
+        chronic_load: Usual training load of each day, or None to leave detraining out.
+        daily_load: Training load of each day.
+
+    Returns:
+        The levels and the coefficient.
+    """
     gamma, personal, gamma_sd = estimate_gamma(efforts)
     days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load)
     return LevelHistory(gamma, personal, days, gamma_sd)
@@ -335,8 +411,8 @@ def track_level_as_known(
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
 ) -> list[tuple[DayLevel, LevelHistory]]:
-    """
-    The level of each day as it stood that day, with the endurance coefficient the races run until then gave.
+    """The level of each day as it stood that day, with the endurance coefficient the races run until then gave.
+
     track_level reads the whole history with today's coefficient, which redraws the past after each race.
     """
     turns = sorted(
@@ -358,9 +434,9 @@ def track_level_as_known(
 
 
 def profile_sd(duration_s: float, reference_s: float, gamma: float, gamma_sd: float) -> float:
-    """
-    What the uncertainty on the endurance coefficient adds to a prediction, in log time: nothing at the
-    duration of the effort the level comes from, more and more away from it.
+    """What the uncertainty on the endurance coefficient adds to a prediction, in log time.
+
+    Nothing at the duration of the effort the level comes from, more and more away from it.
     """
     a, b = np.log(duration_s / 360.0), np.log(reference_s / 360.0)
     return float(abs(a / (1 - gamma * a) - b / (1 - gamma * b)) * gamma_sd)
@@ -392,11 +468,21 @@ def shown_range(seconds: float, low: float, high: float) -> tuple[float, float]:
 def proven_time(
     seconds: float, then: DayLevel, now: DayLevel, slack: float = 0.0, spread: float = 0.0, z: float = BAND_Z
 ) -> float:
-    """
-    Slowest time the athlete may be worth over a distance raced in `seconds`. On the day of the race it is that
-    very time: what was run cannot be out of reach. Over the next days the spread of race days comes back
-    around it, then detraining and drift may have cost something. slack, spread: what else may have been lost
-    since, as a share and as a standard deviation. z: width of the range it bounds.
+    """Slowest time the athlete may be worth over a distance raced in `seconds`.
+
+    On the day of the race it is that very time: what was run cannot be out of reach. Over the next days the
+    spread of race days comes back around it, then detraining and drift may have cost something.
+
+    Args:
+        seconds: Time of the race.
+        then: Level on the day of the race.
+        now: Level on the day the bound is for.
+        slack: What else may have been lost since, as a share.
+        spread: What else may have been lost since, as a standard deviation.
+        z: Width of the range it bounds.
+
+    Returns:
+        The slowest time, in seconds.
     """
     again = MODEL_SD**2 * ramp(now.day - then.day, 0, RACE_MEMORY_DAYS)
     variance = again + now.aged - then.aged + spread**2
@@ -404,6 +490,15 @@ def proven_time(
 
 
 def reference_duration(day_level: DayLevel, gamma: float) -> float:
+    """Duration of the effort the level rests on, one hour without one.
+
+    Args:
+        day_level: Level of the day.
+        gamma: Endurance coefficient.
+
+    Returns:
+        The duration, in seconds.
+    """
     best = day_level.evidence.best(gamma) if day_level.evidence else None
     return best[1] if best else REFERENCE_S
 
@@ -425,6 +520,8 @@ def race_prediction(day_level: DayLevel, name: str, history: LevelHistory) -> tu
 
 @dataclass
 class MarathonEstimate:
+    """Predicted marathon time and range, with how far the training supports the distance."""
+
     seconds: float
     low: float
     high: float
@@ -436,9 +533,16 @@ class MarathonEstimate:
 
 
 def marathon(day_level: DayLevel, history: LevelHistory, weekly_km: float, long_run: float) -> MarathonEstimate:
-    """
-    The athlete's own curve, slowed by what the training lacks for the distance. weekly_km, long_run: what
-    weekly_volume and long_run_support make of the recent runs.
+    """The athlete's own curve, slowed by what the training lacks for the distance.
+
+    Args:
+        day_level: Level of the day.
+        history: Endurance coefficient and its spread.
+        weekly_km: What weekly_volume makes of the recent runs.
+        long_run: What long_run_support makes of the recent runs.
+
+    Returns:
+        The estimate.
     """
     own = race_time(day_level.level, RACE_DISTANCES["marathon"], history.gamma)
     readiness = min(ramp(weekly_km, *READY_WEEKLY_KM), long_run)

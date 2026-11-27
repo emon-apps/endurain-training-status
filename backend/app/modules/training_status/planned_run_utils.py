@@ -1,6 +1,7 @@
 """Turn the day's suggestion into the steps of a run a watch can guide."""
 
 from datetime import date
+from typing import Any
 
 import modules.training_status.contracts as ts_contracts
 
@@ -13,7 +14,7 @@ def _clock(seconds: float) -> str:
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def _paces(session: dict) -> tuple[float | None, float | None]:
+def _paces(session: dict[str, Any]) -> tuple[float | None, float | None]:
     slow, fast = session["pace_slow"], session["pace_fast"]
     if slow is None or fast is None:
         return None, None
@@ -22,7 +23,7 @@ def _paces(session: dict) -> tuple[float | None, float | None]:
     return round(slow), round(fast)
 
 
-def _quality(day: date, session: dict) -> ts_contracts.PlannedRun:
+def _quality(day: date, session: dict[str, Any]) -> ts_contracts.PlannedRun:
     slow, fast = _paces(session)
     rep = ts_contracts.PlannedStep(kind="interval", seconds=session["rep_seconds"], pace_slow=slow, pace_fast=fast)
     steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
@@ -40,7 +41,7 @@ def _quality(day: date, session: dict) -> ts_contracts.PlannedRun:
     return ts_contracts.PlannedRun(day=day, kind="quality", name=name, steps=steps)
 
 
-def planned_run(suggestion: dict) -> ts_contracts.PlannedRun | None:
+def planned_run(suggestion: dict[str, Any]) -> ts_contracts.PlannedRun | None:
     """Build the run suggested for the suggestion's own day.
 
     The recovery after the last repetition of a repeat is not run.

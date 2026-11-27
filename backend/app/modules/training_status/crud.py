@@ -7,6 +7,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import core.database as core_database
 import core.etag as core_etag
 import core.exceptions as core_exceptions
 import modules.training_status.models as ts_models
@@ -157,7 +158,7 @@ def save_session_days(
 
 
 def _move_read(row: ts_models.TrainingStatusMove) -> ts_schema.Move:
-    return ts_schema.Move(id=row.id, role=row.role, day=row.day)
+    return ts_schema.Move.model_validate(row)
 
 
 def get_moves(user_id: uuid.UUID, week_start: date, db: Session) -> list[ts_schema.Move]:
@@ -179,7 +180,9 @@ def get_moves(user_id: uuid.UUID, week_start: date, db: Session) -> list[ts_sche
     return [_move_read(row) for row in rows]
 
 
-def replace_move(user_id: uuid.UUID, week_start: date, role: str, day: date, db: Session) -> ts_schema.Move:
+def replace_move(
+    user_id: uuid.UUID, week_start: date, role: ts_schema.SessionRole, day: date, db: Session
+) -> ts_schema.Move:
     """Stage a move, in place of an earlier move of the same session that week.
 
     Args:
@@ -216,10 +219,11 @@ def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
     Returns:
         Whether the user had such a move.
     """
-    result = db.execute(
+    matched = core_database.rowcount(
+        db,
         delete(ts_models.TrainingStatusMove).where(
             ts_models.TrainingStatusMove.id == move_id, ts_models.TrainingStatusMove.user_id == user_id
-        )
+        ),
     )
     db.flush()
-    return bool(result.rowcount)
+    return bool(matched)

@@ -1,6 +1,7 @@
 """Everything worth keeping from one activity, in a form that does not depend on the athlete's settings."""
 
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -27,6 +28,8 @@ FAST_SPEED_CAP = 2.0
 
 @dataclass
 class ActivityAnalysis:
+    """What the engine keeps of one activity: totals, histograms, best efforts and data quality."""
+
     sport: str
     sub_sport: str
     hr_source: str
@@ -44,17 +47,32 @@ class ActivityAnalysis:
     fast_seconds: dict[int, int] = field(default_factory=dict)
     efforts: dict[int, float] = field(default_factory=dict)
     effort_hr: dict[int, float] = field(default_factory=dict)  # mean heart rate over each best effort
-    blocks: list[list[float]] = field(default_factory=list)  # elapsed min, speed, hr, temp
+    blocks: list[list[float | None]] = field(default_factory=list)  # elapsed min, speed, hr, temp
     hr_flags: dict[str, int] = field(default_factory=dict)
     speed_flags: dict[str, int] = field(default_factory=dict)
     sharp_turns: int = 0
     temperature: float | None = None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
+        """The analysis as a plain dictionary, ready to be stored.
+
+        Returns:
+            Every field by name.
+        """
         return asdict(self)
 
 
 def histogram(values: np.ndarray, low: int, high: int) -> dict[int, int]:
+    """Count of rounded values in each bin from low to high, NaN left out and empty bins dropped.
+
+    Args:
+        values: Values to count.
+        low: First bin; lower values count in it.
+        high: Bin after the last; higher values count in the last one.
+
+    Returns:
+        Number of values in each bin.
+    """
     values = values[~np.isnan(values)]
     if len(values) == 0:
         return {}
@@ -92,17 +110,25 @@ def held_speed(track: Track, q: quality.Quality) -> np.ndarray:
 
 
 def fast_range(critical_speed: float) -> tuple[float, float]:
+    """Speeds that count as fast running: above the 30-minute speed, up to the cap beyond which GPS is at fault.
+
+    Args:
+        critical_speed: The 30-minute speed, m/s.
+
+    Returns:
+        The lowest and highest fast speed, m/s.
+    """
     return critical_speed, FAST_SPEED_CAP * critical_speed
 
 
-def fast_bouts(track: Track, hr_max: float, critical_speed: float) -> list:
+def fast_bouts(track: Track, hr_max: float, critical_speed: float) -> list[dict[str, Any]]:
     """Each stretch run faster than the 30-minute speed."""
     q = quality.assess(track, hr_max)
     if not q.moving.any():
         return []
     held = held_speed(track, q)
     low, high = fast_range(critical_speed)
-    bouts = []
+    bouts: list[dict[str, Any]] = []
     for start, end in runs((held > low) & (held <= high)):
         speed = track.speed[start:end]
         bouts.append(
@@ -121,6 +147,15 @@ def fast_bouts(track: Track, hr_max: float, critical_speed: float) -> list:
 
 
 def analyse(track: Track, hr_max: float) -> ActivityAnalysis:
+    """Analyse one recording against the heart rate maximum used to judge its heart rate data.
+
+    Args:
+        track: The recording.
+        hr_max: Maximum heart rate of the athlete.
+
+    Returns:
+        The analysis.
+    """
     q = quality.assess(track, hr_max)
     recorded = track.recorded
     hr = fill_short_gaps(track.hr, q.hr_ok, recorded)
@@ -129,7 +164,7 @@ def analyse(track: Track, hr_max: float) -> ActivityAnalysis:
 
     gap_factor = 1.0
     gap_seconds: dict[int, int] = {}
-    blocks: list[list[float]] = []
+    blocks: list[list[float | None]] = []
     if track.is_run and has_distance:
         gap = hrspeed.gap_speed(track)
         usable = q.moving & q.speed_ok & q.grade_ok & ~np.isnan(gap)

@@ -1,12 +1,13 @@
 """Small NaN-aware signal helpers shared by the engine."""
 
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 
-def rolling(values: np.ndarray, window: int, func=np.nanmedian) -> np.ndarray:
+def rolling(values: np.ndarray, window: int, func: Callable[..., np.ndarray] = np.nanmedian) -> np.ndarray:
     """Centred rolling statistic, same length as the input."""
     if window <= 1 or len(values) == 0:
         return values.astype(float)
@@ -19,6 +20,15 @@ def rolling(values: np.ndarray, window: int, func=np.nanmedian) -> np.ndarray:
 
 
 def rolling_mean(values: np.ndarray, window: int) -> np.ndarray:
+    """Centred rolling mean, NaN ignored, same length as the input.
+
+    Args:
+        values: Samples, one per second.
+        window: Samples in the window.
+
+    Returns:
+        The mean around each sample.
+    """
     return rolling(values, window, np.nanmean)
 
 
@@ -31,6 +41,15 @@ def runs(mask: np.ndarray) -> list[tuple[int, int]]:
 
 
 def keep_long_runs(mask: np.ndarray, min_len: int) -> np.ndarray:
+    """Keep only the runs of True values at least min_len samples long.
+
+    Args:
+        mask: Samples to keep or drop.
+        min_len: Shortest run kept.
+
+    Returns:
+        The mask without its shorter runs.
+    """
     out = np.zeros_like(mask, dtype=bool)
     for start, end in runs(mask):
         if end - start >= min_len:
@@ -39,6 +58,16 @@ def keep_long_runs(mask: np.ndarray, min_len: int) -> np.ndarray:
 
 
 def dilate(mask: np.ndarray, before: int, after: int | None = None) -> np.ndarray:
+    """Widen each run of True values by some samples before it and after it (as many as before by default).
+
+    Args:
+        mask: Samples to widen.
+        before: Samples added before each run.
+        after: Samples added after each run, before when None.
+
+    Returns:
+        The widened mask.
+    """
     after = before if after is None else after
     out = mask.copy()
     for start, end in runs(mask):
@@ -47,9 +76,9 @@ def dilate(mask: np.ndarray, before: int, after: int | None = None) -> np.ndarra
 
 
 def sustained(values: np.ndarray, seconds: int, gap: int) -> np.ndarray:
-    """
-    Highest level each sample is part of holding for a number of seconds in a row, dips of up to gap seconds
-    forgiven. Values are positive, one per second, without NaN.
+    """Highest level each sample is part of holding for a number of seconds in a row.
+
+    Dips of up to gap seconds are forgiven. Values are positive, one per second, without NaN.
     """
     if len(values) == 0:
         return values.astype(float)
@@ -62,6 +91,14 @@ def sustained(values: np.ndarray, seconds: int, gap: int) -> np.ndarray:
 
 
 def mad_sigma(values: np.ndarray) -> float:
+    """Standard deviation estimated from the median absolute deviation, NaN ignored.
+
+    Args:
+        values: Samples.
+
+    Returns:
+        The estimate, NaN without any sample.
+    """
     values = values[~np.isnan(values)]
     if len(values) == 0:
         return float("nan")

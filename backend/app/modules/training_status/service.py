@@ -1,9 +1,13 @@
+"""Training status of a user: activity analysis, the cached status and the athlete's own plan."""
+
 import math
 import os
 import threading
 import uuid
 import zlib
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -81,13 +85,21 @@ SPIKE_DAYS = 30
 
 _running: set[uuid.UUID] = set()
 _lock = threading.Lock()
-_cache: dict[uuid.UUID, tuple[tuple, dict]] = {}
-_summaries: dict[uuid.UUID, dict[uuid.UUID, dict]] = {}
-_context: dict[uuid.UUID, dict] = {}
+_cache: dict[uuid.UUID, tuple[tuple[object, ...], dict[str, Any]]] = {}
+_summaries: dict[uuid.UUID, dict[uuid.UUID, dict[str, Any]]] = {}
+_context: dict[uuid.UUID, dict[str, Any]] = {}
 _building: dict[uuid.UUID, threading.Lock] = {}
 
 
 def hr_max_for(user: users_models.Users) -> tuple[float, str]:
+    """Return the maximum heart rate of a user and where it comes from.
+
+    Args:
+        user: The athlete.
+
+    Returns:
+        The heart rate, and ``profile``, ``age`` or ``default``.
+    """
     if user.max_heart_rate:
         return float(user.max_heart_rate), "profile"
     if user.birthdate:
@@ -98,7 +110,7 @@ def hr_max_for(user: users_models.Users) -> tuple[float, str]:
 
 def fit_index() -> dict[uuid.UUID, str]:
     """Original files kept by the importer, by activity id."""
-    index = {}
+    index: dict[uuid.UUID, str] = {}
     folder = core_config.FILES_PROCESSED_DIR
     if not os.path.isdir(folder):
         return index
@@ -114,6 +126,18 @@ def fit_index() -> dict[uuid.UUID, str]:
 
 
 def load_track(activity: activity_models.Activity, files: dict[uuid.UUID, str], db: Session) -> track.Track | None:
+    """Load the recording of an activity, from its original file or else from its stored streams.
+
+    A part run on an athletics track is laid on its lane.
+
+    Args:
+        activity: The activity.
+        files: Original files kept by the importer, by activity id.
+        db: Database session.
+
+    Returns:
+        The recording, or None when the activity has none.
+    """
     sport, sub_sport = SPORTS.get(activity.activity_type, ("other", "generic"))
     path = files.get(activity.id)
     loaded = None
@@ -172,6 +196,14 @@ def lay_track_part(loaded: track.Track, correction: activity_track_contracts.Tra
 
 
 def local_day(activity: activity_models.Activity) -> date:
+    """Return the day an activity started on, in its own time zone, or in UTC when that is unknown.
+
+    Args:
+        activity: The activity.
+
+    Returns:
+        The local day.
+    """
     try:
         zone = ZoneInfo(activity.timezone) if activity.timezone else UTC
     except Exception:
@@ -198,8 +230,15 @@ def empty_analysis(activity: activity_models.Activity) -> analysis.ActivityAnaly
     )
 
 
-def finite(value):
-    """Same structure with every NaN or infinite number replaced by None, which JSON columns accept."""
+def finite(value: Any) -> Any:
+    """Return the same structure with every NaN or infinite number replaced by None, which JSON columns accept.
+
+    Args:
+        value: A number, or dicts, lists and tuples of them.
+
+    Returns:
+        The structure, with tuples turned into lists.
+    """
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
@@ -210,6 +249,15 @@ def finite(value):
 
 
 def pending_ids(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
+    """Return the activities of a user that have no up to date analysis.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The activity ids, newest first.
+    """
     row = ts_models.TrainingStatusActivity
     # A failed analysis is tried again on a later day, a few times at most.
     midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
@@ -284,6 +332,15 @@ def store_analysis(
     failed: bool = False,
     track_lock_id: uuid.UUID | None = None,
 ) -> None:
+    """Stage the analysis of an activity, in place of an earlier one.
+
+    Args:
+        activity: The activity.
+        result: Its analysis.
+        db: Database session.
+        failed: Whether the analysis failed, which counts one more attempt.
+        track_lock_id: Track lock the analysis read, if any.
+    """
     row = db.execute(
         select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity.id)
     ).scalar_one_or_none()
@@ -322,11 +379,28 @@ def store_analysis(
     )
 
 
-def int_keys(mapping: dict | None) -> dict[int, float]:
+def int_keys[V](mapping: dict[str, V] | None) -> dict[int, V]:
+    """Return a mapping read from a JSON column with its keys back to integers.
+
+    Args:
+        mapping: The mapping, or None.
+
+    Returns:
+        The mapping, empty for None.
+    """
     return {int(k): v for k, v in (mapping or {}).items()}
 
 
 def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity], list[status.HealthDay]]:
+    """Load the analysed activities and the nights and fatigue ratings of a user.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The activities, and one health day per night or rating.
+    """
     rows = db.execute(
         select(
             ts_models.TrainingStatusActivity,
@@ -393,12 +467,21 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
 
 
 def pace(seconds: float, metres: float) -> float:
+    """Return the pace of a distance run in a time.
+
+    Args:
+        seconds: The time.
+        metres: The distance.
+
+    Returns:
+        Seconds per kilometre.
+    """
     return seconds / (metres / 1000.0)
 
 
-def notable_flags(a: status.Activity) -> list[dict]:
+def notable_flags(a: status.Activity) -> list[dict[str, str | int]]:
     """Data faults long enough to matter, the same list on every screen."""
-    out = []
+    out: list[dict[str, str | int]] = []
     for channel, flags in (("hr", a.hr_flags), ("speed", a.speed_flags)):
         for name, seconds in flags.items():
             if seconds >= FLAG_MIN_SECONDS.get(name, FLAG_MIN_SECONDS[channel]):
@@ -406,15 +489,24 @@ def notable_flags(a: status.Activity) -> list[dict]:
     return out
 
 
-def build_status(user_id: uuid.UUID, db: Session) -> dict:
-    user = db.get(users_models.Users, user_id)
+def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
+    """Compute the training status of a user and keep what the activity pages need.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The status, as ``TrainingStatus`` describes it.
+    """
+    user = db.get_one(users_models.Users, user_id)
     hr_max, hr_max_source = hr_max_for(user)
     total = db.scalar(
         select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
     )
     pending = len(pending_ids(user_id, db))
     activities, health = load_inputs(user_id, db)
-    out: dict = {
+    out: dict[str, Any] = {
         "generated_at": datetime.now(UTC).isoformat(),
         "activities_total": total,
         "activities_pending": pending,
@@ -624,11 +716,24 @@ def compute_status(
     paused: frozenset[date] = frozenset(),
     preferred: dict[str, int] | None = None,
     moves: dict[str, date] | None = None,
-) -> tuple[dict, dict[int, dict], dict]:
-    """Everything shown for one day from loaded inputs alone, without database or clock. Also returns the summary
-    of each activity and what the detail of one activity needs. history_step: days between two points of the
-    prediction and pace histories. paused: days of the declared pauses. preferred: weekday of each kind of
-    session the athlete prefers. moves: day each session was moved to this week.
+) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
+    """Compute everything shown for one day from loaded inputs alone, without database or clock.
+
+    Args:
+        activities: The analysed activities.
+        health: The nights and fatigue ratings.
+        hr_max: Maximum heart rate.
+        hr_max_source: Where the maximum heart rate comes from.
+        sex: ``female`` or ``male``.
+        today: The day shown.
+        easy_hr: Heart rate up to which talking stays easy, as the athlete gave it.
+        history_step: Days between two points of the prediction and pace histories.
+        paused: Days of the declared pauses.
+        preferred: Weekday of each kind of session the athlete prefers.
+        moves: Day each session was moved to this week.
+
+    Returns:
+        The status body, the summary of each activity by id, and what the detail of one activity needs.
     """
     comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused)
     comp.compute_loads()
@@ -670,7 +775,7 @@ def compute_status(
         estimate: predict.MarathonEstimate,
         levels: predict.LevelHistory = history,
         aging: predict.DayLevel | None = None,
-    ) -> dict:
+    ) -> dict[str, dict[str, float]]:
         """aging: the same day in the one reading of the whole history, to age a race time from its day to this one."""
         aging = aging or day_level
         out = {}
@@ -726,7 +831,7 @@ def compute_status(
         day_level, levels = known[ordinal - first_ordinal]
         day = date.fromordinal(ordinal)
         past = blend(day_level, levels, day)
-        entry: dict = {"day": day.isoformat(), "low": {}, "high": {}, "ran": ran.get(ordinal, {})}
+        entry: dict[str, Any] = {"day": day.isoformat(), "low": {}, "high": {}, "ran": ran.get(ordinal, {})}
         for name, race in predict_races(day_level, past, levels, history.days[ordinal - first_ordinal]).items():
             entry[name] = race["seconds"]
             entry["low"][name] = race["low"]
@@ -789,7 +894,7 @@ def compute_status(
 
     critical_speed = float(np.exp(current.level)) * predict.endurance_ratio(1800.0, history.gamma)
 
-    def describe(a: status.Activity) -> dict:
+    def describe(a: status.Activity) -> dict[str, Any]:
         part = comp.split(a, thresholds, critical_speed)
         return {
             "activity_id": a.activity_id,
@@ -849,7 +954,7 @@ def compute_status(
         )
 
     ordered = sorted(activities, key=status.day_order, reverse=True)
-    summaries = {a.activity_id: describe(a) for a in activities}
+    summaries: dict[uuid.UUID, dict[str, Any]] = {a.activity_id: describe(a) for a in activities}
     context = {
         "critical_speed": critical_speed,
         "hr_max": hr_max,
@@ -862,17 +967,18 @@ def compute_status(
     by_id = {a.activity_id: a for a in activities}
     reference = None
     evidence = current.evidence
-    if evidence and not evidence.race and evidence.activity_id in by_id:
-        _, seconds, speed = evidence.best(history.gamma)
+    best = evidence.best(history.gamma) if evidence and not evidence.race else None
+    if evidence and best is not None and evidence.activity_id is not None and evidence.activity_id in by_id:
+        _, seconds, speed = best
         reference = {
             **describe(by_id[evidence.activity_id]),
             "effort_seconds": seconds,
             "effort_pace": 1000.0 / speed,
         }
-    key_sessions = []
+    key_sessions: list[dict[str, Any]] = []
     for effort in sorted(level_efforts, key=lambda e: e.day, reverse=True):
         best = effort.best(history.gamma)
-        if effort.race or best is None or effort.activity_id not in by_id:
+        if effort.race or best is None or effort.activity_id is None or effort.activity_id not in by_id:
             continue
         if effort.day <= last_ordinal - status.KEY_SESSION_DAYS or len(key_sessions) == status.KEY_SESSION_MAX:
             break
@@ -998,7 +1104,16 @@ def refresh_all() -> None:
             logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
 
 
-def get_status(user_id: uuid.UUID, db: Session) -> dict:
+def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
+    """Return the training status of a user, built again only when its inputs changed.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The status, as ``TrainingStatus`` describes it.
+    """
     analysed = db.execute(
         select(func.count(), func.max(ts_models.TrainingStatusActivity.analysed_at)).where(
             ts_models.TrainingStatusActivity.user_id == user_id
@@ -1019,7 +1134,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict:
         .order_by(sleep_models.HealthSleep.date.desc())
         .limit(RECENT_NIGHTS)
     ).all()
-    nights = (nights, zlib.crc32(repr([tuple(night) for night in recent]).encode()))
+    sleep_key = (nights, zlib.crc32(repr([tuple(night) for night in recent]).encode()))
     ratings = db.scalar(
         select(func.count())
         .select_from(ts_models.TrainingStatusFatigue)
@@ -1032,14 +1147,14 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict:
             ts_models.TrainingStatusActivity.user_id == user_id, ts_models.TrainingStatusActivity.is_race.is_not(None)
         )
     )
-    user = db.get(users_models.Users, user_id)
+    user = db.get_one(users_models.Users, user_id)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
     plan = (
         ts_crud.get_session_days(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
     )
-    key = (tuple(analysed), nights, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
+    key = (tuple(analysed), sleep_key, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:
         building = _building.setdefault(user_id, threading.Lock())
     # The page and the scheduler may ask at the same time: build once, the other waits for it.
@@ -1053,10 +1168,15 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict:
 
 
 def invalidate(user_id: uuid.UUID) -> None:
+    """Drop the cached status of a user, so that the next read builds it again.
+
+    Args:
+        user_id: The athlete.
+    """
     _cache.pop(user_id, None)
 
 
-def search_runs(user_id: uuid.UUID, query: str, db: Session, limit: int = 20) -> list[dict]:
+def search_runs(user_id: uuid.UUID, query: str, db: Session, limit: int = 20) -> list[dict[str, Any]]:
     """Runs whose name or date matches, newest first, so that an old race can be found and marked."""
     get_status(user_id, db)
     needle = query.strip().lower()
@@ -1070,7 +1190,7 @@ def search_runs(user_id: uuid.UUID, query: str, db: Session, limit: int = 20) ->
     return sorted(runs, key=lambda s: s["day"], reverse=True)[:limit]
 
 
-def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict | None:
+def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:
     """What one activity contributed, with each stretch run faster than the 30-minute speed."""
     get_status(user_id, db)
     summary = _summaries.get(user_id, {}).get(activity_id)
@@ -1090,7 +1210,19 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
     return out
 
 
-def lap_flat_speeds(activity: activity_models.Activity, rows: list, db: Session) -> dict[str, float | None]:
+def lap_flat_speeds(
+    activity: activity_models.Activity, rows: Sequence[lap_models.ActivityLaps], db: Session
+) -> dict[str, float | None]:
+    """Return the flat-equivalent speed of each lap of an activity; a lap on a laid track part uses its distance.
+
+    Args:
+        activity: The activity.
+        rows: Its laps.
+        db: Database session.
+
+    Returns:
+        The speed of each lap by lap id, in metres per second, or None when unknown; empty without a recording.
+    """
     loaded = load_track(activity, fit_index(), db)
     if loaded is None:
         return {}
@@ -1120,7 +1252,7 @@ def track_overlaps(
     return start < last and end > first
 
 
-def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict | None:
+def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:
     """For a run the watch did not split into steps: the laps run fast for the level of that day."""
     get_status(user_id, db)
     activity = db.get(activity_models.Activity, activity_id)
@@ -1132,7 +1264,7 @@ def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict 
     ).scalar_one_or_none()
     if activity is None or row is None or activity.user_id != user_id:
         return None
-    out = {"fast_pace": None, "laps": []}
+    out: dict[str, Any] = {"fast_pace": None, "laps": []}
     level = _context.get(user_id, {}).get("levels", {}).get(row.day.toordinal())
     if row.sport != "running" or level is None:
         return out

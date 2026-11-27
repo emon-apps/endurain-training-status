@@ -4162,7 +4162,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Race Flag */
+        /**
+         * Set Race Flag
+         * @description Mark a run as a race or not, or let the engine decide with null.
+         */
         put: operations["set_race_flag"];
         post?: never;
         delete?: never;
@@ -4179,7 +4182,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Fatigue Rating */
+        /**
+         * Set Fatigue Rating
+         * @description Rate how tired the athlete felt on a day, or clear the rating with null.
+         */
         put: operations["set_fatigue_rating"];
         post?: never;
         delete?: never;
@@ -4306,7 +4312,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set Settings */
+        /**
+         * Set Settings
+         * @description Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy.
+         */
         put: operations["set_settings"];
         post?: never;
         delete?: never;
@@ -5036,7 +5045,15 @@ export interface components {
              */
             user_id: string;
         };
-        /** Accuracy */
+        /**
+         * Accuracy
+         * @description How well the eve's prediction matched each confirmed race.
+         *
+         *     Attributes:
+         *         races: Races compared.
+         *         mean_error: Mean absolute relative error; null without a race.
+         *         too_slow: Races run faster than predicted.
+         */
         Accuracy: {
             /** Mean Error */
             mean_error: number | null;
@@ -5121,7 +5138,15 @@ export interface components {
              */
             type: "activity";
         };
-        /** ActivityDetail */
+        /**
+         * ActivityDetail
+         * @description One activity with its stretches run faster than the 30-minute speed.
+         *
+         *     Attributes:
+         *         critical_pace: The 30-minute pace, seconds per kilometre.
+         *         fast_min_seconds: Shortest stretch counted, in seconds.
+         *         bouts: The stretches.
+         */
         ActivityDetail: {
             /** Activity Id */
             activity_id: string | number;
@@ -6049,7 +6074,35 @@ export interface components {
         ActivityStreamZones: {
             hr: components["schemas"]["HrZoneBreakdown"];
         };
-        /** ActivitySummary */
+        /**
+         * ActivitySummary
+         * @description One activity as the training status reads it.
+         *
+         *     Attributes:
+         *         activity_id: The activity.
+         *         day: Its local day.
+         *         name: Its name.
+         *         sport: Its sport.
+         *         sub_sport: Its sub sport.
+         *         minutes: Duration, in minutes.
+         *         distance: Distance, in metres.
+         *         ascent: Ascent, in metres.
+         *         load: Training load.
+         *         method: How the load was measured.
+         *         uncertainty: Relative uncertainty of the load.
+         *         hr_source: Where the heart rate comes from.
+         *         hr_score: Share of the heart rate recording that is usable, 0 to 1.
+         *         speed_score: Share of the speed recording that is usable, 0 to 1.
+         *         flags: Data faults long enough to matter.
+         *         hard: Whether it counts as a hard session.
+         *         race: Whether it counts as a race.
+         *         is_race: The athlete's race flag; null when the engine decides.
+         *         ignored: Whether it is kept out of the reference efforts.
+         *         low: Load below the easy heart rate.
+         *         high: Load above the easy heart rate.
+         *         fast_seconds: Seconds run faster than the 30-minute speed.
+         *         fast_metres: Metres gained on the 30-minute speed while faster than it.
+         */
         ActivitySummary: {
             /** Activity Id */
             activity_id: string | number;
@@ -6374,7 +6427,18 @@ export interface components {
          * @enum {string}
          */
         ApiKeyScope: "account" | "activities:read" | "activities:write" | "activities:upload" | "followers:read" | "followers:write" | "gears:read" | "gears:write" | "health:read" | "health:write" | "health-targets:read" | "health-targets:write" | "notifications:read" | "notifications:write" | "users:read";
-        /** Athlete */
+        /**
+         * Athlete
+         * @description Heart rate figures of the athlete.
+         *
+         *     Attributes:
+         *         hr_max: Maximum heart rate used.
+         *         hr_max_source: Where it comes from: the profile, the age or a default.
+         *         hr_max_observed: Highest heart rate held with a chest strap over two years; null when none.
+         *         hr_max_exceeded: Whether the observed maximum is above the one used.
+         *         hr_rest: Resting heart rate used.
+         *         hr_rest_measured: Whether the resting heart rate comes from recent nights rather than a default.
+         */
         Athlete: {
             /** Hr Max */
             hr_max: number;
@@ -6392,7 +6456,25 @@ export interface components {
             /** Hr Rest Measured */
             hr_rest_measured: boolean;
         };
-        /** Balance */
+        /**
+         * Balance
+         * @description Last weeks of endurance sports, described by intensity.
+         *
+         *     Attributes:
+         *         days: Days covered.
+         *         total: Load of the endurance sports.
+         *         other_share: Share of the load from other sports.
+         *         sessions: Runs by kind.
+         *         parts: Load split by intensity.
+         *         easy_hr: Easy heart rate used.
+         *         easy_hr_entered: Whether it is the athlete's own value.
+         *         easy_hr_given: Value the athlete gave, used only when plausible; null when none.
+         *         easy_hr_margin: Beats either way the shares' range is drawn with.
+         *         fast_min_seconds: Shortest stretch counted as fast, in seconds.
+         *         critical_pace: The 30-minute pace, seconds per kilometre; null without a level.
+         *         fast_full_pace: Pace from which fast work counts in full; null without a level.
+         *         verdict: Mostly easy, mixed or much sustained; null while the easy heart rate is a default.
+         */
         Balance: {
             /** Critical Pace */
             critical_pace: number | null;
@@ -6419,13 +6501,29 @@ export interface components {
             /** Verdict */
             verdict: ("mostly_easy" | "mixed" | "much_sustained") | null;
         };
-        /** BalanceParts */
+        /**
+         * BalanceParts
+         * @description The period's load split by intensity.
+         *
+         *     Attributes:
+         *         low: Load below the easy heart rate.
+         *         high: Load above the easy heart rate.
+         *         fast: Time run faster than the 30-minute speed.
+         */
         BalanceParts: {
             fast: components["schemas"]["FastWork"];
             high: components["schemas"]["BalanceShare"];
             low: components["schemas"]["BalanceShare"];
         };
-        /** BalanceSessions */
+        /**
+         * BalanceSessions
+         * @description Runs of the period by kind.
+         *
+         *     Attributes:
+         *         low: Mostly easy runs.
+         *         high: Runs with much sustained work.
+         *         anaerobic: Runs with enough work faster than the 30-minute speed.
+         */
         BalanceSessions: {
             /** Anaerobic */
             anaerobic: number;
@@ -6434,7 +6532,16 @@ export interface components {
             /** Low */
             low: number;
         };
-        /** BalanceShare */
+        /**
+         * BalanceShare
+         * @description Load on one side of the easy heart rate.
+         *
+         *     Attributes:
+         *         value: The load.
+         *         share: Its share of the total; null without load.
+         *         share_low: Lower end of the share while the easy heart rate is a default; null otherwise.
+         *         share_high: Upper end of the share while the easy heart rate is a default; null otherwise.
+         */
         BalanceShare: {
             /** Share */
             share: number | null;
@@ -6647,7 +6754,15 @@ export interface components {
             /** Num Records */
             num_records: number;
         };
-        /** DataFlag */
+        /**
+         * DataFlag
+         * @description A data fault of an activity, long enough to matter.
+         *
+         *     Attributes:
+         *         channel: The recording it affects.
+         *         name: The kind of fault.
+         *         seconds: Seconds affected.
+         */
         DataFlag: {
             /**
              * Channel
@@ -6703,7 +6818,13 @@ export interface components {
              */
             total_elevation_gain: number;
         };
-        /** EffortFlag */
+        /**
+         * EffortFlag
+         * @description Whether a run is kept out of the reference efforts.
+         *
+         *     Attributes:
+         *         ignored: True to keep the run out of the efforts that set the level.
+         */
         EffortFlag: {
             /**
              * Ignored
@@ -6711,7 +6832,14 @@ export interface components {
              */
             ignored: boolean;
         };
-        /** EffortFlagResult */
+        /**
+         * EffortFlagResult
+         * @description The effort flag of a run as saved.
+         *
+         *     Attributes:
+         *         activity_id: The run.
+         *         ignored: Whether the run is kept out of the reference efforts.
+         */
         EffortFlagResult: {
             /** Activity Id */
             activity_id: string | number;
@@ -6859,7 +6987,19 @@ export interface components {
          * @enum {string}
          */
         ExportFailure: "timed_out" | "processing_failed";
-        /** FastBout */
+        /**
+         * FastBout
+         * @description A stretch run faster than the 30-minute speed.
+         *
+         *     Attributes:
+         *         start: Recorded seconds before it.
+         *         seconds: Duration, in seconds.
+         *         mean_speed: Mean speed, in metres per second.
+         *         max_speed: Highest speed, in metres per second.
+         *         metres: Distance, in metres.
+         *         cadence: Mean cadence; null without a cadence recording.
+         *         max_hr: Highest heart rate; null without a heart rate recording.
+         */
         FastBout: {
             /** Cadence */
             cadence: number | null;
@@ -6876,7 +7016,16 @@ export interface components {
             /** Start */
             start: number;
         };
-        /** FastWork */
+        /**
+         * FastWork
+         * @description Time run faster than the 30-minute speed.
+         *
+         *     Attributes:
+         *         minutes: Minutes, weighted by how much faster; null without a level.
+         *         usual_minutes: The same over a usual period before; null while the history is shorter.
+         *         plain_minutes: Minutes, not weighted; null without a level.
+         *         usual_weeks: Weeks the usual figure covers; null without it.
+         */
         FastWork: {
             /** Minutes */
             minutes: number | null;
@@ -6916,7 +7065,16 @@ export interface components {
          * @enum {string}
          */
         FastingType: "16:8" | "18:6" | "20:4" | "OMAD" | "24h" | "36h" | "48h" | "72h" | "custom";
-        /** FatigueMarker */
+        /**
+         * FatigueMarker
+         * @description Fatigue the athlete reported lately.
+         *
+         *     Attributes:
+         *         recent: Mean rating of the last days.
+         *         today: Today's rating; null when not rated.
+         *         days: Days rated.
+         *         high: Whether fatigue counts as high.
+         */
         FatigueMarker: {
             /** Days */
             days: number;
@@ -6927,7 +7085,14 @@ export interface components {
             /** Today */
             today: number | null;
         };
-        /** FatigueRating */
+        /**
+         * FatigueRating
+         * @description How tired the athlete felt on a day.
+         *
+         *     Attributes:
+         *         date: Day rated.
+         *         rating: 1 (fresh) to 5 (exhausted); null clears the rating.
+         */
         FatigueRating: {
             /**
              * Date
@@ -6967,7 +7132,18 @@ export interface components {
             /** Type */
             type: string;
         };
-        /** Fitness */
+        /**
+         * Fitness
+         * @description Sustained paces and the easy-running index.
+         *
+         *     Attributes:
+         *         thresholds: Pace held for 30 and for 60 minutes.
+         *         threshold_history: Sustained paces of past days.
+         *         fraction: Share of heart rate reserve the index is read at.
+         *         index_hr: Heart rate the index is read at.
+         *         verdict: The level in words.
+         *         index: Easy-running pace index, week by week.
+         */
         Fitness: {
             /** Fraction */
             fraction: number;
@@ -9993,7 +10169,18 @@ export interface components {
             zone_4: components["schemas"]["HrZone"];
             zone_5: components["schemas"]["HrZone"];
         };
-        /** HrvMarker */
+        /**
+         * HrvMarker
+         * @description Heart rate variability of the last week against its usual range.
+         *
+         *     Attributes:
+         *         recent: Mean logarithm of the last nights' HRV.
+         *         low: Lower end of the usual range; null while the history is shorter.
+         *         high: Upper end of the usual range; null while the history is shorter.
+         *         below: Whether it is below the usual range.
+         *         above: Whether it is above the usual range.
+         *         nights: Nights measured.
+         */
         HrvMarker: {
             /** Above */
             above: boolean;
@@ -10643,7 +10830,17 @@ export interface components {
          * @enum {string}
          */
         ImportFailure: "invalid_file" | "too_large" | "too_many_activities" | "timed_out" | "wrong_account" | "older_version" | "files_incomplete" | "processing_failed";
-        /** IndexPoint */
+        /**
+         * IndexPoint
+         * @description Easy-running pace index of one week.
+         *
+         *     Attributes:
+         *         day: Last day of the window.
+         *         pace: Pace at the index heart rate, seconds per kilometre.
+         *         pace_low: Faster end of its range.
+         *         pace_high: Slower end of its range.
+         *         runs: Runs the point rests on.
+         */
         IndexPoint: {
             /**
              * Day
@@ -10670,13 +10867,29 @@ export interface components {
          * @enum {string}
          */
         IngestionJobErrorCode: "unsupported_format" | "invalid_file" | "no_activities_found" | "processing_failed" | "provider_unavailable";
-        /** Intensity */
+        /**
+         * Intensity
+         * @description Time in each intensity zone.
+         *
+         *     Attributes:
+         *         thresholds: Zone thresholds.
+         *         four_weeks: The last four weeks.
+         *         twelve_weeks: The last twelve weeks.
+         */
         Intensity: {
             four_weeks: components["schemas"]["IntensityWindow"];
             thresholds: components["schemas"]["IntensityThresholds"];
             twelve_weeks: components["schemas"]["IntensityWindow"];
         };
-        /** IntensitySessions */
+        /**
+         * IntensitySessions
+         * @description Sessions of a window by intensity.
+         *
+         *     Attributes:
+         *         easy: Easy sessions.
+         *         threshold: Threshold sessions.
+         *         hard: Hard sessions.
+         */
         IntensitySessions: {
             /** Easy */
             easy: number;
@@ -10685,7 +10898,20 @@ export interface components {
             /** Threshold */
             threshold: number;
         };
-        /** IntensityThresholds */
+        /**
+         * IntensityThresholds
+         * @description Heart rate and speed thresholds of the intensity zones.
+         *
+         *     Attributes:
+         *         lt1_hr: First threshold heart rate.
+         *         lt1_entered: Whether it is the athlete's easy heart rate.
+         *         lt2_hr: Second threshold heart rate.
+         *         lt2_personal: Whether it was worked out from the athlete's runs.
+         *         lt2_speed: Speed at the second threshold, in metres per second; null without a level.
+         *         hr_rest: Resting heart rate.
+         *         hr_rest_measured: Whether it comes from recent nights.
+         *         hr_max: Maximum heart rate.
+         */
         IntensityThresholds: {
             /** Hr Max */
             hr_max: number;
@@ -10704,7 +10930,16 @@ export interface components {
             /** Lt2 Speed */
             lt2_speed: number | null;
         };
-        /** IntensityWindow */
+        /**
+         * IntensityWindow
+         * @description Time in each intensity zone over a few weeks.
+         *
+         *     Attributes:
+         *         weeks: Weeks covered.
+         *         seconds: Seconds in the easy, threshold and hard zones.
+         *         share: Share of the time in each of them.
+         *         sessions: Sessions by intensity.
+         */
         IntensityWindow: {
             /** Seconds */
             seconds: [
@@ -10781,7 +11016,19 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "succeeded" | "failed";
-        /** KeySession */
+        /**
+         * KeySession
+         * @description A recent training run whose effort is close to the level.
+         *
+         *     Attributes:
+         *         activity_id: The run.
+         *         day: Its day.
+         *         name: Its name.
+         *         effort_seconds: Duration of the effort, in seconds.
+         *         effort_pace: Its flat-equivalent pace, seconds per kilometre.
+         *         worth_5k: 5 km time the effort is worth, in seconds.
+         *         sets_level: Whether this effort currently sets the level.
+         */
         KeySession: {
             /** Activity Id */
             activity_id: string | number;
@@ -10913,7 +11160,15 @@ export interface components {
              */
             lap_id: string;
         };
-        /** LapLabel */
+        /**
+         * LapLabel
+         * @description One lap of a run.
+         *
+         *     Attributes:
+         *         lap_id: The lap.
+         *         flat_pace: Its flat-equivalent pace, seconds per kilometre; null when unknown.
+         *         fast: Whether it was run fast for the level of that day.
+         */
         LapLabel: {
             /** Fast */
             fast: boolean;
@@ -10922,14 +11177,29 @@ export interface components {
             /** Lap Id */
             lap_id: string | number;
         };
-        /** LapLabels */
+        /**
+         * LapLabels
+         * @description Laps of a run without a programmed workout.
+         *
+         *     Attributes:
+         *         fast_pace: Pace from which a lap counts as fast; null when the laps are not labelled (not a run, no level
+         *             that day, no laps, or laps of a programmed workout).
+         *         laps: The laps.
+         */
         LapLabels: {
             /** Fast Pace */
             fast_pace: number | null;
             /** Laps */
             laps: components["schemas"]["LapLabel"][];
         };
-        /** LevelVerdict */
+        /**
+         * LevelVerdict
+         * @description The level in words.
+         *
+         *     Attributes:
+         *         code: Uncertain without a recent reference effort, else rising or stable.
+         *         weeks: Weeks the verdict looks back on or has held; null without a reference effort.
+         */
         LevelVerdict: {
             /**
              * Code
@@ -11012,7 +11282,22 @@ export interface components {
          * @enum {string}
          */
         LinkFailure: "invalid_credentials" | "incorrect_mfa" | "too_many_requests" | "internal";
-        /** Load */
+        /**
+         * Load
+         * @description Training load and how it changes.
+         *
+         *     Attributes:
+         *         days: Load of each day.
+         *         week: Load of the last seven finished days.
+         *         previous_weeks: Load of each of the four weeks before, most recent first.
+         *         previous_mean: Weekly mean of the four weeks before; null while the history is shorter.
+         *         monotony: Mean over spread of the last seven days' load; null when it does not vary.
+         *         estimated_share_28d: Share of the last 28 days' load estimated without a heart rate.
+         *         long_run_spikes: Recent runs longer than any of the month before.
+         *         spike_rule: When a long run counts as a spike.
+         *         weekly_km: Running kilometres per week over the last eight weeks.
+         *         uncertainty: Relative uncertainty of the load for each way of measuring it.
+         */
         Load: {
             /** Days */
             days: components["schemas"]["LoadDay"][];
@@ -11036,7 +11321,19 @@ export interface components {
             /** Weekly Km */
             weekly_km: number;
         };
-        /** LoadDay */
+        /**
+         * LoadDay
+         * @description Training load of one day.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         load: Load of the activities that day.
+         *         estimated: Part of that load estimated without a heart rate.
+         *         short: Short-term load, averaged over about a week.
+         *         long: Long-term load, averaged over about six weeks.
+         *         long_low: Lower end of the long-term load's range.
+         *         long_high: Upper end of the long-term load's range.
+         */
         LoadDay: {
             /**
              * Day
@@ -11124,7 +11421,16 @@ export interface components {
              */
             idp_logout_url: string | null;
         };
-        /** LongRunSpike */
+        /**
+         * LongRunSpike
+         * @description A recent run longer than any of the month before.
+         *
+         *     Attributes:
+         *         activity_id: The run.
+         *         day: Its day.
+         *         distance: Its distance, in metres.
+         *         previous_longest: Longest run of the month before it, in metres.
+         */
         LongRunSpike: {
             /** Activity Id */
             activity_id: string | number;
@@ -11512,7 +11818,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** MarathonBasis */
+        /**
+         * MarathonBasis
+         * @description What the training brings to the marathon prediction.
+         *
+         *     Attributes:
+         *         supported: Whether the training supports a marathon.
+         *         readiness: How far the training supports a marathon, from 0 to 1.
+         *         cost: Share of the time the lack of marathon training adds to the athlete's own curve.
+         *         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost.
+         *         weekly_km: Running kilometres per week over the last eight weeks.
+         *         longest_run_km: Longest run of the last eight weeks, in kilometres.
+         */
         MarathonBasis: {
             /**
              * Cost
@@ -11664,6 +11981,11 @@ export interface components {
         /**
          * Move
          * @description A session moved to another day of this week.
+         *
+         *     Attributes:
+         *         id: The move.
+         *         role: The session moved.
+         *         day: Its new day.
          */
         Move: {
             /**
@@ -11685,6 +12007,10 @@ export interface components {
         /**
          * MoveCreate
          * @description A session of this week to run on another day.
+         *
+         *     Attributes:
+         *         role: The block's session, the upkeep session or the long run.
+         *         day: A day from today to Sunday of this week.
          */
         MoveCreate: {
             /**
@@ -12357,6 +12683,11 @@ export interface components {
         /**
          * Pause
          * @description A break from running declared by the athlete. It ends by hand or on the eve of the next run.
+         *
+         *     Attributes:
+         *         id: The pause.
+         *         first_day: First day of the pause.
+         *         last_day: Last day of the pause; null while it lasts.
          */
         Pause: {
             /**
@@ -12418,7 +12749,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** PredictionPoint */
+        /**
+         * PredictionPoint
+         * @description Predicted times of one past day, as known that day.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         low: Faster end of the range for each distance, in seconds.
+         *         high: Slower end of the range for each distance, in seconds.
+         *         ran: Times run in confirmed races that day, in seconds.
+         *         five_km: Predicted 5 km time, in seconds.
+         *         ten_km: Predicted 10 km time, in seconds.
+         *         half: Predicted half marathon time, in seconds.
+         *         marathon: Predicted marathon time, in seconds.
+         */
         PredictionPoint: {
             /** 10K */
             "10k": number;
@@ -12449,7 +12793,26 @@ export interface components {
                 [key: string]: number;
             };
         };
-        /** Predictions */
+        /**
+         * Predictions
+         * @description Race predictions and the efforts they rest on.
+         *
+         *     Attributes:
+         *         gamma: Endurance exponent of the athlete's curve.
+         *         gamma_personal: Whether the exponent was fitted to the athlete rather than a default.
+         *         level_sd: Uncertainty of the level.
+         *         reference_age_days: Days since the effort that set the level; null without one.
+         *         reference_fresh: Whether that effort is recent enough to trust the level.
+         *         accuracy: How well past predictions matched confirmed races.
+         *         evidence_day: Day of the effort that set the level; null without one.
+         *         reference: The training run that sets the level; null when a race does or there is none.
+         *         key_sessions: Recent training runs close to the level.
+         *         ignored: Runs kept out of the reference efforts.
+         *         standard_tolerance: Relative gap to a standard distance under which a race counts as run over it.
+         *         races: Prediction for each race distance.
+         *         marathon: What the training brings to the marathon prediction.
+         *         history: Predictions of past days.
+         */
         Predictions: {
             accuracy: components["schemas"]["Accuracy"];
             /** Evidence Day */
@@ -12688,7 +13051,17 @@ export interface components {
          * @enum {string}
          */
         ProviderType: "oidc" | "oauth2";
-        /** Quality */
+        /**
+         * Quality
+         * @description How the activities were recorded and the limits of the data checks.
+         *
+         *     Attributes:
+         *         hr_sources: Activities by heart rate source.
+         *         load_methods: Activities by way of measuring the load.
+         *         short_gap_seconds: Longest invalid stretch that is filled in, in seconds.
+         *         max_invalid_share: Share of invalid data above which an effort is not used.
+         *         steep_grade: Grade above which ground counts as steep.
+         */
         Quality: {
             /** Hr Sources */
             hr_sources: {
@@ -12705,7 +13078,13 @@ export interface components {
             /** Steep Grade */
             steep_grade: number;
         };
-        /** RaceFlag */
+        /**
+         * RaceFlag
+         * @description Whether a run was a race, as the athlete says.
+         *
+         *     Attributes:
+         *         is_race: True or False, or null to let the engine decide.
+         */
         RaceFlag: {
             /**
              * Is Race
@@ -12713,14 +13092,30 @@ export interface components {
              */
             is_race?: boolean | null;
         };
-        /** RaceFlagResult */
+        /**
+         * RaceFlagResult
+         * @description The race flag of a run as saved.
+         *
+         *     Attributes:
+         *         activity_id: The run.
+         *         is_race: The flag; null when the engine decides.
+         */
         RaceFlagResult: {
             /** Activity Id */
             activity_id: string | number;
             /** Is Race */
             is_race: boolean | null;
         };
-        /** RacePrediction */
+        /**
+         * RacePrediction
+         * @description Predicted time over one race distance.
+         *
+         *     Attributes:
+         *         seconds: Predicted time, in seconds.
+         *         low: Faster end of the range, in seconds.
+         *         high: Slower end of the range, in seconds.
+         *         pace: Predicted pace, seconds per kilometre.
+         */
         RacePrediction: {
             /** High */
             high: number;
@@ -12731,7 +13126,19 @@ export interface components {
             /** Seconds */
             seconds: number;
         };
-        /** Recovery */
+        /**
+         * Recovery
+         * @description Recovery markers of this morning.
+         *
+         *     Attributes:
+         *         hrv: Heart rate variability; null without enough nights.
+         *         resting_hr: Resting heart rate; null without enough nights.
+         *         sleep: Sleep; null without enough nights.
+         *         fatigue: Fatigue reported; null without a rating.
+         *         unusual: Markers out of their usual range.
+         *         tracked: Markers with enough data.
+         *         series: Values of the last months.
+         */
         Recovery: {
             fatigue: components["schemas"]["FatigueMarker"] | null;
             hrv: components["schemas"]["HrvMarker"] | null;
@@ -12743,7 +13150,16 @@ export interface components {
             /** Unusual */
             unusual: ("hrv" | "resting_hr" | "sleep" | "fatigue")[];
         };
-        /** RecoverySeries */
+        /**
+         * RecoverySeries
+         * @description Recovery values of the last months.
+         *
+         *     Attributes:
+         *         hrv: Heart rate variability.
+         *         resting_hr: Resting heart rate.
+         *         sleep: Sleep, in seconds.
+         *         fatigue: Fatigue ratings.
+         */
         RecoverySeries: {
             /** Fatigue */
             fatigue: components["schemas"]["SeriesPoint"][];
@@ -12754,7 +13170,14 @@ export interface components {
             /** Sleep */
             sleep: components["schemas"]["SeriesPoint"][];
         };
-        /** ReferenceEffort */
+        /**
+         * ReferenceEffort
+         * @description The training run whose effort currently sets the level.
+         *
+         *     Attributes:
+         *         effort_seconds: Duration of the effort, in seconds.
+         *         effort_pace: Its flat-equivalent pace, seconds per kilometre.
+         */
         ReferenceEffort: {
             /** Activity Id */
             activity_id: string | number;
@@ -12859,7 +13282,18 @@ export interface components {
          * @enum {string}
          */
         RequireMfa: "off" | "administrators" | "everyone";
-        /** RestingMarker */
+        /**
+         * RestingMarker
+         * @description Resting heart rate of the last week against the usual.
+         *
+         *     Attributes:
+         *         recent: Mean of the last nights.
+         *         baseline: Usual resting heart rate.
+         *         sd: Its spread.
+         *         nights: Nights measured.
+         *         acute: Whether a possible illness alert holds.
+         *         elevated: Whether it is above the usual.
+         */
         RestingMarker: {
             /** Acute */
             acute: boolean;
@@ -12874,7 +13308,16 @@ export interface components {
             /** Sd */
             sd: number;
         };
-        /** SeriesPoint */
+        /**
+         * SeriesPoint
+         * @description One night or day of a recovery series.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         value: The value.
+         *         low: Lower end of that night's usual range, on the HRV series only.
+         *         high: Upper end of that night's usual range, on the HRV series only.
+         */
         SeriesPoint: {
             /**
              * Day
@@ -13369,6 +13812,11 @@ export interface components {
         /**
          * SessionDays
          * @description The weekday the athlete prefers for each kind of session, 0 for Monday to 6 for Sunday, null for none.
+         *
+         *     Attributes:
+         *         vo2max: Preferred weekday of the VMA sessions.
+         *         threshold: Preferred weekday of the threshold sessions.
+         *         hills: Preferred weekday of the hill sessions.
          */
         SessionDays: {
             /**
@@ -13390,6 +13838,9 @@ export interface components {
         /**
          * SessionDaysRead
          * @description The preferred session days as stored, with their version.
+         *
+         *     Attributes:
+         *         version: 0 until the days are first saved; also sent as the ETag.
          */
         SessionDaysRead: {
             /**
@@ -13413,7 +13864,13 @@ export interface components {
              */
             vo2max?: number | null;
         };
-        /** Settings */
+        /**
+         * Settings
+         * @description What the athlete tells the module about themselves.
+         *
+         *     Attributes:
+         *         easy_hr: Heart rate up to which talking stays easy; null clears it.
+         */
         Settings: {
             /**
              * Easy Hr
@@ -13480,7 +13937,18 @@ export interface components {
              */
             email: string;
         };
-        /** SleepMarker */
+        /**
+         * SleepMarker
+         * @description Sleep of the last week against the usual.
+         *
+         *     Attributes:
+         *         recent: Mean sleep of the last nights, in seconds.
+         *         baseline: Usual sleep, in seconds.
+         *         nights: Nights measured.
+         *         short: Whether it is below the short-sleep limit.
+         *         below_usual: Whether it is well below the usual.
+         *         short_hours: The short-sleep limit, in hours.
+         */
         SleepMarker: {
             /** Baseline */
             baseline: number;
@@ -13562,7 +14030,14 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** SpikeRule */
+        /**
+         * SpikeRule
+         * @description When a long run counts as a spike.
+         *
+         *     Attributes:
+         *         ratio: Share by which the run exceeds the previous longest.
+         *         days: Days looked back for the previous longest.
+         */
         SpikeRule: {
             /** Days */
             days: number;
@@ -13579,7 +14054,15 @@ export interface components {
          * @enum {string}
          */
         StatsPeriod: "week" | "month";
-        /** StatusBasis */
+        /**
+         * StatusBasis
+         * @description Figures of the day that gave the status shown.
+         *
+         *     Attributes:
+         *         day: That day.
+         *         long_change: Change of the long-term load over four weeks.
+         *         short_ratio: Last week's load over the usual week.
+         */
         StatusBasis: {
             /**
              * Day
@@ -13591,7 +14074,22 @@ export interface components {
             /** Short Ratio */
             short_ratio: number;
         };
-        /** StatusLabel */
+        /**
+         * StatusLabel
+         * @description The status of the day and why.
+         *
+         *     Attributes:
+         *         code: The status.
+         *         reasons: Codes of what led to it.
+         *         confidence: How far the data can be trusted for it.
+         *         caution: Whether a recovery marker calls for easy days whatever the status.
+         *         tone: How the status should be shown.
+         *         rules: Thresholds the status is judged against.
+         *         long_change: Today's change of the long-term load over four weeks.
+         *         short_ratio: Today's ratio of the last week's load to the usual week.
+         *         level_change: Change of the level over six weeks; null while the history is shorter.
+         *         basis: Figures of the day that gave the status.
+         */
         StatusLabel: {
             basis?: components["schemas"]["StatusBasis"] | null;
             /** Caution */
@@ -13621,7 +14119,23 @@ export interface components {
              */
             tone: "ok" | "watch" | "alert";
         };
-        /** StatusRules */
+        /**
+         * StatusRules
+         * @description Thresholds the status is judged against.
+         *
+         *     Attributes:
+         *         load_high: Share by which the last week's load exceeds the usual week before it counts as high.
+         *         load_low: Share by which the last week's load falls short of the usual week before it counts as low.
+         *         load_very_low: Ratio of the last week to the usual week under which the load is very low.
+         *         very_low_days: Days the load must stay very low before detraining is shown.
+         *         trend_up: Change of the long-term load over four weeks above which the load is rising.
+         *         trend_down: Fall of the long-term load over four weeks above which the load is falling.
+         *         idle_days: Days without activity before detraining is shown.
+         *         break_days: Days without activity that count as a break.
+         *         hold_days: Days a new status must last before it replaces the one shown.
+         *         sleep_deficit_minutes: Minutes below the usual sleep that count as a deficit.
+         *         fatigue_high: Fatigue rating from which fatigue counts as high.
+         */
         StatusRules: {
             /** Break Days */
             break_days: number;
@@ -13915,7 +14429,22 @@ export interface components {
              */
             user_id: string;
         };
-        /** SuggestedDay */
+        /**
+         * SuggestedDay
+         * @description What to run on one day.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         is_done: A run was recorded on this day, which can only be today.
+         *         kind: Kind of day.
+         *         minutes: Duration, in minutes.
+         *         load: Expected load.
+         *         optional: Rest would do as well; not counted in the week.
+         *         session: The quality session; null on other days.
+         *         distance_km: Distance of a long run; null on other days.
+         *         km: Estimated at the athlete's easy pace; null during a pause.
+         *         reasons: Why the day is what it is.
+         */
         SuggestedDay: {
             /**
              * Day
@@ -13952,7 +14481,22 @@ export interface components {
             reasons: components["schemas"]["SuggestionReason"][];
             session: components["schemas"]["SuggestedSession"] | null;
         };
-        /** SuggestedSession */
+        /**
+         * SuggestedSession
+         * @description A quality session.
+         *
+         *     Attributes:
+         *         type: Kind of session.
+         *         main: The session of the block, as opposed to the upkeep of the other quality.
+         *         reps: Repetitions.
+         *         rep_seconds: Duration of each repetition, in seconds.
+         *         recovery_seconds: Recovery between repetitions; on a hill, the jog back down.
+         *         pace_slow: Slower end of the target pace, seconds per kilometre; null when run by feel.
+         *         pace_fast: Faster end of the target pace.
+         *         warmup_seconds: Warm-up, in seconds.
+         *         cooldown_seconds: Cool-down, in seconds.
+         *         seconds: Warm-up, repetitions with their recoveries and cool-down.
+         */
         SuggestedSession: {
             /** Cooldown Seconds */
             cooldown_seconds: number;
@@ -13993,6 +14537,16 @@ export interface components {
         /**
          * Suggestion
          * @description What to run today and until Sunday, from what was recorded before today.
+         *
+         *     Attributes:
+         *         day: Today.
+         *         signals: Recovery signals of this morning.
+         *         held: Yesterday's night signals, when this morning is clear.
+         *         week: Figures of the week.
+         *         days: What to run on each day from today to Sunday.
+         *         done_today: What was recorded today; null when nothing.
+         *         paces: Target paces.
+         *         moves: Sessions moved this week, at most one per role.
          */
         Suggestion: {
             /**
@@ -14018,7 +14572,16 @@ export interface components {
             signals: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[];
             week: components["schemas"]["SuggestionWeek"];
         };
-        /** SuggestionDone */
+        /**
+         * SuggestionDone
+         * @description What was recorded today.
+         *
+         *     Attributes:
+         *         load: Load recorded.
+         *         minutes: Minutes run.
+         *         km: Kilometres run.
+         *         hard: Whether it counts as a session.
+         */
         SuggestionDone: {
             /** Hard */
             hard: boolean;
@@ -14032,6 +14595,13 @@ export interface components {
         /**
          * SuggestionDoneDay
          * @description What was recorded on a day of the week already behind.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         load: Load recorded.
+         *         minutes: Minutes of activity.
+         *         km: Kilometres run.
+         *         hard: Whether the day counts as a session.
          */
         SuggestionDoneDay: {
             /**
@@ -14054,6 +14624,12 @@ export interface components {
         /**
          * SuggestionPaces
          * @description Seconds per kilometre.
+         *
+         *     Attributes:
+         *         threshold: Threshold pace.
+         *         vo2max_slow: Slower end of the VO2max pace.
+         *         vo2max_fast: Faster end of the VO2max pace.
+         *         easy: Median of the easy runs of the last eight weeks.
          */
         SuggestionPaces: {
             /**
@@ -14071,6 +14647,17 @@ export interface components {
         /**
          * SuggestionReason
          * @description Why a day is what it is. Only the fields its code needs are present.
+         *
+         *     Attributes:
+         *         code: The reason.
+         *         signals: Recovery signals behind it.
+         *         day: Day it refers to.
+         *         easy_days: Easy days that follow.
+         *         days_off: Days without running before it.
+         *         block: Training block it belongs to.
+         *         recent_km: Recent long runs the long run starts from, in kilometres.
+         *         cap_km: Longest the long run may be, in kilometres.
+         *         share: Share of the past weeks that had a run on that weekday.
          */
         SuggestionReason: {
             /** Block */
@@ -14098,6 +14685,19 @@ export interface components {
         /**
          * SuggestionWeek
          * @description Figures of the week. Only the start and the days behind are present during a declared pause.
+         *
+         *     Attributes:
+         *         start: Monday of the week.
+         *         done_days: Each day of the week before today.
+         *         target: Load aimed at for the week.
+         *         target_why: Why the week aims at that load.
+         *         block: Training block of the week.
+         *         block_week: Week of the block, from 1.
+         *         done: Load recorded before today.
+         *         projected: Load the week comes to with the days suggested.
+         *         projected_km: Kilometres the week comes to with the days suggested.
+         *         long_km: Distance of the week's long run.
+         *         mode: Normal, light, or restart after a break.
          */
         SuggestionWeek: {
             /** Block */
@@ -14128,7 +14728,17 @@ export interface components {
             target?: number | null;
             target_why?: components["schemas"]["SuggestionWeekReason"] | null;
         };
-        /** SuggestionWeekReason */
+        /**
+         * SuggestionWeekReason
+         * @description Why the week aims at its load. Only the fields its code needs are present.
+         *
+         *     Attributes:
+         *         code: The reason.
+         *         signals: Recovery signals that lighten the week.
+         *         usual: Usual weekly load.
+         *         raised: Share by which the usual load is raised.
+         *         best_recent: Highest load of the last two weeks.
+         */
         SuggestionWeekReason: {
             /** Best Recent */
             best_recent?: number | null;
@@ -14156,7 +14766,16 @@ export interface components {
          * @enum {string}
          */
         SummaryPeriod: "week" | "month" | "year" | "lifetime";
-        /** SustainedPace */
+        /**
+         * SustainedPace
+         * @description Pace the athlete can hold for a duration.
+         *
+         *     Attributes:
+         *         pace: Pace, seconds per kilometre.
+         *         pace_low: Faster end of its range.
+         *         pace_high: Slower end of its range.
+         *         hr: Heart rate expected at that pace.
+         */
         SustainedPace: {
             /** Hr */
             hr: number;
@@ -14167,7 +14786,17 @@ export interface components {
             /** Pace Low */
             pace_low: number;
         };
-        /** SustainedPoint */
+        /**
+         * SustainedPoint
+         * @description Sustained paces of one past day, as known that day, seconds per kilometre.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         half_hour: Pace held for 30 minutes.
+         *         hour: Pace held for 60 minutes.
+         *         hour_low: Faster end of the 60-minute pace's range.
+         *         hour_high: Slower end of the 60-minute pace's range.
+         */
         SustainedPoint: {
             /** 30 */
             30: number;
@@ -14640,7 +15269,30 @@ export interface components {
             /** Name */
             name: string;
         };
-        /** TrainingStatus */
+        /**
+         * TrainingStatus
+         * @description Training status of the athlete.
+         *
+         *     Attributes:
+         *         generated_at: When it was computed.
+         *         activities_total: Activities of the athlete.
+         *         activities_pending: Activities not analysed yet.
+         *         analysing: Whether the analysis is running.
+         *         engine_version: Version of the analysis.
+         *         status: The status of the day.
+         *         athlete: Heart rate figures of the athlete.
+         *         load: Training load.
+         *         predictions: Race predictions.
+         *         fitness: Sustained paces and the easy-running index.
+         *         balance: Last weeks described by intensity.
+         *         intensity: Time in each intensity zone.
+         *         recovery: Recovery markers.
+         *         quality: How the activities were recorded.
+         *         races: Races, newest first.
+         *         activities: Latest activities, newest first.
+         *         suggestion: What to run until Sunday.
+         *         pause: The declared pause, while it lasts.
+         */
         TrainingStatus: {
             /** Activities */
             activities?: components["schemas"]["ActivitySummary"][] | null;

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
+from typing import Any
 
 import fitdecode
 import numpy as np
@@ -15,6 +16,8 @@ FOOT_SPORTS = {"running", "walking", "hiking"}
 
 @dataclass
 class Track:
+    """One recording on a 1 Hz grid, with its laps and the totals the watch gave."""
+
     start: datetime
     sport: str
     sub_sport: str
@@ -29,19 +32,22 @@ class Track:
     lon: np.ndarray
     temp: np.ndarray
     recorded: np.ndarray
-    laps: list[dict] = field(default_factory=list)
-    session: dict = field(default_factory=dict)
+    laps: list[dict[str, Any]] = field(default_factory=list)
+    session: dict[str, Any] = field(default_factory=dict)
 
     @property
     def n(self) -> int:
+        """Number of seconds on the grid."""
         return len(self.recorded)
 
     @property
     def is_foot(self) -> bool:
+        """Whether the sport is done on foot."""
         return self.sport in FOOT_SPORTS
 
     @property
     def is_run(self) -> bool:
+        """Whether the sport is running."""
         return self.sport == "running"
 
 
@@ -168,8 +174,22 @@ def read_fit(
     return track
 
 
-def build(start: datetime, sport: str, sub_sport: str, has_strap: bool, times: np.ndarray, columns: dict) -> Track:
-    """times are seconds since start, sorted; columns hold one raw value per time for each channel."""
+def build(
+    start: datetime, sport: str, sub_sport: str, has_strap: bool, times: np.ndarray, columns: dict[str, np.ndarray]
+) -> Track:
+    """Build a track from raw samples.
+
+    Args:
+        start: Start of the recording.
+        sport: Sport, as the FIT file names it.
+        sub_sport: Sub-sport, as the FIT file names it.
+        has_strap: Whether the heart rate comes from a chest strap.
+        times: Seconds since start, sorted.
+        columns: One raw value per time for each channel.
+
+    Returns:
+        The track.
+    """
     keep = np.concatenate(([True], np.diff(times) > 0))
     times = times[keep]
     n = int(times[-1]) + 1
@@ -201,9 +221,10 @@ def build(start: datetime, sport: str, sub_sport: str, has_strap: bool, times: n
 
 
 def from_streams(start: datetime, sport: str, sub_sport: str, streams: dict[str, dict[float, float]]) -> Track | None:
-    """
-    Build a track from stored streams when the original file is not available. streams maps a channel name to
-    {seconds since start: value}. Speed there comes from positions, so the distance is rebuilt from it.
+    """Build a track from stored streams when the original file is not available.
+
+    streams maps a channel name to {seconds since start: value}. Speed there comes from positions, so the
+    distance is rebuilt from it.
     """
     stamps = sorted({t for values in streams.values() for t in values})
     if len(stamps) < 2:

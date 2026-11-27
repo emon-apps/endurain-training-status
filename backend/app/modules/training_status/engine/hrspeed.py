@@ -20,6 +20,8 @@ MAX_BLOCK_CV = 0.06
 
 @dataclass
 class SteadyBlock:
+    """Two minutes run at an even pace, with the heart rate they took."""
+
     day: int  # days since epoch
     elapsed_min: float
     speed: float  # grade-adjusted, m/s
@@ -28,6 +30,14 @@ class SteadyBlock:
 
 
 def gap_speed(track: Track) -> np.ndarray:
+    """Grade-adjusted speed per second, from the speed smoothed over ten seconds.
+
+    Args:
+        track: The recording.
+
+    Returns:
+        The speed, m/s.
+    """
     grade = gradient(track.ele, track.dist)
     return grade_adjusted_speed(rolling_mean(track.speed, 10), grade)
 
@@ -65,6 +75,8 @@ def steady_blocks(track: Track, quality: Quality) -> list[SteadyBlock]:
 
 @dataclass
 class HrSpeedModel:
+    """Heart rate reserve fraction as a straight line of grade-adjusted speed and time already run."""
+
     intercept: float
     slope: float  # reserve fraction per m/s
     drift: float  # reserve fraction per minute of running
@@ -72,10 +84,28 @@ class HrSpeedModel:
     n: int
 
     def fraction(self, speed: np.ndarray, elapsed_min: np.ndarray) -> np.ndarray:
+        """Expected heart rate reserve fraction at each speed and minute of running, held between 0 and 1.
+
+        Args:
+            speed: Grade-adjusted speeds, m/s.
+            elapsed_min: Minutes already run at each speed.
+
+        Returns:
+            The fraction at each speed.
+        """
         out = self.intercept + self.slope * speed + self.drift * np.minimum(elapsed_min, 120)
         return np.clip(out, 0.0, 1.0)
 
     def speed_at(self, fraction: float, elapsed_min: float = 30.0) -> float:
+        """Grade-adjusted speed that takes this heart rate reserve fraction after elapsed_min minutes.
+
+        Args:
+            fraction: Heart rate reserve fraction.
+            elapsed_min: Minutes already run.
+
+        Returns:
+            The speed, m/s.
+        """
         return (fraction - self.intercept - self.drift * elapsed_min) / self.slope
 
 

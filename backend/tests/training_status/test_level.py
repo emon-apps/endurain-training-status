@@ -1,6 +1,7 @@
 """The level and its range: what moves them and what does not."""
 
 from datetime import timedelta
+from itertools import pairwise
 
 import numpy as np
 import pytest
@@ -188,7 +189,7 @@ def test_marathon_range_opens_little_by_little_as_the_long_runs_get_old():
     estimates = [marathon_of(50.0, predict.long_run_support([(days, 32.0), (days + 7, 32.0)])) for days in range(120)]
     highs = [e.high for e in estimates]
     assert highs[0] == highs[21] < highs[56] < highs[84] == highs[119]
-    assert max(later / earlier for earlier, later in zip(highs, highs[1:], strict=False)) < 1.005
+    assert max(later / earlier for earlier, later in pairwise(highs)) < 1.005
 
 
 def test_one_long_run_alone_is_not_a_preparation():
@@ -202,7 +203,7 @@ def test_weekly_distance_fades_out_instead_of_dropping_a_run_at_once():
     volumes = [predict.weekly_volume([(days, 42.0)]) for days in range(80)]
     assert volumes[0] == volumes[42] == pytest.approx(42.0 / 8)
     assert volumes[70] == 0.0
-    assert max(earlier - later for earlier, later in zip(volumes, volumes[1:], strict=False)) < 0.2
+    assert max(earlier - later for earlier, later in pairwise(volumes)) < 0.2
 
 
 def strap_session(bpm: float, **fields):

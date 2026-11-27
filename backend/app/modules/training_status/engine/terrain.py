@@ -18,6 +18,14 @@ def minetti_cost(grade: np.ndarray) -> np.ndarray:
 
 
 def smooth_elevation(ele: np.ndarray) -> np.ndarray:
+    """Elevation with spikes removed by a short median, then smoothed over the gradient window.
+
+    Args:
+        ele: Elevation per second, metres.
+
+    Returns:
+        The smoothed elevation.
+    """
     return rolling_mean(rolling(ele, 9), GRADE_WINDOW_S)
 
 
@@ -46,6 +54,15 @@ def suspect_altitude(ele: np.ndarray, dist: np.ndarray) -> np.ndarray:
 
 
 def grade_adjusted_speed(speed: np.ndarray, grade: np.ndarray) -> np.ndarray:
+    """Speed on the flat that costs the same energy as this speed on this gradient.
+
+    Args:
+        speed: Speed per second, m/s.
+        grade: Gradient per second, rise over run.
+
+    Returns:
+        The flat-equivalent speed, m/s.
+    """
     return speed * minetti_cost(grade) / 3.6
 
 

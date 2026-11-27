@@ -14,9 +14,14 @@ MIN_METRES = 50.0
 
 
 def flat_speeds(track: Track, bounds: list[tuple[int, int, float, float]]) -> list[float | None]:
-    """
-    Mean speed of each lap as if run on the flat, from its own distance and time.
-    bounds: first second, last second (excluded), metres and moving seconds of each lap.
+    """Mean speed of each lap as if run on the flat, from its own distance and time.
+
+    Args:
+        track: The recording the laps belong to.
+        bounds: First second, last second (excluded), metres and moving seconds of each lap.
+
+    Returns:
+        The speed of each lap in m/s, None for a lap too short to tell.
     """
     adjusted = gap_speed(track)
     raw = np.where(np.isnan(adjusted), np.nan, track.speed)
@@ -35,4 +40,14 @@ def flat_speeds(track: Track, bounds: list[tuple[int, int, float, float]]) -> li
 
 
 def is_fast(speed: float | None, distance: float, hour_speed: float) -> bool:
+    """Whether a lap was run fast: long enough to tell, and near the one-hour speed or above.
+
+    Args:
+        speed: Flat-equivalent speed of the lap, m/s, None when unknown.
+        distance: Metres of the lap.
+        hour_speed: The one-hour speed, m/s.
+
+    Returns:
+        True for a fast lap.
+    """
     return speed is not None and distance >= MIN_METRES and speed >= FAST_SHARE * hour_speed

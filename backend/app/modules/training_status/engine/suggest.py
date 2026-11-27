@@ -10,10 +10,15 @@ counted against the athlete.
 
 import math
 import statistics
+import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from typing import Any
 
 import numpy as np
+
+from .status import Activity, StatusComputation, day_order
 
 # Coaching conventions unless a line names its source; the cut-offs were set on a replay of one athlete's
 # history, not taken from a trial.
@@ -189,9 +194,9 @@ class Suggestion:
     kind: str  # rest, easy, quality, long, pause
     minutes: float = 0.0
     load: float = 0.0
-    reasons: list[dict] = field(default_factory=list)
+    reasons: list[dict[str, Any]] = field(default_factory=list)
     optional: bool = False  # rest would do as well: not counted in the week
-    session: dict | None = None
+    session: dict[str, Any] | None = None
     distance_km: float | None = None
     km: float | None = None  # estimated
 
@@ -201,11 +206,13 @@ def monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def gather(activities: list, parts: dict, before: date, days: int = HISTORY_DAYS) -> dict[date, Day]:
+def gather(
+    activities: list[Activity], parts: dict[uuid.UUID, dict[str, Any]], before: date, days: int = HISTORY_DAYS
+) -> dict[date, Day]:
     """Days of training from the analysed activities and their load split, up to the eve of a day."""
     out: dict[date, Day] = {}
-    first: dict[date, object] = {}
-    for a in sorted(activities, key=lambda a: (a.day, a.start is None, a.start, str(a.activity_id))):
+    first: dict[date, datetime | None] = {}
+    for a in sorted(activities, key=day_order):
         if a.day >= before or (before - a.day).days > days:
             continue
         part = parts[a.activity_id]
@@ -225,8 +232,8 @@ def gather(activities: list, parts: dict, before: date, days: int = HISTORY_DAYS
         d.longest_km = max(d.longest_km, a.distance / 1000)
         # The heaviest rated run of the day carries it; a few minutes of warm-up do not, unless they were hard.
         score = max(0.0, part["high"]) / SESSION_HIGH + fast / SESSION_FAST_S
-        readable = a.rpe is not None and a.minutes > 0 and (a.minutes >= RUN_MINUTES or score >= 1.0)
-        if readable and (d.rated is None or part["load"] > d.rated.load):
+        readable = a.minutes > 0 and (a.minutes >= RUN_MINUTES or score >= 1.0)
+        if a.rpe is not None and readable and (d.rated is None or part["load"] > d.rated.load):
             d.rated = Rated(a.rpe, part["load"], a.minutes, score, bool(a.race))
     return out
 
@@ -242,7 +249,7 @@ def unusual_night(day: date, resting: dict[date, float], hrv: dict[date, float])
     ) - statistics.pstdev(past)
 
 
-def raw_signals(markers: dict, night: bool) -> list[str]:
+def raw_signals(markers: dict[str, Any], night: bool) -> list[str]:
     """Recovery signs of one morning. The fatigue rating is left out: the suggestion asks for no entry."""
     out = []
     if markers["hrv"] and markers["hrv"]["below"]:
@@ -283,7 +290,7 @@ def paused_days(pauses: list[tuple[date, date | None]], run_days: set[date], tod
     One not ended by hand ends on the eve of the first run after the day it was declared, so that coming back
     needs nothing but running.
     """
-    out = set()
+    out: set[date] = set()
     for first, last in pauses:
         if last is None:
             last = min((d - timedelta(days=1) for d in run_days if d > first), default=today)
@@ -375,13 +382,14 @@ def restart(view: View) -> tuple[int, int] | None:
     return None
 
 
-def week_target(view: View, start: date) -> tuple[float, dict]:
+def week_target(view: View, start: date) -> tuple[float, dict[str, Any]]:
     """Load aimed at for the week starting on a Monday, and why."""
     weeks = past_weeks(view, start, USUAL_WEEKS)
     loads = [sum(d.load for d in w) for w in weeks] or [0.0]
     usual = statistics.median(loads)
     recent = loads[-2:]
     ceiling = max(WEEK_STEP * max(recent), 0.4 * usual)
+    why: dict[str, Any]
     if view.monday_signals:
         target, why = LIGHT_SHARE * usual, {"code": "light_signals", "signals": view.monday_signals}
     elif len(loads) >= 3 and all(w >= usual for w in loads[-3:]):
@@ -458,7 +466,7 @@ def rating_steps(view: View) -> dict[str, int]:
 
 def session(
     name: str, week: int, main: bool, light: bool, view: View, slot_minutes: float = 0.0, step: int = 0
-) -> dict:
+) -> dict[str, Any]:
     """Repetitions, paces and phases of a session, filling the usual slot when the work fits in it.
 
     A step from the ratings adds or takes a repetition, or a tenth of each when there are few.
@@ -470,7 +478,9 @@ def session(
     else:
         seconds = round(seconds * (1 + RATING_SHARE * step) / 30) * 30
     # On a hill the jog back down takes about as long as the climb.
-    recovery = seconds if name in ("vo2max", "hills") else RECOVERIES[name]
+    recovery = RECOVERIES[name]
+    if recovery is None:
+        recovery = seconds
     work = reps * seconds + (reps - 1) * recovery
     total = max(round(max(slot_minutes, SESSION_MINUTES) * 60), work + WARM_UP_MIN_S + COOL_DOWN_S)
     out = {
@@ -492,12 +502,12 @@ def session(
     return out
 
 
-def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
+def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     """Suggestions from this morning to Sunday, and the figures of the week."""
     today = view.day
     start = monday(today)
     days = [today + timedelta(days=i) for i in range((start + timedelta(days=6) - today).days + 1)]
-    info: dict = {"start": start}
+    info: dict[str, Any] = {"start": start}
 
     if today in view.paused:
         return {d: Suggestion(d, "pause", reasons=[{"code": "paused"}]) for d in days}, info
@@ -517,7 +527,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
         return slot[d.weekday()][0] >= SLOT_SHARE
 
     # Days that must stay easy: the return from a stop, what recent big days still ask for, this morning's signs.
-    forced: dict[date, tuple[str, dict]] = {}
+    forced: dict[date, tuple[str, dict[str, Any]]] = {}
     back = restart(view)
     if back:
         left, gap = back
@@ -543,7 +553,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
     long_day = start + timedelta(days=6)
     blocked: set[date] = set()
     moved_long = view.moves.get("long")
-    if moved_long in days:
+    if moved_long is not None and moved_long in days:
         if forced.get(moved_long, ("signal",))[0] == "signal":
             long_day = moved_long
         else:
@@ -577,24 +587,28 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
         return view.moves.get(role) or (start + timedelta(days=weekday) if weekday is not None else None)
 
     # A session run on the day it was moved to, or on its preferred day, is the one already done.
-    ran = {role for role in ("main", "upkeep") if (d := pinned(role)) and d < today and view.get(d).hard}
+    ran = {
+        role
+        for role in ("main", "upkeep")
+        if (pinned_day := pinned(role)) and pinned_day < today and view.get(pinned_day).hard
+    }
     roles = [role for role in ("upkeep", "main") if role not in ran][-needed:] if needed else []
     placed: dict[str, date] = {}
     how: dict[date, str] = {}
     unavailable: dict[str, date] = {}
 
-    def near_hard(d: date, taken) -> bool:
+    def near_hard(d: date, taken: Collection[date]) -> bool:
         return any(n in taken or (plan_long and n == long_day) for n in (d - timedelta(days=1), d + timedelta(days=1)))
 
     # What the athlete moved this week comes first, then the days they prefer, then the usual slots.
     for role in roles:
-        d = view.moves.get(role)
-        if d not in days or d in placed.values():
+        moved_day = view.moves.get(role)
+        if moved_day is None or moved_day not in days or moved_day in placed.values():
             continue
-        if d in forced or (plan_long and d == long_day):
-            blocked.add(d)
+        if moved_day in forced or (plan_long and moved_day == long_day):
+            blocked.add(moved_day)
             continue
-        placed[role], how[d] = d, "moved"
+        placed[role], how[moved_day] = moved_day, "moved"
     for role in roles:
         weekday = view.preferred.get(kinds[role])
         if role in placed or weekday is None:
@@ -642,8 +656,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
             step = 0 if light else rated["hard"]
             if step:
                 why.append({"code": "rating_more_work" if step > 0 else "rating_less_work"})
-            s = session(name if main else other, week, main, light, view, minutes, step)
-            out[d] = Suggestion(d, "quality", s["seconds"] / 60, load, why, session=s)
+            workout = session(name if main else other, week, main, light, view, minutes, step)
+            out[d] = Suggestion(d, "quality", workout["seconds"] / 60, load, why, session=workout)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
             moved = [{"code": "moved"}] if d == moved_long else []
@@ -686,10 +700,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
                 s.reasons.append({"code": "rating_longer" if s.minutes > planned else "rating_shorter"})
             s.load = s.minutes * easy_rate
     pace = easy_pace(view, start)
+    planned_km: list[float] = []
     for s in out.values():
-        s.km = distance(s, pace)
+        s.km = km = distance(s, pace)
+        if not s.optional:
+            planned_km.append(km)
     info["projected"] = done_load + sum(s.load for s in out.values())
-    info["projected_km"] = sum(d.run_km for d in done) + sum(s.km for s in out.values() if not s.optional)
+    info["projected_km"] = sum(d.run_km for d in done) + sum(planned_km)
     info["mode"] = "restart" if back else "light" if light else "normal"
     return out, info
 
@@ -706,7 +723,7 @@ def distance(s: Suggestion, pace: float) -> float:
     return (x["seconds"] - reps) / pace + reps / fast
 
 
-def done_days(view: View) -> list[dict]:
+def done_days(view: View) -> list[dict[str, Any]]:
     """What was recorded on each day of the week before today."""
     out = []
     for i in range(view.day.weekday()):
@@ -723,7 +740,7 @@ def done_days(view: View) -> list[dict]:
     return out
 
 
-def describe(s: Suggestion, ran: Day | None = None) -> dict:
+def describe(s: Suggestion, ran: Day | None = None) -> dict[str, Any]:
     """A suggestion as the page receives it; `ran` is what was recorded today, which marks today done."""
     return {
         "day": s.day.isoformat(),
@@ -740,9 +757,9 @@ def describe(s: Suggestion, ran: Day | None = None) -> dict:
 
 
 def build(
-    comp,
-    activities: list,
-    parts: dict,
+    comp: StatusComputation,
+    activities: list[Activity],
+    parts: dict[uuid.UUID, dict[str, Any]],
     pace_30: float,
     pace_60: float,
     gamma: float,
@@ -750,7 +767,7 @@ def build(
     paused: frozenset[date] = frozenset(),
     preferred: dict[str, int] | None = None,
     moves: dict[str, date] | None = None,
-) -> dict:
+) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
     It is drawn from what was recorded before that day, so that it does not change once the athlete has

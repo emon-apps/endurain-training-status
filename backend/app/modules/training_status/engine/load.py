@@ -17,12 +17,23 @@ UNCERTAINTY = {"strap": 0.05, "optical": 0.12, "repaired": 0.12, "pace": 0.20, "
 
 @dataclass(frozen=True)
 class Athlete:
+    """Heart rate anchors and sex, which set the load of a given heart rate."""
+
     hr_max: float
     hr_rest: float
     sex: str = "male"
 
 
 def reserve_fraction(hr: np.ndarray, athlete: Athlete) -> np.ndarray:
+    """Share of the heart rate reserve each heart rate stands at, held between 0 and 1.
+
+    Args:
+        hr: Heart rates.
+        athlete: Heart rate anchors.
+
+    Returns:
+        The share of each heart rate.
+    """
     return np.clip((hr - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest), 0.0, 1.0)
 
 
@@ -45,6 +56,15 @@ def fill_short_gaps(values: np.ndarray, valid: np.ndarray, recorded: np.ndarray)
 
 
 def ewma(daily: np.ndarray, tau: float) -> np.ndarray:
+    """Exponentially weighted moving average of daily values, with time constant tau in days.
+
+    Args:
+        daily: One value per day.
+        tau: Time constant, days.
+
+    Returns:
+        The average on each day.
+    """
     decay = np.exp(-1.0 / tau)
     out = np.zeros(len(daily))
     level = 0.0

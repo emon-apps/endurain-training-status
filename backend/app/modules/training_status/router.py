@@ -1,4 +1,7 @@
+"""Routes of the training status: the status itself, fatigue, settings, pauses, the week plan and run flags."""
+
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, Security, status
 from sqlalchemy import select
@@ -25,7 +28,7 @@ def read_training_status(
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
     background_tasks: BackgroundTasks,
-) -> dict:
+) -> dict[str, Any]:
     """Training status of the authenticated user. Activities not analysed yet are processed in the background."""
     result = ts_service.get_status(token_user_id, db)
     if result["activities_pending"]:
@@ -43,7 +46,8 @@ def set_fatigue_rating(
     payload: ts_schema.FatigueRating,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
+    """Rate how tired the athlete felt on a day, or clear the rating with null."""
     row = db.execute(
         select(ts_models.TrainingStatusFatigue).where(
             ts_models.TrainingStatusFatigue.user_id == token_user_id,
@@ -177,7 +181,8 @@ def set_settings(
     payload: ts_schema.Settings,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
+    """Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy."""
     row = db.execute(
         select(ts_models.TrainingStatusSettings).where(ts_models.TrainingStatusSettings.user_id == token_user_id)
     ).scalar_one_or_none()
@@ -201,7 +206,8 @@ def set_race_flag(
     payload: ts_schema.RaceFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
+    """Mark a run as a race or not, or let the engine decide with null."""
     row = db.execute(
         select(ts_models.TrainingStatusActivity).where(
             ts_models.TrainingStatusActivity.user_id == token_user_id,
@@ -227,7 +233,7 @@ def set_effort_flag(
     payload: ts_schema.EffortFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
     """Keep a run out of the efforts that set the level, or take it back in."""
     row = db.execute(
         select(ts_models.TrainingStatusActivity).where(
@@ -253,7 +259,7 @@ def search_activities(
     search: str,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Runs matching a name or a date (YYYY-MM-DD prefix), to mark races older than the recent list."""
     return ts_service.search_runs(token_user_id, search, db)
 
@@ -268,7 +274,7 @@ def read_training_status_activity(
     activity_id: uuid.UUID,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
     """Contribution of one activity to each kind of work, with its stretches above critical speed."""
     detail = ts_service.activity_detail(token_user_id, activity_id, db)
     if detail is None:
@@ -286,7 +292,7 @@ def read_lap_labels(
     activity_id: uuid.UUID,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict:
+) -> dict[str, Any]:
     """Laps run fast, for a run without a programmed workout."""
     labels = ts_service.lap_labels(token_user_id, activity_id, db)
     if labels is None:
