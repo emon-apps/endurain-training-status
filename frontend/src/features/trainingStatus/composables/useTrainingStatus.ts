@@ -3,14 +3,20 @@ import { toValue, type MaybeRefOrGetter } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
+import type { SessionDays, SessionRole } from '@/features/trainingStatus/types'
+
 import {
+  cancelMove,
   endPause,
+  fetchSessionDays,
   fetchActivityDetail,
   fetchTrainingStatus,
   saveEffortFlag,
   saveFatigueRating,
   saveRaceFlag,
+  saveSessionDays,
   saveSettings,
+  moveSession,
   searchRuns,
   startPause,
 } from '@/features/trainingStatus/services/trainingStatus'
@@ -98,5 +104,46 @@ export function useActivityDetailQuery(activityId: MaybeRefOrGetter<string>) {
     queryKey: [...queryKeys.trainingStatus.all(), 'activity', activityId] as const,
     queryFn: ({ signal }) => fetchActivityDetail(toValue(activityId), signal),
     enabled: isAuthenticated,
+  })
+}
+
+export function useSessionDaysQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.sessionDays(),
+    queryFn: ({ signal }) => fetchSessionDays(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Saves the preferred days. The answer carries the new version, so the next change is made against it;
+ * a 412 means another device saved first, and the days are read again.
+ */
+export function useSessionDaysMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (days: SessionDays) => saveSessionDays(days),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.sessionDays(), saved)
+      void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() })
+    },
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.sessionDays() }),
+  })
+}
+
+export function useMoveSessionMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { role: SessionRole; day: string }) => moveSession(input.role, input.day),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
+  })
+}
+
+export function useCancelMoveMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (moveId: string) => cancelMove(moveId),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
   })
 }

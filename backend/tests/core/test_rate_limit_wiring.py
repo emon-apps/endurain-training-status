@@ -88,6 +88,7 @@ import modules.server_settings.logs_router as server_settings_logs_router
 import modules.server_settings.public_router as server_settings_public_router
 import modules.server_settings.router as server_settings_router
 import modules.strava.router as strava_router
+import modules.training_status.router as training_status_router
 import modules.users.users.photo_router as users_photo_router
 import modules.users.users.router as users_router
 import modules.users.users_default_gear.router as users_default_gear_router
@@ -286,6 +287,9 @@ _TIERED_ENDPOINTS = [
     pytest.param(
         garmin_router.garminconnect_send_todays_workout, core_rate_limit.PROVIDER_SYNC, id="garmin-send-workout"
     ),
+    pytest.param(training_status_router.set_session_days, core_rate_limit.WRITE, id="training-status-session-days"),
+    pytest.param(training_status_router.create_move, core_rate_limit.WRITE, id="training-status-move"),
+    pytest.param(training_status_router.cancel_move, core_rate_limit.WRITE, id="training-status-move-cancel"),
     pytest.param(garmin_router.garminconnect_link, core_rate_limit.SENSITIVE, id="garmin-link"),
     pytest.param(garmin_router.garminconnect_mfa_code, core_rate_limit.SENSITIVE, id="garmin-mfa"),
     pytest.param(garmin_router.garminconnect_unlink, core_rate_limit.WRITE, id="garmin-unlink"),

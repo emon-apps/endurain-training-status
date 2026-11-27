@@ -493,7 +493,13 @@
       "long_done": "La sortie longue de la semaine est déjà faite.",
       "or_long_run": "Ou la sortie longue, si dimanche est pris.",
       "rare_day": "Vous courez rarement ce jour-là.",
-      "possible_illness": "Pouls au repos haut deux nuits de suite."
+      "possible_illness": "Pouls au repos haut deux nuits de suite.",
+      "moved": "Déplacée par vous.",
+      "preferred_day": "Votre jour préféré pour cette séance.",
+      "move_blocked": "Vous aviez déplacé une séance ici, mais ce jour doit rester facile.",
+      "back_to_back": "Deux séances de suite : fiez-vous à vos sensations.",
+      "preferred_unavailable": "Votre jour préféré ({day}) ne convenait pas cette semaine.",
+      "after_long": "Lendemain de sortie longue."
     },
     "week": {
       "why": {
@@ -567,7 +573,11 @@
       "light": "Semaine allégée",
       "restart": "Reprise"
     },
-    "replan": "Le plan se recalcule chaque matin d'après ce que vous avez fait. Une séance non faite glisse ou disparaît : rien à rattraper."
+    "replan": "Le plan se recalcule chaque matin d'après ce que vous avez fait. Une séance non faite glisse ou disparaît : rien à rattraper.",
+    "move": "Déplacer à…",
+    "moveBack": "Remettre à sa place",
+    "moved": "Déplacée",
+    "moveError": "Le déplacement n'a pas été enregistré."
   },
   "session": {
     "title": "Séance du jour",
@@ -597,5 +607,12 @@
       "nothing": "Pas de séance à envoyer aujourd'hui.",
       "failed": "L'envoi a échoué. Réessayez plus tard."
     }
+  },
+  "sessionDays": {
+    "title": "Mes jours de séance",
+    "hint": "Le jour où vous avez une piste ou une côte : la séance y est placée quand c'est possible.",
+    "none": "Pas de préférence",
+    "stale": "Modifié depuis un autre appareil : voici la dernière version, choisissez à nouveau.",
+    "error": "Pas enregistré. Réessayez."
   }
 }

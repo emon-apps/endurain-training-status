@@ -2,7 +2,7 @@ import uuid
 from datetime import date as datetime_date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class FatigueRating(BaseModel):
@@ -429,6 +429,12 @@ class SuggestionReason(BaseModel):
         "or_long_run",
         "rare_day",
         "possible_illness",
+        "moved",
+        "preferred_day",
+        "move_blocked",
+        "back_to_back",
+        "preferred_unavailable",
+        "after_long",
     ]
     signals: list[SuggestionSignal] | None = None
     day: datetime_date | None = None
@@ -516,6 +522,44 @@ class SuggestionPaces(BaseModel):
     easy: float = Field(description="Median of the easy runs of the last eight weeks")
 
 
+SessionRole = Literal["main", "upkeep", "long"]
+
+
+class SessionDays(BaseModel):
+    """The weekday the athlete prefers for each kind of session, 0 for Monday to 6 for Sunday, null for none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    vo2max: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the VMA sessions")
+    threshold: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the threshold sessions")
+    hills: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the hill sessions")
+
+
+class SessionDaysRead(SessionDays):
+    """The preferred session days as stored, with their version."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the days are first saved; also sent as the ETag")
+
+
+class MoveCreate(BaseModel):
+    """A session of this week to run on another day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: SessionRole = Field(description="The block's session, the upkeep session or the long run")
+    day: datetime_date = Field(description="A day from today to Sunday of this week")
+
+
+class Move(BaseModel):
+    """A session moved to another day of this week."""
+
+    id: uuid.UUID
+    role: SessionRole
+    day: datetime_date
+
+
 class Suggestion(BaseModel):
     """What to run today and until Sunday, from what was recorded before today."""
 
@@ -526,6 +570,7 @@ class Suggestion(BaseModel):
     days: list[SuggestedDay]
     done_today: SuggestionDone | None
     paces: SuggestionPaces
+    moves: list[Move] = Field(default_factory=list, description="Sessions moved this week, at most one per role")
 
 
 class Pause(BaseModel):

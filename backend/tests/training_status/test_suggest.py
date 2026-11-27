@@ -292,3 +292,118 @@ def test_only_today_can_be_done():
     ran = Day(MONDAY, 80.0, 60.0, 0.0, 39.0, 80.0, 9.1, 9.1, 39.0)
 
     assert suggest.describe(tomorrow, ran)["is_done"] is False
+
+
+# Preferred days and moves. The week of MONDAY is a hills block: hills is the main session, threshold the upkeep.
+
+
+def sessions(plan: dict) -> dict[int, str]:
+    return {d.weekday(): s.session["type"] for d, s in plan.items() if s.kind == "quality"}
+
+
+def codes(s) -> list[str]:
+    return [r["code"] for r in s.reasons]
+
+
+def test_sessions_go_to_their_preferred_days():
+    plan, _ = suggest.plan(view(MONDAY, preferred={"hills": 1, "threshold": 3}))
+
+    assert sessions(plan) == {1: "hills", 3: "threshold"}
+    assert "preferred_day" in codes(plan[MONDAY + timedelta(days=1)])
+
+
+def test_a_preferred_day_next_to_the_long_run_is_not_used():
+    plan, _ = suggest.plan(view(MONDAY, preferred={"hills": 5}))
+
+    assert 5 not in sessions(plan)
+    assert set(sessions(plan).values()) == {"hills", "threshold"}
+
+
+def test_a_moved_session_takes_its_new_day_and_the_other_avoids_its_neighbours():
+    wednesday = MONDAY + timedelta(days=2)
+    plan, _ = suggest.plan(view(MONDAY, moves={"main": wednesday}))
+
+    assert sessions(plan)[2] == "hills"
+    assert "moved" in codes(plan[wednesday])
+    assert not {1, 3} & set(sessions(plan))
+
+
+def test_a_move_beats_a_preferred_day():
+    thursday = MONDAY + timedelta(days=3)
+    plan, _ = suggest.plan(view(MONDAY, preferred={"hills": 1}, moves={"main": thursday}))
+
+    assert sessions(plan)[3] == "hills"
+
+
+def test_the_long_run_can_move_to_saturday():
+    saturday = MONDAY + timedelta(days=5)
+    plan, _ = suggest.plan(view(MONDAY, moves={"long": saturday}))
+
+    assert plan[saturday].kind == "long"
+    assert plan[saturday + timedelta(days=1)].kind == "easy"
+    assert 4 not in sessions(plan), "no session the day before the long run"
+
+
+def test_a_move_onto_a_day_that_must_stay_easy_is_not_applied():
+    tuesday = MONDAY + timedelta(days=1)
+    days = routine(MONDAY + timedelta(days=7))
+    plan, _ = suggest.plan(view(tuesday, days, signals=["hrv_below"], moves={"main": tuesday}))
+
+    assert plan[tuesday].kind == "easy"
+    assert "move_blocked" in codes(plan[tuesday])
+
+
+def test_sessions_moved_next_to_each_other_are_kept_and_said_once():
+    thursday, friday = MONDAY + timedelta(days=3), MONDAY + timedelta(days=4)
+    plan, _ = suggest.plan(view(MONDAY, moves={"upkeep": thursday, "main": friday}))
+
+    assert sessions(plan) == {3: "threshold", 4: "hills"}
+    assert codes(plan[friday]).count("back_to_back") == 1
+    assert "back_to_back" not in codes(plan[thursday])
+
+
+def _hard_tuesday(until: date) -> dict:
+    """The routine up to the Monday, then a session run on Tuesday."""
+    days = routine(MONDAY)
+    tuesday = MONDAY + timedelta(days=1)
+    days[tuesday] = Day(tuesday, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0, 50.0)
+    return {d: x for d, x in days.items() if d < until}
+
+
+def test_the_session_left_is_the_one_not_run_on_its_preferred_day():
+    wednesday = MONDAY + timedelta(days=2)
+    plan, _ = suggest.plan(view(wednesday, _hard_tuesday(wednesday), preferred={"hills": 1, "threshold": 3}))
+
+    assert sessions(plan) == {3: "threshold"}
+
+
+def test_the_session_left_is_the_one_not_run_on_the_day_it_was_moved_to():
+    wednesday = MONDAY + timedelta(days=2)
+    days = _hard_tuesday(wednesday)
+    plan, _ = suggest.plan(view(wednesday, days, moves={"main": MONDAY + timedelta(days=1)}))
+
+    assert set(sessions(plan).values()) == {"threshold"}
+
+
+def test_a_preferred_day_that_cannot_hold_the_session_says_so():
+    plan, _ = suggest.plan(view(MONDAY, preferred={"hills": 5}))
+
+    hills = next(s for s in plan.values() if s.kind == "quality" and s.session["type"] == "hills")
+    assert {"code": "preferred_unavailable", "day": (MONDAY + timedelta(days=5)).isoformat()} in hills.reasons
+
+
+def test_the_day_after_a_moved_long_run_is_a_short_easy_run():
+    saturday = MONDAY + timedelta(days=5)
+    plan, _ = suggest.plan(view(MONDAY, moves={"long": saturday}))
+
+    sunday = plan[saturday + timedelta(days=1)]
+    assert (sunday.kind, sunday.minutes, sunday.optional) == ("easy", suggest.OPTIONAL_MINUTES, True)
+    assert "after_long" in codes(sunday)
+
+
+def test_saturday_no_longer_offers_the_long_run_once_it_moved_elsewhere():
+    thursday = MONDAY + timedelta(days=3)
+    plan, _ = suggest.plan(view(MONDAY, moves={"long": thursday}))
+
+    assert plan[thursday].kind == "long"
+    assert "or_long_run" not in codes(plan[MONDAY + timedelta(days=5)])

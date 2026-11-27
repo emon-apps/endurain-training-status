@@ -11,6 +11,7 @@ from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
 import core.config as core_config
+import core.etag as core_etag
 import core.exceptions as core_exceptions
 import core.logger as core_logger
 import modules.activities.activity.models as activity_models
@@ -397,9 +398,31 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict:
     pauses = ts_crud.get_pauses(user_id, db)
     run_days = {a.day for a in activities if a.sport == "running" and a.minutes >= suggest.RUN_MINUTES}
     paused = suggest.paused_days([(p.first_day, p.last_day) for p in pauses], run_days, today)
+    session_days = ts_crud.get_session_days(user_id, db)
+    preferred = {
+        kind: day
+        for kind, day in (
+            ("vo2max", session_days.vo2max),
+            ("threshold", session_days.threshold),
+            ("hills", session_days.hills),
+        )
+        if day is not None
+    }
+    moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
     body, _summaries[user_id], _context[user_id] = compute_status(
-        activities, health, hr_max, hr_max_source, sex, today, easy_hr, paused=paused
+        activities,
+        health,
+        hr_max,
+        hr_max_source,
+        sex,
+        today,
+        easy_hr,
+        paused=paused,
+        preferred=preferred,
+        moves={m.role: m.day for m in moves},
     )
+    if "suggestion" in body:
+        body["suggestion"]["moves"] = [m.model_dump(mode="json") for m in moves]
     out.update(body)
     current = next((p for p in pauses if p.last_day is None and today in paused), None)
     if current:
@@ -455,6 +478,89 @@ def end_pause(user_id: uuid.UUID, pause_id: uuid.UUID, db: Session) -> None:
     invalidate(user_id)
 
 
+def read_session_days(user_id: uuid.UUID, db: Session) -> ts_schema.SessionDaysRead:
+    """Return the weekday the athlete prefers for each kind of session.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The preferred days, empty at version 0 until first saved.
+    """
+    return ts_crud.get_session_days(user_id, db)
+
+
+def set_session_days(
+    user_id: uuid.UUID, days: ts_schema.SessionDays, db: Session, *, if_match: str
+) -> ts_schema.SessionDaysRead:
+    """Replace the preferred session days the client read.
+
+    Args:
+        user_id: The athlete.
+        days: The new preferred days.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved days.
+
+    Raises:
+        PreconditionFailedError: The days changed since the client read them.
+    """
+    with core_etag.refuse_stale_write(
+        db, "preferred session days", lambda: True, "The preferred session days were not found"
+    ):
+        saved = ts_crud.save_session_days(user_id, days, if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("Preferred session days saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def create_move(user_id: uuid.UUID, move: ts_schema.MoveCreate, db: Session) -> ts_schema.Move:
+    """Move a session of this week to another day, in place of an earlier move of the same session.
+
+    Args:
+        user_id: The athlete.
+        move: The session and its new day.
+        db: Database session.
+
+    Returns:
+        The move.
+
+    Raises:
+        InvalidInputError: The day is not between today and Sunday.
+    """
+    today = date.today()
+    start = suggest.monday(today)
+    if not today <= move.day <= start + timedelta(days=6):
+        raise core_exceptions.InvalidInputError("A session can only move to a day from today to Sunday")
+    saved = ts_crud.replace_move(user_id, start, move.role, move.day, db)
+    db.commit()
+    invalidate(user_id)
+    logger.debug("Session moved", extra=core_logger.context(user_id=user_id, role=move.role))
+    return saved
+
+
+def cancel_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> None:
+    """Put a moved session back where the plan puts it.
+
+    Args:
+        user_id: The athlete.
+        move_id: The move.
+        db: Database session.
+
+    Raises:
+        NotFoundError: The athlete has no such move.
+    """
+    if not ts_crud.delete_move(user_id, move_id, db):
+        raise core_exceptions.NotFoundError("Move not found")
+    db.commit()
+    invalidate(user_id)
+    logger.debug("Session move cancelled", extra=core_logger.context(user_id=user_id))
+
+
 def compute_status(
     activities: list[status.Activity],
     health: list[status.HealthDay],
@@ -465,11 +571,13 @@ def compute_status(
     easy_hr: float | None = None,
     history_step: int = 7,
     paused: frozenset[date] = frozenset(),
+    preferred: dict[str, int] | None = None,
+    moves: dict[str, date] | None = None,
 ) -> tuple[dict, dict[int, dict], dict]:
-    """
-    Everything shown for one day from loaded inputs alone, without database or clock. Also returns the summary
+    """Everything shown for one day from loaded inputs alone, without database or clock. Also returns the summary
     of each activity and what the detail of one activity needs. history_step: days between two points of the
-    prediction and pace histories. paused: days of the declared pauses.
+    prediction and pace histories. paused: days of the declared pauses. preferred: weekday of each kind of
+    session the athlete prefers. moves: day each session was moved to this week.
     """
     comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused)
     comp.compute_loads()
@@ -812,7 +920,16 @@ def compute_status(
         "activities": [describe(a) for a in ordered[:60]],
     }
     body["suggestion"] = suggest.build(
-        comp, activities, summaries, sustained["30"]["pace"], sustained["60"]["pace"], history.gamma, today, paused
+        comp,
+        activities,
+        summaries,
+        sustained["30"]["pace"],
+        sustained["60"]["pace"],
+        history.gamma,
+        today,
+        paused,
+        preferred,
+        moves,
     )
     return body, summaries, context
 
@@ -867,7 +984,11 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict:
     user = db.get(users_models.Users, user_id)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
-    key = (tuple(analysed), nights, ratings, races, pauses, date.today(), user_id in _running, profile)
+    plan = (
+        ts_crud.get_session_days(user_id, db).version,
+        tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
+    )
+    key = (tuple(analysed), nights, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:
         building = _building.setdefault(user_id, threading.Lock())
     # The page and the scheduler may ask at the same time: build once, the other waits for it.

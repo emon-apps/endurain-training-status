@@ -134,6 +134,8 @@ class View:
     pace_60: float | None = None  # s/km
     pace_vo2max: tuple[float, float] | None = None  # slow and fast ends, s/km
     paused: frozenset[date] = frozenset()
+    preferred: dict[str, int] = field(default_factory=dict)  # session type: weekday the athlete prefers
+    moves: dict[str, date] = field(default_factory=dict)  # main, upkeep or long: day it was moved to this week
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -440,6 +442,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
     long_km = min(max(long_km, LONG_MIN * usual_km), cap_km) if cap_km else long_km
     long_done = any(d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km for d in done)
     long_day = start + timedelta(days=6)
+    blocked: set[date] = set()
+    moved_long = view.moves.get("long")
+    if moved_long in days:
+        if forced.get(moved_long, ("signal",))[0] == "signal":
+            long_day = moved_long
+        else:
+            blocked.add(moved_long)
     # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
     plan_long = (
         weekend >= SLOT_SHARE
@@ -462,30 +471,85 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
     info.update(long_km=long_km)
 
     needed = max(0, QUALITY_PER_WEEK - sum(1 for d in done if d.hard))
-    chosen: list[date] = []
+    kinds = {"main": name, "upkeep": other}
+
+    def pinned(role: str) -> date | None:
+        weekday = view.preferred.get(kinds[role])
+        return view.moves.get(role) or (start + timedelta(days=weekday) if weekday is not None else None)
+
+    # A session run on the day it was moved to, or on its preferred day, is the one already done.
+    ran = {role for role in ("main", "upkeep") if (d := pinned(role)) and d < today and view.get(d).hard}
+    roles = [role for role in ("upkeep", "main") if role not in ran][-needed:] if needed else []
+    placed: dict[str, date] = {}
+    how: dict[date, str] = {}
+    unavailable: dict[str, date] = {}
+
+    def near_hard(d: date, taken) -> bool:
+        return any(n in taken or (plan_long and n == long_day) for n in (d - timedelta(days=1), d + timedelta(days=1)))
+
+    # What the athlete moved this week comes first, then the days they prefer, then the usual slots.
+    for role in roles:
+        d = view.moves.get(role)
+        if d not in days or d in placed.values():
+            continue
+        if d in forced or (plan_long and d == long_day):
+            blocked.add(d)
+            continue
+        placed[role], how[d] = d, "moved"
+    for role in roles:
+        weekday = view.preferred.get(kinds[role])
+        if role in placed or weekday is None:
+            continue
+        d = start + timedelta(days=weekday)
+        if d in days and d not in forced and d != long_day and not near_hard(d, placed.values()):
+            placed[role], how[d] = d, "preferred_day"
+        elif d in days:
+            unavailable[role] = d
+    free = [role for role in roles if role not in placed]
+    chosen: list[date] = list(placed.values())
+    found: list[date] = []
     for weekday in QUALITY_WEEKDAYS:
         d = start + timedelta(days=weekday)
-        if len(chosen) >= needed or d not in days or d in forced or not has_slot(d):
+        if len(found) >= len(free) or d not in days or d in forced or not has_slot(d) or d in chosen:
             continue
-        near = (d - timedelta(days=1), d + timedelta(days=1))
-        if any(n in chosen or (plan_long and n == long_day) for n in near):
+        if plan_long and d == long_day:
+            continue
+        if near_hard(d, chosen):
             continue
         chosen.append(d)
-    chosen.sort()
+        found.append(d)
+    # Without a move or a preference the later day holds the block's session, and so does a lone day.
+    for role, d in zip(reversed(free), sorted(found, reverse=True), strict=False):
+        placed[role] = d
+    role_of = {d: role for role, d in placed.items()}
+    chosen = sorted(role_of)
 
     out = {}
     for d in days:
         share, minutes = slot[d.weekday()]
         why = [forced[d][1]] if d in forced and not (plan_long and d == long_day) else []
+        if d in blocked:
+            why.append({"code": "move_blocked"})
         if d in chosen:
-            main = d == chosen[-1]
+            main = role_of[d] == "main"
             load = quality_load * (0.75 if light else 1.0 if main else 0.85)
             why.append({"code": "block_main" if main else "block_upkeep", "block": name})
+            if d in how:
+                why.append({"code": how[d]})
+            if role_of[d] in unavailable:
+                why.append({"code": "preferred_unavailable", "day": unavailable[role_of[d]].isoformat()})
+            if how.get(d) == "moved" and any(n < d for n in chosen if abs((n - d).days) == 1):
+                why.append({"code": "back_to_back"})
             s = session(name if main else other, week, main, light, view, minutes)
             out[d] = Suggestion(d, "quality", s["seconds"] / 60, load, why, session=s)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
-            out[d] = Suggestion(d, "long", minutes, minutes * easy_rate * 1.1, why + long_why, distance_km=long_km)
+            moved = [{"code": "moved"}] if d == moved_long else []
+            out[d] = Suggestion(
+                d, "long", minutes, minutes * easy_rate * 1.1, why + moved + long_why, distance_km=long_km
+            )
+        elif plan_long and moved_long == long_day and d == long_day + timedelta(days=1):
+            out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "after_long"}], optional=True)
         elif d == long_day and long_done:
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [{"code": "long_done"}], optional=True)
         elif has_slot(d):
@@ -494,7 +558,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
             out[d] = Suggestion(d, "easy", minutes or OPTIONAL_MINUTES, (minutes or OPTIONAL_MINUTES) * easy_rate, why)
         elif back and d == today:
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, OPTIONAL_MINUTES * easy_rate, why)
-        elif d.weekday() == 5 and plan_long:
+        elif d.weekday() == 5 and plan_long and long_day.weekday() == 6:
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "or_long_run"}], optional=True)
         else:
             out[d] = Suggestion(
@@ -577,6 +641,8 @@ def build(
     gamma: float,
     today: date,
     paused: frozenset[date] = frozenset(),
+    preferred: dict[str, int] | None = None,
+    moves: dict[str, date] | None = None,
 ) -> dict:
     """The suggestion of a day as the page shows it.
 
@@ -596,7 +662,7 @@ def build(
     held = [] if now else [s for s in signals(today - timedelta(days=1)) if s in HELD_SIGNALS]
     paces = vo2max_paces(pace_30, gamma)
     days = gather(activities, parts, today)
-    view = View(today, days, now, held, signals(monday(today)), pace_60, paces, paused)
+    view = View(today, days, now, held, signals(monday(today)), pace_60, paces, paused, preferred or {}, moves or {})
     suggestions, week = plan(view)
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     week["start"] = week["start"].isoformat()

@@ -2,7 +2,18 @@ import uuid
 from datetime import date as date_type
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, false
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.database import Base
@@ -109,3 +120,49 @@ class TrainingStatusPause(Base):
     last_day: Mapped[date_type | None] = mapped_column(
         nullable=True, comment="Last local date of the pause when ended by hand; null while it lasts"
     )
+
+
+class TrainingStatusSessionDays(Base):
+    """The weekday the athlete prefers for each kind of session, such as the day they can use a track."""
+
+    __tablename__ = "training_status_session_days"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the preferred days belong",
+    )
+    vo2max_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    threshold_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    hills_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
+class TrainingStatusMove(Base):
+    """A session the athlete moved to another day of one week."""
+
+    __tablename__ = "training_status_moves"
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start", "role", name="uq_training_status_moves_user_week_role"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID that the move belongs",
+    )
+    week_start: Mapped[date_type] = mapped_column(nullable=False, comment="Monday of the week the move applies to")
+    role: Mapped[str] = mapped_column(String(10), nullable=False, comment="main, upkeep or long")
+    day: Mapped[date_type] = mapped_column(nullable=False, comment="Day the session is moved to")

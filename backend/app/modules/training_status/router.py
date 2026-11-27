@@ -1,9 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Security, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, Security, status
 from sqlalchemy import select
 
 import core.dependencies as core_dependencies
+import core.etag as core_etag
+import core.rate_limit as core_rate_limit
 import modules.auth.dependencies as auth_dependencies
 import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
@@ -90,6 +92,79 @@ def end_pause(
 ) -> None:
     """End a pause yesterday, so that today's run is suggested again. A pause declared today is removed."""
     ts_service.end_pause(token_user_id, pause_id, db)
+
+
+@router.get(
+    "/session-days",
+    response_model=ts_schema.SessionDaysRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_session_days(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.SessionDaysRead:
+    """The weekday the athlete prefers for each kind of session, with its ETag. Version 0 until first saved."""
+    days = ts_service.read_session_days(token_user_id, db)
+    core_etag.set_etag(response, days.version)
+    return days
+
+
+@router.put(
+    "/session-days",
+    response_model=ts_schema.SessionDaysRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_session_days(
+    request: Request,
+    response: Response,
+    payload: ts_schema.SessionDays,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.SessionDaysRead:
+    """Replace the preferred session days. The suggestion puts each kind of session on its day when it can."""
+    days = ts_service.set_session_days(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, days.version)
+    return days
+
+
+@router.post(
+    "/moves",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ts_schema.Move,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def create_move(
+    request: Request,
+    payload: ts_schema.MoveCreate,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.Move:
+    """Move a session of this week to a day from today to Sunday, in place of an earlier move of it.
+
+    The other days are planned around it. A day that must stay easy (signs of fatigue, recovery) keeps the
+    session off; the day then says so.
+    """
+    return ts_service.create_move(token_user_id, payload, db)
+
+
+@router.post(
+    "/moves/{move_id}/cancel",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def cancel_move(
+    request: Request,
+    move_id: uuid.UUID,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> None:
+    """Put a moved session back on the day the plan gives it."""
+    ts_service.cancel_move(token_user_id, move_id, db)
 
 
 @router.put(

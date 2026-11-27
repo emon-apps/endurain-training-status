@@ -1,5 +1,7 @@
 /** Shapes returned by `/training_status`, kept as the backend sends them. */
 
+import type { Schemas } from '@/types'
+
 export type StatusCode =
   | 'insufficient_data'
   | 'possible_illness'
@@ -237,6 +239,12 @@ export interface SuggestionReason {
     | 'or_long_run'
     | 'rare_day'
     | 'possible_illness'
+    | 'moved'
+    | 'preferred_day'
+    | 'move_blocked'
+    | 'back_to_back'
+    | 'preferred_unavailable'
+    | 'after_long'
   signals?: SuggestionSignal[] | null
   day?: string | null
   easy_days?: number | null
@@ -317,6 +325,8 @@ export interface Suggestion {
   done_today: { load: number; minutes: number; km: number; hard: boolean } | null
   /** Seconds per kilometre; easy is the median of the easy runs of the last eight weeks. */
   paces: { threshold: number; vo2max_slow: number; vo2max_fast: number; easy: number }
+  /** Sessions moved this week, at most one per role. */
+  moves: Move[]
 }
 
 export interface TrainingStatus {
@@ -465,3 +475,10 @@ export interface LapLabels {
   fast_pace: number | null
   laps: { lap_id: string; flat_pace: number | null; fast: boolean }[]
 }
+
+/** The block's session, the upkeep session or the long run. */
+export type SessionRole = Schemas['Move']['role']
+/** A session moved to another day of this week. */
+export type Move = Schemas['Move']
+/** The weekday preferred for each kind of session, 0 for Monday, with its version. */
+export type SessionDays = Schemas['SessionDaysRead']

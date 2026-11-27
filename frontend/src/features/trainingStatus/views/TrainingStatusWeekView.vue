@@ -4,13 +4,15 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ArrowLeft } from '@lucide/vue'
 
-import type { Suggestion } from '@/features/trainingStatus/types'
+import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
+import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import {
@@ -78,8 +80,17 @@ function loadBar(s: Suggestion) {
   }
 }
 
-function row(d: WeekDay) {
+/** Which session a planned day holds, for the move menu; none for easy and done days. */
+function roleOf(d: WeekDay): SessionRole | null {
+  if (d.done || !d.plan || d.plan.is_done) return null
+  if (d.plan.kind === 'long') return 'long'
+  if (d.plan.kind === 'quality' && d.plan.session) return d.plan.session.main ? 'main' : 'upkeep'
+  return null
+}
+
+function row(d: WeekDay, s: Suggestion) {
   const date = new Date(`${d.day}T12:00:00`)
+  const role = roleOf(d)
   const base = {
     day: d.day,
     dow: date.toLocaleDateString(locale.value, { weekday: 'short' }),
@@ -87,6 +98,8 @@ function row(d: WeekDay) {
     stripe: d.plan?.optional ? 'bg-brand/40' : STRIPE[dayTone(d)],
     today: d.today,
     session: Boolean(d.today && d.plan?.session),
+    role,
+    plan: d.plan,
   }
   if (d.done) {
     const ran = d.done.km > 0
@@ -108,9 +121,11 @@ function row(d: WeekDay) {
     meta: text.figures(plan),
     tag: d.today
       ? t('trainingStatus.today.title')
-      : plan.optional
-        ? t('trainingStatus.week.optional')
-        : null,
+      : s.moves.some((m) => m.role === role && m.day === d.day)
+        ? t('trainingStatus.week.moved')
+        : plan.optional
+          ? t('trainingStatus.week.optional')
+          : null,
     tagLook: d.today ? 'bg-effort/15 text-foreground' : 'bg-muted text-muted-foreground',
   }
 }
@@ -234,12 +249,16 @@ function row(d: WeekDay) {
         <section class="flex flex-col gap-2">
           <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
           <ol class="flex flex-col gap-2">
-            <li v-for="r in weekDays(data.suggestion).map(row)" :key="r.day">
+            <li
+              v-for="r in weekDays(data.suggestion).map((d) => row(d, data.suggestion!))"
+              :key="r.day"
+              class="flex items-center gap-1 rounded-card border bg-card pe-1"
+              :class="r.today ? 'border-effort' : 'border-transparent'"
+            >
               <component
                 :is="r.session ? RouterLink : 'div'"
                 v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"
-                class="flex items-center gap-3 rounded-card border bg-card p-3"
-                :class="r.today ? 'border-effort' : 'border-transparent'"
+                class="flex min-w-0 flex-1 items-center gap-3 p-3"
               >
                 <div class="flex w-10 shrink-0 flex-col items-center">
                   <span class="text-hint capitalize">{{ r.dow }}</span>
@@ -262,10 +281,18 @@ function row(d: WeekDay) {
                   {{ r.tag }}
                 </span>
               </component>
+              <MoveMenu
+                v-if="r.role && r.plan"
+                :suggestion="data.suggestion"
+                :plan="r.plan"
+                :role="r.role"
+              />
             </li>
           </ol>
           <p class="text-hint">{{ t('trainingStatus.week.replan') }}</p>
         </section>
+
+        <SessionDaysCard />
       </template>
     </template>
   </StatusGate>

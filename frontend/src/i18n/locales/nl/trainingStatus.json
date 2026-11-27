@@ -493,7 +493,13 @@
       "long_done": "The long run of the week is already done.",
       "or_long_run": "Or the long run, if Sunday is taken.",
       "rare_day": "You rarely run on this day.",
-      "possible_illness": "Resting pulse high two nights in a row."
+      "possible_illness": "Resting pulse high two nights in a row.",
+      "moved": "Moved by you.",
+      "preferred_day": "Your preferred day for this session.",
+      "move_blocked": "You moved a session here, but this day has to stay easy.",
+      "back_to_back": "Two sessions in a row: go by how you feel.",
+      "preferred_unavailable": "Your preferred day ({day}) did not fit this week.",
+      "after_long": "Day after the long run."
     },
     "week": {
       "why": {
@@ -567,7 +573,11 @@
       "light": "Lighter week",
       "restart": "Coming back"
     },
-    "replan": "The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up."
+    "replan": "The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.",
+    "move": "Move to…",
+    "moveBack": "Put back",
+    "moved": "Moved",
+    "moveError": "The move was not saved."
   },
   "session": {
     "title": "Today's session",
@@ -597,5 +607,12 @@
       "nothing": "No session to send today.",
       "failed": "Sending failed. Try again later."
     }
+  },
+  "sessionDays": {
+    "title": "My session days",
+    "hint": "The day you have a track or a hill: the session goes there when it can.",
+    "none": "No preference",
+    "stale": "Changed on another device: here is the latest version, pick again.",
+    "error": "Not saved. Try again."
   }
 }

@@ -2,14 +2,21 @@ import type {
   ActivityDetail,
   ActivitySummary,
   LapLabels,
+  Move,
   Pause,
+  SessionDays,
+  SessionRole,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
 import { apiFetch } from '@/services/http'
+import { ifMatchHeaders } from '@/services/ifMatch'
 
-export function fetchTrainingStatus(signal?: AbortSignal): Promise<TrainingStatus> {
-  return apiFetch<TrainingStatus>('/training_status', { signal })
+export async function fetchTrainingStatus(signal?: AbortSignal): Promise<TrainingStatus> {
+  const status = await apiFetch<TrainingStatus>('/training_status', { signal })
+  // A body served before moves existed (an older server, the app's offline copy) has none.
+  if (status.suggestion && !status.suggestion.moves) status.suggestion.moves = []
+  return status
 }
 
 export function saveFatigueRating(date: string, rating: number | null): Promise<unknown> {
@@ -64,4 +71,29 @@ export function fetchActivityDetail(
 
 export function fetchLapLabels(activityId: string, signal?: AbortSignal): Promise<LapLabels> {
   return apiFetch<LapLabels>(`/training_status/activities/${activityId}/laps`, { signal })
+}
+
+export function fetchSessionDays(signal?: AbortSignal): Promise<SessionDays> {
+  return apiFetch<SessionDays>('/training_status/session-days', { signal })
+}
+
+/** Replaces the preferred days the caller read; a stale copy is refused with 412. */
+export function saveSessionDays(days: SessionDays): Promise<SessionDays> {
+  const { version, ...body } = days
+  return apiFetch<SessionDays>('/training_status/session-days', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify(body),
+  })
+}
+
+export function moveSession(role: SessionRole, day: string): Promise<Move> {
+  return apiFetch<Move>('/training_status/moves', {
+    method: 'POST',
+    body: JSON.stringify({ role, day }),
+  })
+}
+
+export function cancelMove(moveId: string): Promise<unknown> {
+  return apiFetch(`/training_status/moves/${moveId}/cancel`, { method: 'POST' })
 }
