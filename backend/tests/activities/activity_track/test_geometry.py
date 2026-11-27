@@ -9,6 +9,7 @@ from modules.activities.activity_track import geometry
 
 from .synthetic import STANDARD, moved, session
 
+
 def test_lap_length_matches_the_standard_track():
     assert STANDARD.lap_m(1) == pytest.approx(400.0, abs=0.05)
     assert STANDARD.lap_m(4) == pytest.approx(400.0 + 2 * math.pi * 3.56, abs=0.05)

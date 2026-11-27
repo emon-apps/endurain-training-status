@@ -7,6 +7,7 @@ network.
 
 import itertools
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -176,7 +177,9 @@ def _wrap(ds: np.ndarray, lap: float) -> np.ndarray:
     return np.mod(ds + lap / 2, lap) - lap / 2
 
 
-def _gauss_newton(residual, q: np.ndarray, scale: float, iterations: int) -> np.ndarray:
+def _gauss_newton(
+    residual: Callable[[np.ndarray], np.ndarray], q: np.ndarray, scale: float, iterations: int
+) -> np.ndarray:
     """Robust least squares: points far from the line weigh less, so a path beside the track does not pull it."""
     q = q.astype(float)
     for _ in range(iterations):
@@ -234,7 +237,7 @@ def align(lat: np.ndarray, lon: np.ndarray, shape: Shape, lane: int) -> Shape | 
 
 def _stretches(times: np.ndarray, s: np.ndarray, near: np.ndarray, lap: float) -> list[tuple[int, int]]:
     """Runs of points near the lane covering at least MIN_LAPS of a lap each, as (first, last) indices."""
-    found = []
+    found: list[tuple[int, int]] = []
     idx = np.flatnonzero(near)
     if len(idx) == 0:
         return found
@@ -331,25 +334,28 @@ def learn(lat: np.ndarray, lon: np.ndarray, lap_m: float, lane: int) -> Shape | 
     def straight_for(trace_radius: float) -> float:
         return (lap_m - 2 * math.pi * (trace_radius - offset)) / 2
 
-    def residual_of(px: np.ndarray, py: np.ndarray):
+    def residual_of(px: np.ndarray, py: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
         def residual(p: np.ndarray) -> np.ndarray:
             return _locate(px - p[0], py - p[1], p[2], max(straight_for(p[3]), 0.0), p[3])[1]
 
         return residual
 
-    q = None
-    for _ in range(3):
-        pick = np.hypot(x - cx, y - cy) < reach
-        if pick.sum() < 60:
-            return None
-        px, py = x[pick], y[pick]
-        residual = residual_of(px, py)
-        if q is None:
-            # the heading is searched over, a path beside the track would tilt a principal axis
-            starts = [np.array([px.mean(), py.mean(), h, lap_m / (4 + 2 * math.pi)]) for h in range(0, 180, 20)]
-            fits = [_gauss_newton(residual, start, 3.0, 25) for start in starts]
-            q = max(fits, key=lambda f: int((np.abs(residual(f)) < 4).sum()))
-        q = _gauss_newton(residual, q, 3.0, 60)
+    pick = np.hypot(x - cx, y - cy) < reach
+    if pick.sum() < 60:
+        return None
+    px, py = x[pick], y[pick]
+    residual = residual_of(px, py)
+    # the heading is searched over, a path beside the track would tilt a principal axis
+    starts = [np.array([px.mean(), py.mean(), h, lap_m / (4 + 2 * math.pi)]) for h in range(0, 180, 20)]
+    fits = [_gauss_newton(residual, start, 3.0, 25) for start in starts]
+    q = max(fits, key=lambda f: int((np.abs(residual(f)) < 4).sum()))
+    for refit in range(3):
+        if refit:
+            pick = np.hypot(x - cx, y - cy) < reach
+            if pick.sum() < 60:
+                return None
+            px, py = x[pick], y[pick]
+        q = _gauss_newton(residual_of(px, py), q, 3.0, 60)
         cx, cy = q[0], q[1]
         reach = straight_for(q[3]) / 2 + q[3] + NEAR_M + 5
     inliers = np.abs(residual_of(px, py)(q)) < 6
