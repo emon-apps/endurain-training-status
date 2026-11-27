@@ -96,3 +96,10 @@ def test_a_long_run_is_one_distance_step():
 def test_nothing_is_planned_on_a_rest_or_pause_day():
     assert ts_planned_run_utils.planned_run(suggestion("rest", minutes=0)) is None
     assert ts_planned_run_utils.planned_run(suggestion("pause", minutes=0)) is None
+
+
+def test_nothing_is_sent_once_today_is_done():
+    done = suggestion("quality", session=session("vo2max"))
+    done["days"][0]["is_done"] = True
+
+    assert ts_planned_run_utils.planned_run(done) is None

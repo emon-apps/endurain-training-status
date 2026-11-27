@@ -532,7 +532,8 @@
     },
     "openSession": "Voir la séance",
     "openWeek": "Voir la semaine",
-    "weekKm": "{done} sur ≈ {planned}"
+    "weekKm": "{done} sur ≈ {planned}",
+    "planned": "Prévu : {title}"
   },
   "week": {
     "title": "Ma semaine",

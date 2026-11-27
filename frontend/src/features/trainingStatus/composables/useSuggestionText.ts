@@ -1,6 +1,7 @@
 import { useI18n } from 'vue-i18n'
 
 import type {
+  Suggestion,
   SuggestedDay,
   SuggestedSession,
   SuggestionReason,
@@ -101,5 +102,15 @@ export function useSuggestionText() {
     })
   }
 
-  return { km, duration, sessionTitle, pace, title, figures, reason, block, targetWhy }
+  /** What was run today, once the engine counts today as done. */
+  function done(suggestion: Suggestion): string | null {
+    const d = suggestion.done_today
+    if (!d || !suggestion.days[0]?.is_done) return null
+    return t(d.hard ? 'trainingStatus.today.doneHard' : 'trainingStatus.today.done', {
+      minutes: formatMinutes(d.minutes),
+      km: km(d.km),
+    })
+  }
+
+  return { km, duration, sessionTitle, pace, title, figures, reason, block, targetWhy, done }
 }

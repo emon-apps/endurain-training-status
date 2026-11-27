@@ -455,6 +455,7 @@ class SuggestedSession(BaseModel):
 
 class SuggestedDay(BaseModel):
     day: datetime_date
+    is_done: bool = Field(description="A run was recorded on this day, which can only be today")
     kind: Literal["rest", "easy", "quality", "long", "pause"]
     minutes: int
     load: int

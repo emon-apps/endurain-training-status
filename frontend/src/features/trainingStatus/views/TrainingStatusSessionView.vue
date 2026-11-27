@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft } from '@lucide/vue'
+import { ArrowLeft, Check } from '@lucide/vue'
 
 import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
 
@@ -92,6 +92,15 @@ function distance(day: SuggestedDay): string {
           <h3 class="text-card-heading">{{ text.title(data.suggestion.days[0]) }}</h3>
         </header>
 
+        <p
+          v-if="text.done(data.suggestion)"
+          class="flex items-center gap-2 rounded-card bg-card p-3.5 text-item-title"
+          role="status"
+        >
+          <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
+          {{ text.done(data.suggestion) }}
+        </p>
+
         <div
           v-if="data.suggestion.days[0].kind !== 'pause' && data.suggestion.days[0].kind !== 'rest'"
           class="grid grid-cols-3 gap-3"
@@ -113,6 +122,7 @@ function distance(day: SuggestedDay): string {
         <SendToWatch
           v-if="
             currentUser?.isGarminConnectLinked &&
+            !data.suggestion.days[0].is_done &&
             data.suggestion.days[0].kind !== 'pause' &&
             data.suggestion.days[0].kind !== 'rest'
           "

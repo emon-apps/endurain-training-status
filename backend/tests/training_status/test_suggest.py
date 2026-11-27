@@ -270,3 +270,25 @@ def test_the_week_lists_each_day_already_behind():
     }
     _, week = suggest.plan(v)
     assert sum(d["load"] for d in behind) == round(week["done"])
+
+
+def test_today_is_done_once_a_run_is_recorded():
+    today = suggest.Suggestion(MONDAY, "quality", 45.0, 120.0)
+    ran = Day(MONDAY, 80.0, 60.0, 0.0, 39.0, 80.0, 9.1, 9.1, 39.0)
+
+    assert suggest.describe(today, ran)["is_done"] is True
+    assert suggest.describe(today, None)["is_done"] is False
+
+
+def test_a_few_strides_do_not_mark_today_done():
+    today = suggest.Suggestion(MONDAY, "easy", 30.0, 40.0)
+    strides = Day(MONDAY, 8.0, 0.0, 0.0, 6.0, 8.0, 1.2, 1.2, 6.0)
+
+    assert suggest.describe(today, strides)["is_done"] is False
+
+
+def test_only_today_can_be_done():
+    tomorrow = suggest.Suggestion(MONDAY + timedelta(days=1), "easy", 30.0, 40.0)
+    ran = Day(MONDAY, 80.0, 60.0, 0.0, 39.0, 80.0, 9.1, 9.1, 39.0)
+
+    assert suggest.describe(tomorrow, ran)["is_done"] is False

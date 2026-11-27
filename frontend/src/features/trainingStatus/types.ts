@@ -264,6 +264,8 @@ export interface SuggestedSession {
 
 export interface SuggestedDay {
   day: string
+  /** A run was recorded on this day, which can only be today. */
+  is_done: boolean
   kind: SuggestionKind
   minutes: number
   load: number

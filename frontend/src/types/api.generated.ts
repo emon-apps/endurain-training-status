@@ -13641,6 +13641,11 @@ export interface components {
             /** Distance Km */
             distance_km: number | null;
             /**
+             * Is Done
+             * @description A run was recorded on this day, which can only be today
+             */
+            is_done: boolean;
+            /**
              * Kind
              * @enum {string}
              */

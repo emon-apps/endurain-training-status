@@ -155,6 +155,7 @@ const VO2MAX: SuggestedSession = {
 function planned(day: string, fields: Partial<SuggestedDay> = {}): SuggestedDay {
   return {
     day,
+    is_done: false,
     kind: 'easy',
     minutes: 30,
     load: 40,

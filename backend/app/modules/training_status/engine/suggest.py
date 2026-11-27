@@ -552,10 +552,11 @@ def done_days(view: View) -> list[dict]:
     return out
 
 
-def describe(s: Suggestion) -> dict:
-    """A suggestion as the page receives it."""
+def describe(s: Suggestion, ran: Day | None = None) -> dict:
+    """A suggestion as the page receives it; `ran` is what was recorded today, which marks today done."""
     return {
         "day": s.day.isoformat(),
+        "is_done": ran is not None and ran.day == s.day and ran.ran,
         "kind": s.kind,
         "minutes": round(s.minutes),
         "load": round(s.load),
@@ -605,7 +606,7 @@ def build(
         "signals": now,
         "held": held,
         "week": week,
-        "days": [describe(s) for s in suggestions.values()],
+        "days": [describe(s, ran) for s in suggestions.values()],
         "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
         if ran
         else None,

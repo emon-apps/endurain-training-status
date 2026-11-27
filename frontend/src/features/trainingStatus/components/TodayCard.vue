@@ -22,7 +22,7 @@ import {
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
-import { formatDay, formatMinutes } from '@/features/trainingStatus/utils/format'
+import { formatDay } from '@/features/trainingStatus/utils/format'
 
 const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
@@ -47,14 +47,7 @@ function confirmPause() {
 const today = computed(() => props.suggestion.days[0])
 const block = computed(() => text.block(props.suggestion.week))
 
-const done = computed(() => {
-  const d = props.suggestion.done_today
-  if (!d || d.minutes < 10) return null
-  return t(d.hard ? 'trainingStatus.today.doneHard' : 'trainingStatus.today.done', {
-    minutes: formatMinutes(d.minutes),
-    km: text.km(d.km),
-  })
-})
+const done = computed(() => text.done(props.suggestion))
 
 const DOT: Record<DayTone, string> = {
   easy: 'bg-brand border-brand',
@@ -105,7 +98,14 @@ const weekKm = computed(() => {
       <Badge v-if="block" variant="secondary">{{ block }}</Badge>
     </div>
 
-    <div class="flex flex-col gap-1">
+    <div v-if="done" class="flex flex-col gap-1">
+      <span class="flex items-start gap-2 text-card-heading">
+        <Check class="mt-1.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+        {{ done }}
+      </span>
+      <p class="text-body">{{ t('trainingStatus.today.planned', { title: text.title(today) }) }}</p>
+    </div>
+    <div v-else class="flex flex-col gap-1">
       <span class="text-card-heading">{{ text.title(today) }}</span>
       <p v-if="text.figures(today)" class="text-body tabular-nums">{{ text.figures(today) }}</p>
       <p v-if="today.session && text.pace(today.session)" class="text-body tabular-nums">
@@ -114,12 +114,16 @@ const weekKm = computed(() => {
       <p v-if="pausedSince" class="text-body">
         {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
       </p>
-      <p v-if="done" class="text-body font-medium text-foreground">{{ done }}</p>
     </div>
 
     <template v-if="today.session">
-      <SessionProfile :session="today.session" :easy-pace="suggestion.paces.easy" compact />
-      <Button as-child>
+      <SessionProfile
+        v-if="!done"
+        :session="today.session"
+        :easy-pace="suggestion.paces.easy"
+        compact
+      />
+      <Button as-child :variant="done ? 'outline' : 'default'">
         <RouterLink :to="{ name: 'training-status-session' }">
           {{ t('trainingStatus.today.openSession') }}
         </RouterLink>

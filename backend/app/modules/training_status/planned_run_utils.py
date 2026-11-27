@@ -49,11 +49,11 @@ def planned_run(suggestion: dict) -> ts_contracts.PlannedRun | None:
         suggestion: The ``suggestion`` part of the training status.
 
     Returns:
-        The run, or None on a rest or pause day.
+        The run, or None on a rest or pause day and once today's run is recorded.
     """
     day = date.fromisoformat(str(suggestion["day"]))
     today = next((d for d in suggestion["days"] if date.fromisoformat(str(d["day"])) == day), None)
-    if today is None or today["kind"] not in ("easy", "quality", "long"):
+    if today is None or today.get("is_done") or today["kind"] not in ("easy", "quality", "long"):
         return None
     if today["kind"] == "quality" and today["session"]:
         return _quality(day, today["session"])
