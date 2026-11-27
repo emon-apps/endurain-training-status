@@ -295,6 +295,8 @@ function api(method, path, body, headers) {
   }
   if ((m = route.match(/^GET \/activities\/([0-9a-f-]{36})\/streams$/))) return json(page(streams(m[1])))
   if (/^GET \/activities\/[0-9a-f-]{36}\/(laps|workout-steps|sets|media)$/.test(route)) return json(page([]))
+  // no activity is locked on a track lane
+  if (/^GET \/activities\/[0-9a-f-]{36}\/track-lock$/.test(route)) return json(null)
   if (route === `GET /users/${USER_ID}/activities/stats`) return json({})
   if (route === 'GET /training_status') return json(trainingStatus())
   if (route === 'PUT /training_status/fatigue') return json({ ok: true })
