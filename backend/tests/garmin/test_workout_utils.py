@@ -81,3 +81,9 @@ def test_a_long_run_ends_on_its_distance():
 def test_the_fingerprint_follows_the_content():
     assert garmin_workout_utils.fingerprint(intervals()) == garmin_workout_utils.fingerprint(intervals())
     assert garmin_workout_utils.fingerprint(intervals()) != garmin_workout_utils.fingerprint(intervals(215, 205))
+
+
+def test_a_warmup_without_a_duration_is_refused_rather_than_sent_empty():
+    run = ts_contracts.PlannedRun(day=DAY, kind="easy", name="Endurain", steps=[Step(kind="warmup", metres=1000)])
+    with pytest.raises(ValueError, match="needs a duration"):
+        garmin_workout_utils.to_running_workout(run)

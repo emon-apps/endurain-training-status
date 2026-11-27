@@ -346,9 +346,7 @@ def _build_sleep(garmin_sleep: dict[str, Any], sleep_dto: dict[str, Any]) -> hea
             else None
         ),
         resting_heart_rate=garmin_sleep.get("restingHeartRate"),
-        avg_overnight_hrv=(
-            round(garmin_sleep.get("avgOvernightHrv")) if garmin_sleep.get("avgOvernightHrv") else None
-        ),
+        avg_overnight_hrv=round(hrv) if (hrv := garmin_sleep.get("avgOvernightHrv")) else None,
         avg_skin_temp_deviation=garmin_sleep.get("avgSkinTempDeviationC"),
         awake_count_score=_sleep_score(sleep_scores.get("awakeCount", {})),
         rem_percentage_score=_sleep_score(sleep_scores.get("remPercentage", {})),

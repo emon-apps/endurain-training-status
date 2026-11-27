@@ -360,7 +360,9 @@ def parse_frame_record(frame: fitdecode.FitDataMessage) -> FitRecordFields:
     return latitude, longitude, elevation, time, heart_rate, cadence, power, temperature
 
 
-def label_laps_from_steps(laps: list, workout_steps: list) -> None:
+def label_laps_from_steps(
+    laps: list[FitLap], workout_steps: list[activity_workout_steps_contracts.ActivityWorkoutStepsCreate]
+) -> None:
     """Give each lap the intensity of the workout step it was run in when the lap carries none."""
     by_index = {step.message_index: step.intensity for step in workout_steps}
     for lap in laps:

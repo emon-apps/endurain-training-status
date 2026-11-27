@@ -26,16 +26,22 @@ def _target(step: ts_contracts.PlannedStep) -> garmin_workout.PaceTarget | None:
     return garmin_workout.PaceTarget(lower_limit=1000 / step.pace_slow, upper_limit=1000 / step.pace_fast)
 
 
+def _duration(step: ts_contracts.PlannedStep) -> int:
+    if step.seconds is None:
+        raise ValueError(f"a {step.kind} step without a distance needs a duration")
+    return step.seconds
+
+
 def _step(step: ts_contracts.PlannedStep, order: int) -> garmin_workout.ExecutableStep:
     if step.kind == "warmup":
-        return garmin_workout.create_warmup_step(step.seconds, order)
+        return garmin_workout.create_warmup_step(_duration(step), order)
     if step.kind == "cooldown":
-        return garmin_workout.create_cooldown_step(step.seconds, order)
+        return garmin_workout.create_cooldown_step(_duration(step), order)
     if step.kind == "recovery":
-        return garmin_workout.create_recovery_step(step.seconds, order)
+        return garmin_workout.create_recovery_step(_duration(step), order)
     if step.metres is not None:
         return garmin_workout.create_targeted_distance_interval_step(step.metres, order, _target(step))
-    return garmin_workout.create_targeted_interval_step(step.seconds, order, _target(step))
+    return garmin_workout.create_targeted_interval_step(_duration(step), order, _target(step))
 
 
 def _seconds(step: ts_contracts.PlannedStep | ts_contracts.PlannedRepeat) -> int:
@@ -64,7 +70,7 @@ def to_running_workout(run: ts_contracts.PlannedRun) -> garmin_workout.RunningWo
         order += 1
         if isinstance(item, ts_contracts.PlannedRepeat):
             group_order = order
-            children = []
+            children: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = []
             for child in item.steps:
                 order += 1
                 children.append(_step(child, order))
