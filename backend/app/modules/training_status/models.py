@@ -91,3 +91,21 @@ class TrainingStatusFatigue(Base):
     )
     date: Mapped[date_type] = mapped_column(nullable=False, index=True)
     rating: Mapped[int] = mapped_column(Integer, nullable=False, comment="1 (fresh) to 5 (exhausted)")
+
+
+class TrainingStatusPause(Base):
+    """A break from running declared by the athlete: injury, illness, holidays."""
+
+    __tablename__ = "training_status_pauses"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID that the pause belongs",
+    )
+    first_day: Mapped[date_type] = mapped_column(nullable=False, comment="Local date the pause was declared")
+    last_day: Mapped[date_type | None] = mapped_column(
+        nullable=True, comment="Last local date of the pause when ended by hand; null while it lasts"
+    )

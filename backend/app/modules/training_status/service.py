@@ -11,13 +11,16 @@ from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
 import core.config as core_config
+import core.exceptions as core_exceptions
 import core.logger as core_logger
 import modules.activities.activity.models as activity_models
 import modules.activities.activity_laps.models as lap_models
 import modules.activities.activity_streams.constants as stream_constants
 import modules.activities.activity_streams.models as stream_models
 import modules.health.health_sleep.models as sleep_models
+import modules.training_status.crud as ts_crud
 import modules.training_status.models as ts_models
+import modules.training_status.schema as ts_schema
 import modules.users.users.models as users_models
 from core.database import SessionLocal
 from modules.training_status.engine import analysis, efforts, laps, load, predict, status, suggest, track
@@ -390,11 +393,66 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict:
     easy_hr = db.scalar(
         select(ts_models.TrainingStatusSettings.easy_hr).where(ts_models.TrainingStatusSettings.user_id == user_id)
     )
+    today = date.today()
+    pauses = ts_crud.get_pauses(user_id, db)
+    run_days = {a.day for a in activities if a.sport == "running" and a.minutes >= suggest.RUN_MINUTES}
+    paused = suggest.paused_days([(p.first_day, p.last_day) for p in pauses], run_days, today)
     body, _summaries[user_id], _context[user_id] = compute_status(
-        activities, health, hr_max, hr_max_source, sex, date.today(), easy_hr
+        activities, health, hr_max, hr_max_source, sex, today, easy_hr, paused=paused
     )
     out.update(body)
+    current = next((p for p in pauses if p.last_day is None and today in paused), None)
+    if current:
+        out["pause"] = current.model_dump(mode="json")
     return out
+
+
+def start_pause(user_id: uuid.UUID, db: Session) -> ts_schema.Pause:
+    """Declare a pause from today. A pause left open and since ended by a run is closed on the eve of that run.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The new pause.
+
+    Raises:
+        ConflictError: A pause already lasts.
+    """
+    for pause in ts_crud.get_pauses(user_id, db):
+        if pause.last_day is None:
+            runs = ts_crud.get_run_days_after(user_id, pause.first_day, db)
+            if not runs:
+                raise core_exceptions.ConflictError("A pause already lasts")
+            ts_crud.end_pause(user_id, pause.id, min(runs) - timedelta(days=1), db)
+    pause = ts_crud.create_pause(user_id, date.today(), db)
+    db.commit()
+    invalidate(user_id)
+    return pause
+
+
+def end_pause(user_id: uuid.UUID, pause_id: uuid.UUID, db: Session) -> None:
+    """End a pause yesterday, so that today is a day of training again. A pause declared today is removed.
+
+    Args:
+        user_id: The athlete.
+        pause_id: The pause.
+        db: Database session.
+
+    Raises:
+        NotFoundError: The athlete has no such pause.
+        ConflictError: The pause has already ended.
+    """
+    pause = next((p for p in ts_crud.get_pauses(user_id, db) if p.id == pause_id), None)
+    if pause is None:
+        raise core_exceptions.NotFoundError("Pause not found")
+    if pause.last_day is not None:
+        raise core_exceptions.ConflictError("The pause has already ended")
+    runs = ts_crud.get_run_days_after(user_id, pause.first_day, db)
+    ts_crud.end_pause(user_id, pause_id, min([date.today(), *runs]) - timedelta(days=1), db)
+    db.commit()
+    invalidate(user_id)
 
 
 def compute_status(
@@ -406,13 +464,14 @@ def compute_status(
     today: date,
     easy_hr: float | None = None,
     history_step: int = 7,
+    paused: frozenset[date] = frozenset(),
 ) -> tuple[dict, dict[int, dict], dict]:
     """
     Everything shown for one day from loaded inputs alone, without database or clock. Also returns the summary
     of each activity and what the detail of one activity needs. history_step: days between two points of the
-    prediction and pace histories.
+    prediction and pace histories. paused: days of the declared pauses.
     """
-    comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr)
+    comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused)
     comp.compute_loads()
     series = comp.daily_series()
     first_ordinal, last_ordinal = comp.first_day.toordinal(), today.toordinal()
@@ -753,7 +812,7 @@ def compute_status(
         "activities": [describe(a) for a in ordered[:60]],
     }
     body["suggestion"] = suggest.build(
-        comp, activities, summaries, sustained["30"]["pace"], sustained["60"]["pace"], history.gamma, today
+        comp, activities, summaries, sustained["30"]["pace"], sustained["60"]["pace"], history.gamma, today, paused
     )
     return body, summaries, context
 
@@ -807,7 +866,8 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict:
     )
     user = db.get(users_models.Users, user_id)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
-    key = (tuple(analysed), nights, ratings, races, date.today(), user_id in _running, profile)
+    pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
+    key = (tuple(analysed), nights, ratings, races, pauses, date.today(), user_id in _running, profile)
     with _lock:
         building = _building.setdefault(user_id, threading.Lock())
     # The page and the scheduler may ask at the same time: build once, the other waits for it.

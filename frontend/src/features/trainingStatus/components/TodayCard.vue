@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarCheck } from '@lucide/vue'
 
 import type {
+  Pause,
   SuggestedDay,
   SuggestedSession,
   Suggestion,
@@ -11,7 +12,12 @@ import type {
   SuggestionSignal,
 } from '@/features/trainingStatus/types'
 
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  useEndPauseMutation,
+  useStartPauseMutation,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import {
   formatDay,
@@ -22,9 +28,24 @@ import {
   withUnit,
 } from '@/features/trainingStatus/utils/format'
 
-const props = defineProps<{ suggestion: Suggestion }>()
+const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
 const { t, locale } = useI18n()
+
+const startPause = useStartPauseMutation()
+const endPause = useEndPauseMutation()
+// A pause is asked for twice, so that a stray tap does not silence the plan.
+const asking = ref(false)
+const pauseError = computed(() =>
+  startPause.isError.value || endPause.isError.value ? t('trainingStatus.today.pause.error') : null,
+)
+const pausedSince = computed(() =>
+  props.pause ? formatDay(props.pause.first_day, locale.value) : null,
+)
+
+function confirmPause() {
+  startPause.mutate(undefined, { onSuccess: () => (asking.value = false) })
+}
 
 const today = computed(() => props.suggestion.days[0])
 const later = computed(() => props.suggestion.days.slice(1))
@@ -161,6 +182,9 @@ function weekday(day: string): string {
       <div class="flex min-w-0 flex-col gap-1">
         <span class="text-caption">{{ t('trainingStatus.today.title') }}</span>
         <span class="text-card-heading">{{ headline(today) }}</span>
+        <p v-if="pausedSince" class="text-body">
+          {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
+        </p>
         <p v-for="line in details" :key="line" class="text-body">{{ line }}</p>
         <p v-if="done" class="text-body font-medium text-foreground">{{ done }}</p>
       </div>
@@ -185,5 +209,33 @@ function weekday(day: string): string {
       <p v-for="line in weekLines" :key="line">{{ line }}</p>
       <p>{{ t('trainingStatus.today.disclaimer') }}</p>
     </MoreInfo>
+
+    <div v-if="pause" class="flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant="outline"
+        :disabled="endPause.isPending.value"
+        @click="endPause.mutate(pause.id)"
+      >
+        {{ t('trainingStatus.today.pause.end') }}
+      </Button>
+    </div>
+    <div v-else-if="asking" class="flex flex-col gap-2">
+      <p class="text-body">{{ t('trainingStatus.today.pause.explain') }}</p>
+      <div class="flex flex-wrap gap-2">
+        <Button size="sm" :disabled="startPause.isPending.value" @click="confirmPause">
+          {{ t('trainingStatus.today.pause.confirm') }}
+        </Button>
+        <Button size="sm" variant="ghost" @click="asking = false">
+          {{ t('trainingStatus.today.pause.cancel') }}
+        </Button>
+      </div>
+    </div>
+    <div v-else>
+      <Button size="sm" variant="ghost" @click="asking = true">
+        {{ t('trainingStatus.today.pause.start') }}
+      </Button>
+    </div>
+    <p v-if="pauseError" role="alert" class="text-body text-destructive">{{ pauseError }}</p>
   </Card>
 </template>

@@ -37,6 +37,7 @@ WEEK_STEP = 1.3  # a week aims at most this far above the better of the last two
 GAP_DAYS = 4  # days without a run from which the return starts gently
 GAP_SHARE = 2.5  # one easy day for every 2.5 days without running
 GAP_EASY_MINUTES = 40.0
+RUN_MINUTES = 10.0  # a shorter outing is a warm-up or a few strides, not a run
 LONG_STEP = 1.10  # Frandsen 2025: no run over 10 % longer than the longest of the last 30 days
 LONG_RAISE = 1.08
 LONG_DAYS = 30
@@ -97,7 +98,7 @@ class Day:
     @property
     def ran(self) -> bool:
         """Whether a run was recorded that day."""
-        return self.run_minutes >= 10
+        return self.run_minutes >= RUN_MINUTES
 
     @property
     def score(self) -> float:
@@ -219,6 +220,20 @@ def vo2max_paces(pace_30: float, gamma: float) -> tuple[float, float]:
 def week_days(view: View, start: date) -> list[Day]:
     """The seven days of the week starting on a Monday."""
     return [view.get(start + timedelta(days=i)) for i in range(7)]
+
+
+def paused_days(pauses: list[tuple[date, date | None]], run_days: set[date], today: date) -> frozenset[date]:
+    """Days of the declared pauses, given as (first day, last day or None).
+
+    One not ended by hand ends on the eve of the first run after the day it was declared, so that coming back
+    needs nothing but running.
+    """
+    out = set()
+    for first, last in pauses:
+        if last is None:
+            last = min((d - timedelta(days=1) for d in run_days if d > first), default=today)
+        out.update(first + timedelta(days=i) for i in range((last - first).days + 1))
+    return frozenset(out)
 
 
 def past_weeks(view: View, before: date, weeks: int) -> list[list[Day]]:

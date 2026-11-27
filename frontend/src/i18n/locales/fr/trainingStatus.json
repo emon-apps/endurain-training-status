@@ -71,6 +71,10 @@
     "maintaining": {
       "label": "Stable",
       "description": "Même entraînement qu'il y a un mois."
+    },
+    "paused": {
+      "label": "En pause",
+      "description": "Vous avez déclaré une pause : les jours sans courir ne comptent pas comme une perte de forme."
     }
   },
   "reasons": {
@@ -91,7 +95,8 @@
     "analysis_running": "Vos activités sont en cours d'analyse.",
     "status_held": "Les tout derniers jours disent autre chose : le verdict ne change que si cela tient {days} jours.",
     "hrv_below_range": "VFC sur 7 nuits sous votre plage habituelle.",
-    "hrv_above_range": "VFC sur 7 nuits au-dessus de votre plage habituelle."
+    "hrv_above_range": "VFC sur 7 nuits au-dessus de votre plage habituelle.",
+    "pause_declared": "Pause déclarée."
   },
   "overview": {
     "title": "Vue d'ensemble",
@@ -521,6 +526,15 @@
         "hills": "vitesse et côtes"
       }
     },
-    "disclaimer": "Des repères d'entraîneur tirés de vos données, pas un plan optimal : aucun essai ne dit quelle est la semaine idéale. Une séance non faite n'est pas rattrapée."
+    "disclaimer": "Des repères d'entraîneur tirés de vos données, pas un plan optimal : aucun essai ne dit quelle est la semaine idéale. Une séance non faite n'est pas rattrapée.",
+    "pause": {
+      "start": "Faire une pause",
+      "explain": "Blessure, maladie ou vacances : plus aucune séance n'est proposée et la forme n'est pas jugée sur ces jours. La pause s'arrête d'elle-même à votre prochaine sortie de course.",
+      "confirm": "Commencer la pause",
+      "cancel": "Annuler",
+      "since": "Depuis le {day}. La pause s'arrête d'elle-même à votre prochaine sortie de course.",
+      "end": "Je reprends aujourd'hui",
+      "error": "La pause n'a pas pu être enregistrée. Réessayez."
+    }
   }
 }

@@ -2,6 +2,7 @@ import type {
   ActivityDetail,
   ActivitySummary,
   LapLabels,
+  Pause,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
@@ -16,6 +17,14 @@ export function saveFatigueRating(date: string, rating: number | null): Promise<
     method: 'PUT',
     body: JSON.stringify({ date, rating }),
   })
+}
+
+export function startPause(): Promise<Pause> {
+  return apiFetch<Pause>('/training_status/pauses', { method: 'POST' })
+}
+
+export function endPause(pauseId: string): Promise<unknown> {
+  return apiFetch(`/training_status/pauses/${pauseId}/end`, { method: 'POST' })
 }
 
 export function saveSettings(settings: { easy_hr: number | null }): Promise<unknown> {

@@ -184,3 +184,15 @@ def test_only_the_first_outing_of_a_day_sets_the_usual_slot():
 def test_repetition_paces_go_from_the_long_model_to_the_reserve_above_it():
     slow, fast = suggest.vo2max_paces(224.0, 0.0465)
     assert fast < slow < 224.0
+
+
+def test_a_pause_not_ended_by_hand_ends_on_the_eve_of_the_next_run():
+    later = MONDAY + timedelta(days=10)
+    # A run on the day of the declaration, then nothing for three days.
+    runs = {MONDAY, MONDAY + timedelta(days=4)}
+    assert suggest.paused_days([(MONDAY, None)], runs, later) == {MONDAY + timedelta(days=i) for i in range(4)}
+    assert suggest.paused_days([(MONDAY, None)], {MONDAY}, MONDAY + timedelta(days=2)) == {
+        MONDAY + timedelta(days=i) for i in range(3)
+    }
+    ended = suggest.paused_days([(MONDAY, MONDAY + timedelta(days=1))], set(), later)
+    assert ended == {MONDAY, MONDAY + timedelta(days=1)}

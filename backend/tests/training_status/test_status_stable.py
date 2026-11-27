@@ -6,7 +6,7 @@ import pytest
 
 from modules.training_status.engine import predict, status
 
-from .helpers import TODAY, activity, computation, label_of, nights, steady_history
+from .helpers import HR_MAX, TODAY, activity, computation, label_of, nights, steady_history
 
 
 def without_today(activities):
@@ -123,6 +123,16 @@ def test_loss_of_form_needs_two_idle_weeks(idle, code):
     runs = [a for a in steady_history(every=1) if (TODAY - a.day).days > idle]
     label, _ = label_of(computation(runs, nights()))
     assert label["code"] == code
+
+
+def test_a_declared_pause_is_not_a_loss_of_form():
+    runs = [a for a in steady_history(every=1) if (TODAY - a.day).days > 16]
+    comp = status.StatusComputation(
+        runs, nights(), HR_MAX, "male", TODAY, paused=frozenset(TODAY - timedelta(days=i) for i in range(16))
+    )
+    comp.compute_loads()
+    label, _ = label_of(comp)
+    assert label["code"] == "paused"
 
 
 def test_a_very_light_fortnight_is_a_loss_of_form_but_a_very_light_week_is_not():

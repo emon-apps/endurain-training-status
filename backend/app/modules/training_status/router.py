@@ -60,6 +60,38 @@ def set_fatigue_rating(
     return {"date": payload.date.isoformat(), "rating": payload.rating}
 
 
+@router.post(
+    "/pauses",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ts_schema.Pause,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
+)
+def create_pause(
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.Pause:
+    """Declare a pause from today: injury, illness or holidays.
+
+    No run is suggested and the status does not count the days off as a loss of form. The pause ends by hand or
+    on the eve of the next run. 409 while one lasts.
+    """
+    return ts_service.start_pause(token_user_id, db)
+
+
+@router.post(
+    "/pauses/{pause_id}/end",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
+)
+def end_pause(
+    pause_id: uuid.UUID,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> None:
+    """End a pause yesterday, so that today's run is suggested again. A pause declared today is removed."""
+    ts_service.end_pause(token_user_id, pause_id, db)
+
+
 @router.put(
     "/settings",
     status_code=status.HTTP_200_OK,

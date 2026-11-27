@@ -134,7 +134,7 @@ function action(status: StatusLabel): string | null {
         </MoreInfo>
       </Card>
 
-      <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" />
+      <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" :pause="data.pause" />
 
       <div class="grid gap-3 sm:grid-cols-3">
         <StatTile

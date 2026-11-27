@@ -2,6 +2,7 @@ import {
   ArrowUpRight,
   BatteryCharging,
   CircleHelp,
+  CirclePause,
   Equal,
   RotateCcw,
   Thermometer,
@@ -42,6 +43,7 @@ export const STATUS_LOOK: Record<StatusCode, { tone: 'good' | 'neutral'; icon: L
   returning: { tone: 'neutral', icon: RotateCcw },
   insufficient_data: { tone: 'neutral', icon: CircleHelp },
   detraining: { tone: 'neutral', icon: TrendingDown },
+  paused: { tone: 'neutral', icon: CirclePause },
   strain_signals: { tone: 'neutral', icon: TriangleAlert },
   possible_illness: { tone: 'neutral', icon: Thermometer },
 }

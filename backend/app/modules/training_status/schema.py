@@ -40,6 +40,7 @@ StatusCode = Literal[
     "insufficient_data",
     "possible_illness",
     "detraining",
+    "paused",
     "returning",
     "strain_signals",
     "recovery",
@@ -507,6 +508,14 @@ class Suggestion(BaseModel):
     paces: SuggestionPaces
 
 
+class Pause(BaseModel):
+    """A break from running declared by the athlete. It ends by hand or on the eve of the next run."""
+
+    id: uuid.UUID
+    first_day: datetime_date
+    last_day: datetime_date | None = Field(description="Null while the pause lasts")
+
+
 class TrainingStatus(BaseModel):
     generated_at: str
     activities_total: int
@@ -526,6 +535,8 @@ class TrainingStatus(BaseModel):
     races: list[ActivitySummary] | None = None
     activities: list[ActivitySummary] | None = None
     suggestion: Suggestion | None = None
+    # Present while a declared pause lasts.
+    pause: Pause | None = None
 
 
 class FastBout(BaseModel):

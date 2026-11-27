@@ -71,6 +71,10 @@
     "maintaining": {
       "label": "Steady",
       "description": "Same training as a month ago."
+    },
+    "paused": {
+      "label": "On a break",
+      "description": "You declared a break: days without running do not count as a loss of form."
     }
   },
   "reasons": {
@@ -91,7 +95,8 @@
     "analysis_running": "Your activities are still being analysed.",
     "status_held": "The very last days say otherwise: the status only changes if that holds for {days} days.",
     "hrv_below_range": "7-night HRV below your usual range.",
-    "hrv_above_range": "7-night HRV above your usual range."
+    "hrv_above_range": "7-night HRV above your usual range.",
+    "pause_declared": "Break declared."
   },
   "overview": {
     "title": "Overview",
@@ -521,6 +526,15 @@
         "hills": "Speed and hills"
       }
     },
-    "disclaimer": "A coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is. A session you did not run is not caught up."
+    "disclaimer": "A coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is. A session you did not run is not caught up.",
+    "pause": {
+      "start": "Take a break",
+      "explain": "Injury, illness or holidays: no run is suggested and your form is not judged on these days. The break ends by itself with your next run.",
+      "confirm": "Start the break",
+      "cancel": "Cancel",
+      "since": "Since {day}. The break ends by itself with your next run.",
+      "end": "I'm back today",
+      "error": "The break could not be saved. Try again."
+    }
   }
 }

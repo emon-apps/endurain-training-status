@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
 import {
+  endPause,
   fetchActivityDetail,
   fetchTrainingStatus,
   saveEffortFlag,
@@ -11,6 +12,7 @@ import {
   saveRaceFlag,
   saveSettings,
   searchRuns,
+  startPause,
 } from '@/features/trainingStatus/services/trainingStatus'
 import { queryKeys } from '@/services/queryKeys'
 
@@ -35,6 +37,22 @@ export function useFatigueMutation() {
   return useMutation({
     mutationFn: (input: { date: string; rating: number | null }) =>
       saveFatigueRating(input.date, input.rating),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+  })
+}
+
+export function useStartPauseMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => startPause(),
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+  })
+}
+
+export function useEndPauseMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (pauseId: string) => endPause(pauseId),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
   })
 }

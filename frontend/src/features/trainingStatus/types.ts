@@ -4,6 +4,7 @@ export type StatusCode =
   | 'insufficient_data'
   | 'possible_illness'
   | 'detraining'
+  | 'paused'
   | 'returning'
   | 'strain_signals'
   | 'recovery'
@@ -411,6 +412,14 @@ export interface TrainingStatus {
   races?: ActivitySummary[]
   activities?: ActivitySummary[]
   suggestion?: Suggestion | null
+  pause?: Pause | null
+}
+
+/** A break from running declared by the athlete; ends by hand or on the eve of the next run. */
+export interface Pause {
+  id: string
+  first_day: string
+  last_day: string | null
 }
 
 export interface FastBout {

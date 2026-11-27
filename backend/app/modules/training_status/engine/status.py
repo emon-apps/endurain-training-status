@@ -215,7 +215,8 @@ def unusual_markers(recovery: dict) -> list[str]:
 def held_status(codes: list[str]) -> str:
     """
     Status to show after a run of daily raw statuses, oldest first. A new one must last HOLD_DAYS to replace
-    the one shown. Alerts show at once and leave after ALERT_CLEAR_DAYS days without any.
+    the one shown. Alerts show at once and leave after ALERT_CLEAR_DAYS days without any. A declared pause
+    comes and goes at once: the athlete said so.
     """
     shown = codes[0]
     previous = None
@@ -224,7 +225,7 @@ def held_status(codes: list[str]) -> str:
         streak = streak + 1 if code == previous else 1
         calm = 0 if code in ALERTS else calm + 1
         previous = code
-        if code in ALERTS or shown == "insufficient_data" or code == "insufficient_data":
+        if code in ALERTS or shown in ("insufficient_data", "paused") or code in ("insufficient_data", "paused"):
             shown = code
         elif shown in ALERTS:
             if calm >= ALERT_CLEAR_DAYS:
@@ -297,6 +298,7 @@ class StatusComputation:
         today: date,
         hr_rest_fallback: float | None = None,
         easy_hr: float | None = None,
+        paused: frozenset[date] = frozenset(),
     ):
         # Ids are random: the outings of one day go in the order they were run.
         self.activities = sorted(activities, key=day_order)
@@ -306,6 +308,7 @@ class StatusComputation:
         self.today = today
         self.hr_rest_fallback = hr_rest_fallback or DEFAULT_HR_REST
         self.easy_hr = easy_hr
+        self.paused = paused
         self.resting = {h.day: h.resting_hr for h in health if h.resting_hr}
         self.hrv_values = {h.day: h.hrv for h in health if h.hrv}
         self.sleep_values = {h.day: h.sleep_seconds for h in health if h.sleep_seconds}
@@ -906,6 +909,8 @@ class StatusComputation:
 
         if recovery["resting_hr"] and recovery["resting_hr"]["acute"]:
             code, reasons = "possible_illness", ["resting_hr_acute"]
+        elif day in self.paused:
+            code, reasons = "paused", ["pause_declared"]
         elif idle_days >= IDLE_DAYS or very_low:
             code, reasons = "detraining", ["load_very_low"]
         elif had_break and (resumed or long_change > 0):
