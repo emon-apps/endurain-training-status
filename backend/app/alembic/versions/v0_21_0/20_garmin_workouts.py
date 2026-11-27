@@ -29,10 +29,17 @@ def upgrade() -> None:
         sa.Column("day", sa.Date(), nullable=False, comment="Local date the workout is planned for"),
         sa.Column("workout_id", sa.BigInteger(), nullable=False, comment="Garmin Connect workout id"),
         sa.Column(
+            "is_scheduled",
+            sa.Boolean(),
+            server_default=sa.false(),
+            nullable=False,
+            comment="Put on its day in the calendar",
+        ),
+        sa.Column(
             "scheduled_id",
             sa.BigInteger(),
             nullable=True,
-            comment="Garmin Connect calendar entry id; null until scheduled",
+            comment="Garmin Connect calendar entry id, when Garmin answered with one",
         ),
         sa.Column(
             "fingerprint",
