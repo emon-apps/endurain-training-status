@@ -54,6 +54,7 @@ let tokenCount = 1
 let pendingChallenge = null
 let workoutSent = false
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
+const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
 
 const USER_ID = '0b7a0c1e-0000-4000-8000-000000000001'
@@ -292,6 +293,13 @@ function api(method, path, body, headers) {
   if (route === 'GET /training_status') return json(trainingStatus())
   if (route === 'PUT /training_status/fatigue') return json({ ok: true })
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
+  // pull to refresh: a provider pull that finishes at once with nothing new
+  if (route === 'POST /activities/refresh') {
+    return json({ id: REFRESH_JOB, kind: 'activity_refresh', status: 'queued', created_at: new Date().toISOString(), finished_at: null, activity_ids: [] }, 202)
+  }
+  if (route === `GET /jobs/${REFRESH_JOB}`) {
+    return json({ id: REFRESH_JOB, kind: 'activity_refresh', status: 'succeeded', created_at: new Date().toISOString(), finished_at: new Date().toISOString(), activity_ids: [] })
+  }
   // the watch send: a queued job, then the same run already on the calendar
   if (route === 'POST /garmin/workouts/today') {
     if (workoutSent) return { status: 204, value: undefined }

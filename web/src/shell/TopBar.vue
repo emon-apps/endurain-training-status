@@ -6,6 +6,8 @@ import { Bell, CloudOff, RefreshCw } from '@lucide/vue'
 
 import AppLogo from '@/components/AppLogo.vue'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
+import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
+import { useRefreshActivitiesMutation } from '@/features/home/composables/useHome'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUnreadNotificationsCount } from '@/features/notifications/composables/useNotifications'
 import { useToasts } from '@/composables/useToasts'
@@ -21,6 +23,8 @@ const { config } = useAppConfig()
 const auth = useAuthStore()
 const toasts = useToasts()
 const { data: unreadCount } = useUnreadNotificationsCount()
+const { data: currentUser } = useCurrentUser()
+const pullActivities = useRefreshActivitiesMutation()
 const { offline, offlineText, pendingText, formatMoment } = useSyncStatus()
 
 const refreshing = ref(false)
@@ -43,8 +47,20 @@ async function refresh(): Promise<void> {
     const reachable = await syncNow()
     if (!reachable) {
       toasts.info(t('mobile.stillOffline'))
-    } else if (hadPending && syncState.pending === 0) {
+      return
+    }
+    if (hadPending && syncState.pending === 0) {
       toasts.success(t('mobile.sent'))
+    }
+    if (currentUser.value?.isGarminConnectLinked || currentUser.value?.isStravaLinked) {
+      // pull new activities from the watch's service, then read again what they changed
+      try {
+        await pullActivities.mutateAsync()
+      } catch {
+        toasts.error(t('mobile.pullFailed'))
+      }
+      bumpWriteEpoch()
+      await syncNow()
     }
   } finally {
     refreshing.value = false

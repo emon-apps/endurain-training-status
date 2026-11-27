@@ -30,6 +30,7 @@
   "sent": "Les modifications en attente ont été envoyées au serveur.",
   "dropped": "Le serveur a refusé une modification en attente ; elle a été abandonnée. | Le serveur a refusé {count} modifications en attente ; elles ont été abandonnées.",
   "stillOffline": "Le serveur est toujours hors de portée.",
+  "pullFailed": "Les nouvelles activités n'ont pas pu être récupérées.",
   "app": {
     "title": "Application",
     "server": "Serveur",

@@ -187,10 +187,15 @@ try {
 
   await check('session page: the run of the day is sent to the watch', async () => {
     await page.goto(`${BASE}/index.html#/training-status/session`)
-    const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
-    await send.waitFor({ timeout: 10_000 })
-    await noSideScroll('session with send button')
+    await text('Pourquoi cette séance').waitFor({ timeout: 10_000 })
+    await noSideScroll('session page')
     await page.screenshot({ path: `${SHOTS}05d-session-send.png`, fullPage: true })
+    const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+    // a run recorded today: the session is done and nothing is left to send
+    if ((await send.count()) === 0) {
+      await text('Séance faite').waitFor({ timeout: 2000 })
+      return
+    }
     await send.click()
     await text('Séance envoyée').waitFor({ timeout: 10_000 })
     await send.scrollIntoViewIfNeeded()
@@ -198,6 +203,17 @@ try {
     await send.click()
     await text('déjà sur votre montre').waitFor({ timeout: 10_000 })
     await shot('05f-session-already')
+  })
+
+  await check('refresh pulls new activities from the linked provider', async () => {
+    await page.getByRole('button', { name: /Actualiser|Refresh/ }).first().click()
+    const started = Date.now()
+    for (;;) {
+      const log = await mockLog()
+      if (log.some((entry) => entry.method === 'POST' && entry.path === '/activities/refresh')) break
+      if (Date.now() - started > 10_000) throw new Error('no POST /activities/refresh after a refresh')
+      await sleep(300)
+    }
   })
 
   await check('prefetch finishes', async () => {

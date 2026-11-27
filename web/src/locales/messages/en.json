@@ -30,6 +30,7 @@
   "sent": "Pending changes were sent to the server.",
   "dropped": "The server refused a pending change; it was discarded. | The server refused {count} pending changes; they were discarded.",
   "stillOffline": "The server is still out of reach.",
+  "pullFailed": "New activities could not be fetched.",
   "app": {
     "title": "Application",
     "server": "Server",
