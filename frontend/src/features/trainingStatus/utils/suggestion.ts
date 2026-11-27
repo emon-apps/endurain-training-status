@@ -23,6 +23,49 @@ export function sessionPhases(s: SuggestedSession): Phase[] {
   return out
 }
 
+export interface ProfileBar extends Phase {
+  /** Height against the fastest pace drawn, from a zero speed. */
+  height: number
+  /** False when the engine gives no pace for the phase (a recovery jog, a climb run by feel). */
+  paced: boolean
+}
+
+export interface ProfileTick {
+  /** Seconds per kilometre, slow end first when the phase has a range. */
+  paces: number[]
+  height: number
+}
+
+// A phase with no pace is drawn under the easy pace (a jog) or at the top (a climb), outlined, with no value.
+const JOG_SHARE = 0.6
+const CLIMB_SHARE = 1.0
+// On a hill session nothing sets the top: the easy pace then sits at three quarters of the height.
+const EASY_SHARE_WITHOUT_TOP = 0.75
+
+/** Bars of a session drawn on a speed scale from zero, with the paces to write on its axis. */
+export function sessionProfile(s: SuggestedSession, easyPace: number) {
+  const fast = s.pace_fast ?? s.pace_slow
+  const top = fast ? 1 / fast : 1 / easyPace / EASY_SHARE_WITHOUT_TOP
+  const at = (pace: number) => 1 / pace / top
+  const workPace = s.pace_slow && s.pace_fast ? (s.pace_slow + s.pace_fast) / 2 : null
+  const bars: ProfileBar[] = sessionPhases(s).map((phase) => {
+    if (phase.kind === 'work') {
+      return workPace
+        ? { ...phase, height: at(workPace), paced: true }
+        : { ...phase, height: CLIMB_SHARE, paced: false }
+    }
+    if (phase.kind === 'recovery')
+      return { ...phase, height: at(easyPace) * JOG_SHARE, paced: false }
+    return { ...phase, height: at(easyPace), paced: true }
+  })
+  const ticks: ProfileTick[] = [{ paces: [easyPace], height: at(easyPace) }]
+  if (s.pace_slow && s.pace_fast) {
+    const paces = s.pace_slow === s.pace_fast ? [s.pace_slow] : [s.pace_slow, s.pace_fast]
+    ticks.push({ paces, height: at(workPace!) })
+  }
+  return { bars, ticks }
+}
+
 export interface WeekDay {
   day: string
   today: boolean

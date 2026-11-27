@@ -313,7 +313,8 @@ export interface Suggestion {
   week: SuggestionWeek
   days: SuggestedDay[]
   done_today: { load: number; minutes: number; km: number; hard: boolean } | null
-  paces: { threshold: number; vo2max_slow: number; vo2max_fast: number }
+  /** Seconds per kilometre; easy is the median of the easy runs of the last eight weeks. */
+  paces: { threshold: number; vo2max_slow: number; vo2max_fast: number; easy: number }
 }
 
 export interface TrainingStatus {

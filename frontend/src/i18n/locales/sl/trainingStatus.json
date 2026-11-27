@@ -532,7 +532,7 @@
     },
     "openSession": "See the session",
     "openWeek": "See the week",
-    "weekKm": "{done} of ≈\u00a0{planned}"
+    "weekKm": "{done} of ≈ {planned}"
   },
   "week": {
     "title": "My week",
@@ -541,7 +541,7 @@
     "range": "{start} to {end}",
     "km": "km",
     "load": "Load",
-    "kmHint": "done · ≈\u00a0{planned} if you do it all",
+    "kmHint": "done · ≈ {planned} if you do it all",
     "loadHint": "load done · target {target}",
     "doneHint": "done this week",
     "chartKm": "Kilometres per day, done and planned",
@@ -575,9 +575,7 @@
     "distance": "Distance",
     "load": "Load",
     "profileTitle": "Outline",
-    "profile": "{warmup} warm-up, {reps} repetitions of {rep}, {cooldown} cool-down",
-    "hard": "Very hard",
-    "easy": "Easy",
+    "profile": "{warmup} warm-up around {easy}, {reps} repetitions of {rep} at {pace}, {cooldown} cool-down",
     "axis": "minutes",
     "warmup": "Warm-up",
     "warmupWhat": "Easy running",
@@ -586,6 +584,8 @@
     "at": "At {pace}",
     "between": "Between {slow} and {fast}",
     "uphill": "Uphill, by effort, not by pace",
-    "why": "Why this session?"
+    "why": "Why this session?",
+    "byFeel": "feel",
+    "unpaced": "Dashed: jog or climb, no set pace."
   }
 }

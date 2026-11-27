@@ -609,5 +609,10 @@ def build(
         "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
         if ran
         else None,
-        "paces": {"threshold": pace_60, "vo2max_slow": paces[0], "vo2max_fast": paces[1]},
+        "paces": {
+            "threshold": pace_60,
+            "vo2max_slow": paces[0],
+            "vo2max_fast": paces[1],
+            "easy": easy_pace(view, monday(today)),
+        },
     }

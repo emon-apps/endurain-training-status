@@ -532,7 +532,7 @@
     },
     "openSession": "Voir la séance",
     "openWeek": "Voir la semaine",
-    "weekKm": "{done} sur ≈\u00a0{planned}"
+    "weekKm": "{done} sur ≈ {planned}"
   },
   "week": {
     "title": "Ma semaine",
@@ -541,7 +541,7 @@
     "range": "du {start} au {end}",
     "km": "km",
     "load": "Charge",
-    "kmHint": "faits · ≈\u00a0{planned} si vous faites tout",
+    "kmHint": "faits · ≈ {planned} si vous faites tout",
     "loadHint": "de charge faite · objectif {target}",
     "doneHint": "faits cette semaine",
     "chartKm": "Kilomètres par jour, faits et prévus",
@@ -575,9 +575,7 @@
     "distance": "Distance",
     "load": "Charge",
     "profileTitle": "Déroulé",
-    "profile": "{warmup} d'échauffement, {reps} répétitions de {rep}, {cooldown} de retour au calme",
-    "hard": "Très dur",
-    "easy": "Facile",
+    "profile": "{warmup} d'échauffement vers {easy}, {reps} répétitions de {rep} à {pace}, {cooldown} de retour au calme",
     "axis": "minutes",
     "warmup": "Échauffement",
     "warmupWhat": "Footing facile, en endurance fondamentale",
@@ -586,6 +584,8 @@
     "at": "À {pace}",
     "between": "Entre {slow} et {fast}",
     "uphill": "En montée, à l'effort, sans regarder l'allure",
-    "why": "Pourquoi cette séance ?"
+    "why": "Pourquoi cette séance ?",
+    "byFeel": "l'effort",
+    "unpaced": "Pointillés : trot ou côte, sans allure fixée."
   }
 }

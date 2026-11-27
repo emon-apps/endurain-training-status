@@ -19,7 +19,12 @@ import {
   formatSeconds,
 } from '@/features/trainingStatus/utils/format'
 
-import { sessionPhases, weekDays, weekTotals } from '@/features/trainingStatus/utils/suggestion'
+import {
+  sessionPhases,
+  sessionProfile,
+  weekDays,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
 import { reasonParams, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 function status(fields: Partial<StatusLabel>): StatusLabel {
@@ -172,6 +177,30 @@ describe('the day and the week as the engine sent them', () => {
       'cooldown',
     ])
     expect(phases.reduce((sum, p) => sum + p.seconds, 0)).toBe(VO2MAX.seconds)
+  })
+
+  it('draws a session on a speed scale with the paces it uses on its axis', () => {
+    const { bars, ticks } = sessionProfile(VO2MAX, 331)
+    const work = bars.find((b) => b.kind === 'work')!
+    const warmup = bars.find((b) => b.kind === 'warmup')!
+    const jog = bars.find((b) => b.kind === 'recovery')!
+    expect(work.height).toBeCloseTo(205 / 209.5)
+    expect(warmup.height).toBeCloseTo(205 / 331)
+    expect(jog.paced).toBe(false)
+    expect(jog.height).toBeLessThan(warmup.height)
+    expect(ticks).toEqual([
+      { paces: [331], height: warmup.height },
+      { paces: [214, 205], height: work.height },
+    ])
+  })
+
+  it('writes no pace for a climb run by feel', () => {
+    const hills = { ...VO2MAX, type: 'hills' as const, pace_slow: null, pace_fast: null }
+    const { bars, ticks } = sessionProfile(hills, 331)
+    expect(bars.filter((b) => b.kind === 'work').every((b) => !b.paced && b.height === 1)).toBe(
+      true,
+    )
+    expect(ticks).toEqual([{ paces: [331], height: 0.75 }])
   })
 
   it('puts the days already behind before the days ahead, Monday to Sunday', () => {

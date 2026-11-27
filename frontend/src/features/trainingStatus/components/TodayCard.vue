@@ -118,7 +118,7 @@ const weekKm = computed(() => {
     </div>
 
     <template v-if="today.session">
-      <SessionProfile :session="today.session" compact />
+      <SessionProfile :session="today.session" :easy-pace="suggestion.paces.easy" compact />
       <Button as-child>
         <RouterLink :to="{ name: 'training-status-session' }">
           {{ t('trainingStatus.today.openSession') }}

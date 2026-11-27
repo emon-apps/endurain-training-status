@@ -507,9 +507,12 @@ class SuggestionDone(BaseModel):
 
 
 class SuggestionPaces(BaseModel):
+    """Seconds per kilometre."""
+
     threshold: float
     vo2max_slow: float
     vo2max_fast: float
+    easy: float = Field(description="Median of the easy runs of the last eight weeks")
 
 
 class Suggestion(BaseModel):

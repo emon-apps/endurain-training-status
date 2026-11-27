@@ -13732,8 +13732,16 @@ export interface components {
             /** Minutes */
             minutes: number;
         };
-        /** SuggestionPaces */
+        /**
+         * SuggestionPaces
+         * @description Seconds per kilometre.
+         */
         SuggestionPaces: {
+            /**
+             * Easy
+             * @description Median of the easy runs of the last eight weeks
+             */
+            easy: number;
             /** Threshold */
             threshold: number;
             /** Vo2Max Fast */

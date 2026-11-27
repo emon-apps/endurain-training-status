@@ -110,15 +110,12 @@ function distance(day: SuggestedDay): string {
         <template v-if="data.suggestion.days[0].session">
           <Card class="flex flex-col gap-2">
             <span class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</span>
+            <SessionProfile
+              :session="data.suggestion.days[0].session"
+              :easy-pace="data.suggestion.paces.easy"
+            />
             <div class="flex gap-2">
-              <div class="flex w-14 shrink-0 flex-col justify-between text-right text-hint">
-                <span>{{ t('trainingStatus.session.hard') }}</span>
-                <span>{{ t('trainingStatus.session.easy') }}</span>
-              </div>
-              <SessionProfile :session="data.suggestion.days[0].session" class="flex-1" />
-            </div>
-            <div class="flex gap-2">
-              <span class="w-14 shrink-0" aria-hidden="true" />
+              <span class="w-24 shrink-0" aria-hidden="true" />
               <div class="relative h-4 flex-1 text-hint tabular-nums" aria-hidden="true">
                 <span
                   v-for="tick in ticks(data.suggestion.days[0].session)"
@@ -131,7 +128,10 @@ function distance(day: SuggestedDay): string {
                 >
               </div>
             </div>
-            <span class="text-right text-hint">{{ t('trainingStatus.session.axis') }}</span>
+            <div class="flex items-baseline justify-between gap-3 text-hint">
+              <span>{{ t('trainingStatus.session.unpaced') }}</span>
+              <span class="shrink-0">{{ t('trainingStatus.session.axis') }}</span>
+            </div>
           </Card>
 
           <ol class="flex flex-col gap-2">
