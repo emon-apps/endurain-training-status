@@ -499,7 +499,11 @@
       "move_blocked": "Vous aviez déplacé une séance ici, mais ce jour doit rester facile.",
       "back_to_back": "Deux séances de suite : fiez-vous à vos sensations.",
       "preferred_unavailable": "Votre jour préféré ({day}) ne convenait pas cette semaine.",
-      "after_long": "Lendemain de sortie longue."
+      "after_long": "Lendemain de sortie longue.",
+      "rating_more_work": "Un peu plus de travail : vos dernières séances vous ont paru plus faciles que d'habitude pour ce que vous avez couru.",
+      "rating_less_work": "Un peu moins de travail : vos dernières séances vous ont paru plus dures que d'habitude pour ce que vous avez couru.",
+      "rating_longer": "Un peu plus long : vos derniers footings vous ont paru plus faciles que d'habitude pour ce que vous avez couru.",
+      "rating_shorter": "Un peu plus court : vos derniers footings vous ont paru plus durs que d'habitude pour ce que vous avez couru."
     },
     "week": {
       "why": {

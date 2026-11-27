@@ -109,6 +109,7 @@ class Activity:
     ignored: bool = False  # set by the athlete: not to be used as a reference effort
     source: str | None = None  # recording the activity comes from, shared by the segments of a multisport file
     start: datetime | None = None
+    rpe: float | None = None  # the athlete's rating, 1 to 10
 
 
 def day_order(a: Activity) -> tuple:

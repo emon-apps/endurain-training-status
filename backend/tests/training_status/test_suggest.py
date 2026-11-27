@@ -174,6 +174,8 @@ def test_only_the_first_outing_of_a_day_sets_the_usual_slot():
             minutes=minutes,
             distance=minutes * 180.0,
             speed_score=1.0,
+            rpe=None,
+            race=False,
         )
 
     runs = [outing(19, 50.0), outing(12, 35.0)]
@@ -407,3 +409,131 @@ def test_saturday_no_longer_offers_the_long_run_once_it_moved_elsewhere():
 
     assert plan[thursday].kind == "long"
     assert "or_long_run" not in codes(plan[MONDAY + timedelta(days=5)])
+
+
+def rated(days: dict[date, Day], low: int = 0, high: int = 0, session: float = 7.0, easy: float = 4.0) -> dict:
+    """
+    The athlete's usual ratings on every run, sessions and easy runs each at their own level; the last `low`
+    sessions two points under it and the last `high` easy runs two points over it.
+    """
+    runs = sorted((d for d in days.values() if d.ran), key=lambda d: d.day, reverse=True)
+    sessions_seen = easy_seen = 0
+    for d in runs:
+        if d.hard:
+            sessions_seen += 1
+            rpe = session - 2 if sessions_seen <= low else session
+        else:
+            easy_seen += 1
+            rpe = easy + 2 if easy_seen <= high else easy
+        d.rated = suggest.Rated(rpe, d.load, d.run_minutes, d.score)
+    return days
+
+
+def quality(plan: dict) -> dict[str, dict]:
+    return {s.session["type"]: s.session for s in plan.values() if s.kind == "quality"}
+
+
+def test_sessions_that_felt_easier_than_usual_hold_more_work():
+    usual = quality(suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44))))[0])
+    plan, _ = suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44), low=4)))
+    easier = quality(plan)
+
+    assert easier["hills"]["reps"] == usual["hills"]["reps"] + 1
+    assert easier["threshold"]["reps"] == usual["threshold"]["reps"]
+    assert easier["threshold"]["rep_seconds"] == round(usual["threshold"]["rep_seconds"] * 1.1 / 30) * 30
+    assert all("rating_more_work" in codes(s) for s in plan.values() if s.kind == "quality")
+
+
+def test_easy_runs_that_felt_harder_than_usual_are_shorter():
+    usual = suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44))))[0]
+    harder = suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44), high=6)))[0]
+
+    for d, s in harder.items():
+        if s.kind == "easy" and not s.optional:
+            assert s.minutes == pytest.approx(usual[d].minutes * 0.8)
+            assert "rating_shorter" in codes(s)
+    assert harder[MONDAY + timedelta(days=6)].distance_km == usual[MONDAY + timedelta(days=6)].distance_km
+
+
+def test_one_odd_rating_or_no_rating_at_all_changes_nothing():
+    unrated = suggest.plan(view(MONDAY))[0]
+    for days in (rated(routine(MONDAY, weeks=44)), rated(routine(MONDAY, weeks=44), low=1)):
+        plan = suggest.plan(view(MONDAY, days))[0]
+        assert {d: (s.minutes, s.session) for d, s in plan.items()} == {
+            d: (s.minutes, s.session) for d, s in unrated.items()
+        }
+
+
+def test_a_lighter_week_keeps_its_light_sessions():
+    signs = {"monday_signals": ["sleep_below_usual"]}
+    usual = quality(suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44)), **signs))[0])
+    easier = quality(suggest.plan(view(MONDAY, rated(routine(MONDAY, weeks=44), low=4), **signs))[0])
+    assert easier == usual
+
+
+def test_a_step_wears_off_after_four_weeks_without_a_new_one():
+    days = rated(routine(MONDAY, weeks=44), low=4)
+    assert suggest.rating_steps(view(MONDAY, days)) == {"hard": 1, "easy": 0}
+    later = MONDAY + timedelta(days=suggest.RATING_DECAY_DAYS + 7)
+    assert suggest.rating_steps(view(later, days)) == {"hard": 0, "easy": 0}
+
+
+def test_a_race_and_a_session_left_at_one_are_not_read():
+    race = Day(MONDAY, load=200.0, high=180.0, run_minutes=60.0)
+    race.rated = suggest.Rated(9.0, 200.0, 60.0, 4.5, race=True)
+    unset = Day(MONDAY, load=100.0, high=80.0, run_minutes=50.0)
+    unset.rated = suggest.Rated(1.0, 100.0, 50.0, 2.0)
+    easy = Day(MONDAY, load=40.0, run_minutes=35.0)
+    easy.rated = suggest.Rated(1.0, 40.0, 35.0, 0.0)
+    assert race.rating is None and unset.rating is None
+    assert easy.rating is easy.rated
+
+
+def test_the_rating_of_a_day_is_the_one_of_its_heaviest_run():
+    def run(activity_id: int, hour: int, minutes: float, rpe: float | None):
+        return SimpleNamespace(
+            activity_id=activity_id,
+            day=MONDAY,
+            start=datetime(2026, 11, 30, hour),
+            sport="running",
+            minutes=minutes,
+            distance=minutes * 180.0,
+            speed_score=1.0,
+            rpe=rpe,
+            race=False,
+        )
+
+    runs = [run(1, 8, 6.0, 1.0), run(2, 9, 40.0, 7.0), run(3, 10, 8.0, 2.0)]
+    parts = {a.activity_id: {"load": a.minutes * 1.5, "high": 0.0, "fast_seconds": 0.0} for a in runs}
+    day = suggest.gather(runs, parts, MONDAY + timedelta(days=1))[MONDAY]
+    assert day.rated == suggest.Rated(7.0, 60.0, 40.0, 0.0)
+
+
+def test_a_rating_still_off_keeps_the_step_past_four_weeks():
+    days = routine(MONDAY, weeks=44)
+    for d in days.values():
+        if d.ran:
+            d.rated = suggest.Rated(5.0 if d.hard else 4.0, d.load, d.run_minutes, d.score)
+    first_low = MONDAY - timedelta(days=suggest.RATING_DECAY_DAYS + 30)
+    for d in days.values():
+        if d.ran and d.hard and d.day < first_low:
+            d.rated = suggest.Rated(7.0, d.load, d.run_minutes, d.score)
+    mornings = [first_low + timedelta(days=i) for i in range(30, (MONDAY - first_low).days + 1)]
+    assert {suggest.rating_steps(view(d, days))["hard"] for d in mornings} == {suggest.RATING_STEPS}
+
+
+def test_the_easy_days_a_big_day_or_a_lighter_week_ask_for_are_left_as_they_are():
+    race = MONDAY - timedelta(days=1)
+    for signs in ({}, {"monday_signals": ["sleep_below_usual"]}):
+        plans = []
+        for high in (0, 6):
+            days = rated(routine(MONDAY, weeks=44), high=high)
+            if not signs:
+                days[race] = Day(race, 204.0, 202.0, 1200.0, 67.0, 204.0, 17.0, 17.0)
+            plans.append(suggest.plan(view(MONDAY, days, **signs))[0])
+        usual, harder = plans
+        owed = range(3) if not signs else range(7)
+        for i in owed:
+            d = MONDAY + timedelta(days=i)
+            if harder[d].kind == "easy":
+                assert harder[d].minutes == usual[d].minutes

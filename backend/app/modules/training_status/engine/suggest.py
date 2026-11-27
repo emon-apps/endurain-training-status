@@ -13,6 +13,8 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+import numpy as np
+
 # Coaching conventions unless a line names its source; the cut-offs were set on a replay of one athlete's
 # history, not taken from a trial.
 # A day counts as a session when sustained load and fast running add up to one. On the workouts the athlete
@@ -81,6 +83,34 @@ SESSIONS = {
     "hills": (((8, 40), (10, 40), (6, 160), (6, 40)), (6, 40), (6, 40)),
 }
 
+# The athlete's rating of a run (1 to 10) against what their own ratings of the half year before give for a
+# run like the one done. A mean gap of a point over the last sessions or easy runs moves their dose a step,
+# two at most each way; a step wears off after four weeks without the gap. Days kept easy for a reason and a
+# lighter week are left as they are. Conventions, replayed on the athlete's ratings of December 2025 to
+# November 2026 before being written here.
+RATING_DAYS = 120
+RATING_FIT_DAYS = 180
+RATING_MIN = 20
+RATING_LAST = {"hard": (4, 42, 3), "easy": (6, 28, 4)}  # runs looked at, within days, at least
+RATING_GAP = 1.0
+RATING_STEPS = 2
+RATING_FRESH = 2  # new ratings needed after a step before the next one
+RATING_DECAY_DAYS = 28
+RATING_SHARE = 0.10  # of an easy run, or of each repetition, per step
+RATING_REPS = 5  # from this many repetitions a step adds or takes one
+HISTORY_DAYS = RATING_DAYS + RATING_FIT_DAYS
+
+
+@dataclass(frozen=True)
+class Rated:
+    """The athlete's rating of the run that carries a day, and what was run."""
+
+    rpe: float
+    load: float
+    minutes: float
+    score: float
+    race: bool = False
+
 
 def ramp(value: float, low: float, high: float) -> float:
     """Share of the way from low to high, held between 0 and 1."""
@@ -100,6 +130,7 @@ class Day:
     run_km: float = 0.0
     longest_km: float = 0.0
     all_minutes: float = 0.0  # of every running outing
+    rated: Rated | None = None
 
     @property
     def ran(self) -> bool:
@@ -115,6 +146,14 @@ class Day:
     def hard(self) -> bool:
         """Whether the day counts as a session."""
         return self.score >= 1.0
+
+    @property
+    def rating(self) -> Rated | None:
+        """The rating to read: none for a race, nor for a session left at one or two, a default never set."""
+        r = self.rated
+        if r is None or r.race or (self.hard and r.rpe <= 2):
+            return None
+        return r
 
     @property
     def recover(self) -> int:
@@ -162,7 +201,7 @@ def monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def gather(activities: list, parts: dict, before: date, days: int = 220) -> dict[date, Day]:
+def gather(activities: list, parts: dict, before: date, days: int = HISTORY_DAYS) -> dict[date, Day]:
     """Days of training from the analysed activities and their load split, up to the eve of a day."""
     out: dict[date, Day] = {}
     first: dict[date, object] = {}
@@ -180,9 +219,15 @@ def gather(activities: list, parts: dict, before: date, days: int = 220) -> dict
             d.run_minutes += a.minutes
             d.slot_load += part["load"]
         d.all_minutes += a.minutes
-        d.fast += part["fast_seconds"] * ramp(a.speed_score, *FAST_SPEED_SCORE)
+        fast = part["fast_seconds"] * ramp(a.speed_score, *FAST_SPEED_SCORE)
+        d.fast += fast
         d.run_km += a.distance / 1000
         d.longest_km = max(d.longest_km, a.distance / 1000)
+        # The heaviest rated run of the day carries it; a few minutes of warm-up do not, unless they were hard.
+        score = max(0.0, part["high"]) / SESSION_HIGH + fast / SESSION_FAST_S
+        readable = a.rpe is not None and a.minutes > 0 and (a.minutes >= RUN_MINUTES or score >= 1.0)
+        if readable and (d.rated is None or part["load"] > d.rated.load):
+            d.rated = Rated(a.rpe, part["load"], a.minutes, score, bool(a.race))
     return out
 
 
@@ -367,10 +412,63 @@ def block(start: date) -> tuple[str, int]:
     return BLOCKS[(weeks // BLOCK_WEEKS) % len(BLOCKS)], weeks % BLOCK_WEEKS
 
 
-def session(name: str, week: int, main: bool, light: bool, view: View, slot_minutes: float = 0.0) -> dict:
-    """Repetitions, paces and phases of a session, filling the usual slot when the work fits in it."""
+def rating_features(r: Rated) -> list[float]:
+    """What a rating is read against: load per minute, duration and how hard the run was."""
+    return [1.0, r.load / r.minutes, math.log(r.minutes), min(r.score, 4.0)]
+
+
+def rating_steps(view: View) -> dict[str, int]:
+    """Steps the ratings move the sessions and the easy runs by this morning, each from -2 to 2."""
+    steps = {"hard": 0, "easy": 0}
+    since = dict.fromkeys(steps, RATING_FRESH)
+    last: dict[str, date] = {}
+    gaps: dict[str, list[tuple[date, float]]] = {g: [] for g in steps}
+    first = view.day - timedelta(days=RATING_DAYS)
+    for i in range(RATING_DAYS + 1):
+        d = first + timedelta(days=i)
+        for g in steps:
+            if steps[g] and (d - last[g]).days >= RATING_DECAY_DAYS:
+                steps[g] -= 1 if steps[g] > 0 else -1
+                last[g] = d
+        day = view.get(d)
+        r = day.rating
+        if d == view.day or r is None:
+            continue
+        past = [x for k in range(1, RATING_FIT_DAYS + 1) if (x := view.get(d - timedelta(days=k)).rating)]
+        if len(past) < RATING_MIN:
+            continue
+        coef = np.linalg.lstsq(np.array([rating_features(x) for x in past]), [x.rpe for x in past], rcond=None)[0]
+        g = "hard" if day.hard else "easy"
+        gaps[g].append((d, r.rpe - float(np.dot(coef, rating_features(r)))))
+        since[g] += 1
+        n, within, least = RATING_LAST[g]
+        recent = [gap for k, gap in gaps[g][-n:] if (d - k).days <= within]
+        if len(recent) < least or since[g] < RATING_FRESH:
+            continue
+        mean = statistics.fmean(recent)
+        move = -1 if mean >= RATING_GAP else 1 if mean <= -RATING_GAP else 0
+        if not move:
+            continue
+        last[g] = d  # still off: the step holds
+        if abs(steps[g] + move) <= RATING_STEPS:
+            steps[g] += move
+            since[g] = 0
+    return steps
+
+
+def session(
+    name: str, week: int, main: bool, light: bool, view: View, slot_minutes: float = 0.0, step: int = 0
+) -> dict:
+    """Repetitions, paces and phases of a session, filling the usual slot when the work fits in it.
+
+    A step from the ratings adds or takes a repetition, or a tenth of each when there are few.
+    """
     by_week, upkeep, lighter = SESSIONS[name]
     reps, seconds = lighter if light else by_week[week] if main else upkeep
+    if reps >= RATING_REPS:
+        reps += step
+    else:
+        seconds = round(seconds * (1 + RATING_SHARE * step) / 30) * 30
     # On a hill the jog back down takes about as long as the climb.
     recovery = seconds if name in ("vo2max", "hills") else RECOVERIES[name]
     work = reps * seconds + (reps - 1) * recovery
@@ -406,6 +504,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
 
     target, target_why = week_target(view, start)
     light = target_why["code"].startswith("light")
+    rated = rating_steps(view)
     name, week = block(start)
     other = "vo2max" if name == "threshold" else "threshold"
     slot, weekend = slots(view, start)
@@ -540,7 +639,10 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
                 why.append({"code": "preferred_unavailable", "day": unavailable[role_of[d]].isoformat()})
             if how.get(d) == "moved" and any(n < d for n in chosen if abs((n - d).days) == 1):
                 why.append({"code": "back_to_back"})
-            s = session(name if main else other, week, main, light, view, minutes)
+            step = 0 if light else rated["hard"]
+            if step:
+                why.append({"code": "rating_more_work" if step > 0 else "rating_less_work"})
+            s = session(name if main else other, week, main, light, view, minutes, step)
             out[d] = Suggestion(d, "quality", s["seconds"] / 60, load, why, session=s)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
@@ -576,7 +678,12 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
         scale = min(max(wanted, EASY_SCALE[0]), EASY_SCALE[1])
         for s in easy:
             short = s.day in forced and forced[s.day][0] in ("restart", "big")
-            s.minutes = min(s.minutes * scale, GAP_EASY_MINUTES if short else EASY_MAX_MINUTES)
+            cap = GAP_EASY_MINUTES if short else EASY_MAX_MINUTES
+            planned = min(s.minutes * scale, cap)
+            step = 0 if light or s.day in forced else rated["easy"]
+            s.minutes = min(planned * (1 + RATING_SHARE * step), cap)
+            if s.minutes != planned:
+                s.reasons.append({"code": "rating_longer" if s.minutes > planned else "rating_shorter"})
             s.load = s.minutes * easy_rate
     pace = easy_pace(view, start)
     for s in out.values():

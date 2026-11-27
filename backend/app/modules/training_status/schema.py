@@ -435,6 +435,10 @@ class SuggestionReason(BaseModel):
         "back_to_back",
         "preferred_unavailable",
         "after_long",
+        "rating_more_work",
+        "rating_less_work",
+        "rating_longer",
+        "rating_shorter",
     ]
     signals: list[SuggestionSignal] | None = None
     day: datetime_date | None = None
