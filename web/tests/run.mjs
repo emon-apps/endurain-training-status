@@ -205,6 +205,54 @@ try {
     await shot('05f-session-already')
   })
 
+  await check('week page: a session moves and the preferred days are saved', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    const menus = page.getByRole('button', { name: /Déplacer à/ })
+    await menus.first().waitFor({ timeout: 10_000 })
+    await menus.last().click()
+    await page.getByRole('menuitem').first().waitFor({ timeout: 4000 })
+    await shot('05g-week-move-menu')
+    await page.getByRole('menuitem').first().click()
+    // the mock does not replan the week, so the request is what is checked here
+    const started = Date.now()
+    for (;;) {
+      const post = (await mockLog()).find((e) => e.method === 'POST' && e.path === '/training_status/moves')
+      if (post) {
+        if (JSON.parse(post.body).role !== 'long') throw new Error(`unexpected move ${post.body}`)
+        break
+      }
+      if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves')
+      await sleep(300)
+    }
+    const card = page.getByText('Mes jours de séance')
+    await card.scrollIntoViewIfNeeded()
+    await page.locator('select').first().selectOption('1')
+    const saved = Date.now()
+    for (;;) {
+      const put = (await mockLog()).find((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
+      if (put) {
+        if (JSON.parse(put.body).vo2max !== 1) throw new Error(`unexpected body ${put.body}`)
+        break
+      }
+      if (Date.now() - saved > 8000) throw new Error('no PUT /training_status/session-days')
+      await sleep(300)
+    }
+    // a second change right after: it must be made against the version the first one returned
+    await page.locator('select').nth(1).selectOption('3')
+    const second = Date.now()
+    for (;;) {
+      const puts = (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
+      if (puts.length >= 2) break
+      if (Date.now() - second > 8000) throw new Error('no second PUT /training_status/session-days')
+      await sleep(300)
+    }
+    await sleep(800)
+    if (await text('autre appareil').count()) throw new Error('the second save was refused as stale')
+    if (await text('Pas enregistré').count()) throw new Error('the second save failed')
+    await noSideScroll('week with plan')
+    await page.screenshot({ path: `${SHOTS}05h-week-plan.png`, fullPage: true })
+  })
+
   await check('refresh pulls new activities from the linked provider', async () => {
     await page.getByRole('button', { name: /Actualiser|Refresh/ }).first().click()
     const started = Date.now()

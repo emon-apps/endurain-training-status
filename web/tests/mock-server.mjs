@@ -53,6 +53,8 @@ let refreshToken = 'rt-1'
 let tokenCount = 1
 let pendingChallenge = null
 let workoutSent = false
+let sessionDays = { vo2max: null, threshold: null, hills: null, version: 0 }
+let moves = []
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -204,7 +206,11 @@ const serverSettings = {
 }
 
 function trainingStatus() {
-  if (FIXTURE && existsSync(FIXTURE)) return JSON.parse(readFileSync(FIXTURE, 'utf8'))
+  if (FIXTURE && existsSync(FIXTURE)) {
+    const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
+    if (status.suggestion) status.suggestion.moves = moves
+    return status
+  }
   return {
     generated_at: new Date().toISOString(),
     activities_total: 3,
@@ -293,6 +299,22 @@ function api(method, path, body, headers) {
   if (route === 'GET /training_status') return json(trainingStatus())
   if (route === 'PUT /training_status/fatigue') return json({ ok: true })
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
+  // the week plan: preferred days versioned like the server does, moves kept in memory
+  if (route === 'GET /training_status/session-days') return json(sessionDays)
+  if (route === 'PUT /training_status/session-days') {
+    if (headers['if-match'] !== `"${sessionDays.version}"`) return problem(412, 'precondition-failed', 'stale')
+    sessionDays = { ...JSON.parse(body), version: sessionDays.version + 1 }
+    return json(sessionDays)
+  }
+  if (route === 'POST /training_status/moves') {
+    const move = { id: uuid(9), ...JSON.parse(body) }
+    moves = [...moves.filter((m) => m.role !== move.role), move]
+    return json(move, 201)
+  }
+  if ((m = route.match(/^POST \/training_status\/moves\/([0-9a-f-]{36})\/cancel$/))) {
+    moves = moves.filter((move) => move.id !== m[1])
+    return { status: 204, value: undefined }
+  }
   // pull to refresh: a provider pull that finishes at once with nothing new
   if (route === 'POST /activities/refresh') {
     return json({ id: REFRESH_JOB, kind: 'activity_refresh', status: 'queued', created_at: new Date().toISOString(), finished_at: null, activity_ids: [] }, 202)
