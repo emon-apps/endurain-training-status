@@ -2,7 +2,7 @@
 # Runs a command for web/ inside node:24 (the host has no node).
 # Usage: scripts/dx.sh npm ci | scripts/dx.sh npm run build
 WEB="$(cd "$(dirname "$0")/.." && pwd)"
-FE="${ENDURAIN_FRONTEND:-/home/pi/projects/endurain-next/frontend}"
+FE="${ENDURAIN_FRONTEND:-$(cd "$WEB/../../frontend" && pwd)}"
 CACHE="${NPM_CACHE_DIR:-/tmp/claude-1000/npm-cache}"
 mkdir -p "$CACHE"
 LOCK="flock /tmp/claude-1000/heavy-build.lock"

@@ -24,8 +24,7 @@ npm run type-check   # vue-tsc
 ```
 
 `ENDURAIN_FRONTEND` points at the upstream frontend folder (the one holding `src/` and
-`package.json`). Default: `/home/pi/projects/endurain-next/frontend` (v0.21.0 plus the
-training-status feature). The layer follows the v0.21 API; it no longer builds against v0.19.
+`package.json`). Default: `../../frontend`, the frontend of this repository. The layer follows the v0.21 API; it no longer builds against v0.19.
 
 ```sh
 ENDURAIN_FRONTEND=/some/other/checkout/frontend npm run build

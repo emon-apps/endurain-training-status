@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const source = resolve(process.env.ENDURAIN_FRONTEND ?? '/home/pi/projects/endurain-next/frontend')
+const source = resolve(process.env.ENDURAIN_FRONTEND ?? fileURLToPath(new URL('../../../frontend', import.meta.url)))
 const target = join(web, 'upstream')
 
 if (!existsSync(join(source, 'src', 'main.ts'))) {
