@@ -52,6 +52,8 @@ let mode = 'ok'
 let refreshToken = 'rt-1'
 let tokenCount = 1
 let pendingChallenge = null
+let workoutSent = false
+const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const log = []
 
 const USER_ID = '0b7a0c1e-0000-4000-8000-000000000001'
@@ -168,7 +170,7 @@ const profile = {
   // signed like the previews: /users/{id}/photo?t=...
   photo_path: `/api/v1/users/${USER_ID}/photo?t=signed-photo`,
   is_strava_linked: false,
-  is_garminconnect_linked: false,
+  is_garminconnect_linked: true,
   has_local_password: true,
   units: 'metric',
   currency: 'euro',
@@ -290,6 +292,15 @@ function api(method, path, body, headers) {
   if (route === 'GET /training_status') return json(trainingStatus())
   if (route === 'PUT /training_status/fatigue') return json({ ok: true })
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
+  // the watch send: a queued job, then the same run already on the calendar
+  if (route === 'POST /garmin/workouts/today') {
+    if (workoutSent) return { status: 204, value: undefined }
+    workoutSent = true
+    return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'queued', created_at: new Date().toISOString(), finished_at: null }, 202)
+  }
+  if (route === `GET /jobs/${WORKOUT_JOB}`) {
+    return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'succeeded', created_at: new Date().toISOString(), finished_at: new Date().toISOString() })
+  }
   if (route === 'GET /notifications/unread-count') return json({ count: 0 })
   if (route === 'GET /health/targets') return json({ id: uuid(7), user_id: USER_ID, weight: null, steps: null, sleep: null })
   if (route === 'GET /health/stats/daily') return json(null)
@@ -374,7 +385,7 @@ function handle(req, res) {
         ...SECURITY_HEADERS,
         ...corsHeaders(req),
       })
-      res.end(JSON.stringify(value))
+      res.end(status === 204 ? undefined : JSON.stringify(value))
     })
     return
   }

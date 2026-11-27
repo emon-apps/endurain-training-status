@@ -31,7 +31,8 @@ export { API_BASE_URL, HttpError }
 export type { ApiFetchOptions }
 
 // GETs that trigger work on the server: never answered from the cache
-const LIVE_GETS = [/\/refresh(\?|$)/, /^\/auth\//, /\/export(\?|$)/]
+// a job status read from the cache would never move: always ask the server
+const LIVE_GETS = [/\/refresh(\?|$)/, /^\/auth\//, /\/export(\?|$)/, /^\/jobs\//]
 
 const needsServerListeners = new Set<() => void>()
 const signedInListeners = new Set<() => void>()

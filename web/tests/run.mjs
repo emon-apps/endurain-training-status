@@ -185,6 +185,21 @@ try {
     }
   })
 
+  await check('session page: the run of the day is sent to the watch', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/session`)
+    const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+    await send.waitFor({ timeout: 10_000 })
+    await noSideScroll('session with send button')
+    await page.screenshot({ path: `${SHOTS}05d-session-send.png`, fullPage: true })
+    await send.click()
+    await text('Séance envoyée').waitFor({ timeout: 10_000 })
+    await send.scrollIntoViewIfNeeded()
+    await shot('05e-session-sent')
+    await send.click()
+    await text('déjà sur votre montre').waitFor({ timeout: 10_000 })
+    await shot('05f-session-already')
+  })
+
   await check('prefetch finishes', async () => {
     const started = Date.now()
     for (;;) {
