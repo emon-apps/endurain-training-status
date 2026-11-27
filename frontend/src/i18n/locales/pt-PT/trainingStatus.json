@@ -586,6 +586,15 @@
     "uphill": "Uphill, by effort, not by pace",
     "why": "Why this session?",
     "byFeel": "feel",
-    "unpaced": "Dashed: jog or climb, no set pace."
+    "unpaced": "Dashed: jog or climb, no set pace.",
+    "watch": {
+      "send": "Send to my watch",
+      "sending": "Sending to Garmin Connect…",
+      "sent": "Session sent to your Garmin calendar. Sync the watch to find it under Workouts.",
+      "already": "This session is already on your watch.",
+      "busy": "A send is already in progress.",
+      "nothing": "No session to send today.",
+      "failed": "Sending failed. Try again later."
+    }
   }
 }

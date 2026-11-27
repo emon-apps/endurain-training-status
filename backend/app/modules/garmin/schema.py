@@ -1,5 +1,6 @@
 """Garmin Connect request and response shapes."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
@@ -50,10 +51,28 @@ class GarminLinkStatus(core_job_status.JobStatus):
 
 
 class GarminSyncStatus(core_job_status.JobStatusOpenFailure):
-    """Where a queued Garmin Connect gear or health sync is.
+    """Where a queued Garmin Connect gear or health sync, or a workout send, is.
 
     Attributes:
         kind: What the sync pulls, as its job kind.
     """
 
-    kind: Literal["garmin_sync_gear", "garmin_sync_health"]
+    kind: Literal["garmin_sync_gear", "garmin_sync_health", "garmin_sync_workout"]
+
+
+class SentWorkout(BaseModel):
+    """A workout Endurain put in the user's Garmin Connect library for a day.
+
+    Attributes:
+        day: Local date the workout is planned for.
+        workout_id: Garmin Connect id of the workout.
+        is_scheduled: Whether it was put on its day in the calendar.
+        scheduled_id: Garmin Connect id of its calendar entry, when Garmin answered with one.
+        fingerprint: Digest of the planned run the workout was built from.
+    """
+
+    day: date
+    workout_id: int
+    is_scheduled: bool
+    scheduled_id: int | None
+    fingerprint: str

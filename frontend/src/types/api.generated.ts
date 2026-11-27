@@ -875,6 +875,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/garmin/workouts/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Garminconnect Send Todays Workout
+         * @description Send the run planned for today to the user's Garmin Connect calendar, so the watch can guide it.
+         *
+         *     A background job sends it; poll ``GET /jobs/{job_id}`` for the outcome. Answered 204 when the same run is
+         *     already on the calendar, 400 on a rest or pause day, 409 when Garmin Connect is not linked or a send is
+         *     pending. A run that changed since it was sent replaces the workout sent earlier for today.
+         */
+        post: operations["garminconnect_send_todays_workout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/gear-components": {
         parameters: {
             query?: never;
@@ -6939,7 +6963,7 @@ export interface components {
         };
         /**
          * GarminSyncStatus
-         * @description Where a queued Garmin Connect gear or health sync is.
+         * @description Where a queued Garmin Connect gear or health sync, or a workout send, is.
          *
          *     Attributes:
          *         kind: What the sync pulls, as its job kind.
@@ -6971,7 +6995,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "garmin_sync_gear" | "garmin_sync_health";
+            kind: "garmin_sync_gear" | "garmin_sync_health" | "garmin_sync_workout";
             /** @description Where the job is */
             status: components["schemas"]["JobState"];
         };
@@ -10578,6 +10602,7 @@ export interface components {
          *         GARMIN_LINK: A Garmin Connect login, which may wait for an MFA code.
          *         GARMIN_SYNC_GEAR: A pull of gear from Garmin Connect.
          *         GARMIN_SYNC_HEALTH: A pull of health data from Garmin Connect.
+         *         GARMIN_SYNC_WORKOUT: The day's planned run being sent to the Garmin Connect calendar.
          *         STRAVA_LINK: A Strava account link.
          *         STRAVA_GEAR: A pull of gear from Strava.
          *         STRAVA_UNLINK: A Strava account unlink.
@@ -10586,7 +10611,7 @@ export interface components {
          *         PROFILE_IMPORT: A profile export archive being imported.
          * @enum {string}
          */
-        JobKind: "activity_upload" | "activity_refresh" | "activity_bulk_import" | "activities_bulk_edit" | "gear_deletion" | "garmin_link" | "garmin_sync_gear" | "garmin_sync_health" | "strava_link" | "strava_gear" | "strava_unlink" | "user_deletion" | "profile_export" | "profile_import";
+        JobKind: "activity_upload" | "activity_refresh" | "activity_bulk_import" | "activities_bulk_edit" | "gear_deletion" | "garmin_link" | "garmin_sync_gear" | "garmin_sync_health" | "garmin_sync_workout" | "strava_link" | "strava_gear" | "strava_unlink" | "user_deletion" | "profile_export" | "profile_import";
         /**
          * JobPage
          * @description A keyset slice of the caller's jobs, newest first.
@@ -19961,6 +19986,101 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    garminconnect_send_todays_workout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. The work runs in the background as a job; `Content-Location` names where to poll it. */
+            202: {
+                headers: {
+                    /** @description Path of the job to poll for the outcome, `/jobs/{job_id}`. */
+                    "Content-Location"?: string;
+                    /** @description Seconds to wait before the first poll. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GarminSyncStatus"];
+                };
+            };
+            /** @description The same run is already on the Garmin Connect calendar */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

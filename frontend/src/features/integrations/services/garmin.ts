@@ -102,3 +102,17 @@ export async function unlinkGarmin(stepUp: StepUpInput): Promise<void> {
     responseType: 'void',
   })
 }
+
+/**
+ * Sends the run planned for today to the user's Garmin Connect calendar. The send runs in the
+ * background; follow the returned job with `useJobQuery`.
+ *
+ * @returns The queued send, or `null` when the same run is already on the calendar.
+ * @throws {HttpError} When the request fails: 400 on a rest or pause day, 409 while a send runs.
+ */
+export async function sendTodaysWorkout(): Promise<GarminSyncStatus | null> {
+  const job = await apiFetch<GarminSyncStatus | undefined>('/garmin/workouts/today', {
+    method: 'POST',
+  })
+  return job ?? null
+}

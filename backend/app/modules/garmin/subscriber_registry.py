@@ -24,4 +24,12 @@ DURABLE_SUBSCRIBER_NETS: tuple[DurableSubscriberNet, ...] = (
             "the recurring health pull and the activity refresh are separate scheduled jobs."
         ),
     ),
+    DurableSubscriberNet(
+        garmin_subscribers.WORKOUT_SEND_SUBSCRIBER_ID,
+        None,
+        exempt_reason=(
+            "A workout send is a command the user gives from the page and repeats when it failed; "
+            "nothing derived is left to re-create."
+        ),
+    ),
 )

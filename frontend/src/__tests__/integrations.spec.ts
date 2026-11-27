@@ -9,6 +9,7 @@ import {
   retrieveGarminActivities,
   retrieveGarminGear,
   retrieveGarminHealth,
+  sendTodaysWorkout,
   submitGarminMfa,
   unlinkGarmin,
 } from '@/features/integrations/services/garmin'
@@ -300,6 +301,25 @@ describe('garmin service', () => {
       '/garmin/activities?start_date=2026-01-01&end_date=2026-01-07',
       { method: 'POST' },
     )
+  })
+
+  it("sendTodaysWorkout POSTs today's workout and returns the queued send", async () => {
+    const job = {
+      id: '00000000-0000-4000-8000-0000000000a7',
+      kind: 'garmin_sync_workout',
+      status: 'queued',
+    }
+    vi.mocked(apiFetch).mockResolvedValueOnce(job)
+
+    await expect(sendTodaysWorkout()).resolves.toBe(job)
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today', { method: 'POST' })
+  })
+
+  it('sendTodaysWorkout answers null when the same run is already on the calendar', async () => {
+    // a 204 has no body
+    vi.mocked(apiFetch).mockResolvedValueOnce(undefined)
+
+    await expect(sendTodaysWorkout()).resolves.toBeNull()
   })
 
   it('retrieveGarminGear POSTs the gear path and returns the queued job', async () => {

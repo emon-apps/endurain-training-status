@@ -225,3 +225,29 @@ def test_each_route_requires_the_scope_of_what_it_touches():
     assert _route_scopes("/activities", "POST") == {"activities:write"}
     assert _route_scopes("/gear", "POST") == {"gears:write"}
     assert _route_scopes("/health", "POST") == {"health:write"}
+
+
+def test_sending_todays_workout_is_queued_with_its_job_location():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send") as request_send:
+        request_send.return_value = garmin_schema.GarminSyncStatus(
+            id=_JOB_ID,
+            kind="garmin_sync_workout",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            status=garmin_constants.SyncStatus.QUEUED,
+        )
+        response = client.post("/garmin/workouts/today")
+
+    assert response.status_code == 202
+    assert response.headers["Content-Location"] == f"/jobs/{_JOB_ID}"
+    assert "Retry-After" in response.headers
+    assert response.json()["kind"] == "garmin_sync_workout"
+
+
+def test_a_workout_already_on_the_calendar_is_answered_without_a_body():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send", return_value=None):
+        response = client.post("/garmin/workouts/today")
+
+    assert response.status_code == 204
+    assert response.content == b""

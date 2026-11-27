@@ -23,6 +23,7 @@ import modules.garmin.schema as garmin_schema
 import modules.garmin.service as garmin_service
 import modules.garmin.sync_service as garmin_sync_service
 import modules.garmin.sync_state_store as garmin_sync_state_store
+import modules.garmin.workout_service as garmin_workout_service
 
 
 def _fetch_window(
@@ -54,9 +55,10 @@ def register_activity_provider() -> None:
 
 
 def shutdown_pools() -> None:
-    """Stop the Garmin Connect link and sync pools."""
+    """Stop the Garmin Connect link, sync and workout send pools."""
     garmin_link_service.shutdown_link_pool()
     garmin_sync_service.shutdown_sync_pool()
+    garmin_workout_service.shutdown_send_pool()
 
 
 def read_link_job(job: core_job_status.JobRef, state: StateProvider) -> garmin_schema.GarminLinkStatus | None:
@@ -84,7 +86,7 @@ def read_link_job(job: core_job_status.JobRef, state: StateProvider) -> garmin_s
 
 
 def read_sync_job(job: core_job_status.JobRef, state: StateProvider) -> garmin_schema.GarminSyncStatus | None:
-    """Read the status of a Garmin Connect gear or health sync job.
+    """Read the status of a Garmin Connect gear or health sync job, or of a workout send.
 
     Args:
         job: The job's reference.

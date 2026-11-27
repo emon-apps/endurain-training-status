@@ -30,6 +30,7 @@ The only `202` whose job you cannot read is [your own account deletion](#delete-
 | Sync Garmin Connect or Strava activities for a date range | `POST /garmin/activities`, `POST /strava/activities` | `activity_refresh` | No |
 | Link Garmin Connect | `POST /garmin/link` | `garmin_link` | No |
 | Sync Garmin Connect gear or health | `POST /garmin/gear`, `POST /garmin/health` | `garmin_sync_gear`, `garmin_sync_health` | No |
+| Send today's planned run to the Garmin Connect calendar | `POST /garmin/workouts/today` | `garmin_sync_workout` | No |
 | Link Strava | `POST /strava/link` | `strava_link` | No |
 | Sync Strava gear | `POST /strava/gear` | `strava_gear` | No |
 | Unlink Strava | `POST /strava/unlink` | `strava_unlink` | No |
@@ -125,9 +126,11 @@ Poll `GET /jobs/{job_id}` and read `files_done` and `files_failed` against `file
 
 **Garmin Connect gear and health sync.** `POST /garmin/gear` and `POST /garmin/health` (with `start_date` and `end_date`, at most 31 days) answer `202` with a `garmin_sync_gear` or `garmin_sync_health` job. A second request of the same kind while one is queued or running is `409`.
 
+**Sending today's run to Garmin Connect.** `POST /garmin/workouts/today` (no body, scope `activities:write`) builds the run the training status suggests for today and answers `202` with a `garmin_sync_workout` job, which uploads it as a running workout and puts it on today's date in the Garmin Connect calendar. It answers `204` when the same run is already there, `400` on a rest or pause day, and `409` when Garmin Connect is not linked or a send is queued or running. When today's run changed since it was sent, the job replaces the workout sent earlier for today; workouts sent for other days are left alone.
+
 **Strava link, gear sync and unlink.** `POST /strava/link` (the `state`, `code` and `scope` from the Strava callback), `POST /strava/gear` and `POST /strava/unlink` (with the caller's [step-up](account-security.md#step-up-request-body)) answer `202` with a `strava_link`, `strava_gear` or `strava_unlink` job. A second request of the same kind while one is queued or running is `409`. A link whose granted scopes are too few is refused at once with `400` and `urn:endurain:error:provider-scope-insufficient`. Unlinking revokes the authorization with Strava and deletes the activities and gear imported from it. When the user withdraws Endurain's access on Strava instead, Endurain clears the tokens at the next sync and `GET /profile` carries two read-only fields until the user connects again or the data is deleted: `strava_revoked_at`, when Strava access ended, and `strava_data_deletion_at`, 7 days later, when the Strava-synced activities and gear are deleted. Both are `null` otherwise, and neither can be set by a client.
 
-A provider that answers with a rate limit makes the job `failed` (gear and health syncs) or `queued` with `retry_after` set (activity refreshes). The routes that start a provider sync (`/activities/refresh`, `/garmin/activities`, `/garmin/gear`, `/garmin/health`, `/strava/activities` and `/strava/gear`) are limited to 6 requests per minute.
+A provider that answers with a rate limit makes the job `failed` (gear and health syncs, workout sends) or `queued` with `retry_after` set (activity refreshes). The routes that start a provider sync (`/activities/refresh`, `/garmin/activities`, `/garmin/gear`, `/garmin/health`, `/garmin/workouts/today`, `/strava/activities` and `/strava/gear`) are limited to 6 requests per minute.
 
 ## Profile export and import
 

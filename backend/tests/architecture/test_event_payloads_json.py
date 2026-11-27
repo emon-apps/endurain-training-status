@@ -13,6 +13,8 @@ import uuid
 import pytest
 from jasil.event_versioning import VersionedPayload
 
+import modules.training_status.contracts as ts_contracts
+
 _MODULES_ROOT = pathlib.Path("app/modules")
 
 _SCALAR_SAMPLES: dict[typing.Any, typing.Any] = {
@@ -22,6 +24,17 @@ _SCALAR_SAMPLES: dict[typing.Any, typing.Any] = {
     datetime.datetime: datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.UTC),
     datetime.date: datetime.date(2026, 1, 2),
     uuid.UUID: uuid.uuid4(),
+    ts_contracts.PlannedRun: ts_contracts.PlannedRun(
+        day=datetime.date(2026, 1, 2),
+        kind="quality",
+        name="Endurain 6x1:30",
+        steps=[
+            ts_contracts.PlannedStep(kind="warmup", seconds=600),
+            ts_contracts.PlannedRepeat(
+                times=6, steps=[ts_contracts.PlannedStep(kind="interval", seconds=90, pace_slow=214, pace_fast=205)]
+            ),
+        ],
+    ),
 }
 
 

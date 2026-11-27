@@ -1,0 +1,83 @@
+"""A planned run as the workout Garmin Connect stores."""
+
+from datetime import date
+
+import pytest
+
+import modules.garmin.workout_utils as garmin_workout_utils
+import modules.training_status.contracts as ts_contracts
+
+DAY = date(2026, 11, 27)
+Step = ts_contracts.PlannedStep
+
+
+def intervals(slow: float | None = 214, fast: float | None = 205) -> ts_contracts.PlannedRun:
+    return ts_contracts.PlannedRun(
+        day=DAY,
+        kind="quality",
+        name="Endurain 6x1:30 3:25-3:34",
+        steps=[
+            Step(kind="warmup", seconds=1110),
+            ts_contracts.PlannedRepeat(
+                times=6,
+                steps=[
+                    Step(kind="interval", seconds=90, pace_slow=slow, pace_fast=fast),
+                    Step(kind="recovery", seconds=90),
+                ],
+            ),
+            Step(kind="cooldown", seconds=600),
+        ],
+    )
+
+
+def test_a_session_becomes_warmup_repeat_and_cooldown_with_their_durations():
+    workout = garmin_workout_utils.to_running_workout(intervals()).to_dict()
+
+    assert workout["workoutName"] == "Endurain 6x1:30 3:25-3:34"
+    assert workout["sportType"]["sportTypeKey"] == "running"
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    assert [(s["stepOrder"], s["stepType"]["stepTypeKey"]) for s in steps] == [
+        (1, "warmup"),
+        (2, "repeat"),
+        (5, "cooldown"),
+    ]
+    assert (steps[0]["endConditionValue"], steps[2]["endConditionValue"]) == (1110, 600)
+    repeat = steps[1]
+    assert (repeat["numberOfIterations"], repeat["skipLastRestStep"]) == (6, True)
+    assert [(s["stepOrder"], s["stepType"]["stepTypeKey"], s["endConditionValue"]) for s in repeat["workoutSteps"]] == [
+        (3, "interval", 90),
+        (4, "recovery", 90),
+    ]
+    # warm-up, six repetitions, five recoveries, cool-down
+    assert workout["estimatedDurationInSecs"] == 1110 + 6 * 90 + 5 * 90 + 600
+
+
+def test_the_pace_range_is_in_metres_per_second_with_the_slower_pace_first():
+    workout = garmin_workout_utils.to_running_workout(intervals()).to_dict()
+
+    rep = workout["workoutSegments"][0]["workoutSteps"][1]["workoutSteps"][0]
+    assert rep["targetType"]["workoutTargetTypeKey"] == "pace.zone"
+    assert rep["targetValueOne"] == pytest.approx(1000 / 214)
+    assert rep["targetValueTwo"] == pytest.approx(1000 / 205)
+
+
+def test_a_step_run_by_feel_has_no_target():
+    workout = garmin_workout_utils.to_running_workout(intervals(None, None)).to_dict()
+
+    rep = workout["workoutSegments"][0]["workoutSteps"][1]["workoutSteps"][0]
+    assert rep["targetType"]["workoutTargetTypeKey"] == "no.target"
+    assert "targetValueOne" not in rep
+
+
+def test_a_long_run_ends_on_its_distance():
+    run = ts_contracts.PlannedRun(day=DAY, kind="long", name="Endurain 12.5 km", steps=[Step(kind="run", metres=12500)])
+
+    step = garmin_workout_utils.to_running_workout(run).to_dict()["workoutSegments"][0]["workoutSteps"][0]
+
+    assert step["endCondition"]["conditionTypeKey"] == "distance"
+    assert step["endConditionValue"] == 12500
+
+
+def test_the_fingerprint_follows_the_content():
+    assert garmin_workout_utils.fingerprint(intervals()) == garmin_workout_utils.fingerprint(intervals())
+    assert garmin_workout_utils.fingerprint(intervals()) != garmin_workout_utils.fingerprint(intervals(215, 205))

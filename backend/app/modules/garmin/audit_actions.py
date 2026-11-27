@@ -1,11 +1,11 @@
-"""Audit actions written by the Garmin package: the account link, unlink and revocation.
+"""Audit actions written by the Garmin package: the account link, unlink and revocation, and workouts sent.
 
 Ids are stable forever: rows outlive the code. ``details`` carry enumerated values only, never a username, a
 password, an MFA code or a token.
 """
 
 from enum import StrEnum
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 import jasil.audit as jasil_audit
 from jasil.event_versioning import VersionedPayload
@@ -65,5 +65,29 @@ ACCOUNT_REVOKE = jasil_audit.AuditAction(
     description_default="A Garmin Connect account was unlinked because Garmin Connect rejected its token",
 )
 
+
+class WorkoutSendDetails(VersionedPayload):
+    """Details of ``garmin.workout.send``.
+
+    Attributes:
+        kind: Which kind of run was sent.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    SCHEMA_VERSION: ClassVar[int] = 1
+
+    kind: Literal["easy", "quality", "long"]
+
+
+WORKOUT_SEND = jasil_audit.AuditAction(
+    id="garmin.workout.send",
+    category=jasil_audit.Category.DATA_TRANSFER,
+    severity=jasil_audit.Severity.LOW,
+    description_key="audit.garmin.workout.send",
+    description_default="A planned run was sent to Garmin Connect",
+    details_model=WorkoutSendDetails,
+)
+
 #: Every action this package writes, registered by the composition root.
-ACTIONS: tuple[jasil_audit.AuditAction, ...] = (ACCOUNT_LINK, ACCOUNT_UNLINK, ACCOUNT_REVOKE)
+ACTIONS: tuple[jasil_audit.AuditAction, ...] = (ACCOUNT_LINK, ACCOUNT_UNLINK, ACCOUNT_REVOKE, WORKOUT_SEND)

@@ -8,6 +8,7 @@ from jasil.event_versioning import VersionedPayload
 from pydantic import ConfigDict, model_validator
 
 import modules.garmin.constants as garmin_constants
+import modules.training_status.contracts as ts_contracts
 
 # Published once per accepted gear or health sync when durable jobs are enabled; a durable
 # subscriber runs it on a worker. Durable-delivery only: without durable jobs the sync runs on
@@ -49,3 +50,25 @@ class SyncRequestedPayload(VersionedPayload):
         if self.kind == garmin_constants.SyncKind.HEALTH and (self.start_date is None or self.end_date is None):
             raise ValueError("A health sync needs start_date and end_date")
         return self
+
+
+# Published once per accepted workout send when durable jobs are enabled; durable-delivery only, like the sync.
+GARMIN_WORKOUT_SEND_REQUESTED = "garmin.workout_send_requested"
+
+
+class WorkoutSendRequestedPayload(VersionedPayload):
+    """Validated payload for the ``garmin.workout_send_requested`` event.
+
+    Attributes:
+        user_id: The user whose Garmin Connect account receives the workout.
+        job_id: The job the send records its state against.
+        run: The run to send, as planned when the user asked.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    SCHEMA_VERSION: ClassVar[int] = 1
+
+    user_id: uuid.UUID
+    job_id: uuid.UUID
+    run: ts_contracts.PlannedRun

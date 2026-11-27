@@ -20,6 +20,7 @@ import {
   linkGarmin,
   retrieveGarminActivities,
   retrieveGarminGear,
+  sendTodaysWorkout,
   retrieveGarminHealth,
   submitGarminMfa,
   unlinkGarmin,
@@ -156,6 +157,17 @@ export function useRetrieveGarminActivitiesMutation() {
 /** Imports the user's Garmin Connect gear (background task). */
 export function useRetrieveGarminGearMutation() {
   return useMutation<GarminSyncStatus, Error, void>({ mutationFn: () => retrieveGarminGear() })
+}
+
+/** Sends today's planned run to the Garmin Connect calendar (background task); `null` when already there. */
+export function useSendTodaysWorkoutMutation() {
+  const client = useQueryClient()
+  return useMutation<GarminSyncStatus | null, Error, void>({
+    mutationFn: () => sendTodaysWorkout(),
+    onSuccess: (job) => {
+      if (job) seedJob(client, job)
+    },
+  })
 }
 
 /** Imports Garmin Connect health data for a date window (background task). */

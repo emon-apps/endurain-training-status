@@ -6,7 +6,9 @@ import { ArrowLeft } from '@lucide/vue'
 import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
+import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
@@ -19,6 +21,7 @@ import {
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
+const { data: currentUser } = useCurrentUser()
 
 /** Marks of the time axis, one every ten minutes. */
 function ticks(s: SuggestedSession): string[] {
@@ -106,6 +109,14 @@ function distance(day: SuggestedDay): string {
             :value="data.suggestion.days[0].load ? formatNumber(data.suggestion.days[0].load) : '–'"
           />
         </div>
+
+        <SendToWatch
+          v-if="
+            currentUser?.isGarminConnectLinked &&
+            data.suggestion.days[0].kind !== 'pause' &&
+            data.suggestion.days[0].kind !== 'rest'
+          "
+        />
 
         <template v-if="data.suggestion.days[0].session">
           <Card class="flex flex-col gap-2">

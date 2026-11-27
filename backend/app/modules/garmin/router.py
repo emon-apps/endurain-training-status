@@ -1,4 +1,4 @@
-"""Garmin Connect routes: account linking, MFA, and activity, gear and health sync."""
+"""Garmin Connect routes: account linking, MFA, activity, gear and health sync, and sending the day's run."""
 
 from datetime import date
 
@@ -18,6 +18,7 @@ import modules.garmin.link_service as garmin_link_service
 import modules.garmin.schema as garmin_schema
 import modules.garmin.service as garmin_service
 import modules.garmin.sync_service as garmin_sync_service
+import modules.garmin.workout_service as garmin_workout_service
 
 router = APIRouter()
 
@@ -151,6 +152,38 @@ def garminconnect_retrieve_health_days(
     sync = garmin_sync_service.request_health_sync(token_user_id, start_date, end_date, sync_states, rate_limits, db)
     core_location.set_job_location(response, request, sync.id, garmin_constants.SYNC_POLL_SECONDS)
     return sync
+
+
+@router.post(
+    "/workouts/today",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=garmin_schema.GarminSyncStatus,
+    responses={
+        **core_location.ACCEPTED_RESPONSE,
+        status.HTTP_204_NO_CONTENT: {"description": "The same run is already on the Garmin Connect calendar"},
+    },
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.PROVIDER_SYNC)
+def garminconnect_send_todays_workout(
+    request: Request,
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    sync_states: garmin_dependencies.GarminSyncStateStoreDep,
+    rate_limits: garmin_dependencies.GarminRateLimitStoreDep,
+) -> garmin_schema.GarminSyncStatus | Response:
+    """Send the run planned for today to the user's Garmin Connect calendar, so the watch can guide it.
+
+    A background job sends it; poll ``GET /jobs/{job_id}`` for the outcome. Answered 204 when the same run is
+    already on the calendar, 400 on a rest or pause day, 409 when Garmin Connect is not linked or a send is
+    pending. A run that changed since it was sent replaces the workout sent earlier for today.
+    """
+    sent = garmin_workout_service.request_send(token_user_id, sync_states, rate_limits, db)
+    if sent is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    core_location.set_job_location(response, request, sent.id, garmin_constants.SYNC_POLL_SECONDS)
+    return sent
 
 
 @router.post(

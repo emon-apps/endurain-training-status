@@ -608,4 +608,7 @@ class TestDeadLetter:
 
         garmin_subscribers.register_durable_handlers(registry)
 
-        assert registry.dead_letter_subscriber_ids() == {garmin_subscribers.SYNC_REQUESTED_SUBSCRIBER_ID}
+        assert registry.dead_letter_subscriber_ids() == {
+            garmin_subscribers.SYNC_REQUESTED_SUBSCRIBER_ID,
+            garmin_subscribers.WORKOUT_SEND_SUBSCRIBER_ID,
+        }

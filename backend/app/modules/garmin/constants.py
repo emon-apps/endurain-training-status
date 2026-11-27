@@ -39,6 +39,7 @@ SCHEDULED_SLOT_WAIT_SECONDS = 600
 # Event sources recorded on a queued sync, by who asked for it.
 SYNC_SOURCE_API = "api:garmin_sync"
 SYNC_SOURCE_SCHEDULER = "scheduler:garmin_health_sync"
+WORKOUT_SOURCE_API = "api:garmin_workout_send"
 
 # Longest health range one request may ask for: each day is a Garmin round trip.
 MAX_HEALTH_RANGE_DAYS = 31
@@ -49,6 +50,7 @@ class SyncKind(StrEnum):
 
     GEAR = "gear"
     HEALTH = "health"
+    WORKOUT = "workout"
 
 
 #: Where a queued sync is; shared by every provider's sync state.

@@ -37,7 +37,7 @@ _UNPREFIXED_SUBSTRATE_TABLES = ("event_log", "event_outbox", "processing_jobs")
 #: The tables the chain empties by design: their record ids name rows whose ids change (revisions 11, 13 and 14), and
 #: the sessions and everything that proves one (revision 15, decision C).
 # Created by the chain after the last seed, so they start empty.
-_TABLES_CREATED_AFTER_THE_SEED = {"training_status_pauses"}
+_TABLES_CREATED_AFTER_THE_SEED = {"training_status_pauses", "garmin_workouts"}
 _TABLES_EMPTIED_BY_THE_CHAIN = {
     "health_record_deletions",
     "gear_deletions",

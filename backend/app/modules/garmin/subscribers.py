@@ -1,6 +1,6 @@
 """Durable-job subscribers for the Garmin Connect module.
 
-The gear and health sync routes answer 202 and hand the work here, because a sync is a chain of
+The gear and health sync and the workout send routes answer 202 and hand the work here, because a sync is a chain of
 Garmin round trips that does not belong on a request thread. The channel is durable-delivery
 only: without ``JOBS_ENABLED`` the routes run the same body on an in-process pool.
 """
@@ -13,8 +13,10 @@ import modules.garmin.events as garmin_events
 import modules.garmin.rate_limit_store as garmin_rate_limit_store
 import modules.garmin.sync_service as garmin_sync_service
 import modules.garmin.sync_state_store as garmin_sync_state_store
+import modules.garmin.workout_service as garmin_workout_service
 
 SYNC_REQUESTED_SUBSCRIBER_ID = "garmin.sync_requested"
+WORKOUT_SEND_SUBSCRIBER_ID = "garmin.workout_send_requested"
 
 
 def _run_sync(payload: garmin_events.SyncRequestedPayload, will_retry: bool) -> None:
@@ -44,8 +46,35 @@ def _close_sync(payload: garmin_events.SyncRequestedPayload) -> None:
     )
 
 
+def _run_send(payload: garmin_events.WorkoutSendRequestedPayload, will_retry: bool) -> None:
+    """Run one queued workout send over the platform state.
+
+    Args:
+        payload: What to send.
+        will_retry: Whether a durable worker runs it again if it raises.
+    """
+    state = platform_runtime.get_state()
+    garmin_workout_service.run_send(
+        payload,
+        garmin_sync_state_store.GarminSyncStateStore(state),
+        garmin_rate_limit_store.GarminRateLimitStore(state),
+        will_retry=will_retry,
+    )
+
+
+def _close_send(payload: garmin_events.WorkoutSendRequestedPayload) -> None:
+    """Close a workout send the runner gave up on.
+
+    Args:
+        payload: What was to be sent.
+    """
+    garmin_workout_service.close_dead_lettered_send(
+        payload, garmin_sync_state_store.GarminSyncStateStore(platform_runtime.get_state())
+    )
+
+
 def register_durable_handlers(registry: JobHandlerRegistry) -> None:
-    """Register the Garmin Connect sync as a durable job, with the dead-letter hook that closes it.
+    """Register the Garmin Connect sync and workout send as durable jobs, with the dead-letter hooks that close them.
 
     Args:
         registry: The durable-subscriber registry to register on.
@@ -57,4 +86,12 @@ def register_durable_handlers(registry: JobHandlerRegistry) -> None:
         garmin_events.SyncRequestedPayload,
         run=_run_sync,
         close=_close_sync,
+    )
+    core_sync_runner.register_sync_job(
+        registry,
+        garmin_events.GARMIN_WORKOUT_SEND_REQUESTED,
+        WORKOUT_SEND_SUBSCRIBER_ID,
+        garmin_events.WorkoutSendRequestedPayload,
+        run=_run_send,
+        close=_close_send,
     )
