@@ -206,6 +206,13 @@ export const queryKeys = {
     exerciseTitles: () => ['activities', 'exercise-titles'] as const,
     /** Media (photos) attached to one activity. */
     media: (id: string) => ['activities', 'detail', id, 'media'] as const,
+    /** The activity's lock on a track lane (owner only). */
+    trackLock: (id: string) => ['activities', 'detail', id, 'track-lock'] as const,
+    /** What locking the activity on a given track and lane would give. */
+    trackLockPreview: (id: string, input: unknown) =>
+      ['activities', 'detail', id, 'track-lock', 'preview', input] as const,
+    /** The viewer's tracks the activity passes by. */
+    tracksNear: (id: string) => ['activities', 'detail', id, 'tracks-near'] as const,
     /** Every activity owner's identity; prefix of {@link owner}. */
     owners: () => ['activities', 'owner'] as const,
     /** The activity's owner user (public or authenticated), keyed by user id. */

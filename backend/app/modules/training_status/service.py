@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from sqlalchemy import and_, func, not_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 import core.config as core_config
@@ -18,6 +18,8 @@ import modules.activities.activity.models as activity_models
 import modules.activities.activity_laps.models as lap_models
 import modules.activities.activity_streams.constants as stream_constants
 import modules.activities.activity_streams.models as stream_models
+import modules.activities.activity_track.contracts as activity_track_contracts
+import modules.activities.activity_track.integration_service as activity_track_integration
 import modules.health.health_sleep.models as sleep_models
 import modules.training_status.crud as ts_crud
 import modules.training_status.models as ts_models
@@ -140,7 +142,33 @@ def load_track(activity: activity_models.Activity, files: dict[uuid.UUID, str], 
             loaded = track.from_streams(activity.start_time, sport, sub_sport, streams)
     if loaded is not None:
         loaded.sport, loaded.sub_sport = sport, sub_sport
+        correction = activity_track_integration.get_correction(activity.id, db)
+        if correction is not None:
+            lay_track_part(loaded, correction)
     return loaded
+
+
+def lay_track_part(loaded: track.Track, correction: activity_track_contracts.TrackCorrection) -> None:
+    """Lay the part of a recording run on an athletics track on its lane: distance, speed and positions."""
+    origin = loaded.start.astimezone(UTC)
+    first = max(0, math.ceil((correction.started_at - origin).total_seconds()))
+    last = min(loaded.n - 1, math.floor((correction.ended_at - origin).total_seconds()))
+    if last - first < 2:
+        return
+    part = slice(first, last + 1)
+    laid = activity_track_integration.lay_on_lane(
+        correction, np.arange(first, last + 1, dtype=float), loaded.lat[part], loaded.lon[part]
+    )
+    valid = ~np.isnan(loaded.dist)
+    if valid.any():
+        grid = np.flatnonzero(valid)
+        start, end = np.interp([first, last], grid, loaded.dist[valid])
+        # after the track the distance goes on from the laid one
+        loaded.dist[last + 1 :] += laid.along_m[-1] - (end - start)
+        loaded.dist[part] = start + laid.along_m
+    loaded.speed[part] = laid.speed_ms
+    loaded.lat[part] = laid.lat
+    loaded.lon[part] = laid.lon
 
 
 def local_day(activity: activity_models.Activity) -> date:
@@ -186,10 +214,19 @@ def pending_ids(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
     # A failed analysis is tried again on a later day, a few times at most.
     midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
     retry = and_(row.failed_attempts > 0, row.failed_attempts < MAX_ATTEMPTS, row.analysed_at < midnight)
+    # an activity locked on a track, or unlocked, since it was analysed is read again
+    locks = activity_track_integration.get_lock_ids(user_id, db)
+    analysed_locks = db.execute(
+        select(row.activity_id, row.track_lock_id).where(
+            row.user_id == user_id, or_(row.track_lock_id.is_not(None), row.activity_id.in_(list(locks)))
+        )
+    )
+    relocked = [activity_id for activity_id, lock_id in analysed_locks if locks.get(activity_id) != lock_id]
     done = select(row.activity_id).where(
         row.user_id == user_id,
         row.engine_version == analysis.ENGINE_VERSION,
         not_(retry),
+        row.activity_id.not_in(relocked),
     )
     query = (
         select(activity_models.Activity.id)
@@ -213,6 +250,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
             hr_max, _ = hr_max_for(user)
             files = fit_index()
             ids = pending_ids(user_id, db)
+            locks = activity_track_integration.get_lock_ids(user_id, db)
             for position, activity_id in enumerate(ids):
                 activity = db.get(activity_models.Activity, activity_id)
                 if activity is None:
@@ -222,11 +260,13 @@ def analyse_pending(user_id: uuid.UUID) -> None:
                     result = analysis.analyse(loaded, hr_max) if loaded is not None else empty_analysis(activity)
                     # Written inside the try, so that one activity the database refuses does not lose the batch.
                     with db.begin_nested():
-                        store_analysis(activity, result, db)
+                        store_analysis(activity, result, db, track_lock_id=locks.get(activity_id))
                         db.flush()
                 except Exception as err:
                     logger.warning("Training status: activity %s not analysed: %s", activity_id, err, exc_info=err)
-                    store_analysis(activity, empty_analysis(activity), db, failed=True)
+                    store_analysis(
+                        activity, empty_analysis(activity), db, failed=True, track_lock_id=locks.get(activity_id)
+                    )
                 if position % BATCH == BATCH - 1:
                     db.commit()
             db.commit()
@@ -238,7 +278,11 @@ def analyse_pending(user_id: uuid.UUID) -> None:
 
 
 def store_analysis(
-    activity: activity_models.Activity, result: analysis.ActivityAnalysis, db: Session, failed: bool = False
+    activity: activity_models.Activity,
+    result: analysis.ActivityAnalysis,
+    db: Session,
+    failed: bool = False,
+    track_lock_id: uuid.UUID | None = None,
 ) -> None:
     row = db.execute(
         select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity.id)
@@ -249,6 +293,7 @@ def store_analysis(
     row.engine_version = analysis.ENGINE_VERSION
     row.analysed_at = datetime.now(UTC)
     row.failed_attempts = (row.failed_attempts or 0) + 1 if failed else 0
+    row.track_lock_id = track_lock_id
     row.day = local_day(activity)
     row.sport = result.sport
     row.sub_sport = result.sub_sport
@@ -1044,13 +1089,29 @@ def lap_flat_speeds(activity: activity_models.Activity, rows: list, db: Session)
     if loaded is None:
         return {}
     origin = loaded.start.astimezone(UTC)
+    correction = activity_track_integration.get_correction(activity.id, db)
     bounds = []
     for lap in rows:
         start = int((lap.start_time.astimezone(UTC) - origin).total_seconds())
         seconds = float(lap.total_timer_time or lap.total_elapsed_time or 0)
         end = start + int(float(lap.total_elapsed_time or seconds))
-        bounds.append((start, end, float(lap.total_distance or 0), seconds))
+        distance = float(lap.total_distance or 0)
+        if correction is not None and track_overlaps(correction, origin, start, end):
+            # a lap on the track is measured on the laid distance, not by the watch
+            covered = loaded.dist[max(start, 0) : min(end, loaded.n)]
+            covered = covered[~np.isnan(covered)]
+            distance = float(covered[-1] - covered[0]) if len(covered) > 1 else distance
+        bounds.append((start, end, distance, seconds))
     return {str(lap.id): speed for lap, speed in zip(rows, laps.flat_speeds(loaded, bounds), strict=True)}
+
+
+def track_overlaps(
+    correction: activity_track_contracts.TrackCorrection, origin: datetime, start: int, end: int
+) -> bool:
+    """Whether seconds ``start`` to ``end`` of a recording that began at ``origin`` cross its part on the track."""
+    first = (correction.started_at - origin).total_seconds()
+    last = (correction.ended_at - origin).total_seconds()
+    return start < last and end > first
 
 
 def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict | None:

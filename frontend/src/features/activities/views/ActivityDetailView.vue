@@ -23,6 +23,8 @@ import ActivityLapsTable from '@/features/activities/components/ActivityLapsTabl
 import ActivityMetricsGrid from '@/features/activities/components/ActivityMetricsGrid.vue'
 import ActivityPrivacyAlerts from '@/features/activities/components/ActivityPrivacyAlerts.vue'
 import ActivityStreamChart from '@/features/activities/components/ActivityStreamChart.vue'
+import ActivityTrackLockCard from '@/features/activities/components/ActivityTrackLockCard.vue'
+import ActivityTrackLockDialog from '@/features/activities/components/ActivityTrackLockDialog.vue'
 import ActivityWorkoutSets from '@/features/activities/components/ActivityWorkoutSets.vue'
 import {
   useActivityExerciseTitlesQuery,
@@ -34,6 +36,7 @@ import {
   useActivityWorkoutStepsQuery,
   useDisplayUnits,
 } from '@/features/activities/composables/useActivityDetail'
+import { useTrackLockQuery } from '@/features/activities/composables/useActivityTrack'
 import {
   buildMetricVisibility,
   canViewField,
@@ -50,6 +53,7 @@ import {
   firstSampleTime,
   lapSpan,
 } from '@/features/activities/utils/streams'
+import { lapsOnTrack, streamsOnTrack } from '@/features/activities/utils/trackLock'
 import { fetchLapLabels } from '@/features/trainingStatus/services/trainingStatus'
 import { queryKeys } from '@/services/queryKeys'
 import { isUuid } from '@/utils/validation'
@@ -69,8 +73,8 @@ const activityId = computed(() => {
 const { data: activity, isLoading, isError, refetch } = useActivityQuery(activityId)
 
 const activityLoaded = computed(() => !!activity.value)
-const { data: streams } = useActivityStreamsQuery(activityId, activityLoaded)
-const { data: laps } = useActivityLapsQuery(activityId, activityLoaded)
+const { data: recordedStreams } = useActivityStreamsQuery(activityId, activityLoaded)
+const { data: recordedLaps } = useActivityLapsQuery(activityId, activityLoaded)
 
 const currentUserId = computed(() => currentUser.value?.id ?? null)
 
@@ -78,6 +82,25 @@ const currentUserId = computed(() => currentUser.value?.id ?? null)
 // gear card.
 const isOwner = computed(
   () => !!activity.value && isActivityOwner(activity.value, currentUserId.value),
+)
+
+// A run on an athletics track, locked on its lane by the owner: shown on the lane unless they ask for the GPS.
+const isOwnRun = computed(
+  () => isOwner.value && !!activity.value && activityTypeIsRunning(activity.value.activityType),
+)
+const { data: trackLock } = useTrackLockQuery(activityId, isOwnRun)
+const showOnTrack = ref(true)
+const lockingTrack = ref(false)
+const shownLock = computed(() => (showOnTrack.value ? (trackLock.value ?? null) : null))
+const streams = computed(() =>
+  shownLock.value && recordedStreams.value
+    ? streamsOnTrack(recordedStreams.value, shownLock.value, activity.value?.startTime ?? null)
+    : recordedStreams.value,
+)
+const laps = computed(() =>
+  shownLock.value && recordedLaps.value
+    ? lapsOnTrack(recordedLaps.value, shownLock.value)
+    : recordedLaps.value,
 )
 
 // Runs without a programmed workout: the laps run fast for the level of that day.
@@ -126,6 +149,12 @@ const metricVisibility = computed(() =>
 )
 
 const trackPoints = computed(() => extractTrackPoints(streams.value ?? []))
+const canLockTrack = computed(
+  () =>
+    isOwnRun.value &&
+    trackLock.value === null &&
+    extractTrackPoints(recordedStreams.value ?? []).length > 0,
+)
 const showMap = computed(
   () =>
     !!activity.value &&
@@ -356,7 +385,25 @@ const notFound = computed(() => !isLoading.value && !isError.value && !activity.
         <div class="border-t border-border pt-4">
           <ActivityMetricsGrid :activity="activity" :units="units" :visibility="metricVisibility" />
         </div>
+        <div v-if="canLockTrack" class="border-t border-border pt-3">
+          <Button variant="outline" size="sm" @click="lockingTrack = true">
+            {{ t('activities.track.open') }}
+          </Button>
+        </div>
       </Card>
+
+      <ActivityTrackLockCard
+        v-if="trackLock"
+        v-model:on-track="showOnTrack"
+        :activity="activity"
+        :lock="trackLock"
+        :units="units"
+      />
+      <ActivityTrackLockDialog
+        v-if="canLockTrack"
+        v-model:open="lockingTrack"
+        :activity="activity"
+      />
 
       <ActivityPrivacyAlerts :activity="activity" :current-user-id="currentUserId" />
 

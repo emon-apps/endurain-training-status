@@ -233,6 +233,9 @@ _UNAUDITED_WRITES: dict[tuple[str, str], str] = {
     ("activities/activity/router.py", "delete_activity"): _PERSONAL,
     ("activities/activity_ingestion/router.py", "create_activity_with_uploaded_file"): _PERSONAL,
     ("activities/activity_ingestion/router.py", "refresh_activities"): _ROUTINE,
+    ("activities/activity_track/router.py", "create_activity_track_lock"): _PERSONAL,
+    ("activities/activity_track/router.py", "delete_activity_track_lock"): _PERSONAL,
+    ("activities/activity_track/router.py", "preview_activity_track_lock"): "works out a lock and stores nothing",
     ("auth/account_security/mfa_router.py", "setup_mfa"): _MFA_SETUP,
     (
         "auth/sign_up_tokens/public_router.py",

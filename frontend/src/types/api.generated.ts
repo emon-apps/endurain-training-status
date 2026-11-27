@@ -526,6 +526,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/activities/{activity_id}/track-lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Activity Track Lock
+         * @description Return the lock of one of the user's activities on a track lane, with its distance, laps and laid trace.
+         *
+         *     `null` when the activity is not locked.
+         */
+        get: operations["read_activity_track_lock"];
+        put?: never;
+        /**
+         * Create Activity Track Lock
+         * @description Lock one of the user's activities on a track lane; a new track is learned from the activity first.
+         *
+         *     The activity itself is not changed. A conflict when it is already locked: remove the lock to lock it again.
+         */
+        post: operations["create_activity_track_lock"];
+        /**
+         * Delete Activity Track Lock
+         * @description Remove the lock of one of the user's activities: it reads as it was recorded again.
+         */
+        delete: operations["delete_activity_track_lock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/track-lock/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Activity Track Lock
+         * @description Work out what locking one of the user's activities on a track lane gives, without storing anything.
+         *
+         *     Refused when the activity has no GPS trace, when no track of the given length is found in it, or when it runs
+         *     no lap on the track.
+         */
+        post: operations["preview_activity_track_lock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/activities/{activity_id}/workout-steps": {
         parameters: {
             query?: never;
@@ -538,6 +593,29 @@ export interface paths {
          * @description Return one page of the activity's workout steps, with the matching total.
          */
         get: operations["list_activity_workout_steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activity-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Activity Tracks
+         * @description Return one page of the tracks the user has run on.
+         *
+         *     With `near_activity_id`, only the tracks that activity passes within 300 m of, nearest first, each with its
+         *     distance to the activity.
+         */
+        get: operations["list_activity_tracks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10815,6 +10893,26 @@ export interface components {
          * @enum {string}
          */
         Language: "ca" | "zh-Hans" | "zh-Hant" | "de" | "fr" | "gl" | "it" | "nl" | "pt-PT" | "sl" | "sv" | "es" | "en" | "pl" | "tr" | "uk" | "ro" | "nb" | "da" | "fi" | "cs" | "el" | "hu" | "bg" | "hr" | "sr" | "sk" | "lt" | "lv" | "et";
+        /**
+         * LapDistance
+         * @description A lap of the activity with its distance on the lane.
+         *
+         *     Attributes:
+         *         lap_id: Id of the activity lap.
+         *         distance_m: Its distance once the part on the track is laid on the lane, in metres.
+         */
+        LapDistance: {
+            /**
+             * Distance M
+             * @description Distance of the lap on the lane, in metres
+             */
+            distance_m: number;
+            /**
+             * Lap Id
+             * Format: uuid
+             */
+            lap_id: string;
+        };
         /** LapLabel */
         LapLabel: {
             /** Fast */
@@ -11665,6 +11763,26 @@ export interface components {
             user_id: string;
         };
         /**
+         * NewTrack
+         * @description A track not known yet, learned from the activity.
+         *
+         *     Attributes:
+         *         name: Name to give it.
+         *         lap_m: Length of one lap of lane 1, in metres.
+         */
+        NewTrack: {
+            /**
+             * Lap M
+             * @description Length of one lap of lane 1, in metres
+             */
+            lap_m: number;
+            /**
+             * Name
+             * @description Name to give the track
+             */
+            name: string;
+        };
+        /**
          * NoNotificationOptions
          * @description The options of a notification that carries none.
          */
@@ -12056,6 +12174,19 @@ export interface components {
         Page_KnownDeviceRead_: {
             /** Items */
             items: components["schemas"]["KnownDeviceRead"][];
+            /** Next */
+            next?: number | null;
+            /** Num Records */
+            num_records: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[TrackRead] */
+        Page_TrackRead_: {
+            /** Items */
+            items: components["schemas"]["TrackRead"][];
             /** Next */
             next?: number | null;
             /** Num Records */
@@ -13950,7 +14081,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back";
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long";
             /** Day */
             day?: string | null;
             /** Days Off */
@@ -14274,6 +14405,240 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /**
+         * TrackLockCreate
+         * @description The track and lane an activity was run on: a known track, or a new one to learn.
+         *
+         *     Attributes:
+         *         track_id: A track of the user's.
+         *         new_track: A track to learn from this activity, when ``track_id`` is not given.
+         *         lane: The lane run.
+         */
+        TrackLockCreate: {
+            /**
+             * Lane
+             * @description Lane run, 1 to 8
+             */
+            lane: number;
+            /** @description A track to learn from this activity */
+            new_track?: components["schemas"]["NewTrack"] | null;
+            /**
+             * Track Id
+             * @description A track of the user's
+             */
+            track_id?: string | null;
+        };
+        /**
+         * TrackLockPreview
+         * @description What locking an activity on a lane gives.
+         *
+         *     Attributes:
+         *         track: The track.
+         *         lane: The lane run.
+         *         started_at: First position on the track.
+         *         ended_at: Last position on the track.
+         *         distance_m: Distance run on the lane, in metres.
+         *         gps_distance_m: Distance of the same part by GPS, in metres.
+         *         total_distance_m: Distance of the whole activity with the part on the track laid on the lane, in metres.
+         *         lap_seconds: Time of each full lap of the lane, in seconds.
+         *         laps: The activity laps with their distance on the lane.
+         *         points: The positions of the part run on the track, laid on the lane.
+         */
+        TrackLockPreview: {
+            /**
+             * Distance M
+             * @description Distance run on the lane, in metres
+             */
+            distance_m: number;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Gps Distance M
+             * @description Distance of the same part by GPS, in metres
+             */
+            gps_distance_m: number;
+            /**
+             * Lane
+             * @description Lane run, numbered 1 to 8 from the inside
+             */
+            lane: number;
+            /**
+             * Lap Seconds
+             * @description Time of each full lap of the lane, in seconds
+             */
+            lap_seconds: number[];
+            /** Laps */
+            laps: components["schemas"]["LapDistance"][];
+            /** Points */
+            points: components["schemas"]["TrackPoint"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Total Distance M
+             * @description Distance of the activity with the track part on the lane, in metres
+             */
+            total_distance_m: number;
+            track: components["schemas"]["TrackRef"];
+        };
+        /**
+         * TrackLockRead
+         * @description An activity locked on a lane.
+         *
+         *     Attributes:
+         *         id: Lock id.
+         *         activity_id: The activity locked.
+         *         created_at: When it was locked.
+         */
+        TrackLockRead: {
+            /**
+             * Activity Id
+             * Format: uuid
+             */
+            activity_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Distance M
+             * @description Distance run on the lane, in metres
+             */
+            distance_m: number;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /**
+             * Gps Distance M
+             * @description Distance of the same part by GPS, in metres
+             */
+            gps_distance_m: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /**
+             * Lane
+             * @description Lane run, numbered 1 to 8 from the inside
+             */
+            lane: number;
+            /**
+             * Lap Seconds
+             * @description Time of each full lap of the lane, in seconds
+             */
+            lap_seconds: number[];
+            /** Laps */
+            laps: components["schemas"]["LapDistance"][];
+            /** Points */
+            points: components["schemas"]["TrackPoint"][];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Total Distance M
+             * @description Distance of the activity with the track part on the lane, in metres
+             */
+            total_distance_m: number;
+            track: components["schemas"]["TrackRef"];
+        };
+        /**
+         * TrackPoint
+         * @description A position of the part run on the track, laid on the lane.
+         *
+         *     Attributes:
+         *         time: When the position was recorded.
+         *         lat: Latitude on the lane, in degrees.
+         *         lon: Longitude on the lane, in degrees.
+         *         speed_ms: Speed along the lane, in metres per second.
+         */
+        TrackPoint: {
+            /**
+             * Lat
+             * @description Latitude on the lane, in degrees
+             */
+            lat: number;
+            /**
+             * Lon
+             * @description Longitude on the lane, in degrees
+             */
+            lon: number;
+            /**
+             * Speed Ms
+             * @description Speed along the lane, in metres per second
+             */
+            speed_ms: number;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+        };
+        /**
+         * TrackRead
+         * @description A track the user has run on.
+         *
+         *     Attributes:
+         *         id: Track id.
+         *         name: Name given by the user.
+         *         lap_m: Length of one lap of lane 1, in metres.
+         *         last_lane: Lane of the user's latest activity locked on it.
+         *         distance_m: Distance from the activity named in the request to the track, in metres.
+         */
+        TrackRead: {
+            /**
+             * Distance M
+             * @description Distance from the activity to the track, in metres, when an activity is named
+             */
+            distance_m?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /**
+             * Lap M
+             * @description Length of one lap of lane 1, in metres
+             */
+            lap_m: number;
+            /**
+             * Last Lane
+             * @description Lane of the latest activity locked on it
+             */
+            last_lane?: number | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TrackRef
+         * @description The track of a lock.
+         *
+         *     Attributes:
+         *         id: Track id, or ``None`` for a track the preview would learn.
+         *         name: Name of the track.
+         *         lap_m: Length of one lap of lane 1, in metres.
+         */
+        TrackRef: {
+            /** Id */
+            readonly id: string | null;
+            /**
+             * Lap M
+             * @description Length of one lap of lane 1, in metres
+             */
+            lap_m: number;
+            /** Name */
+            name: string;
         };
         /** TrainingStatus */
         TrainingStatus: {
@@ -18794,6 +19159,437 @@ export interface operations {
             };
         };
     };
+    read_activity_track_lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackLockRead"] | null;
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_activity_track_lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackLockCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackLockRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_activity_track_lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    preview_activity_track_lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackLockCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackLockPreview"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_activity_workout_steps: {
         parameters: {
             query?: {
@@ -18839,6 +19635,94 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_activity_tracks: {
+        parameters: {
+            query?: {
+                near_activity_id?: string | null;
+                page_number?: number | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TrackRead_"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

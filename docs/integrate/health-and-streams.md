@@ -62,3 +62,37 @@ Weight, steps, sleep, water, poop and fasting each have a list (`GET /health/{me
 - **Values are numbers as stored**, so an integer such as `120` stays `120` and is not turned into `120.0`. A value can be `null` where the source recorded none.
 - **A stream is served whole.** There is no downsampling, and a long activity has many waypoints; the page parameters count streams, not waypoints.
 - The heart-rate stream also carries `zone_percentages`, computed from the owner's current thresholds. Streams of other types have `null` there.
+
+## Activities run on a track
+
+A run on an athletics track can be locked on the lane it was run in. The part of the activity run on the track is then
+laid on that lane, which gives its distance, speed, trace and laps. The activity itself is not changed: its distance,
+streams and laps stay as they were recorded, and removing the lock leaves it as it was. Only the owner reads or changes
+a lock; it is never served to other viewers or on the public routes.
+
+| Route | Does |
+| ----- | ---- |
+| `GET /activity-tracks` | A page of the tracks you have run on: `id`, `name`, `lap_m` (one lap of lane 1, metres) and `last_lane` (lane of your latest lock on it). With `near_activity_id`, only the tracks that activity passes within 300 m of, nearest first, each with `distance_m` from the activity |
+| `POST /activities/{activity_id}/track-lock/preview` | What locking would give, stored nowhere |
+| `POST /activities/{activity_id}/track-lock` | Locks the activity, `201` with the lock; `409` when it is already locked |
+| `GET /activities/{activity_id}/track-lock` | The lock, or `null` when the activity is not locked |
+| `DELETE /activities/{activity_id}/track-lock` | Removes the lock, `204`; `404` when there is none |
+
+The preview and the lock take the same body: `lane` (1 to 8) and either `track_id`, one of your tracks, or `new_track`
+(`name` and `lap_m`, the length of lane 1 from 150 to 500 m) to learn the track from the activity. A new track is stored
+when the lock is created, not by the preview. Both answer `400` when the activity has no GPS trace, when no track of that
+length is found in it, or when it runs no full lap on the track.
+
+A lock (and a preview) carries:
+
+- `track` (`id`, `name`, `lap_m`) and `lane`;
+- `started_at` and `ended_at`, the first and last position on the track;
+- `distance_m`, the distance run on the lane, and `gps_distance_m`, the same part by GPS;
+- `total_distance_m`, the activity's distance with that part laid on the lane;
+- `lap_seconds`, the time of each full lap of the lane;
+- `laps`, the activity's laps that overlap the track part, each with its `distance_m` on the lane;
+- `points`, the positions of the track part laid on the lane, each with its `time`, `lat`, `lon` and `speed_ms`
+  (metres per second along the lane).
+
+A lock has no version: it is created and removed, never edited. To change the lane or the track, remove it and lock
+again.

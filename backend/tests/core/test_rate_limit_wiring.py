@@ -51,6 +51,7 @@ import modules.activities.activity_sets.public_router as activity_sets_public_ro
 import modules.activities.activity_streams.public_router as activity_streams_public_router
 import modules.activities.activity_streams.router as activity_streams_router
 import modules.activities.activity_thumbnail.public_router as activity_thumbnail_public_router
+import modules.activities.activity_track.router as activity_track_router
 import modules.activities.activity_workout_steps.public_router as activity_workout_steps_public_router
 import modules.auth.account_security.admin_api_keys_router as auth_admin_api_keys_router
 import modules.auth.account_security.api_keys_router as auth_api_keys_router
@@ -295,6 +296,9 @@ _TIERED_ENDPOINTS = [
     pytest.param(garmin_router.garminconnect_unlink, core_rate_limit.WRITE, id="garmin-unlink"),
     pytest.param(activity_media_router.create_activity_media, core_rate_limit.UPLOAD, id="media-upload"),
     pytest.param(activity_media_router.delete_activity_media, core_rate_limit.WRITE, id="media-delete"),
+    pytest.param(activity_track_router.preview_activity_track_lock, core_rate_limit.WRITE, id="track-lock-preview"),
+    pytest.param(activity_track_router.create_activity_track_lock, core_rate_limit.WRITE, id="track-lock-create"),
+    pytest.param(activity_track_router.delete_activity_track_lock, core_rate_limit.WRITE, id="track-lock-delete"),
     pytest.param(activity_router.edit_activity, core_rate_limit.WRITE, id="activity-edit"),
     pytest.param(activity_router.edit_activities, core_rate_limit.WRITE, id="activity-bulk-edit"),
     pytest.param(activity_router.delete_activity, core_rate_limit.WRITE, id="activity-delete"),

@@ -21,6 +21,7 @@ import modules.activities.activity_sets.public_router as activity_sets_public_ro
 import modules.activities.activity_sets.router as activity_sets_router
 import modules.activities.activity_streams.router as activity_streams_router
 import modules.activities.activity_thumbnail.public_router as activity_thumbnail_public_router
+import modules.activities.activity_track.router as activity_track_router
 import modules.auth.account_security.admin_api_keys_router as auth_admin_api_keys_router
 import modules.auth.account_security.api_keys_router as auth_api_keys_router
 import modules.auth.account_security.devices_router as auth_devices_router
@@ -101,6 +102,7 @@ OPENAPI_TAGS = [
     {"name": "activity_sets", "description": "Performed workout sets of an activity."},
     {"name": "activity_streams", "description": "Per-sample data of an activity: heart rate, power, cadence, pace."},
     {"name": "activity_summaries", "description": "Totals of activities over a period."},
+    {"name": "activity_track", "description": "Activities run on an athletics track, locked on one lane."},
     {"name": "activity_workout_steps", "description": "Planned workout steps of an activity."},
     {"name": "api-keys", "description": "API keys of the signed-in user, and their administration for other users."},
     {"name": "auth", "description": "Sign in, sign out, refresh, multi-factor authentication and SSO."},
@@ -236,6 +238,14 @@ router.include_router(
     activity_streams_router.router,
     prefix=core_config.ROOT_PATH + "/activities/{activity_id}",
     tags=["activity_streams"],
+    dependencies=[
+        Depends(auth_dependencies.authenticate),
+    ],
+)
+router.include_router(
+    activity_track_router.router,
+    prefix=core_config.ROOT_PATH,
+    tags=["activity_track"],
     dependencies=[
         Depends(auth_dependencies.authenticate),
     ],

@@ -42,6 +42,8 @@ _TABLES_CREATED_AFTER_THE_SEED = {
     "garmin_workouts",
     "training_status_session_days",
     "training_status_moves",
+    "activity_tracks",
+    "activity_track_locks",
 }
 _TABLES_EMPTIED_BY_THE_CHAIN = {
     "health_record_deletions",

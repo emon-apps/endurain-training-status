@@ -66,6 +66,9 @@ class TrainingStatusActivity(Base):
         server_default="0",
         comment="Analyses that failed in a row; retried a few times on later days",
     )
+    track_lock_id: Mapped[uuid.UUID | None] = mapped_column(
+        nullable=True, comment="Track lock the analysis read, if any"
+    )
     details: Mapped[dict | None] = mapped_column(JSON, nullable=True, comment="Flags, best efforts and steady blocks")
 
 
