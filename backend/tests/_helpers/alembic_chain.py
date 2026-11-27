@@ -1663,6 +1663,19 @@ def seed_events(
     )
 
 
+def _seed_v0_21_training_status(connection: Connection) -> None:
+    """Seed the training status tables of user 1, still on integer ids: revision b3f6d1a9c247 converts them."""
+    _execute(
+        connection,
+        """INSERT INTO training_status_activities (activity_id, user_id, engine_version, analysed_at, day, sport,
+               hr_source, minutes, moving_seconds, distance, ascent, hr_score, speed_score, gap_factor)
+           VALUES (1, 1, 1, '2024-05-01T12:00:00+00:00', '2024-05-01', 'running', 'strap', 40, 2400, 8000, 0,
+               1, 1, 1)""",
+    )
+    _execute(connection, "INSERT INTO training_status_settings (user_id, easy_hr) VALUES (1, 130)")
+    _execute(connection, "INSERT INTO training_status_fatigue (user_id, date, rating) VALUES (1, '2024-05-01', 2)")
+
+
 def seed_v0_21(connection: Connection) -> None:
     """Insert one row into every table the v0.21 chain creates or empties, on a database at revision 84.
 
@@ -1691,5 +1704,6 @@ def seed_v0_21(connection: Connection) -> None:
     _seed_v0_21_idp_notifications(connection)
     _seed_v0_21_activity_children(connection)
     _seed_v0_21_activity_references(connection)
+    _seed_v0_21_training_status(connection)
     seed_events(connection, IDP_EVENT_CASES, IDP_EVENT_METADATA, IDP_EVENT_PREFIX)
     seed_events(connection, ACTIVITY_EVENT_CASES, ACTIVITY_EVENT_METADATA, ACTIVITY_EVENT_PREFIX)

@@ -114,8 +114,9 @@ def _assert_every_table_has_rows(engine) -> None:
 
 def _assert_every_table_has_rows_but_the_emptied_one(engine) -> None:
     counts = {**alembic_chain.row_counts(engine), **_substrate_row_counts(engine)}
-    assert {name for name, count in counts.items() if count == 0} == _TABLES_EMPTIED_BY_THE_CHAIN
-    for name in _TABLES_EMPTIED_BY_THE_CHAIN:
+    empty = _TABLES_EMPTIED_BY_THE_CHAIN | _TABLES_CREATED_AFTER_THE_SEED
+    assert {name for name, count in counts.items() if count == 0} == empty
+    for name in empty:
         counts.pop(name)
     assert [name for name, count in counts.items() if count == 0] == []
 
