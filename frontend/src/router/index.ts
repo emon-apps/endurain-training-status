@@ -145,6 +145,16 @@ const router = createRouter({
           component: () => import('@/features/trainingStatus/views/TrainingStatusOverviewView.vue'),
         },
         {
+          path: 'week',
+          name: 'training-status-week',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusWeekView.vue'),
+        },
+        {
+          path: 'session',
+          name: 'training-status-session',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusSessionView.vue'),
+        },
+        {
           path: 'load',
           name: 'training-status-load',
           component: () => import('@/features/trainingStatus/views/TrainingStatusLoadView.vue'),

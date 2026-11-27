@@ -463,23 +463,8 @@
   "analysing": "Your training status will show once nearly all your activities are analysed.",
   "today": {
     "title": "Today",
-    "kinds": {
-      "rest": "Rest, or a very easy run",
-      "pause": "Paused",
-      "easy": "Easy run, {minutes}",
-      "easyOptional": "{minutes} easy, or rest",
-      "long": "Easy long run, {km}",
-      "quality": "Session: {session}"
-    },
-    "sessions": {
-      "threshold": "threshold {reps} × {rep} at {pace}",
-      "vo2max": "VO2max {reps} × {rep} between {slow} and {fast}",
-      "hills": "hills {reps} × {rep}"
-    },
     "recovery": "{duration} between repetitions",
     "recoveryDown": "easy back down between repetitions",
-    "whole": "{minutes} in all, warm-up and cool-down included",
-    "about": "about {minutes}",
     "load": "expected load {load}",
     "provisional": "The VO2max pace is provisional until your sessions confirm it.",
     "done": "Done today: {minutes}, {km}",
@@ -511,8 +496,6 @@
       "possible_illness": "Resting pulse high two nights in a row."
     },
     "week": {
-      "title": "Until Sunday",
-      "load": "Load aimed at this week: {target}; done so far: {done}",
       "why": {
         "light_signals": "Lighter week: {signals} on Monday.",
         "light_full_weeks": "Lighter week after three full ones.",
@@ -535,6 +518,74 @@
       "since": "Since {day}. The break ends by itself with your next run.",
       "end": "I'm back today",
       "error": "The break could not be saved. Try again."
-    }
+    },
+    "titles": {
+      "threshold": "Threshold: {reps} × {rep}",
+      "vo2max": "VO2max: {reps} × {rep}",
+      "hills": "Hills: {reps} × {rep}",
+      "easy": "Easy run",
+      "easyOptional": "Easy run or rest",
+      "long": "Easy long run",
+      "rest": "Rest, or very easy",
+      "pause": "On a break",
+      "quality": "Session"
+    },
+    "openSession": "See the session",
+    "openWeek": "See the week",
+    "weekKm": "{done} of ≈\u00a0{planned}"
+  },
+  "week": {
+    "title": "My week",
+    "subtitle": "What is done and what is planned until Sunday.",
+    "back": "Overview",
+    "range": "{start} to {end}",
+    "km": "km",
+    "load": "Load",
+    "kmHint": "done · ≈\u00a0{planned} if you do it all",
+    "loadHint": "load done · target {target}",
+    "doneHint": "done this week",
+    "chartKm": "Kilometres per day, done and planned",
+    "chartLoad": "Load per day, done and planned",
+    "legend": {
+      "easy": "Easy run",
+      "quality": "Session",
+      "long": "Long run",
+      "planned": "Light: planned"
+    },
+    "loadTitle": "Load of the week",
+    "target": "target {target}",
+    "loadLine": "{done} done. If you do the rest: {projected}.",
+    "why": "Where does the target come from?",
+    "days": "Day by day",
+    "done": "Done",
+    "doneEasy": "Easy run",
+    "doneHard": "Session",
+    "nothing": "No run",
+    "optional": "Optional",
+    "modes": {
+      "light": "Lighter week",
+      "restart": "Coming back"
+    },
+    "replan": "The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up."
+  },
+  "session": {
+    "title": "Today's session",
+    "subtitle": "The session, phase by phase.",
+    "duration": "Duration",
+    "distance": "Distance",
+    "load": "Load",
+    "profileTitle": "Outline",
+    "profile": "{warmup} warm-up, {reps} repetitions of {rep}, {cooldown} cool-down",
+    "hard": "Very hard",
+    "easy": "Easy",
+    "axis": "minutes",
+    "warmup": "Warm-up",
+    "warmupWhat": "Easy running",
+    "cooldown": "Cool-down",
+    "cooldownWhat": "Very easy running",
+    "at": "At {pace}",
+    "between": "Between {slow} and {fast}",
+    "uphill": "Uphill, by effort, not by pace",
+    "why": "Why this session?"
   }
 }

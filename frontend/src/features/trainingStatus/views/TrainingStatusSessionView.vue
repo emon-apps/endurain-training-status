@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { ArrowLeft } from '@lucide/vue'
+
+import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
+
+import { Card } from '@/components/ui/card'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
+import StatTile from '@/features/trainingStatus/components/StatTile.vue'
+import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
+import {
+  formatDay,
+  formatMinutes,
+  formatNumber,
+  formatSeconds,
+} from '@/features/trainingStatus/utils/format'
+
+const { t, locale } = useI18n()
+const text = useSuggestionText()
+
+/** Marks of the time axis, one every ten minutes. */
+function ticks(s: SuggestedSession): string[] {
+  const out: string[] = []
+  for (let m = 0; m * 60 < s.seconds; m += 10) out.push(String(m))
+  return out
+}
+
+function steps(s: SuggestedSession) {
+  const work = text.pace(s) ?? t('trainingStatus.session.uphill')
+  const between =
+    s.type === 'hills'
+      ? t('trainingStatus.today.recoveryDown')
+      : t('trainingStatus.today.recovery', { duration: formatSeconds(s.recovery_seconds ?? 0) })
+  const repsSeconds = s.reps * s.rep_seconds + (s.reps - 1) * (s.recovery_seconds ?? 0)
+  return [
+    {
+      key: 'warmup',
+      look: 'bg-info',
+      title: t('trainingStatus.session.warmup'),
+      time: text.duration(s.warmup_seconds),
+      what: t('trainingStatus.session.warmupWhat'),
+    },
+    {
+      key: 'work',
+      look: 'bg-hr',
+      title: text.sessionTitle(s),
+      time: text.duration(repsSeconds),
+      what: work,
+      more: between,
+    },
+    {
+      key: 'cooldown',
+      look: 'bg-info',
+      title: t('trainingStatus.session.cooldown'),
+      time: text.duration(s.cooldown_seconds),
+      what: t('trainingStatus.session.cooldownWhat'),
+    },
+  ]
+}
+
+function distance(day: SuggestedDay): string {
+  const km = day.distance_km ?? day.km
+  return km ? `≈\u00a0${text.km(km)}` : '–'
+}
+</script>
+
+<template>
+  <StatusGate
+    :title="t('trainingStatus.session.title')"
+    :subtitle="t('trainingStatus.session.subtitle')"
+  >
+    <template #default="{ data }">
+      <template v-if="data.suggestion?.days[0]">
+        <RouterLink
+          :to="{ name: 'training-status-overview' }"
+          class="flex items-center gap-1.5 self-start text-hint hover:underline"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          {{ t('trainingStatus.week.back') }}
+        </RouterLink>
+
+        <header class="flex flex-col gap-1">
+          <span class="text-caption">
+            {{ t('trainingStatus.today.title') }} ·
+            {{ formatDay(data.suggestion.days[0].day, locale) }}
+          </span>
+          <h3 class="text-card-heading">{{ text.title(data.suggestion.days[0]) }}</h3>
+        </header>
+
+        <div
+          v-if="data.suggestion.days[0].kind !== 'pause' && data.suggestion.days[0].kind !== 'rest'"
+          class="grid grid-cols-3 gap-3"
+        >
+          <StatTile
+            :label="t('trainingStatus.session.duration')"
+            :value="formatMinutes(data.suggestion.days[0].minutes)"
+          />
+          <StatTile
+            :label="t('trainingStatus.session.distance')"
+            :value="distance(data.suggestion.days[0])"
+          />
+          <StatTile
+            :label="t('trainingStatus.session.load')"
+            :value="data.suggestion.days[0].load ? formatNumber(data.suggestion.days[0].load) : '–'"
+          />
+        </div>
+
+        <template v-if="data.suggestion.days[0].session">
+          <Card class="flex flex-col gap-2">
+            <span class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</span>
+            <div class="flex gap-2">
+              <div class="flex w-14 shrink-0 flex-col justify-between text-right text-hint">
+                <span>{{ t('trainingStatus.session.hard') }}</span>
+                <span>{{ t('trainingStatus.session.easy') }}</span>
+              </div>
+              <SessionProfile :session="data.suggestion.days[0].session" class="flex-1" />
+            </div>
+            <div class="flex gap-2">
+              <span class="w-14 shrink-0" aria-hidden="true" />
+              <div class="relative h-4 flex-1 text-hint tabular-nums" aria-hidden="true">
+                <span
+                  v-for="tick in ticks(data.suggestion.days[0].session)"
+                  :key="tick"
+                  class="absolute -translate-x-1/2 first:translate-x-0"
+                  :style="{
+                    left: `${((Number(tick) * 60) / data.suggestion.days[0].session.seconds) * 100}%`,
+                  }"
+                  >{{ tick }}</span
+                >
+              </div>
+            </div>
+            <span class="text-right text-hint">{{ t('trainingStatus.session.axis') }}</span>
+          </Card>
+
+          <ol class="flex flex-col gap-2">
+            <li
+              v-for="step in steps(data.suggestion.days[0].session)"
+              :key="step.key"
+              class="flex gap-3 rounded-card bg-card p-3.5"
+            >
+              <span class="w-2 shrink-0 rounded-full" :class="step.look" aria-hidden="true" />
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-item-title">{{ step.title }}</span>
+                  <span class="shrink-0 text-item-title tabular-nums">{{ step.time }}</span>
+                </div>
+                <span class="text-body text-foreground">{{ step.what }}</span>
+                <span v-if="step.more" class="text-body">{{ step.more }}</span>
+              </div>
+            </li>
+          </ol>
+        </template>
+
+        <Card v-if="data.suggestion.days[0].reasons.length" class="flex flex-col gap-2">
+          <span class="text-item-title">{{ t('trainingStatus.session.why') }}</span>
+          <ul class="flex flex-col gap-1 text-body text-foreground">
+            <li v-for="r in data.suggestion.days[0].reasons" :key="r.code">
+              {{ text.reason(r) }}
+            </li>
+          </ul>
+          <p v-if="data.suggestion.days[0].session?.type === 'vo2max'" class="text-body">
+            {{ t('trainingStatus.today.provisional') }}
+          </p>
+        </Card>
+      </template>
+    </template>
+  </StatusGate>
+</template>

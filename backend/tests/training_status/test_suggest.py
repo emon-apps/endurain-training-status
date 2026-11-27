@@ -3,6 +3,8 @@
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
+
 from modules.training_status.engine import suggest
 from modules.training_status.engine.suggest import Day, View
 
@@ -24,11 +26,11 @@ def routine(until: date, weeks: int = 30) -> dict[date, Day]:
         weekday = d.weekday()
         if weekday in EASY:
             minutes = EASY[weekday] * (0.5 if ((until - d).days - 1) // 7 % 4 == 0 else 1.0)
-            days[d] = Day(d, minutes * 1.3, 0.0, 0.0, minutes, minutes * 1.3, minutes / 5.5, minutes / 5.5)
+            days[d] = Day(d, minutes * 1.3, 0.0, 0.0, minutes, minutes * 1.3, minutes / 5.5, minutes / 5.5, minutes)
         elif weekday in SESSIONS:
-            days[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0)
+            days[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0, 50.0)
         elif weekday == 6:
-            days[d] = Day(d, 100.0, 0.0, 0.0, LONG_KM * 5.2, 100.0, LONG_KM, LONG_KM)
+            days[d] = Day(d, 100.0, 0.0, 0.0, LONG_KM * 5.2, 100.0, LONG_KM, LONG_KM, LONG_KM * 5.2)
     return days
 
 
@@ -196,3 +198,75 @@ def test_a_pause_not_ended_by_hand_ends_on_the_eve_of_the_next_run():
     }
     ended = suggest.paused_days([(MONDAY, MONDAY + timedelta(days=1))], set(), later)
     assert ended == {MONDAY, MONDAY + timedelta(days=1)}
+
+
+def test_each_day_ahead_has_a_distance_at_the_pace_of_the_athletes_easy_runs():
+    plan, week = suggest.plan(view(MONDAY))
+    for s in plan.values():
+        if s.kind == "easy":
+            assert s.km == pytest.approx(s.minutes / 5.5)
+        elif s.kind == "long":
+            assert s.km == s.distance_km
+        elif s.session["type"] == "hills":
+            assert s.km == pytest.approx(s.minutes / 5.5), "a climb has no pace: counted at the easy one"
+        else:
+            assert s.minutes / 5.5 < s.km < s.minutes / 3.6, "repetitions are run faster than the easy pace"
+    flat = suggest.plan(view(MONDAY - timedelta(days=21)))[0]
+    session = next(s for s in flat.values() if s.kind == "quality")
+    assert session.session["type"] != "hills" and session.km > session.minutes / 5.5
+    counted = sum(s.km for s in plan.values() if not s.optional)
+    assert week["projected_km"] == pytest.approx(counted)
+
+
+def test_the_distance_falls_back_to_the_long_run_pace_without_easy_runs():
+    assert suggest.easy_pace(view(MONDAY, {}), MONDAY) == suggest.LONG_PACE * 60
+
+
+def test_every_session_has_a_ten_minute_cool_down_and_a_warm_up_at_least_as_long():
+    v = view(MONDAY)
+    for name, (by_week, _upkeep, _lighter) in suggest.SESSIONS.items():
+        for week in range(len(by_week)):
+            for main, light in ((True, False), (False, False), (False, True)):
+                s = suggest.session(name, week, main, light, v)
+                work = s["reps"] * s["rep_seconds"] + (s["reps"] - 1) * s["recovery_seconds"]
+                assert s["cooldown_seconds"] == 600
+                assert s["warmup_seconds"] >= 600
+                assert s["warmup_seconds"] + work + s["cooldown_seconds"] == s["seconds"]
+                assert s["seconds"] >= 45 * 60
+
+
+def test_a_session_fills_the_usual_slot_and_grows_when_the_work_does_not_fit():
+    v = view(MONDAY)
+    short = suggest.session("vo2max", 3, True, False, v, slot_minutes=30.0)
+    assert short["seconds"] == 45 * 60 and short["warmup_seconds"] == 45 * 60 - 990 - 600
+    long_slot = suggest.session("vo2max", 3, True, False, v, slot_minutes=60.0)
+    assert long_slot["seconds"] == 60 * 60
+    big = suggest.session("threshold", 1, True, False, v, slot_minutes=30.0)
+    assert big["seconds"] == 3 * 600 + 2 * 120 + 1200
+
+
+def test_the_way_down_a_hill_takes_as_long_as_the_climb():
+    s = suggest.session("hills", 0, True, False, view(MONDAY))
+    assert s["recovery_seconds"] == s["rep_seconds"]
+
+
+def test_the_week_lists_each_day_already_behind():
+    thursday = MONDAY + timedelta(days=3)
+    days = routine(MONDAY) | {
+        MONDAY: Day(MONDAY, 50.0, 0.0, 0.0, 35.0, 50.0, 7.0, 7.0, 35.0),
+        MONDAY + timedelta(days=1): Day(MONDAY + timedelta(days=1), 100.0, 80.0, 0.0, 30.0, 100.0, 9.0, 6.0, 45.0),
+    }
+    v = view(thursday, days)
+    behind = suggest.done_days(v)
+    assert [d["day"] for d in behind] == [(MONDAY + timedelta(days=i)).isoformat() for i in range(3)]
+    assert behind[0] == {"day": MONDAY.isoformat(), "load": 50, "minutes": 35, "km": 7.0, "hard": False}
+    assert behind[1]["hard"] and behind[1]["minutes"] == 45 and behind[1]["km"] == 9.0
+    assert behind[2] == {
+        "day": (MONDAY + timedelta(days=2)).isoformat(),
+        "load": 0,
+        "minutes": 0,
+        "km": 0.0,
+        "hard": False,
+    }
+    _, week = suggest.plan(v)
+    assert sum(d["load"] for d in behind) == round(week["done"])

@@ -445,9 +445,12 @@ class SuggestedSession(BaseModel):
     main: bool = Field(description="The session of the block, as opposed to the upkeep of the other quality")
     reps: int
     rep_seconds: int
-    recovery_seconds: int | None = Field(description="Null on a hill: the way back down")
+    recovery_seconds: int | None = Field(description="On a hill, the jog back down")
     pace_slow: float | None = Field(description="Seconds per kilometre; null when the session is run by feel")
     pace_fast: float | None
+    warmup_seconds: int
+    cooldown_seconds: int
+    seconds: int = Field(description="Warm-up, repetitions with their recoveries and cool-down")
 
 
 class SuggestedDay(BaseModel):
@@ -458,6 +461,7 @@ class SuggestedDay(BaseModel):
     optional: bool = Field(description="Rest would do as well; not counted in the week")
     session: SuggestedSession | None
     distance_km: float | None
+    km: float | None = Field(description="Estimated at the athlete's easy pace; null during a pause")
     reasons: list[SuggestionReason]
 
 
@@ -469,16 +473,28 @@ class SuggestionWeekReason(BaseModel):
     best_recent: float | None = None
 
 
+class SuggestionDoneDay(BaseModel):
+    """What was recorded on a day of the week already behind."""
+
+    day: datetime_date
+    load: int
+    minutes: int
+    km: float
+    hard: bool = Field(description="Whether the day counts as a session")
+
+
 class SuggestionWeek(BaseModel):
-    """Figures of the week. Only the start is present during a declared pause."""
+    """Figures of the week. Only the start and the days behind are present during a declared pause."""
 
     start: datetime_date
+    done_days: list[SuggestionDoneDay] = Field(description="Each day of the week before today")
     target: float | None = None
     target_why: SuggestionWeekReason | None = None
     block: Literal["threshold", "vo2max", "hills"] | None = None
     block_week: int | None = None
     done: float | None = None
     projected: float | None = None
+    projected_km: float | None = None
     long_km: float | None = None
     mode: Literal["normal", "light", "restart"] | None = None
 

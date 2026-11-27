@@ -463,23 +463,8 @@
   "analysing": "Votre état d'entraînement s'affichera quand presque toutes vos activités seront analysées.",
   "today": {
     "title": "Aujourd'hui",
-    "kinds": {
-      "rest": "Repos, ou très facile",
-      "pause": "En pause",
-      "easy": "Footing facile, {minutes}",
-      "easyOptional": "{minutes} faciles, ou repos",
-      "long": "Sortie longue facile, {km}",
-      "quality": "Séance : {session}"
-    },
-    "sessions": {
-      "threshold": "seuil {reps} × {rep} à {pace}",
-      "vo2max": "VMA {reps} × {rep} entre {slow} et {fast}",
-      "hills": "côtes {reps} × {rep}"
-    },
     "recovery": "{duration} de récupération entre les répétitions",
     "recoveryDown": "retour tranquille en descente entre les répétitions",
-    "whole": "{minutes} en tout, échauffement et retour au calme compris",
-    "about": "environ {minutes}",
     "load": "charge prévue {load}",
     "provisional": "L'allure de VMA est provisoire, tant que vos séances ne l'ont pas confirmée.",
     "done": "Fait aujourd'hui : {minutes}, {km}",
@@ -511,8 +496,6 @@
       "possible_illness": "Pouls au repos haut deux nuits de suite."
     },
     "week": {
-      "title": "Jusqu'à dimanche",
-      "load": "Charge visée cette semaine : {target} ; déjà faite : {done}",
       "why": {
         "light_signals": "Semaine allégée : {signals} lundi.",
         "light_full_weeks": "Semaine allégée après trois semaines pleines.",
@@ -535,6 +518,74 @@
       "since": "Depuis le {day}. La pause s'arrête d'elle-même à votre prochaine sortie de course.",
       "end": "Je reprends aujourd'hui",
       "error": "La pause n'a pas pu être enregistrée. Réessayez."
-    }
+    },
+    "titles": {
+      "threshold": "Seuil : {reps} × {rep}",
+      "vo2max": "VMA : {reps} × {rep}",
+      "hills": "Côtes : {reps} × {rep}",
+      "easy": "Footing facile",
+      "easyOptional": "Footing facile ou repos",
+      "long": "Sortie longue facile",
+      "rest": "Repos, ou très facile",
+      "pause": "En pause",
+      "quality": "Séance"
+    },
+    "openSession": "Voir la séance",
+    "openWeek": "Voir la semaine",
+    "weekKm": "{done} sur ≈\u00a0{planned}"
+  },
+  "week": {
+    "title": "Ma semaine",
+    "subtitle": "Ce qui est fait et ce qui est prévu jusqu'à dimanche.",
+    "back": "Vue d'ensemble",
+    "range": "du {start} au {end}",
+    "km": "km",
+    "load": "Charge",
+    "kmHint": "faits · ≈\u00a0{planned} si vous faites tout",
+    "loadHint": "de charge faite · objectif {target}",
+    "doneHint": "faits cette semaine",
+    "chartKm": "Kilomètres par jour, faits et prévus",
+    "chartLoad": "Charge par jour, faite et prévue",
+    "legend": {
+      "easy": "Footing",
+      "quality": "Séance",
+      "long": "Sortie longue",
+      "planned": "Clair : prévu"
+    },
+    "loadTitle": "Charge de la semaine",
+    "target": "objectif {target}",
+    "loadLine": "{done} faits. Si vous faites le reste : {projected}.",
+    "why": "D'où vient l'objectif ?",
+    "days": "Jour par jour",
+    "done": "Fait",
+    "doneEasy": "Sortie facile",
+    "doneHard": "Séance",
+    "nothing": "Pas de course",
+    "optional": "Facultatif",
+    "modes": {
+      "light": "Semaine allégée",
+      "restart": "Reprise"
+    },
+    "replan": "Le plan se recalcule chaque matin d'après ce que vous avez fait. Une séance non faite glisse ou disparaît : rien à rattraper."
+  },
+  "session": {
+    "title": "Séance du jour",
+    "subtitle": "Le déroulé de la séance, phase par phase.",
+    "duration": "Durée",
+    "distance": "Distance",
+    "load": "Charge",
+    "profileTitle": "Déroulé",
+    "profile": "{warmup} d'échauffement, {reps} répétitions de {rep}, {cooldown} de retour au calme",
+    "hard": "Très dur",
+    "easy": "Facile",
+    "axis": "minutes",
+    "warmup": "Échauffement",
+    "warmupWhat": "Footing facile, en endurance fondamentale",
+    "cooldown": "Retour au calme",
+    "cooldownWhat": "Footing très facile",
+    "at": "À {pace}",
+    "between": "Entre {slow} et {fast}",
+    "uphill": "En montée, à l'effort, sans regarder l'allure",
+    "why": "Pourquoi cette séance ?"
   }
 }

@@ -1,36 +1,33 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CalendarCheck } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
+import { Check } from '@lucide/vue'
 
-import type {
-  Pause,
-  SuggestedDay,
-  SuggestedSession,
-  Suggestion,
-  SuggestionReason,
-  SuggestionSignal,
-} from '@/features/trainingStatus/types'
+import type { Pause, Suggestion } from '@/features/trainingStatus/types'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import {
   useEndPauseMutation,
   useStartPauseMutation,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
+import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import {
-  formatDay,
-  formatMinutes,
-  formatNumber,
-  formatPaceKm,
-  formatSeconds,
-  withUnit,
-} from '@/features/trainingStatus/utils/format'
+  type DayTone,
+  dayTone,
+  weekDays,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
+import { formatDay, formatMinutes } from '@/features/trainingStatus/utils/format'
 
 const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
 const { t, locale } = useI18n()
+const text = useSuggestionText()
 
 const startPause = useStartPauseMutation()
 const endPause = useEndPauseMutation()
@@ -48,167 +45,121 @@ function confirmPause() {
 }
 
 const today = computed(() => props.suggestion.days[0])
-const later = computed(() => props.suggestion.days.slice(1))
-
-function km(value: number): string {
-  return withUnit(formatNumber(value, value < 10 ? 1 : 0), 'km')
-}
-
-function signals(list: SuggestionSignal[] | null | undefined): string {
-  return (list ?? []).map((s) => t(`trainingStatus.today.signals.${s}`)).join(', ')
-}
-
-function session(s: SuggestedSession): string {
-  const rep = formatSeconds(s.rep_seconds)
-  if (s.type === 'threshold' && s.pace_slow) {
-    return t('trainingStatus.today.sessions.threshold', {
-      reps: s.reps,
-      rep,
-      pace: formatPaceKm(s.pace_slow),
-    })
-  }
-  if (s.type === 'vo2max' && s.pace_slow && s.pace_fast) {
-    return t('trainingStatus.today.sessions.vo2max', {
-      reps: s.reps,
-      rep,
-      slow: formatPaceKm(s.pace_slow),
-      fast: formatPaceKm(s.pace_fast),
-    })
-  }
-  return t('trainingStatus.today.sessions.hills', { reps: s.reps, rep })
-}
-
-function headline(day: SuggestedDay): string {
-  const minutes = formatMinutes(day.minutes)
-  if (day.kind === 'quality' && day.session) {
-    return t('trainingStatus.today.kinds.quality', { session: session(day.session) })
-  }
-  if (day.kind === 'long' && day.distance_km) {
-    return t('trainingStatus.today.kinds.long', { km: km(day.distance_km) })
-  }
-  if (day.kind === 'easy') {
-    return day.optional
-      ? t('trainingStatus.today.kinds.easyOptional', { minutes })
-      : t('trainingStatus.today.kinds.easy', { minutes })
-  }
-  return t(`trainingStatus.today.kinds.${day.kind}`)
-}
-
-function reason(r: SuggestionReason): string {
-  const day = r.day ? formatDay(r.day, locale.value) : ''
-  return t(`trainingStatus.today.reasons.${r.code}`, {
-    days: r.days_off ?? r.easy_days ?? 0,
-    day,
-    signals: signals(r.signals),
-    block: r.block ? t(`trainingStatus.today.week.blocks.${r.block}`) : '',
-    recent: r.recent_km ? km(r.recent_km) : '',
-    cap: r.cap_km ? km(r.cap_km) : '',
-  })
-}
-
-const details = computed(() => {
-  const day = today.value
-  if (!day) return []
-  const out: string[] = []
-  const s = day.session
-  if (s) {
-    out.push(
-      s.recovery_seconds
-        ? t('trainingStatus.today.recovery', { duration: formatSeconds(s.recovery_seconds) })
-        : t('trainingStatus.today.recoveryDown'),
-    )
-    out.push(t('trainingStatus.today.whole', { minutes: formatMinutes(day.minutes) }))
-    if (s.type === 'vo2max') out.push(t('trainingStatus.today.provisional'))
-  } else if (day.kind === 'long') {
-    out.push(t('trainingStatus.today.about', { minutes: formatMinutes(day.minutes) }))
-  }
-  return out
-})
+const block = computed(() => text.block(props.suggestion.week))
 
 const done = computed(() => {
   const d = props.suggestion.done_today
   if (!d || d.minutes < 10) return null
   return t(d.hard ? 'trainingStatus.today.doneHard' : 'trainingStatus.today.done', {
     minutes: formatMinutes(d.minutes),
-    km: km(d.km),
+    km: text.km(d.km),
   })
 })
 
-const weekLines = computed(() => {
-  const w = props.suggestion.week
-  const out: string[] = []
-  if (w.block && w.block_week) {
-    out.push(
-      t('trainingStatus.today.week.block', {
-        block: t(`trainingStatus.today.week.blocks.${w.block}`),
-        week: w.block_week,
-      }),
-    )
-  }
-  if (w.target != null) {
-    out.push(
-      t('trainingStatus.today.week.load', {
-        target: formatNumber(w.target),
-        done: formatNumber(w.done ?? 0),
-      }),
-    )
-  }
-  const why = w.target_why
-  if (why) {
-    out.push(
-      t(`trainingStatus.today.week.why.${why.code}`, {
-        signals: signals(why.signals),
-        usual: formatNumber(why.usual ?? 0),
-        best: formatNumber(why.best_recent ?? 0),
-      }),
-    )
-  }
-  return out
-})
-
-function weekday(day: string): string {
-  return new Date(`${day}T12:00:00`).toLocaleDateString(locale.value, { weekday: 'short' })
+const DOT: Record<DayTone, string> = {
+  easy: 'bg-brand border-brand',
+  quality: 'bg-effort border-effort',
+  long: 'bg-info border-info',
+  none: 'bg-muted border-muted',
 }
+const RING: Record<DayTone, string> = {
+  easy: 'border-brand',
+  quality: 'border-effort',
+  long: 'border-info',
+  none: 'border-border',
+}
+
+const dots = computed(() =>
+  weekDays(props.suggestion).map((d) => {
+    const tone = dayTone(d)
+    return {
+      day: d.day,
+      label: new Date(`${d.day}T12:00:00`).toLocaleDateString(locale.value, { weekday: 'narrow' }),
+      today: d.today,
+      done: Boolean(d.done && d.done.km > 0),
+      look: d.done
+        ? DOT[tone]
+        : d.plan?.optional
+          ? 'border-dashed border-brand/60'
+          : `${RING[tone]} ${d.today ? 'border-[3px]' : ''}`,
+    }
+  }),
+)
+
+const weekKm = computed(() => {
+  const totals = weekTotals(props.suggestion)
+  if (totals.projectedKm == null) return text.km(totals.doneKm)
+  return t('trainingStatus.today.weekKm', {
+    done: text.km(totals.doneKm),
+    planned: text.km(totals.projectedKm),
+  })
+})
 </script>
 
 <template>
-  <Card v-if="today" class="flex flex-col gap-3">
-    <div class="flex items-start gap-3">
-      <span
-        class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-      >
-        <CalendarCheck class="size-5" aria-hidden="true" />
+  <Card v-if="today" class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span class="text-caption">
+        {{ t('trainingStatus.today.title') }} · {{ formatDay(today.day, locale) }}
       </span>
-      <div class="flex min-w-0 flex-col gap-1">
-        <span class="text-caption">{{ t('trainingStatus.today.title') }}</span>
-        <span class="text-card-heading">{{ headline(today) }}</span>
-        <p v-if="pausedSince" class="text-body">
-          {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
-        </p>
-        <p v-for="line in details" :key="line" class="text-body">{{ line }}</p>
-        <p v-if="done" class="text-body font-medium text-foreground">{{ done }}</p>
-      </div>
+      <Badge v-if="block" variant="secondary">{{ block }}</Badge>
     </div>
 
-    <MoreInfo v-if="today.reasons.length" :label="t('trainingStatus.today.why')">
+    <div class="flex flex-col gap-1">
+      <span class="text-card-heading">{{ text.title(today) }}</span>
+      <p v-if="text.figures(today)" class="text-body tabular-nums">{{ text.figures(today) }}</p>
+      <p v-if="today.session && text.pace(today.session)" class="text-body tabular-nums">
+        {{ text.pace(today.session) }}
+      </p>
+      <p v-if="pausedSince" class="text-body">
+        {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
+      </p>
+      <p v-if="done" class="text-body font-medium text-foreground">{{ done }}</p>
+    </div>
+
+    <template v-if="today.session">
+      <SessionProfile :session="today.session" compact />
+      <Button as-child>
+        <RouterLink :to="{ name: 'training-status-session' }">
+          {{ t('trainingStatus.today.openSession') }}
+        </RouterLink>
+      </Button>
+    </template>
+    <MoreInfo v-else-if="today.reasons.length" :label="t('trainingStatus.today.why')">
       <ul class="flex flex-col gap-1">
         <li v-for="r in today.reasons" :key="r.code" class="flex gap-2">
           <span aria-hidden="true">·</span>
-          <span>{{ reason(r) }}</span>
+          <span>{{ text.reason(r) }}</span>
         </li>
       </ul>
     </MoreInfo>
 
-    <MoreInfo v-if="later.length" :label="t('trainingStatus.today.week.title')">
-      <ul class="flex flex-col gap-1">
-        <li v-for="day in later" :key="day.day" class="flex gap-2">
-          <span class="w-10 shrink-0 capitalize text-muted-foreground">{{ weekday(day.day) }}</span>
-          <span>{{ headline(day) }}</span>
+    <div class="flex flex-col gap-3 border-t border-border pt-4">
+      <div class="flex items-baseline justify-between gap-2">
+        <span class="text-item-title">{{ t('trainingStatus.week.title') }}</span>
+        <span class="text-body tabular-nums">{{ weekKm }}</span>
+      </div>
+      <ol class="grid grid-cols-7 gap-1.5">
+        <li v-for="dot in dots" :key="dot.day" class="flex flex-col items-center gap-1">
+          <span
+            class="text-hint capitalize"
+            :class="dot.today ? 'font-medium text-foreground' : ''"
+            >{{ dot.label }}</span
+          >
+          <span
+            class="flex size-8 items-center justify-center rounded-full border-2 text-white"
+            :class="dot.look"
+          >
+            <Check v-if="dot.done" class="size-4" :aria-label="t('trainingStatus.week.done')" />
+          </span>
         </li>
-      </ul>
-      <p v-for="line in weekLines" :key="line">{{ line }}</p>
-      <p>{{ t('trainingStatus.today.disclaimer') }}</p>
-    </MoreInfo>
+      </ol>
+      <Button as-child variant="outline">
+        <RouterLink :to="{ name: 'training-status-week' }">
+          {{ t('trainingStatus.today.openWeek') }}
+        </RouterLink>
+      </Button>
+    </div>
 
     <div v-if="pause" class="flex flex-wrap items-center gap-2">
       <Button

@@ -70,6 +70,11 @@ VO2MAX_SHARE = 0.97  # repetitions of two to three minutes are run a little unde
 # Seconds between repetitions: two minutes at threshold pace, as long as the repetition near the six-minute
 # speed; on a hill the way back down decides.
 RECOVERIES = {"threshold": 120, "vo2max": None, "hills": None}
+SESSION_MINUTES = 45.0
+# The athlete's own programmed sessions: warm-up and cool-down of ten minutes at the median, a cool-down never
+# longer. The warm-up takes whatever the usual slot leaves.
+COOL_DOWN_S = 600
+WARM_UP_MIN_S = 600
 SESSIONS = {
     "threshold": (((3, 480), (3, 600), (2, 900), (2, 480)), (2, 600), (2, 480)),
     "vo2max": (((6, 120), (6, 150), (5, 180), (6, 90)), (6, 120), (6, 90)),
@@ -94,6 +99,7 @@ class Day:
     slot_load: float = 0.0
     run_km: float = 0.0
     longest_km: float = 0.0
+    all_minutes: float = 0.0  # of every running outing
 
     @property
     def ran(self) -> bool:
@@ -146,6 +152,7 @@ class Suggestion:
     optional: bool = False  # rest would do as well: not counted in the week
     session: dict | None = None
     distance_km: float | None = None
+    km: float | None = None  # estimated
 
 
 def monday(day: date) -> date:
@@ -170,6 +177,7 @@ def gather(activities: list, parts: dict, before: date, days: int = 220) -> dict
         if not (a.start and start and (a.start - start).total_seconds() > SECOND_OUTING_S):
             d.run_minutes += a.minutes
             d.slot_load += part["load"]
+        d.all_minutes += a.minutes
         d.fast += part["fast_seconds"] * ramp(a.speed_score, *FAST_SPEED_SCORE)
         d.run_km += a.distance / 1000
         d.longest_km = max(d.longest_km, a.distance / 1000)
@@ -284,6 +292,16 @@ def rates(view: View, before: date) -> tuple[float, float, float]:
     )
 
 
+def easy_pace(view: View, before: date) -> float:
+    """Seconds per kilometre of the easy runs of the last eight weeks; the long run pace without any."""
+    paces = []
+    for i in range(1, 57):
+        d = view.get(before - timedelta(days=i))
+        if d.ran and not d.hard and d.run_minutes >= 20 and d.run_km:
+            paces.append(d.all_minutes * 60 / d.run_km)
+    return statistics.median(paces) if paces else LONG_PACE * 60
+
+
 def restart(view: View) -> tuple[int, int] | None:
     """Easy days left after a stretch without running, today included, and the length of that stretch."""
     day = view.day
@@ -347,11 +365,14 @@ def block(start: date) -> tuple[str, int]:
     return BLOCKS[(weeks // BLOCK_WEEKS) % len(BLOCKS)], weeks % BLOCK_WEEKS
 
 
-def session(name: str, week: int, main: bool, light: bool, view: View) -> dict:
-    """Repetitions and paces of a session."""
+def session(name: str, week: int, main: bool, light: bool, view: View, slot_minutes: float = 0.0) -> dict:
+    """Repetitions, paces and phases of a session, filling the usual slot when the work fits in it."""
     by_week, upkeep, lighter = SESSIONS[name]
     reps, seconds = lighter if light else by_week[week] if main else upkeep
-    recovery = seconds if name == "vo2max" else RECOVERIES[name]
+    # On a hill the jog back down takes about as long as the climb.
+    recovery = seconds if name in ("vo2max", "hills") else RECOVERIES[name]
+    work = reps * seconds + (reps - 1) * recovery
+    total = max(round(max(slot_minutes, SESSION_MINUTES) * 60), work + WARM_UP_MIN_S + COOL_DOWN_S)
     out = {
         "type": name,
         "main": main,
@@ -360,6 +381,9 @@ def session(name: str, week: int, main: bool, light: bool, view: View) -> dict:
         "recovery_seconds": recovery,
         "pace_slow": None,
         "pace_fast": None,
+        "warmup_seconds": total - work - COOL_DOWN_S,
+        "cooldown_seconds": COOL_DOWN_S,
+        "seconds": total,
     }
     if name == "threshold":
         out["pace_slow"] = out["pace_fast"] = view.pace_60
@@ -457,14 +481,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
             main = d == chosen[-1]
             load = quality_load * (0.75 if light else 1.0 if main else 0.85)
             why.append({"code": "block_main" if main else "block_upkeep", "block": name})
-            out[d] = Suggestion(
-                d,
-                "quality",
-                max(minutes, 45.0),
-                load,
-                why,
-                session=session(name if main else other, week, main, light, view),
-            )
+            s = session(name if main else other, week, main, light, view, minutes)
+            out[d] = Suggestion(d, "quality", s["seconds"] / 60, load, why, session=s)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
             out[d] = Suggestion(d, "long", minutes, minutes * easy_rate * 1.1, why + long_why, distance_km=long_km)
@@ -496,9 +514,42 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict]:
             short = s.day in forced and forced[s.day][0] in ("restart", "big")
             s.minutes = min(s.minutes * scale, GAP_EASY_MINUTES if short else EASY_MAX_MINUTES)
             s.load = s.minutes * easy_rate
+    pace = easy_pace(view, start)
+    for s in out.values():
+        s.km = distance(s, pace)
     info["projected"] = done_load + sum(s.load for s in out.values())
+    info["projected_km"] = sum(d.run_km for d in done) + sum(s.km for s in out.values() if not s.optional)
     info["mode"] = "restart" if back else "light" if light else "normal"
     return out, info
+
+
+def distance(s: Suggestion, pace: float) -> float:
+    """Kilometres a suggestion comes to, at the easy pace given in seconds per kilometre."""
+    if s.distance_km is not None:
+        return s.distance_km
+    x = s.session
+    if not x:
+        return 0.0 if s.kind in ("rest", "pause") else s.minutes * 60 / pace
+    reps = x["reps"] * x["rep_seconds"]
+    fast = (x["pace_slow"] + x["pace_fast"]) / 2 if x["pace_slow"] and x["pace_fast"] else pace
+    return (x["seconds"] - reps) / pace + reps / fast
+
+
+def done_days(view: View) -> list[dict]:
+    """What was recorded on each day of the week before today."""
+    out = []
+    for i in range(view.day.weekday()):
+        d = view.get(monday(view.day) + timedelta(days=i))
+        out.append(
+            {
+                "day": d.day.isoformat(),
+                "load": round(d.load),
+                "minutes": round(d.all_minutes),
+                "km": round(d.run_km, 1),
+                "hard": d.hard,
+            }
+        )
+    return out
 
 
 def describe(s: Suggestion) -> dict:
@@ -511,6 +562,7 @@ def describe(s: Suggestion) -> dict:
         "optional": s.optional,
         "session": s.session,
         "distance_km": s.distance_km,
+        "km": None if s.km is None else round(s.km, 1),
         "reasons": s.reasons,
     }
 
@@ -547,6 +599,7 @@ def build(
     suggestions, week = plan(view)
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     week["start"] = week["start"].isoformat()
+    week["done_days"] = done_days(view)
     return {
         "day": today.isoformat(),
         "signals": now,

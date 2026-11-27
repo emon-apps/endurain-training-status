@@ -3952,6 +3952,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Training Status
+         * @description Training status of the authenticated user. Activities not analysed yet are processed in the background.
+         */
+        get: operations["read_training_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/activities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Activities
+         * @description Runs matching a name or a date (YYYY-MM-DD prefix), to mark races older than the recent list.
+         */
+        get: operations["search_activities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/activities/{activity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Training Status Activity
+         * @description Contribution of one activity to each kind of work, with its stretches above critical speed.
+         */
+        get: operations["read_training_status_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/activities/{activity_id}/effort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Effort Flag
+         * @description Keep a run out of the efforts that set the level, or take it back in.
+         */
+        put: operations["set_effort_flag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/activities/{activity_id}/laps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Lap Labels
+         * @description Laps run fast, for a run without a programmed workout.
+         */
+        get: operations["read_lap_labels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/activities/{activity_id}/race": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Race Flag */
+        put: operations["set_race_flag"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/fatigue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Fatigue Rating */
+        put: operations["set_fatigue_rating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/pauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Pause
+         * @description Declare a pause from today: injury, illness or holidays.
+         *
+         *     No run is suggested and the status does not count the days off as a loss of form. The pause ends by hand or
+         *     on the eve of the next run. 409 while one lasts.
+         */
+        post: operations["create_pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/pauses/{pause_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Pause
+         * @description End a pause yesterday, so that today's run is suggested again. A pause declared today is removed.
+         */
+        post: operations["end_pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Settings */
+        put: operations["set_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -4673,6 +4867,15 @@ export interface components {
              */
             user_id: string;
         };
+        /** Accuracy */
+        Accuracy: {
+            /** Mean Error */
+            mean_error: number | null;
+            /** Races */
+            races: number;
+            /** Too Slow */
+            too_slow: number;
+        };
         /**
          * ActivitiesBulkEdit
          * @description Schema for a bulk (PATCH) update across the caller's own activities.
@@ -4748,6 +4951,70 @@ export interface components {
              * @enum {string}
              */
             type: "activity";
+        };
+        /** ActivityDetail */
+        ActivityDetail: {
+            /** Activity Id */
+            activity_id: string | number;
+            /** Ascent */
+            ascent: number;
+            /** Bouts */
+            bouts: components["schemas"]["FastBout"][];
+            /** Critical Pace */
+            critical_pace: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Distance */
+            distance: number;
+            /** Fast Metres */
+            fast_metres: number;
+            /** Fast Min Seconds */
+            fast_min_seconds: number;
+            /** Fast Seconds */
+            fast_seconds: number;
+            /** Flags */
+            flags: components["schemas"]["DataFlag"][];
+            /** Hard */
+            hard: boolean;
+            /** High */
+            high: number;
+            /** Hr Score */
+            hr_score: number;
+            /**
+             * Hr Source
+             * @enum {string}
+             */
+            hr_source: "strap" | "optical" | "none";
+            /** Ignored */
+            ignored: boolean;
+            /** Is Race */
+            is_race: boolean | null;
+            /** Load */
+            load: number;
+            /** Low */
+            low: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "strap" | "optical" | "repaired" | "pace" | "typical";
+            /** Minutes */
+            minutes: number;
+            /** Name */
+            name: string;
+            /** Race */
+            race: boolean;
+            /** Speed Score */
+            speed_score: number;
+            /** Sport */
+            sport: string;
+            /** Sub Sport */
+            sub_sport: string;
+            /** Uncertainty */
+            uncertainty: number;
         };
         /**
          * ActivityDetailRead
@@ -5613,6 +5880,64 @@ export interface components {
         ActivityStreamZones: {
             hr: components["schemas"]["HrZoneBreakdown"];
         };
+        /** ActivitySummary */
+        ActivitySummary: {
+            /** Activity Id */
+            activity_id: string | number;
+            /** Ascent */
+            ascent: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Distance */
+            distance: number;
+            /** Fast Metres */
+            fast_metres: number;
+            /** Fast Seconds */
+            fast_seconds: number;
+            /** Flags */
+            flags: components["schemas"]["DataFlag"][];
+            /** Hard */
+            hard: boolean;
+            /** High */
+            high: number;
+            /** Hr Score */
+            hr_score: number;
+            /**
+             * Hr Source
+             * @enum {string}
+             */
+            hr_source: "strap" | "optical" | "none";
+            /** Ignored */
+            ignored: boolean;
+            /** Is Race */
+            is_race: boolean | null;
+            /** Load */
+            load: number;
+            /** Low */
+            low: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "strap" | "optical" | "repaired" | "pace" | "typical";
+            /** Minutes */
+            minutes: number;
+            /** Name */
+            name: string;
+            /** Race */
+            race: boolean;
+            /** Speed Score */
+            speed_score: number;
+            /** Sport */
+            sport: string;
+            /** Sub Sport */
+            sub_sport: string;
+            /** Uncertainty */
+            uncertainty: number;
+        };
         /**
          * ActivitySummaryRead
          * @description A stored activity as the list responses return it: without ``private_notes`` and ``import_info``.
@@ -5880,6 +6205,77 @@ export interface components {
          * @enum {string}
          */
         ApiKeyScope: "account" | "activities:read" | "activities:write" | "activities:upload" | "followers:read" | "followers:write" | "gears:read" | "gears:write" | "health:read" | "health:write" | "health-targets:read" | "health-targets:write" | "notifications:read" | "notifications:write" | "users:read";
+        /** Athlete */
+        Athlete: {
+            /** Hr Max */
+            hr_max: number;
+            /** Hr Max Exceeded */
+            hr_max_exceeded: boolean;
+            /** Hr Max Observed */
+            hr_max_observed: number | null;
+            /**
+             * Hr Max Source
+             * @enum {string}
+             */
+            hr_max_source: "profile" | "age" | "default";
+            /** Hr Rest */
+            hr_rest: number;
+            /** Hr Rest Measured */
+            hr_rest_measured: boolean;
+        };
+        /** Balance */
+        Balance: {
+            /** Critical Pace */
+            critical_pace: number | null;
+            /** Days */
+            days: number;
+            /** Easy Hr */
+            easy_hr: number;
+            /** Easy Hr Entered */
+            easy_hr_entered: boolean;
+            /** Easy Hr Given */
+            easy_hr_given: number | null;
+            /** Easy Hr Margin */
+            easy_hr_margin: number;
+            /** Fast Full Pace */
+            fast_full_pace: number | null;
+            /** Fast Min Seconds */
+            fast_min_seconds: number;
+            /** Other Share */
+            other_share: number;
+            parts: components["schemas"]["BalanceParts"];
+            sessions: components["schemas"]["BalanceSessions"];
+            /** Total */
+            total: number;
+            /** Verdict */
+            verdict: ("mostly_easy" | "mixed" | "much_sustained") | null;
+        };
+        /** BalanceParts */
+        BalanceParts: {
+            fast: components["schemas"]["FastWork"];
+            high: components["schemas"]["BalanceShare"];
+            low: components["schemas"]["BalanceShare"];
+        };
+        /** BalanceSessions */
+        BalanceSessions: {
+            /** Anaerobic */
+            anaerobic: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+        };
+        /** BalanceShare */
+        BalanceShare: {
+            /** Share */
+            share: number | null;
+            /** Share High */
+            share_high: number | null;
+            /** Share Low */
+            share_low: number | null;
+            /** Value */
+            value: number;
+        };
         /** Body_backchannel_logout */
         Body_backchannel_logout: {
             /**
@@ -6082,6 +6478,18 @@ export interface components {
             /** Num Records */
             num_records: number;
         };
+        /** DataFlag */
+        DataFlag: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "hr" | "speed";
+            /** Name */
+            name: string;
+            /** Seconds */
+            seconds: number;
+        };
         /**
          * DaySummary
          * @description Daily activity summary within a week.
@@ -6125,6 +6533,21 @@ export interface components {
              * @default 0
              */
             total_elevation_gain: number;
+        };
+        /** EffortFlag */
+        EffortFlag: {
+            /**
+             * Ignored
+             * @description True to keep this run out of the reference efforts
+             */
+            ignored: boolean;
+        };
+        /** EffortFlagResult */
+        EffortFlagResult: {
+            /** Activity Id */
+            activity_id: string | number;
+            /** Ignored */
+            ignored: boolean;
         };
         /**
          * ElevationStreamRead
@@ -6267,6 +6690,34 @@ export interface components {
          * @enum {string}
          */
         ExportFailure: "timed_out" | "processing_failed";
+        /** FastBout */
+        FastBout: {
+            /** Cadence */
+            cadence: number | null;
+            /** Max Hr */
+            max_hr: number | null;
+            /** Max Speed */
+            max_speed: number;
+            /** Mean Speed */
+            mean_speed: number;
+            /** Metres */
+            metres: number;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+        };
+        /** FastWork */
+        FastWork: {
+            /** Minutes */
+            minutes: number | null;
+            /** Plain Minutes */
+            plain_minutes: number | null;
+            /** Usual Minutes */
+            usual_minutes: number | null;
+            /** Usual Weeks */
+            usual_weeks: number | null;
+        };
         /**
          * FastingStatus
          * @description Enumeration of fasting session statuses.
@@ -6296,6 +6747,30 @@ export interface components {
          * @enum {string}
          */
         FastingType: "16:8" | "18:6" | "20:4" | "OMAD" | "24h" | "36h" | "48h" | "72h" | "custom";
+        /** FatigueMarker */
+        FatigueMarker: {
+            /** Days */
+            days: number;
+            /** High */
+            high: boolean;
+            /** Recent */
+            recent: number;
+            /** Today */
+            today: number | null;
+        };
+        /** FatigueRating */
+        FatigueRating: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Rating
+             * @description 1 (fresh) to 5 (exhausted), null to clear
+             */
+            rating?: number | null;
+        };
         /**
          * FeedScope
          * @description Whose activities the cursor feed lists.
@@ -6322,6 +6797,22 @@ export interface components {
             message: string;
             /** Type */
             type: string;
+        };
+        /** Fitness */
+        Fitness: {
+            /** Fraction */
+            fraction: number;
+            /** Index */
+            index: components["schemas"]["IndexPoint"][];
+            /** Index Hr */
+            index_hr: number;
+            /** Threshold History */
+            threshold_history: components["schemas"]["SustainedPoint"][];
+            /** Thresholds */
+            thresholds: {
+                [key: string]: components["schemas"]["SustainedPace"];
+            };
+            verdict: components["schemas"]["LevelVerdict"];
         };
         /**
          * FollowRelationshipPage
@@ -7771,6 +8262,11 @@ export interface components {
              */
             avg_heart_rate?: number | null;
             /**
+             * Avg Overnight Hrv
+             * @description Average overnight heart rate variability (RMSSD, ms)
+             */
+            avg_overnight_hrv?: number | null;
+            /**
              * Avg Respiration
              * @description Average respiration rate in breaths per minute
              */
@@ -7976,6 +8472,11 @@ export interface components {
              */
             avg_heart_rate?: number | null;
             /**
+             * Avg Overnight Hrv
+             * @description Average overnight heart rate variability (RMSSD, ms)
+             */
+            avg_overnight_hrv?: number | null;
+            /**
              * Avg Respiration
              * @description Average respiration rate in breaths per minute
              */
@@ -8176,6 +8677,11 @@ export interface components {
              * @description Average heart rate during sleep in beats per minute
              */
             avg_heart_rate?: number | null;
+            /**
+             * Avg Overnight Hrv
+             * @description Average overnight heart rate variability (RMSSD, ms)
+             */
+            avg_overnight_hrv?: number | null;
             /**
              * Avg Respiration
              * @description Average respiration rate in breaths per minute
@@ -8437,6 +8943,11 @@ export interface components {
              * @description Average heart rate during sleep in beats per minute
              */
             avg_heart_rate?: number | null;
+            /**
+             * Avg Overnight Hrv
+             * @description Average overnight heart rate variability (RMSSD, ms)
+             */
+            avg_overnight_hrv?: number | null;
             /**
              * Avg Respiration
              * @description Average respiration rate in breaths per minute
@@ -9313,6 +9824,21 @@ export interface components {
             zone_4: components["schemas"]["HrZone"];
             zone_5: components["schemas"]["HrZone"];
         };
+        /** HrvMarker */
+        HrvMarker: {
+            /** Above */
+            above: boolean;
+            /** Below */
+            below: boolean;
+            /** High */
+            high: number | null;
+            /** Low */
+            low: number | null;
+            /** Nights */
+            nights: number;
+            /** Recent */
+            recent: number;
+        };
         /**
          * IdentityProviderCreateRequest
          * @description The body of ``POST /identity-providers``: a new provider and the administrator's step-up.
@@ -9948,6 +10474,22 @@ export interface components {
          * @enum {string}
          */
         ImportFailure: "invalid_file" | "too_large" | "too_many_activities" | "timed_out" | "wrong_account" | "older_version" | "files_incomplete" | "processing_failed";
+        /** IndexPoint */
+        IndexPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Pace */
+            pace: number;
+            /** Pace High */
+            pace_high: number;
+            /** Pace Low */
+            pace_low: number;
+            /** Runs */
+            runs: number;
+        };
         /**
          * IngestionJobErrorCode
          * @description Stable, sanitized reasons an ingestion job can fail.
@@ -9959,6 +10501,58 @@ export interface components {
          * @enum {string}
          */
         IngestionJobErrorCode: "unsupported_format" | "invalid_file" | "no_activities_found" | "processing_failed" | "provider_unavailable";
+        /** Intensity */
+        Intensity: {
+            four_weeks: components["schemas"]["IntensityWindow"];
+            thresholds: components["schemas"]["IntensityThresholds"];
+            twelve_weeks: components["schemas"]["IntensityWindow"];
+        };
+        /** IntensitySessions */
+        IntensitySessions: {
+            /** Easy */
+            easy: number;
+            /** Hard */
+            hard: number;
+            /** Threshold */
+            threshold: number;
+        };
+        /** IntensityThresholds */
+        IntensityThresholds: {
+            /** Hr Max */
+            hr_max: number;
+            /** Hr Rest */
+            hr_rest: number;
+            /** Hr Rest Measured */
+            hr_rest_measured: boolean;
+            /** Lt1 Entered */
+            lt1_entered: boolean;
+            /** Lt1 Hr */
+            lt1_hr: number;
+            /** Lt2 Hr */
+            lt2_hr: number;
+            /** Lt2 Personal */
+            lt2_personal: boolean;
+            /** Lt2 Speed */
+            lt2_speed: number | null;
+        };
+        /** IntensityWindow */
+        IntensityWindow: {
+            /** Seconds */
+            seconds: [
+                number,
+                number,
+                number
+            ];
+            sessions: components["schemas"]["IntensitySessions"];
+            /** Share */
+            share: [
+                number,
+                number,
+                number
+            ];
+            /** Weeks */
+            weeks: number;
+        };
         /**
          * Interval
          * @description Recurrence intervals for user goals.
@@ -10017,6 +10611,26 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "succeeded" | "failed";
+        /** KeySession */
+        KeySession: {
+            /** Activity Id */
+            activity_id: string | number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Effort Pace */
+            effort_pace: number;
+            /** Effort Seconds */
+            effort_seconds: number;
+            /** Name */
+            name: string;
+            /** Sets Level */
+            sets_level: boolean;
+            /** Worth 5K */
+            worth_5k: number;
+        };
         /**
          * KnownDeviceRead
          * @description A device the signed-in user is known to sign in from.
@@ -10109,6 +10723,32 @@ export interface components {
          * @enum {string}
          */
         Language: "ca" | "zh-Hans" | "zh-Hant" | "de" | "fr" | "gl" | "it" | "nl" | "pt-PT" | "sl" | "sv" | "es" | "en" | "pl" | "tr" | "uk" | "ro" | "nb" | "da" | "fi" | "cs" | "el" | "hu" | "bg" | "hr" | "sr" | "sk" | "lt" | "lv" | "et";
+        /** LapLabel */
+        LapLabel: {
+            /** Fast */
+            fast: boolean;
+            /** Flat Pace */
+            flat_pace: number | null;
+            /** Lap Id */
+            lap_id: string | number;
+        };
+        /** LapLabels */
+        LapLabels: {
+            /** Fast Pace */
+            fast_pace: number | null;
+            /** Laps */
+            laps: components["schemas"]["LapLabel"][];
+        };
+        /** LevelVerdict */
+        LevelVerdict: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "uncertain" | "rising" | "stable";
+            /** Weeks */
+            weeks: number | null;
+        };
         /**
          * LicenseInfo
          * @description API license metadata.
@@ -10182,6 +10822,50 @@ export interface components {
          * @enum {string}
          */
         LinkFailure: "invalid_credentials" | "incorrect_mfa" | "too_many_requests" | "internal";
+        /** Load */
+        Load: {
+            /** Days */
+            days: components["schemas"]["LoadDay"][];
+            /** Estimated Share 28D */
+            estimated_share_28d: number;
+            /** Long Run Spikes */
+            long_run_spikes: components["schemas"]["LongRunSpike"][];
+            /** Monotony */
+            monotony: number | null;
+            /** Previous Mean */
+            previous_mean: number | null;
+            /** Previous Weeks */
+            previous_weeks: number[];
+            spike_rule: components["schemas"]["SpikeRule"];
+            /** Uncertainty */
+            uncertainty: {
+                [key: string]: number;
+            };
+            /** Week */
+            week: number;
+            /** Weekly Km */
+            weekly_km: number;
+        };
+        /** LoadDay */
+        LoadDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Estimated */
+            estimated: number;
+            /** Load */
+            load: number;
+            /** Long */
+            long: number;
+            /** Long High */
+            long_high: number;
+            /** Long Low */
+            long_low: number;
+            /** Short */
+            short: number;
+        };
         /**
          * LogEntry
          * @description One record of the application log.
@@ -10249,6 +10933,20 @@ export interface components {
              * @description The identity provider's end-session URL, or null when there is none. It carries the ID token, so a client uses it once and does not store it.
              */
             idp_logout_url: string | null;
+        };
+        /** LongRunSpike */
+        LongRunSpike: {
+            /** Activity Id */
+            activity_id: string | number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Distance */
+            distance: number;
+            /** Previous Longest */
+            previous_longest: number;
         };
         /**
          * MFABackupCodeStatusRead
@@ -10623,6 +11321,29 @@ export interface components {
             time?: string | number | null;
         } & {
             [key: string]: unknown;
+        };
+        /** MarathonBasis */
+        MarathonBasis: {
+            /**
+             * Cost
+             * @description Share of the time the lack of marathon training adds to the athlete's own curve
+             */
+            cost: number;
+            /** Longest Run Km */
+            longest_run_km: number;
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+            /**
+             * Readiness
+             * @description How far the training supports a marathon, from 0 to 1
+             */
+            readiness: number;
+            /** Supported */
+            supported: boolean;
+            /** Weekly Km */
+            weekly_km: number;
         };
         /**
          * MediaType
@@ -11372,6 +12093,27 @@ export interface components {
             token: string;
         };
         /**
+         * Pause
+         * @description A break from running declared by the athlete. It ends by hand or on the eve of the next run.
+         */
+        Pause: {
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /**
+             * Last Day
+             * @description Null while the pause lasts
+             */
+            last_day: string | null;
+        };
+        /**
          * PowerStreamRead
          * @description The power stream (`power`).
          */
@@ -11413,6 +12155,67 @@ export interface components {
             time?: string | number | null;
         } & {
             [key: string]: unknown;
+        };
+        /** PredictionPoint */
+        PredictionPoint: {
+            /** 10K */
+            "10k": number;
+            /** 5K */
+            "5k": number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Half */
+            half: number;
+            /** High */
+            high: {
+                [key: string]: number;
+            };
+            /** Low */
+            low: {
+                [key: string]: number;
+            };
+            /** Marathon */
+            marathon: number;
+            /**
+             * Ran
+             * @description Times run in confirmed races that day
+             */
+            ran?: {
+                [key: string]: number;
+            };
+        };
+        /** Predictions */
+        Predictions: {
+            accuracy: components["schemas"]["Accuracy"];
+            /** Evidence Day */
+            evidence_day: string | null;
+            /** Gamma */
+            gamma: number;
+            /** Gamma Personal */
+            gamma_personal: boolean;
+            /** History */
+            history: components["schemas"]["PredictionPoint"][];
+            /** Ignored */
+            ignored: components["schemas"]["ActivitySummary"][];
+            /** Key Sessions */
+            key_sessions: components["schemas"]["KeySession"][];
+            /** Level Sd */
+            level_sd: number;
+            marathon: components["schemas"]["MarathonBasis"];
+            /** Races */
+            races: {
+                [key: string]: components["schemas"]["RacePrediction"];
+            };
+            reference: components["schemas"]["ReferenceEffort"] | null;
+            /** Reference Age Days */
+            reference_age_days: number | null;
+            /** Reference Fresh */
+            reference_fresh: boolean;
+            /** Standard Tolerance */
+            standard_tolerance: number;
         };
         /**
          * ProblemDetail
@@ -11623,6 +12426,134 @@ export interface components {
          * @enum {string}
          */
         ProviderType: "oidc" | "oauth2";
+        /** Quality */
+        Quality: {
+            /** Hr Sources */
+            hr_sources: {
+                [key: string]: number;
+            };
+            /** Load Methods */
+            load_methods: {
+                [key: string]: number;
+            };
+            /** Max Invalid Share */
+            max_invalid_share: number;
+            /** Short Gap Seconds */
+            short_gap_seconds: number;
+            /** Steep Grade */
+            steep_grade: number;
+        };
+        /** RaceFlag */
+        RaceFlag: {
+            /**
+             * Is Race
+             * @description True, False, or null to let the engine decide
+             */
+            is_race?: boolean | null;
+        };
+        /** RaceFlagResult */
+        RaceFlagResult: {
+            /** Activity Id */
+            activity_id: string | number;
+            /** Is Race */
+            is_race: boolean | null;
+        };
+        /** RacePrediction */
+        RacePrediction: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Pace */
+            pace: number;
+            /** Seconds */
+            seconds: number;
+        };
+        /** Recovery */
+        Recovery: {
+            fatigue: components["schemas"]["FatigueMarker"] | null;
+            hrv: components["schemas"]["HrvMarker"] | null;
+            resting_hr: components["schemas"]["RestingMarker"] | null;
+            series: components["schemas"]["RecoverySeries"];
+            sleep: components["schemas"]["SleepMarker"] | null;
+            /** Tracked */
+            tracked: number;
+            /** Unusual */
+            unusual: ("hrv" | "resting_hr" | "sleep" | "fatigue")[];
+        };
+        /** RecoverySeries */
+        RecoverySeries: {
+            /** Fatigue */
+            fatigue: components["schemas"]["SeriesPoint"][];
+            /** Hrv */
+            hrv: components["schemas"]["SeriesPoint"][];
+            /** Resting Hr */
+            resting_hr: components["schemas"]["SeriesPoint"][];
+            /** Sleep */
+            sleep: components["schemas"]["SeriesPoint"][];
+        };
+        /** ReferenceEffort */
+        ReferenceEffort: {
+            /** Activity Id */
+            activity_id: string | number;
+            /** Ascent */
+            ascent: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Distance */
+            distance: number;
+            /** Effort Pace */
+            effort_pace: number;
+            /** Effort Seconds */
+            effort_seconds: number;
+            /** Fast Metres */
+            fast_metres: number;
+            /** Fast Seconds */
+            fast_seconds: number;
+            /** Flags */
+            flags: components["schemas"]["DataFlag"][];
+            /** Hard */
+            hard: boolean;
+            /** High */
+            high: number;
+            /** Hr Score */
+            hr_score: number;
+            /**
+             * Hr Source
+             * @enum {string}
+             */
+            hr_source: "strap" | "optical" | "none";
+            /** Ignored */
+            ignored: boolean;
+            /** Is Race */
+            is_race: boolean | null;
+            /** Load */
+            load: number;
+            /** Low */
+            low: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "strap" | "optical" | "repaired" | "pace" | "typical";
+            /** Minutes */
+            minutes: number;
+            /** Name */
+            name: string;
+            /** Race */
+            race: boolean;
+            /** Speed Score */
+            speed_score: number;
+            /** Sport */
+            sport: string;
+            /** Sub Sport */
+            sub_sport: string;
+            /** Uncertainty */
+            uncertainty: number;
+        };
         /**
          * RefreshTokenRequest
          * @description Request body that carries a mobile client's refresh token (RFC 6749 section 6, RFC 7009).
@@ -11666,6 +12597,35 @@ export interface components {
          * @enum {string}
          */
         RequireMfa: "off" | "administrators" | "everyone";
+        /** RestingMarker */
+        RestingMarker: {
+            /** Acute */
+            acute: boolean;
+            /** Baseline */
+            baseline: number;
+            /** Elevated */
+            elevated: boolean;
+            /** Nights */
+            nights: number;
+            /** Recent */
+            recent: number;
+            /** Sd */
+            sd: number;
+        };
+        /** SeriesPoint */
+        SeriesPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
+            /** Value */
+            value: number;
+        };
         /**
          * ServerSettingsAdminRead
          * @description Complete server settings response for admins; API keys are never returned.
@@ -12144,6 +13104,14 @@ export interface components {
             /** @description Units (metric, imperial) */
             units: components["schemas"]["Units"];
         };
+        /** Settings */
+        Settings: {
+            /**
+             * Easy Hr
+             * @description Heart rate up to which talking stays easy, null to clear
+             */
+            easy_hr?: number | null;
+        };
         /**
          * SignUpConfirm
          * @description Request schema for confirming a sign-up.
@@ -12202,6 +13170,21 @@ export interface components {
              * @description User's email address
              */
             email: string;
+        };
+        /** SleepMarker */
+        SleepMarker: {
+            /** Baseline */
+            baseline: number;
+            /** Below Usual */
+            below_usual: boolean;
+            /** Nights */
+            nights: number;
+            /** Recent */
+            recent: number;
+            /** Short */
+            short: boolean;
+            /** Short Hours */
+            short_hours: number;
         };
         /**
          * SleepScore
@@ -12270,6 +13253,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** SpikeRule */
+        SpikeRule: {
+            /** Days */
+            days: number;
+            /** Ratio */
+            ratio: number;
+        };
         /**
          * StatsPeriod
          * @description The periods the per-sport stats cover.
@@ -12280,6 +13270,73 @@ export interface components {
          * @enum {string}
          */
         StatsPeriod: "week" | "month";
+        /** StatusBasis */
+        StatusBasis: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Long Change */
+            long_change: number;
+            /** Short Ratio */
+            short_ratio: number;
+        };
+        /** StatusLabel */
+        StatusLabel: {
+            basis?: components["schemas"]["StatusBasis"] | null;
+            /** Caution */
+            caution: boolean;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "insufficient_data" | "possible_illness" | "detraining" | "paused" | "returning" | "strain_signals" | "recovery" | "productive" | "building" | "easing" | "maintaining";
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Level Change */
+            level_change?: number | null;
+            /** Long Change */
+            long_change?: number | null;
+            /** Reasons */
+            reasons: string[];
+            rules?: components["schemas"]["StatusRules"] | null;
+            /** Short Ratio */
+            short_ratio?: number | null;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "ok" | "watch" | "alert";
+        };
+        /** StatusRules */
+        StatusRules: {
+            /** Break Days */
+            break_days: number;
+            /** Fatigue High */
+            fatigue_high: number;
+            /** Hold Days */
+            hold_days: number;
+            /** Idle Days */
+            idle_days: number;
+            /** Load High */
+            load_high: number;
+            /** Load Low */
+            load_low: number;
+            /** Load Very Low */
+            load_very_low: number;
+            /** Sleep Deficit Minutes */
+            sleep_deficit_minutes: number;
+            /** Trend Down */
+            trend_down: number;
+            /** Trend Up */
+            trend_up: number;
+            /** Very Low Days */
+            very_low_days: number;
+        };
         /**
          * StepUpAction
          * @description A sensitive operation a step-up re-authentication can authorise, so a ticket for one cannot pay for another.
@@ -12549,6 +13606,217 @@ export interface components {
              */
             user_id: string;
         };
+        /** SuggestedDay */
+        SuggestedDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Distance Km */
+            distance_km: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rest" | "easy" | "quality" | "long" | "pause";
+            /**
+             * Km
+             * @description Estimated at the athlete's easy pace; null during a pause
+             */
+            km: number | null;
+            /** Load */
+            load: number;
+            /** Minutes */
+            minutes: number;
+            /**
+             * Optional
+             * @description Rest would do as well; not counted in the week
+             */
+            optional: boolean;
+            /** Reasons */
+            reasons: components["schemas"]["SuggestionReason"][];
+            session: components["schemas"]["SuggestedSession"] | null;
+        };
+        /** SuggestedSession */
+        SuggestedSession: {
+            /** Cooldown Seconds */
+            cooldown_seconds: number;
+            /**
+             * Main
+             * @description The session of the block, as opposed to the upkeep of the other quality
+             */
+            main: boolean;
+            /** Pace Fast */
+            pace_fast: number | null;
+            /**
+             * Pace Slow
+             * @description Seconds per kilometre; null when the session is run by feel
+             */
+            pace_slow: number | null;
+            /**
+             * Recovery Seconds
+             * @description On a hill, the jog back down
+             */
+            recovery_seconds: number | null;
+            /** Rep Seconds */
+            rep_seconds: number;
+            /** Reps */
+            reps: number;
+            /**
+             * Seconds
+             * @description Warm-up, repetitions with their recoveries and cool-down
+             */
+            seconds: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "threshold" | "vo2max" | "hills";
+            /** Warmup Seconds */
+            warmup_seconds: number;
+        };
+        /**
+         * Suggestion
+         * @description What to run today and until Sunday, from what was recorded before today.
+         */
+        Suggestion: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Days */
+            days: components["schemas"]["SuggestedDay"][];
+            done_today: components["schemas"]["SuggestionDone"] | null;
+            /**
+             * Held
+             * @description Yesterday's night signals, when this morning is clear
+             */
+            held: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[];
+            paces: components["schemas"]["SuggestionPaces"];
+            /** Signals */
+            signals: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[];
+            week: components["schemas"]["SuggestionWeek"];
+        };
+        /** SuggestionDone */
+        SuggestionDone: {
+            /** Hard */
+            hard: boolean;
+            /** Km */
+            km: number;
+            /** Load */
+            load: number;
+            /** Minutes */
+            minutes: number;
+        };
+        /**
+         * SuggestionDoneDay
+         * @description What was recorded on a day of the week already behind.
+         */
+        SuggestionDoneDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Hard
+             * @description Whether the day counts as a session
+             */
+            hard: boolean;
+            /** Km */
+            km: number;
+            /** Load */
+            load: number;
+            /** Minutes */
+            minutes: number;
+        };
+        /** SuggestionPaces */
+        SuggestionPaces: {
+            /** Threshold */
+            threshold: number;
+            /** Vo2Max Fast */
+            vo2max_fast: number;
+            /** Vo2Max Slow */
+            vo2max_slow: number;
+        };
+        /**
+         * SuggestionReason
+         * @description Why a day is what it is. Only the fields its code needs are present.
+         */
+        SuggestionReason: {
+            /** Block */
+            block?: string | null;
+            /** Cap Km */
+            cap_km?: number | null;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness";
+            /** Day */
+            day?: string | null;
+            /** Days Off */
+            days_off?: number | null;
+            /** Easy Days */
+            easy_days?: number | null;
+            /** Recent Km */
+            recent_km?: number | null;
+            /** Share */
+            share?: number | null;
+            /** Signals */
+            signals?: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[] | null;
+        };
+        /**
+         * SuggestionWeek
+         * @description Figures of the week. Only the start and the days behind are present during a declared pause.
+         */
+        SuggestionWeek: {
+            /** Block */
+            block?: ("threshold" | "vo2max" | "hills") | null;
+            /** Block Week */
+            block_week?: number | null;
+            /** Done */
+            done?: number | null;
+            /**
+             * Done Days
+             * @description Each day of the week before today
+             */
+            done_days: components["schemas"]["SuggestionDoneDay"][];
+            /** Long Km */
+            long_km?: number | null;
+            /** Mode */
+            mode?: ("normal" | "light" | "restart") | null;
+            /** Projected */
+            projected?: number | null;
+            /** Projected Km */
+            projected_km?: number | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Target */
+            target?: number | null;
+            target_why?: components["schemas"]["SuggestionWeekReason"] | null;
+        };
+        /** SuggestionWeekReason */
+        SuggestionWeekReason: {
+            /** Best Recent */
+            best_recent?: number | null;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "light_signals" | "light_full_weeks" | "usual" | "gradual_return";
+            /** Raised */
+            raised?: number | null;
+            /** Signals */
+            signals?: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[] | null;
+            /** Usual */
+            usual?: number | null;
+        };
         /**
          * SummaryPeriod
          * @description The periods an activity summary covers.
@@ -12561,6 +13829,33 @@ export interface components {
          * @enum {string}
          */
         SummaryPeriod: "week" | "month" | "year" | "lifetime";
+        /** SustainedPace */
+        SustainedPace: {
+            /** Hr */
+            hr: number;
+            /** Pace */
+            pace: number;
+            /** Pace High */
+            pace_high: number;
+            /** Pace Low */
+            pace_low: number;
+        };
+        /** SustainedPoint */
+        SustainedPoint: {
+            /** 30 */
+            30: number;
+            /** 60 */
+            60: number;
+            /** 60 High */
+            "60_high": number;
+            /** 60 Low */
+            "60_low": number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+        };
         /**
          * SyncPage
          * @description A slice of the changes since a cursor, oldest first.
@@ -12783,6 +14078,34 @@ export interface components {
              * @constant
              */
             token_type: "bearer";
+        };
+        /** TrainingStatus */
+        TrainingStatus: {
+            /** Activities */
+            activities?: components["schemas"]["ActivitySummary"][] | null;
+            /** Activities Pending */
+            activities_pending: number;
+            /** Activities Total */
+            activities_total: number;
+            /** Analysing */
+            analysing: boolean;
+            athlete?: components["schemas"]["Athlete"] | null;
+            balance?: components["schemas"]["Balance"] | null;
+            /** Engine Version */
+            engine_version: number;
+            fitness?: components["schemas"]["Fitness"] | null;
+            /** Generated At */
+            generated_at: string;
+            intensity?: components["schemas"]["Intensity"] | null;
+            load?: components["schemas"]["Load"] | null;
+            pause?: components["schemas"]["Pause"] | null;
+            predictions?: components["schemas"]["Predictions"] | null;
+            quality?: components["schemas"]["Quality"] | null;
+            /** Races */
+            races?: components["schemas"]["ActivitySummary"][] | null;
+            recovery?: components["schemas"]["Recovery"] | null;
+            status: components["schemas"]["StatusLabel"];
+            suggestion?: components["schemas"]["Suggestion"] | null;
         };
         /**
          * TypeBreakdownItem
@@ -35397,6 +36720,989 @@ export interface operations {
             };
             /** @description The caller is signed in but not allowed, for example a scope is missing. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_training_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingStatus"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    search_activities: {
+        parameters: {
+            query: {
+                search: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivitySummary"][];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_training_status_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_effort_flag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EffortFlag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffortFlagResult"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_lap_labels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LapLabels"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_race_flag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaceFlag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RaceFlagResult"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_fatigue_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FatigueRating"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FatigueRating"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pause"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    end_pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pause_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

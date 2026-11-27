@@ -252,9 +252,14 @@ export interface SuggestedSession {
   main: boolean
   reps: number
   rep_seconds: number
+  /** On a hill, the jog back down. */
   recovery_seconds: number | null
   pace_slow: number | null
   pace_fast: number | null
+  warmup_seconds: number
+  cooldown_seconds: number
+  /** Warm-up, repetitions with their recoveries and cool-down. */
+  seconds: number
 }
 
 export interface SuggestedDay {
@@ -265,11 +270,24 @@ export interface SuggestedDay {
   optional: boolean
   session: SuggestedSession | null
   distance_km: number | null
+  /** Estimated at the athlete's easy pace; null during a pause. */
+  km: number | null
   reasons: SuggestionReason[]
+}
+
+export interface SuggestionDoneDay {
+  day: string
+  load: number
+  minutes: number
+  km: number
+  /** Whether the day counts as a session. */
+  hard: boolean
 }
 
 export interface SuggestionWeek {
   start: string
+  /** Each day of the week before today. */
+  done_days: SuggestionDoneDay[]
   target?: number | null
   target_why?: {
     code: 'light_signals' | 'light_full_weeks' | 'usual' | 'gradual_return'
@@ -282,6 +300,7 @@ export interface SuggestionWeek {
   block_week?: number | null
   done?: number | null
   projected?: number | null
+  projected_km?: number | null
   long_km?: number | null
   mode?: 'normal' | 'light' | 'restart' | null
 }

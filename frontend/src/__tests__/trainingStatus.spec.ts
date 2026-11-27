@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue?raw'
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
 
-import type { DataFlag, StatusLabel } from '@/features/trainingStatus/types'
+import type {
+  DataFlag,
+  StatusLabel,
+  SuggestedDay,
+  SuggestedSession,
+  Suggestion,
+} from '@/features/trainingStatus/types'
 
 import { flagLabels } from '@/features/trainingStatus/utils/flags'
 import {
@@ -13,6 +19,7 @@ import {
   formatSeconds,
 } from '@/features/trainingStatus/utils/format'
 
+import { sessionPhases, weekDays, weekTotals } from '@/features/trainingStatus/utils/suggestion'
 import { reasonParams, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 function status(fields: Partial<StatusLabel>): StatusLabel {
@@ -124,5 +131,112 @@ describe('training status screens hold no rule of their own', () => {
       '0.8',
       '7',
     ])
+  })
+})
+
+const VO2MAX: SuggestedSession = {
+  type: 'vo2max',
+  main: true,
+  reps: 6,
+  rep_seconds: 90,
+  recovery_seconds: 90,
+  pace_slow: 214,
+  pace_fast: 205,
+  warmup_seconds: 1110,
+  cooldown_seconds: 600,
+  seconds: 2700,
+}
+
+function planned(day: string, fields: Partial<SuggestedDay> = {}): SuggestedDay {
+  return {
+    day,
+    kind: 'easy',
+    minutes: 30,
+    load: 40,
+    optional: false,
+    session: null,
+    distance_km: null,
+    km: 5.4,
+    reasons: [],
+    ...fields,
+  }
+}
+
+describe('the day and the week as the engine sent them', () => {
+  it('lays a session out as warm-up, repetitions with the recoveries between them, cool-down', () => {
+    const phases = sessionPhases(VO2MAX)
+    expect(phases.map((p) => p.kind)).toEqual([
+      'warmup',
+      ...Array.from({ length: 5 }, () => ['work', 'recovery']).flat(),
+      'work',
+      'cooldown',
+    ])
+    expect(phases.reduce((sum, p) => sum + p.seconds, 0)).toBe(VO2MAX.seconds)
+  })
+
+  it('puts the days already behind before the days ahead, Monday to Sunday', () => {
+    const suggestion = {
+      day: '2026-11-27',
+      week: {
+        start: '2026-11-23',
+        done_days: ['23', '24', '25', '26'].map((d) => ({
+          day: `2026-11-${d}`,
+          load: 50,
+          minutes: 40,
+          km: 8,
+          hard: d === '24',
+        })),
+      },
+      days: [
+        planned('2026-11-27', { kind: 'quality', session: VO2MAX }),
+        planned('2026-11-28'),
+        planned('2026-11-29'),
+      ],
+    } as Suggestion
+    const week = weekDays(suggestion)
+    expect(week.map((d) => d.day.slice(-2))).toEqual(['23', '24', '25', '26', '27', '28', '29'])
+    expect(week.map((d) => d.today)).toEqual([false, false, false, false, true, false, false])
+    expect(week[1]!.done?.hard).toBe(true)
+    expect(week[4]!.plan?.session).toBe(VO2MAX)
+    expect(week[4]!.done).toBeUndefined()
+  })
+
+  it('counts a run already recorded today as done, beside what was suggested', () => {
+    const suggestion = {
+      day: '2026-11-27',
+      week: { start: '2026-11-23', done_days: [] },
+      days: [planned('2026-11-27', { kind: 'quality', session: VO2MAX })],
+      done_today: { load: 120, minutes: 47, km: 9.4, hard: true },
+    } as unknown as Suggestion
+    const [today] = weekDays(suggestion)
+    expect(today!.done).toEqual({ day: '2026-11-27', load: 120, minutes: 47, km: 9.4, hard: true })
+    expect(today!.plan?.session).toBe(VO2MAX)
+  })
+
+  it('puts a run recorded today in place of its suggestion in the totals of the week', () => {
+    const suggestion = {
+      day: '2026-11-25',
+      week: {
+        start: '2026-11-23',
+        done: 100,
+        projected: 300,
+        projected_km: 40,
+        done_days: [
+          { day: '2026-11-23', load: 60, minutes: 40, km: 8, hard: false },
+          { day: '2026-11-24', load: 40, minutes: 30, km: 6, hard: false },
+        ],
+      },
+      days: [
+        planned('2026-11-25', { load: 50, km: 9 }),
+        planned('2026-11-26', { load: 150, km: 17 }),
+      ],
+      done_today: { load: 70, minutes: 60, km: 11, hard: false },
+    } as unknown as Suggestion
+    expect(weekTotals(suggestion)).toEqual({
+      doneKm: 25,
+      doneLoad: 170,
+      projectedKm: 42,
+      projectedLoad: 320,
+    })
   })
 })
