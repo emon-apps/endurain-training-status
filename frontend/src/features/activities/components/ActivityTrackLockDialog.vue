@@ -36,8 +36,12 @@ const MAX_LAP_M = 500
 const tracks = useTracksNearQuery(() => props.activity.id, open)
 const choice = ref<string>(NEW_TRACK)
 const lane = ref(1)
+// What is typed, and what the preview is worked out from: the latter follows once a field is left, not on
+// every key, since each preview lays the whole run again.
 const name = ref('')
 const lapM = ref('400')
+const chosenName = ref('')
+const chosenLapM = ref('400')
 
 // A known track nearby is proposed first, with the lane run there last.
 watch(
@@ -52,7 +56,7 @@ watch(
   { immediate: true },
 )
 
-const lapValue = computed(() => Number(lapM.value.replace(',', '.')))
+const lapValue = computed(() => Number(chosenLapM.value.replace(',', '.')))
 const lapValid = computed(
   () =>
     Number.isFinite(lapValue.value) && lapValue.value >= MIN_LAP_M && lapValue.value <= MAX_LAP_M,
@@ -61,7 +65,7 @@ const input = computed<TrackLockInput | null>(() => {
   if (choice.value !== NEW_TRACK) {
     return { track_id: choice.value, lane: lane.value }
   }
-  const trimmed = name.value.trim()
+  const trimmed = chosenName.value.trim()
   return trimmed && lapValid.value
     ? { new_track: { name: trimmed, lap_m: lapValue.value }, lane: lane.value }
     : null
@@ -122,7 +126,13 @@ async function submit(): Promise<void> {
       <template v-if="choice === NEW_TRACK">
         <FormField :label="t('activities.track.name')" required>
           <template #default="{ fieldId }">
-            <Input :id="fieldId" v-model="name" maxlength="100" autocomplete="off" />
+            <Input
+              :id="fieldId"
+              v-model="name"
+              maxlength="100"
+              autocomplete="off"
+              @change="chosenName = name"
+            />
           </template>
         </FormField>
         <FormField
@@ -133,10 +143,11 @@ async function submit(): Promise<void> {
           <template #default="{ fieldId, describedBy, invalid }">
             <Input
               :id="fieldId"
-              v-model.lazy="lapM"
+              v-model="lapM"
               inputmode="decimal"
               :aria-describedby="describedBy"
               :aria-invalid="invalid"
+              @change="chosenLapM = lapM"
             />
           </template>
         </FormField>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LockOpen } from '@lucide/vue'
 
 import type { Activity } from '@/features/activities/types'
 import type { TrackLock } from '@/features/activities/services/activityTrack'
@@ -51,7 +52,8 @@ async function unlock(): Promise<void> {
       <h2 class="text-card-heading">
         {{ t('activities.track.lockedOn', { name: lock.track.name, lane: lock.lane }) }}
       </h2>
-      <Button variant="ghost" size="sm" @click="confirming = true">
+      <Button variant="outline" size="sm" @click="confirming = true">
+        <LockOpen class="size-4" aria-hidden="true" />
         {{ t('activities.track.remove') }}
       </Button>
     </div>

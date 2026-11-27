@@ -332,7 +332,7 @@
     "locked": "Activity locked on the track.",
     "lockError": "The activity could not be locked.",
     "lockedOn": "{name} track · lane {lane}",
-    "remove": "Remove",
+    "remove": "Remove the lock",
     "show": "Show",
     "showGps": "GPS",
     "showTrack": "Track",

@@ -332,7 +332,7 @@
     "locked": "Activité verrouillée sur la piste.",
     "lockError": "L'activité n'a pas pu être verrouillée.",
     "lockedOn": "Piste {name} · couloir {lane}",
-    "remove": "Retirer",
+    "remove": "Retirer le verrou",
     "show": "Afficher",
     "showGps": "GPS",
     "showTrack": "Piste",
