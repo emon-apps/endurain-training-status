@@ -36,6 +36,8 @@ _RETIRED_DATA_MIGRATIONS = {1, 2, 3, 4, 5, 6, 8, 9, 10}
 _UNPREFIXED_SUBSTRATE_TABLES = ("event_log", "event_outbox", "processing_jobs")
 #: The tables the chain empties by design: their record ids name rows whose ids change (revisions 11, 13 and 14), and
 #: the sessions and everything that proves one (revision 15, decision C).
+# Created by the chain after the last seed, so they start empty.
+_TABLES_CREATED_AFTER_THE_SEED = {"training_status_pauses"}
 _TABLES_EMPTIED_BY_THE_CHAIN = {
     "health_record_deletions",
     "gear_deletions",
@@ -220,6 +222,7 @@ def test_a_seeded_v0_20_install_upgrades_to_head_keeping_every_row(upgrade_db):
         **before,
         "migrations": before["migrations"] - 9 + 2,
         **dict.fromkeys(_TABLES_EMPTIED_BY_THE_CHAIN, 0),
+        **dict.fromkeys(_TABLES_CREATED_AFTER_THE_SEED, 0),
     }
     assert set(_migrations_state(upgrade_db)) == {7, 11, 12, 13, 14}
     assert _scalar(upgrade_db, "SELECT to_regclass('cadence_spm_migration_rows')") is None

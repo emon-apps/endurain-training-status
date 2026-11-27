@@ -894,6 +894,8 @@ class StatusComputation:
         week, usual = self.week_load(daily, i)
         resumed = week > (usual or 0.0)
         very_low = all(self.week_ratio(daily, j) < LOAD_VERY_LOW for j in range(i - VERY_LOW_DAYS + 1, i + 1))
+        # Days off the athlete declared are the reason of a low load, not a loss of form.
+        after_pause = any(day - timedelta(days=k) in self.paused for k in range(1, VERY_LOW_DAYS + 1))
 
         level_change = None
         progress = False
@@ -911,7 +913,7 @@ class StatusComputation:
             code, reasons = "possible_illness", ["resting_hr_acute"]
         elif day in self.paused:
             code, reasons = "paused", ["pause_declared"]
-        elif idle_days >= IDLE_DAYS or very_low:
+        elif (idle_days >= IDLE_DAYS or very_low) and not after_pause:
             code, reasons = "detraining", ["load_very_low"]
         elif had_break and (resumed or long_change > 0):
             code, reasons = "returning", ["after_break"]

@@ -135,6 +135,17 @@ def test_a_declared_pause_is_not_a_loss_of_form():
     assert label["code"] == "paused"
 
 
+@pytest.mark.parametrize("back", [1, 2, 4])
+def test_the_mornings_after_a_declared_pause_are_a_return_not_a_loss_of_form(back):
+    """Twenty days of pause, then running again every day since `back` days."""
+    runs = [a for a in steady_history(every=1) if (TODAY - a.day).days > 20 + back or (TODAY - a.day).days < back]
+    pause = frozenset(TODAY - timedelta(days=back + i) for i in range(20))
+    comp = status.StatusComputation(runs, nights(), HR_MAX, "male", TODAY, paused=pause)
+    comp.compute_loads()
+    label, _ = label_of(comp)
+    assert label["code"] in ("returning", "recovery"), label
+
+
 def test_a_very_light_fortnight_is_a_loss_of_form_but_a_very_light_week_is_not():
     def history(light_days):
         runs = steady_history(every=1)
