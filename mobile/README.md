@@ -51,15 +51,15 @@ This:
 
 1. builds the image `endurain-android-build:1` from `docker/Dockerfile` if it
    does not exist yet (about 2 GB, downloaded once);
-2. takes `web/dist` as it is if it exists, and builds the web app otherwise
-   (`npm ci` when `web/node_modules` is missing, then `npm run build`);
-3. runs `npm ci` at the root when needed and `npx cap sync android`;
-4. runs `./gradlew assembleRelease`;
-5. aligns the APK and signs it (APK signature schemes v2 and v3);
-6. leaves the result in `dist/endurain-<version>.apk` and prints its SHA-256.
+2. runs `scripts/apk.sh release` in that image: the web app is built
+   (`npm ci` when `web/node_modules` is missing, then `npm run build`), then
+   `npm ci` at the root when needed and `npx cap sync android`, then
+   `./gradlew assembleRelease`, and the APK is aligned and signed (APK signature
+   schemes v2 and v3);
+3. leaves the result in `dist/endurain-<version>.apk` and prints its SHA-256.
 
-`./build-apk.sh --rebuild-web` runs the web build again before packaging;
-`--skip-web` never touches `web/`. The script never deletes an existing
+`scripts/apk.sh debug` builds the debug APK the same way, for the test benches.
+The script never deletes an existing
 `node_modules`: see the note at the top of the Build section of
 `web/README.md` (the web dependencies were assembled without the npm registry
 on 2026-11-26, and how to put them back).
@@ -120,7 +120,7 @@ lines to `emulator-out/`. It needs `/dev/kvm`.
   servers are allowed (`usesCleartextTraffic`, mixed content allowed in the
   WebView) because people self-host on LAN addresses. Certificate authorities
   installed by the user on the phone are trusted, for servers behind a private CA.
-- **Permissions.** `INTERNET`, `ACCESS_NETWORK_STATE`, and `VIBRATE` (pulled
+- **Permissions.** The app requests three: `INTERNET`, `ACCESS_NETWORK_STATE`, and `VIBRATE` (pulled
   in by the haptics plugin; it needs no user consent). No location, no
   notifications, no storage permission.
 - **Backups.** Android backup and device-to-device transfer are disabled for
