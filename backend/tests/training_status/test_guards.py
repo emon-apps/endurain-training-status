@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from modules.training_status.engine import analysis
+from modules.training_status import analysis
 
 ENGINE = Path(analysis.__file__).parent
 
@@ -27,6 +27,22 @@ PARTS = {
     ),
     "load.py": ("SHORT_GAP_S", "fill_short_gaps"),
 }
+# The calculation: neither tables nor calls to other modules. They share the module's folder with files the
+# origin rule does not judge, so a new calculation file is added here.
+CALCULATION = (
+    "analysis.py",
+    "efforts.py",
+    "hrspeed.py",
+    "laps.py",
+    "load.py",
+    "predict.py",
+    "quality.py",
+    "signal.py",
+    "status.py",
+    "suggest.py",
+    "terrain.py",
+    "track.py",
+)
 # Recorded with the version. When the test fails: either the change does not alter what is stored (then
 # record the new fingerprint), or it does (then raise ENGINE_VERSION as well, which re-analyses every activity).
 RECORDED = (7, "23c86f8e721f50d6")
@@ -118,7 +134,7 @@ def constants_without_origin(source: str) -> list[str]:
     return missing
 
 
-@pytest.mark.parametrize("file", sorted(p.name for p in ENGINE.glob("*.py") if p.name != "__init__.py"))
+@pytest.mark.parametrize("file", sorted(CALCULATION))
 def test_every_constant_says_where_it_comes_from(file):
     assert constants_without_origin((ENGINE / file).read_text()) == []
 

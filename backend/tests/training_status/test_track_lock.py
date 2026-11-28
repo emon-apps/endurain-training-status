@@ -8,7 +8,7 @@ import pytest
 
 from modules.activities.activity_track import contracts, geometry
 from modules.training_status import service
-from modules.training_status.engine.track import Track
+from modules.training_status.track import Track
 from tests.activities.activity_track.synthetic import STANDARD, session
 
 START = datetime(2026, 10, 9, 10, 0, tzinfo=UTC)

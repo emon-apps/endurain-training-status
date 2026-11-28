@@ -8,8 +8,7 @@ from itertools import pairwise
 
 import pytest
 
-from modules.training_status import service
-from modules.training_status.engine import predict
+from modules.training_status import predict, service
 
 from . import frozen, histories
 from .helpers import activity

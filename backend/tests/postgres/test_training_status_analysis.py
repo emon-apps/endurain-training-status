@@ -26,7 +26,7 @@ import modules.activities.activity_streams.models as stream_models
 import modules.training_status.models as ts_models
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
-from modules.training_status.engine import analysis, track
+from modules.training_status import analysis, track
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
 

@@ -6,7 +6,7 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
-from modules.training_status.engine import efforts, load, predict, quality, status
+from modules.training_status import efforts, load, predict, quality, status
 
 from .helpers import TODAY, activity, computation, steady_history, track
 

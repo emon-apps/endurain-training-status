@@ -5,8 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from modules.training_status import service
-from modules.training_status.engine import status
+from modules.training_status import service, status
 
 from . import histories
 from .histories import END, HOUR_SPEED, RACE_SECONDS

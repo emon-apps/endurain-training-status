@@ -30,7 +30,7 @@ import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
-from modules.training_status.engine import analysis, laps, suggest
+from modules.training_status import analysis, laps, suggest
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
 

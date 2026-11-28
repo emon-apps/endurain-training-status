@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from modules.training_status.engine import suggest
-from modules.training_status.engine.suggest import Day, View
+from modules.training_status import suggest
+from modules.training_status.suggest import Day, View
 
 MONDAY = date(2026, 11, 30)
 EASY = {0: 35.0, 2: 45.0, 3: 30.0}  # weekday: minutes

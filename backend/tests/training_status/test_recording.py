@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 import numpy as np
 import pytest
 
-from modules.training_status.engine import analysis, quality, terrain
-from modules.training_status.engine import track as track_model
+from modules.training_status import analysis, quality, terrain
+from modules.training_status import track as track_model
 
 from .helpers import track
 from .test_robustness import all_finite

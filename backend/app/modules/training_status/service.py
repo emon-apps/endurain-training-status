@@ -25,7 +25,7 @@ import modules.activities.activity_track.integration_service as activity_track_i
 import modules.training_status.crud as ts_crud
 import modules.training_status.schema as ts_schema
 from core.database import SessionLocal
-from modules.training_status.engine import analysis, efforts, laps, load, predict, status, suggest, track
+from modules.training_status import analysis, efforts, laps, load, predict, status, suggest, track
 
 # Endurain activity type to (sport, sub sport)
 logger = core_logger.get_logger(__name__)

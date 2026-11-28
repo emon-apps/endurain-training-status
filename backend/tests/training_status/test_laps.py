@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from modules.training_status.engine import laps
+from modules.training_status import laps
 
 from .helpers import track
 

@@ -25,7 +25,7 @@ import modules.health.health_sleep.models as sleep_models
 import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.users.users.models as users_models
-from modules.training_status.engine import suggest
+from modules.training_status import suggest
 
 
 def _read(row: ts_models.TrainingStatusPause) -> ts_schema.Pause:

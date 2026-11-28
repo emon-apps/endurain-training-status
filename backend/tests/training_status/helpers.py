@@ -4,8 +4,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 
-from modules.training_status.engine import status
-from modules.training_status.engine.track import Track
+from modules.training_status import status
+from modules.training_status.track import Track
 
 TODAY = date(2026, 6, 1)
 HR_MAX = 190.0

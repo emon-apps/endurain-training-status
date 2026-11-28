@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from modules.training_status.engine import analysis, predict
+from modules.training_status import analysis, predict
 
 from .helpers import TODAY, activity, computation, steady_history, track
 

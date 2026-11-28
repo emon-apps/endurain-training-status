@@ -8,7 +8,7 @@ import pytest
 import core.exceptions as core_exceptions
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
-from modules.training_status.engine import suggest
+from modules.training_status import suggest
 from tests._helpers.db import ensure_user
 
 _USER = uuid.UUID(int=8)
