@@ -4,13 +4,11 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, Security, status
-from sqlalchemy import select
 
 import core.dependencies as core_dependencies
 import core.etag as core_etag
 import core.rate_limit as core_rate_limit
 import modules.auth.dependencies as auth_dependencies
-import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
 
@@ -46,24 +44,9 @@ def set_fatigue_rating(
     payload: ts_schema.FatigueRating,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict[str, Any]:
+) -> ts_schema.FatigueRating:
     """Rate how tired the athlete felt on a day, or clear the rating with null."""
-    row = db.execute(
-        select(ts_models.TrainingStatusFatigue).where(
-            ts_models.TrainingStatusFatigue.user_id == token_user_id,
-            ts_models.TrainingStatusFatigue.date == payload.date,
-        )
-    ).scalar_one_or_none()
-    if payload.rating is None:
-        if row is not None:
-            db.delete(row)
-    elif row is None:
-        db.add(ts_models.TrainingStatusFatigue(user_id=token_user_id, date=payload.date, rating=payload.rating))
-    else:
-        row.rating = payload.rating
-    db.commit()
-    ts_service.invalidate(token_user_id)
-    return {"date": payload.date.isoformat(), "rating": payload.rating}
+    return ts_service.set_fatigue_rating(token_user_id, payload, db)
 
 
 @router.post(
@@ -181,18 +164,9 @@ def set_settings(
     payload: ts_schema.Settings,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict[str, Any]:
+) -> ts_schema.Settings:
     """Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy."""
-    row = db.execute(
-        select(ts_models.TrainingStatusSettings).where(ts_models.TrainingStatusSettings.user_id == token_user_id)
-    ).scalar_one_or_none()
-    if row is None:
-        row = ts_models.TrainingStatusSettings(user_id=token_user_id)
-        db.add(row)
-    row.easy_hr = payload.easy_hr
-    db.commit()
-    ts_service.invalidate(token_user_id)
-    return {"easy_hr": payload.easy_hr}
+    return ts_service.set_settings(token_user_id, payload, db)
 
 
 @router.put(
@@ -206,20 +180,9 @@ def set_race_flag(
     payload: ts_schema.RaceFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict[str, Any]:
+) -> ts_schema.RaceFlagResult:
     """Mark a run as a race or not, or let the engine decide with null."""
-    row = db.execute(
-        select(ts_models.TrainingStatusActivity).where(
-            ts_models.TrainingStatusActivity.user_id == token_user_id,
-            ts_models.TrainingStatusActivity.activity_id == activity_id,
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity analysis not found")
-    row.is_race = payload.is_race
-    db.commit()
-    ts_service.invalidate(token_user_id)
-    return {"activity_id": activity_id, "is_race": payload.is_race}
+    return ts_service.set_race_flag(token_user_id, activity_id, payload, db)
 
 
 @router.put(
@@ -233,20 +196,9 @@ def set_effort_flag(
     payload: ts_schema.EffortFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> dict[str, Any]:
+) -> ts_schema.EffortFlagResult:
     """Keep a run out of the efforts that set the level, or take it back in."""
-    row = db.execute(
-        select(ts_models.TrainingStatusActivity).where(
-            ts_models.TrainingStatusActivity.user_id == token_user_id,
-            ts_models.TrainingStatusActivity.activity_id == activity_id,
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity analysis not found")
-    row.ignore_effort = payload.ignored
-    db.commit()
-    ts_service.invalidate(token_user_id)
-    return {"activity_id": activity_id, "ignored": payload.ignored}
+    return ts_service.set_effort_flag(token_user_id, activity_id, payload, db)
 
 
 @router.get(

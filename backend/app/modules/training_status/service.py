@@ -8,27 +8,22 @@ import zlib
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import fitdecode
 import numpy as np
-from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 import core.config as core_config
 import core.etag as core_etag
 import core.exceptions as core_exceptions
 import core.logger as core_logger
-import modules.activities.activity.models as activity_models
-import modules.activities.activity_laps.models as lap_models
 import modules.activities.activity_streams.constants as stream_constants
-import modules.activities.activity_streams.models as stream_models
 import modules.activities.activity_track.contracts as activity_track_contracts
 import modules.activities.activity_track.integration_service as activity_track_integration
-import modules.health.health_sleep.models as sleep_models
 import modules.training_status.crud as ts_crud
-import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
-import modules.users.users.models as users_models
 from core.database import SessionLocal
 from modules.training_status.engine import analysis, efforts, laps, load, predict, status, suggest, track
 
@@ -70,6 +65,17 @@ STREAM_CHANNELS = {
 }
 BATCH = 25
 MAX_ATTEMPTS = 3
+# What the data of one activity or one user can raise; anything else is a fault of the code or the platform.
+DATA_ERRORS: tuple[type[Exception], ...] = (
+    fitdecode.FitError,
+    OSError,
+    ValueError,
+    TypeError,
+    ArithmeticError,
+    LookupError,
+)
+# The database refusing the row of one activity, which the savepoint keeps from losing the batch.
+ACTIVITY_ERRORS: tuple[type[Exception], ...] = (*DATA_ERRORS, IntegrityError, DataError)
 # Share of activities still to analyse above which a status would rest on too partial a history.
 MAX_PENDING_SHARE = 0.05
 RECENT_NIGHTS = 35
@@ -91,7 +97,7 @@ _context: dict[uuid.UUID, dict[str, Any]] = {}
 _building: dict[uuid.UUID, threading.Lock] = {}
 
 
-def hr_max_for(user: users_models.Users) -> tuple[float, str]:
+def hr_max_for(user: ts_crud.Athlete) -> tuple[float, str]:
     """Return the maximum heart rate of a user and where it comes from.
 
     Args:
@@ -125,7 +131,7 @@ def fit_index() -> dict[uuid.UUID, str]:
     return index
 
 
-def load_track(activity: activity_models.Activity, files: dict[uuid.UUID, str], db: Session) -> track.Track | None:
+def load_track(activity: ts_crud.StoredActivity, files: dict[uuid.UUID, str], db: Session) -> track.Track | None:
     """Load the recording of an activity, from its original file or else from its stored streams.
 
     A part run on an athletics track is laid on its lane.
@@ -147,12 +153,9 @@ def load_track(activity: activity_models.Activity, files: dict[uuid.UUID, str], 
         end = activity.end_time.astimezone(UTC) if activity.end_time else None
         loaded = track.read_fit(path, start, end, multi_only=True)
     else:
-        rows = db.execute(
-            select(stream_models.ActivityStreams).where(stream_models.ActivityStreams.activity_id == activity.id)
-        ).scalars()
         origin = activity.start_time.replace(tzinfo=None)
         streams: dict[str, dict[float, float]] = {}
-        for row in rows:
+        for row in ts_crud.get_streams(activity.id, db):
             for key in STREAM_CHANNELS.get(row.stream_type, ()):
                 channel = "speed" if key == "vel" else key
                 values = streams.setdefault(channel, {})
@@ -195,7 +198,7 @@ def lay_track_part(loaded: track.Track, correction: activity_track_contracts.Tra
     loaded.lon[part] = laid.lon
 
 
-def local_day(activity: activity_models.Activity) -> date:
+def local_day(activity: ts_crud.StoredActivity) -> date:
     """Return the day an activity started on, in its own time zone, or in UTC when that is unknown.
 
     Args:
@@ -206,12 +209,14 @@ def local_day(activity: activity_models.Activity) -> date:
     """
     try:
         zone = ZoneInfo(activity.timezone) if activity.timezone else UTC
-    except Exception:
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        # Nothing checks the name when an activity is written. A path is a ValueError; a name longer than the file
+        # system allows (250 multi-byte characters fit the column) is an OSError.
         zone = UTC
     return activity.start_time.astimezone(zone).date()
 
 
-def empty_analysis(activity: activity_models.Activity) -> analysis.ActivityAnalysis:
+def empty_analysis(activity: ts_crud.StoredActivity) -> analysis.ActivityAnalysis:
     """Activity without any recording (manual entry): keep its duration so it can still receive a typical load."""
     sport, sub_sport = SPORTS.get(activity.activity_type, ("other", "generic"))
     seconds = float(activity.total_timer_time or 0)
@@ -258,30 +263,13 @@ def pending_ids(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
     Returns:
         The activity ids, newest first.
     """
-    row = ts_models.TrainingStatusActivity
     # A failed analysis is tried again on a later day, a few times at most.
     midnight = datetime.combine(date.today(), datetime.min.time()).astimezone()
-    retry = and_(row.failed_attempts > 0, row.failed_attempts < MAX_ATTEMPTS, row.analysed_at < midnight)
     # an activity locked on a track, or unlocked, since it was analysed is read again
     locks = activity_track_integration.get_lock_ids(user_id, db)
-    analysed_locks = db.execute(
-        select(row.activity_id, row.track_lock_id).where(
-            row.user_id == user_id, or_(row.track_lock_id.is_not(None), row.activity_id.in_(list(locks)))
-        )
-    )
-    relocked = [activity_id for activity_id, lock_id in analysed_locks if locks.get(activity_id) != lock_id]
-    done = select(row.activity_id).where(
-        row.user_id == user_id,
-        row.engine_version == analysis.ENGINE_VERSION,
-        not_(retry),
-        row.activity_id.not_in(relocked),
-    )
-    query = (
-        select(activity_models.Activity.id)
-        .where(activity_models.Activity.user_id == user_id, activity_models.Activity.id.not_in(done))
-        .order_by(activity_models.Activity.start_time.desc())
-    )
-    return list(db.execute(query).scalars())
+    analysed_locks = ts_crud.get_analysed_lock_ids(user_id, locks, db)
+    relocked = [activity_id for activity_id, lock_id in analysed_locks.items() if locks.get(activity_id) != lock_id]
+    return ts_crud.get_pending_activity_ids(user_id, analysis.ENGINE_VERSION, MAX_ATTEMPTS, midnight, relocked, db)
 
 
 def analyse_pending(user_id: uuid.UUID) -> None:
@@ -292,7 +280,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
         _running.add(user_id)
     try:
         with SessionLocal() as db:
-            user = db.get(users_models.Users, user_id)
+            user = ts_crud.get_athlete(user_id, db)
             if user is None:
                 return
             hr_max, _ = hr_max_for(user)
@@ -300,7 +288,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
             ids = pending_ids(user_id, db)
             locks = activity_track_integration.get_lock_ids(user_id, db)
             for position, activity_id in enumerate(ids):
-                activity = db.get(activity_models.Activity, activity_id)
+                activity = ts_crud.get_activity(activity_id, db)
                 if activity is None:
                     continue
                 try:
@@ -309,24 +297,29 @@ def analyse_pending(user_id: uuid.UUID) -> None:
                     # Written inside the try, so that one activity the database refuses does not lose the batch.
                     with db.begin_nested():
                         store_analysis(activity, result, db, track_lock_id=locks.get(activity_id))
-                        db.flush()
-                except Exception as err:
+                except ACTIVITY_ERRORS as err:
                     logger.warning("Training status: activity %s not analysed: %s", activity_id, err, exc_info=err)
                     store_analysis(
                         activity, empty_analysis(activity), db, failed=True, track_lock_id=locks.get(activity_id)
                     )
+                except Exception:
+                    # Counted before it is raised: uncounted, an activity failing in an unforeseen way would stop,
+                    # every minute and for ever, the analysis of every activity after it.
+                    store_analysis(
+                        activity, empty_analysis(activity), db, failed=True, track_lock_id=locks.get(activity_id)
+                    )
+                    db.commit()
+                    raise
                 if position % BATCH == BATCH - 1:
                     db.commit()
             db.commit()
-    except Exception as err:
-        logger.error("Error in training status analysis: %s", err, exc_info=err)
     finally:
         with _lock:
             _running.discard(user_id)
 
 
 def store_analysis(
-    activity: activity_models.Activity,
+    activity: ts_crud.StoredActivity,
     result: analysis.ActivityAnalysis,
     db: Session,
     failed: bool = False,
@@ -341,42 +334,37 @@ def store_analysis(
         failed: Whether the analysis failed, which counts one more attempt.
         track_lock_id: Track lock the analysis read, if any.
     """
-    row = db.execute(
-        select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity.id)
-    ).scalar_one_or_none()
-    if row is None:
-        row = ts_models.TrainingStatusActivity(activity_id=activity.id, user_id=activity.user_id)
-        db.add(row)
-    row.engine_version = analysis.ENGINE_VERSION
-    row.analysed_at = datetime.now(UTC)
-    row.failed_attempts = (row.failed_attempts or 0) + 1 if failed else 0
-    row.track_lock_id = track_lock_id
-    row.day = local_day(activity)
-    row.sport = result.sport
-    row.sub_sport = result.sub_sport
-    row.hr_source = result.hr_source
-    row.minutes = result.minutes
-    row.moving_seconds = result.moving_seconds
-    row.distance = result.distance
-    row.ascent = result.ascent
-    row.hr_score = result.hr_score
-    row.speed_score = result.speed_score
-    row.gap_factor = result.gap_factor
-    row.details = finite(
-        {
-            "stopped_share": result.stopped_share,
-            "hr_seconds": result.hr_seconds,
-            "gap_seconds": result.gap_seconds,
-            "fast_seconds": result.fast_seconds,
-            "efforts": result.efforts,
-            "effort_hr": result.effort_hr,
-            "blocks": result.blocks,
-            "hr_flags": result.hr_flags,
-            "speed_flags": result.speed_flags,
-            "sharp_turns": result.sharp_turns,
-            "temperature": result.temperature,
-        }
+    details = {
+        "stopped_share": result.stopped_share,
+        "hr_seconds": result.hr_seconds,
+        "gap_seconds": result.gap_seconds,
+        "fast_seconds": result.fast_seconds,
+        "efforts": result.efforts,
+        "effort_hr": result.effort_hr,
+        "blocks": result.blocks,
+        "hr_flags": result.hr_flags,
+        "speed_flags": result.speed_flags,
+        "sharp_turns": result.sharp_turns,
+        "temperature": result.temperature,
+    }
+    values = ts_crud.AnalysisValues(
+        engine_version=analysis.ENGINE_VERSION,
+        analysed_at=datetime.now(UTC),
+        track_lock_id=track_lock_id,
+        day=local_day(activity),
+        sport=result.sport,
+        sub_sport=result.sub_sport,
+        hr_source=result.hr_source,
+        minutes=result.minutes,
+        moving_seconds=result.moving_seconds,
+        distance=result.distance,
+        ascent=result.ascent,
+        hr_score=result.hr_score,
+        speed_score=result.speed_score,
+        gap_factor=result.gap_factor,
+        details=finite(details),
     )
+    ts_crud.save_analysis(activity.id, activity.user_id, values, failed, db)
 
 
 def int_keys[V](mapping: dict[str, V] | None) -> dict[int, V]:
@@ -401,28 +389,17 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
     Returns:
         The activities, and one health day per night or rating.
     """
-    rows = db.execute(
-        select(
-            ts_models.TrainingStatusActivity,
-            activity_models.Activity.name,
-            activity_models.Activity.start_time,
-            activity_models.Activity.workout_rpe,
-        )
-        .join(activity_models.Activity, activity_models.Activity.id == ts_models.TrainingStatusActivity.activity_id)
-        .where(
-            ts_models.TrainingStatusActivity.user_id == user_id,
-            ts_models.TrainingStatusActivity.engine_version == analysis.ENGINE_VERSION,
-        )
-    ).all()
+    analysed = ts_crud.get_analysed_activities(user_id, analysis.ENGINE_VERSION, db)
     files = fit_index()
     items = []
-    for row, name, start, rpe in rows:
+    for activity in analysed:
+        row, rpe = activity.analysis, activity.workout_rpe
         details = row.details or {}
         items.append(
             status.Activity(
                 activity_id=row.activity_id,
                 day=row.day,
-                name=name or "",
+                name=activity.name or "",
                 sport=row.sport,
                 sub_sport=row.sub_sport or "generic",
                 hr_source=row.hr_source,
@@ -445,23 +422,19 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
                 is_race=row.is_race,
                 ignored=row.ignore_effort,
                 source=files.get(row.activity_id),
-                start=start,
+                start=activity.start_time,
                 rpe=rpe / 10 if rpe is not None else None,
             )
         )
     health: dict[date, status.HealthDay] = {}
-    for night in db.execute(
-        select(sleep_models.HealthSleep).where(sleep_models.HealthSleep.user_id == user_id)
-    ).scalars():
+    for night in ts_crud.get_nights(user_id, db):
         health[night.date] = status.HealthDay(
             day=night.date,
             resting_hr=float(night.resting_heart_rate) if night.resting_heart_rate else None,
             hrv=float(night.avg_overnight_hrv) if night.avg_overnight_hrv else None,
             sleep_seconds=float(night.total_sleep_seconds) if night.total_sleep_seconds else None,
         )
-    for rating in db.execute(
-        select(ts_models.TrainingStatusFatigue).where(ts_models.TrainingStatusFatigue.user_id == user_id)
-    ).scalars():
+    for rating in ts_crud.get_fatigue_ratings(user_id, db):
         health.setdefault(rating.date, status.HealthDay(day=rating.date)).fatigue = rating.rating
     return items, list(health.values())
 
@@ -499,11 +472,9 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     Returns:
         The status, as ``TrainingStatus`` describes it.
     """
-    user = db.get_one(users_models.Users, user_id)
+    user = ts_crud.require_athlete(user_id, db)
     hr_max, hr_max_source = hr_max_for(user)
-    total = db.scalar(
-        select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
-    )
+    total = ts_crud.count_activities(user_id, db)
     pending = len(pending_ids(user_id, db))
     activities, health = load_inputs(user_id, db)
     out: dict[str, Any] = {
@@ -534,9 +505,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         return out
 
     sex = "female" if str(user.gender) in ("female", "2") else "male"
-    easy_hr = db.scalar(
-        select(ts_models.TrainingStatusSettings.easy_hr).where(ts_models.TrainingStatusSettings.user_id == user_id)
-    )
+    easy_hr = ts_crud.get_easy_hr(user_id, db)
     today = date.today()
     pauses = ts_crud.get_pauses(user_id, db)
     run_days = {a.day for a in activities if a.sport == "running" and a.minutes >= suggest.RUN_MINUTES}
@@ -595,6 +564,7 @@ def start_pause(user_id: uuid.UUID, db: Session) -> ts_schema.Pause:
     pause = ts_crud.create_pause(user_id, date.today(), db)
     db.commit()
     invalidate(user_id)
+    logger.info("Pause started", extra=core_logger.context(user_id=user_id, pause_id=pause.id))
     return pause
 
 
@@ -619,6 +589,7 @@ def end_pause(user_id: uuid.UUID, pause_id: uuid.UUID, db: Session) -> None:
     ts_crud.end_pause(user_id, pause_id, min([date.today(), *runs]) - timedelta(days=1), db)
     db.commit()
     invalidate(user_id)
+    logger.info("Pause ended", extra=core_logger.context(user_id=user_id, pause_id=pause_id))
 
 
 def read_session_days(user_id: uuid.UUID, db: Session) -> ts_schema.SessionDaysRead:
@@ -702,6 +673,92 @@ def cancel_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> None:
     db.commit()
     invalidate(user_id)
     logger.debug("Session move cancelled", extra=core_logger.context(user_id=user_id))
+
+
+def set_fatigue_rating(user_id: uuid.UUID, rating: ts_schema.FatigueRating, db: Session) -> ts_schema.FatigueRating:
+    """Rate how tired the athlete felt on a day, or clear the day's rating.
+
+    Args:
+        user_id: The athlete.
+        rating: The day and its rating; a null rating clears it.
+        db: Database session.
+
+    Returns:
+        The rating as saved.
+    """
+    saved = ts_crud.save_fatigue_rating(user_id, rating, db)
+    db.commit()
+    invalidate(user_id)
+    logger.info("Fatigue rating saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def set_settings(user_id: uuid.UUID, settings: ts_schema.Settings, db: Session) -> ts_schema.Settings:
+    """Save what the athlete tells the module about themselves.
+
+    Args:
+        user_id: The athlete.
+        settings: The settings.
+        db: Database session.
+
+    Returns:
+        The settings as saved.
+    """
+    saved = ts_crud.save_settings(user_id, settings, db)
+    db.commit()
+    invalidate(user_id)
+    logger.info("Training status settings saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def set_race_flag(
+    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.RaceFlag, db: Session
+) -> ts_schema.RaceFlagResult:
+    """Mark a run as a race or not, or let the engine decide.
+
+    Args:
+        user_id: The runner.
+        activity_id: The run.
+        flag: The race flag.
+        db: Database session.
+
+    Returns:
+        The flag as saved.
+
+    Raises:
+        NotFoundError: The user has no analysis of that run.
+    """
+    if not ts_crud.update_race_flag(user_id, activity_id, flag.is_race, db):
+        raise core_exceptions.NotFoundError("Activity analysis not found")
+    db.commit()
+    invalidate(user_id)
+    logger.info("Race flag saved", extra=core_logger.context(user_id=user_id, activity_id=activity_id))
+    return ts_schema.RaceFlagResult(activity_id=activity_id, is_race=flag.is_race)
+
+
+def set_effort_flag(
+    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.EffortFlag, db: Session
+) -> ts_schema.EffortFlagResult:
+    """Keep a run out of the efforts that set the level, or take it back in.
+
+    Args:
+        user_id: The runner.
+        activity_id: The run.
+        flag: The effort flag.
+        db: Database session.
+
+    Returns:
+        The flag as saved.
+
+    Raises:
+        NotFoundError: The user has no analysis of that run.
+    """
+    if not ts_crud.update_effort_flag(user_id, activity_id, flag.ignored, db):
+        raise core_exceptions.NotFoundError("Activity analysis not found")
+    db.commit()
+    invalidate(user_id)
+    logger.info("Effort flag saved", extra=core_logger.context(user_id=user_id, activity_id=activity_id))
+    return ts_schema.EffortFlagResult(activity_id=activity_id, ignored=flag.ignored)
 
 
 def compute_status(
@@ -1094,13 +1151,13 @@ def compute_status(
 def refresh_all() -> None:
     """Analyse new activities and prepare the status of every user, so the page is ready when opened."""
     with SessionLocal() as db:
-        user_ids = list(db.execute(select(activity_models.Activity.user_id).distinct()).scalars())
+        user_ids = ts_crud.get_user_ids_with_activities(db)
     for user_id in user_ids:
-        analyse_pending(user_id)
         try:
+            analyse_pending(user_id)
             with SessionLocal() as db:
                 get_status(user_id, db)
-        except Exception as err:
+        except DATA_ERRORS as err:
             logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
 
 
@@ -1114,47 +1171,24 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     Returns:
         The status, as ``TrainingStatus`` describes it.
     """
-    analysed = db.execute(
-        select(func.count(), func.max(ts_models.TrainingStatusActivity.analysed_at)).where(
-            ts_models.TrainingStatusActivity.user_id == user_id
-        )
-    ).one()
-    nights = db.scalar(
-        select(func.count()).select_from(sleep_models.HealthSleep).where(sleep_models.HealthSleep.user_id == user_id)
-    )
+    analysed = ts_crud.get_analysis_stamp(user_id, db)
+    nights = ts_crud.count_nights(user_id, db)
     # Garmin corrects a night after creating it, so the recent values are part of the key, not only the count.
-    recent = db.execute(
-        select(
-            sleep_models.HealthSleep.date,
-            sleep_models.HealthSleep.total_sleep_seconds,
-            sleep_models.HealthSleep.resting_heart_rate,
-            sleep_models.HealthSleep.avg_overnight_hrv,
-        )
-        .where(sleep_models.HealthSleep.user_id == user_id)
-        .order_by(sleep_models.HealthSleep.date.desc())
-        .limit(RECENT_NIGHTS)
-    ).all()
-    sleep_key = (nights, zlib.crc32(repr([tuple(night) for night in recent]).encode()))
-    ratings = db.scalar(
-        select(func.count())
-        .select_from(ts_models.TrainingStatusFatigue)
-        .where(ts_models.TrainingStatusFatigue.user_id == user_id)
-    )
-    races = db.scalar(
-        select(func.count())
-        .select_from(ts_models.TrainingStatusActivity)
-        .where(
-            ts_models.TrainingStatusActivity.user_id == user_id, ts_models.TrainingStatusActivity.is_race.is_not(None)
-        )
-    )
-    user = db.get_one(users_models.Users, user_id)
+    recent = [
+        (night.date, night.total_sleep_seconds, night.resting_heart_rate, night.avg_overnight_hrv)
+        for night in ts_crud.get_recent_nights(user_id, RECENT_NIGHTS, db)
+    ]
+    sleep_key = (nights, zlib.crc32(repr(recent).encode()))
+    ratings = ts_crud.count_fatigue_ratings(user_id, db)
+    races = ts_crud.count_race_flags(user_id, db)
+    user = ts_crud.require_athlete(user_id, db)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
     plan = (
         ts_crud.get_session_days(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
     )
-    key = (tuple(analysed), sleep_key, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
+    key = (analysed, sleep_key, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:
         building = _building.setdefault(user_id, threading.Lock())
     # The page and the scheduler may ask at the same time: build once, the other waits for it.
@@ -1194,7 +1228,7 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
     """What one activity contributed, with each stretch run faster than the 30-minute speed."""
     get_status(user_id, db)
     summary = _summaries.get(user_id, {}).get(activity_id)
-    activity = db.get(activity_models.Activity, activity_id)
+    activity = ts_crud.get_activity(activity_id, db)
     if summary is None or activity is None or activity.user_id != user_id:
         return None
     context = _context[user_id]
@@ -1211,7 +1245,7 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
 
 
 def lap_flat_speeds(
-    activity: activity_models.Activity, rows: Sequence[lap_models.ActivityLaps], db: Session
+    activity: ts_crud.StoredActivity, rows: Sequence[ts_crud.StoredLap], db: Session
 ) -> dict[str, float | None]:
     """Return the flat-equivalent speed of each lap of an activity; a lap on a laid track part uses its distance.
 
@@ -1255,28 +1289,15 @@ def track_overlaps(
 def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:
     """For a run the watch did not split into steps: the laps run fast for the level of that day."""
     get_status(user_id, db)
-    activity = db.get(activity_models.Activity, activity_id)
-    row = db.execute(
-        select(ts_models.TrainingStatusActivity).where(
-            ts_models.TrainingStatusActivity.user_id == user_id,
-            ts_models.TrainingStatusActivity.activity_id == activity_id,
-        )
-    ).scalar_one_or_none()
+    activity = ts_crud.get_activity(activity_id, db)
+    row = ts_crud.get_analysis(user_id, activity_id, db)
     if activity is None or row is None or activity.user_id != user_id:
         return None
     out: dict[str, Any] = {"fast_pace": None, "laps": []}
     level = _context.get(user_id, {}).get("levels", {}).get(row.day.toordinal())
     if row.sport != "running" or level is None:
         return out
-    rows = (
-        db.execute(
-            select(lap_models.ActivityLaps)
-            .where(lap_models.ActivityLaps.activity_id == activity_id)
-            .order_by(lap_models.ActivityLaps.start_time)
-        )
-        .scalars()
-        .all()
-    )
+    rows = ts_crud.get_laps(activity_id, db)
     if not rows or any(lap.intensity for lap in rows):
         return out
     details = row.details or {}
@@ -1284,8 +1305,9 @@ def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[
     if any(str(lap.id) not in speeds for lap in rows):
         # Needs the whole recording, so it is worked out on first view and kept.
         speeds = finite(lap_flat_speeds(activity, rows, db))
-        row.details = {**details, "lap_speeds": speeds}
+        ts_crud.save_lap_speeds(user_id, activity_id, speeds, db)
         db.commit()
+        logger.debug("Lap speeds saved", extra=core_logger.context(user_id=user_id, activity_id=activity_id))
     hour_speed = float(np.exp(level))
     out["fast_pace"] = 1000.0 / (laps.FAST_SHARE * hour_speed)
     for lap in rows:

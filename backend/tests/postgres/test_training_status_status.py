@@ -1,0 +1,617 @@
+"""The status of a user against real PostgreSQL: what it reads, when the cached one is served, and the activity pages.
+
+``compute_status`` is replaced by a recorder, so that each read of the status is checked by what it hands over:
+the profile, the analysed activities, the nights, the fatigue ratings, the settings and the plan. Each input of
+the cache key has a case where changing it alone, without dropping the cache, builds the status again.
+"""
+
+import logging
+import math
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import select, update
+from sqlalchemy.exc import NoResultFound
+from sqlalchemy.orm import Session
+
+import modules.activities.activity.contracts as activity_contracts
+import modules.activities.activity.crud as activity_crud
+import modules.activities.activity_laps.models as lap_models
+import modules.activities.activity_streams.constants as stream_constants
+import modules.activities.activity_streams.models as stream_models
+import modules.health.health_sleep.models as sleep_models
+import modules.training_status.crud as ts_crud
+import modules.training_status.models as ts_models
+import modules.training_status.schema as ts_schema
+import modules.training_status.service as ts_service
+import modules.users.users.models as users_models
+from modules.training_status.engine import analysis, laps, suggest
+from tests._helpers.db import ensure_user
+from tests.activities.activity_track.synthetic import STANDARD, session
+
+_USER = uuid.UUID(int=41)
+_OTHER = uuid.UUID(int=42)
+_ABSENT = uuid.UUID(int=43)
+_NIGHTS = ts_service.RECENT_NIGHTS + 5
+_HOUR_SPEED = 4.0
+# below the speed of the recorded track part, so that part is a fast bout
+_CRITICAL_SPEED = 3.0
+_TIMED_SHARE = 0.8
+_PRIVACY_FLAGS = (
+    "hide_start_time",
+    "hide_location",
+    "hide_map",
+    "hide_hr",
+    "hide_power",
+    "hide_cadence",
+    "hide_elevation",
+    "hide_speed",
+    "hide_pace",
+    "hide_laps",
+    "hide_workout_sets_steps",
+    "hide_gear",
+)
+
+
+class _Recorder:
+    """Stands for ``compute_status``: keeps what it is handed and answers a fixed body."""
+
+    def __init__(self) -> None:
+        self.calls: list[SimpleNamespace] = []
+
+    def __call__(
+        self,
+        activities,
+        health,
+        hr_max,
+        hr_max_source,
+        sex,
+        today,
+        easy_hr=None,
+        history_step=7,
+        paused=frozenset(),
+        preferred=None,
+        moves=None,
+    ):
+        self.calls.append(
+            SimpleNamespace(
+                activities=activities,
+                health=health,
+                hr_max=hr_max,
+                hr_max_source=hr_max_source,
+                sex=sex,
+                today=today,
+                easy_hr=easy_hr,
+                paused=paused,
+                preferred=preferred,
+                moves=moves,
+            )
+        )
+        summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}
+        context = {
+            "critical_speed": _CRITICAL_SPEED,
+            "hr_max": hr_max,
+            "levels": {a.day.toordinal(): math.log(_HOUR_SPEED) for a in activities},
+        }
+        return {"status": {"code": "maintaining"}, "suggestion": {}}, summaries, context
+
+
+@pytest.fixture(autouse=True)
+def recorder():
+    recording = _Recorder()
+    with patch.object(ts_service, "compute_status", recording), patch.object(ts_service, "fit_index", lambda: {}):
+        yield recording
+    for state in (ts_service._cache, ts_service._summaries, ts_service._context, ts_service._building):
+        state.clear()
+    ts_service._running.clear()
+
+
+def _day(days_ago: int) -> date:
+    return date.today() - timedelta(days=days_ago)
+
+
+def _activity(factory, user_id: uuid.UUID, days_ago: int, name: str, rpe: int | None = None) -> uuid.UUID:
+    day = _day(days_ago)
+    start = datetime(day.year, day.month, day.day, 8, tzinfo=UTC)
+    with factory() as db:
+        activity = activity_crud.create_activity(
+            activity_contracts.ActivityCore(
+                user_id=user_id,
+                name=name,
+                distance=8000,
+                activity_type=1,
+                start_time=start.isoformat(),
+                end_time=(start + timedelta(minutes=40)).isoformat(),
+                timezone="UTC",
+                total_elapsed_time=2400.0,
+                total_timer_time=2400.0,
+                workout_rpe=rpe,
+                visibility=0,
+                **{flag: False for flag in _PRIVACY_FLAGS},
+            ),
+            db,
+        )
+        db.commit()
+        assert activity.id is not None
+        return activity.id
+
+
+def _analysis(
+    factory,
+    user_id: uuid.UUID,
+    activity_id: uuid.UUID,
+    days_ago: int,
+    *,
+    is_race: bool | None = None,
+    ignore_effort: bool = False,
+    engine_version: int = analysis.ENGINE_VERSION,
+) -> None:
+    with factory() as db:
+        db.add(
+            ts_models.TrainingStatusActivity(
+                activity_id=activity_id,
+                user_id=user_id,
+                engine_version=engine_version,
+                analysed_at=datetime.now(UTC) - timedelta(hours=1),
+                day=_day(days_ago),
+                sport="running",
+                sub_sport="trail",
+                hr_source="optical",
+                minutes=41.5,
+                moving_seconds=2350,
+                distance=8100.0,
+                ascent=12.0,
+                hr_score=0.91,
+                speed_score=0.87,
+                gap_factor=1.03,
+                is_race=is_race,
+                ignore_effort=ignore_effort,
+                details={"stopped_share": 0.25, "hr_flags": {"dropout": 30}},
+            )
+        )
+        db.commit()
+
+
+def _night(days_ago: int) -> tuple[int, int, int]:
+    """Sleep seconds, resting heart rate and HRV of the night a number of days ago."""
+    return 26000 + 10 * days_ago, 45 + days_ago % 4, 55 + days_ago % 6
+
+
+@pytest.fixture
+def scene(pg_factory) -> SimpleNamespace:
+    """An athlete with three analysed runs, nights, fatigue ratings, settings, a pause and a plan; and a neighbour."""
+    ensure_user(pg_factory, _USER)
+    ensure_user(pg_factory, _OTHER)
+    with pg_factory() as db:
+        user = db.get_one(users_models.Users, _USER)
+        user.max_heart_rate, user.birthdate, user.gender = 181, date(1985, 3, 2), "female"
+        db.commit()
+    tempo = _activity(pg_factory, _USER, 5, "Tempo", rpe=70)
+    race = _activity(pg_factory, _USER, 12, "10 km race")
+    easy = _activity(pg_factory, _USER, 20, "Easy", rpe=30)
+    theirs = _activity(pg_factory, _OTHER, 5, "Their run", rpe=90)
+    _analysis(pg_factory, _USER, tempo, 5)
+    _analysis(pg_factory, _USER, race, 12, is_race=True)
+    _analysis(pg_factory, _USER, easy, 20, ignore_effort=True)
+    _analysis(pg_factory, _OTHER, theirs, 5)
+    with pg_factory() as db:
+        # first, so that a read without the user filter would find the neighbour's
+        db.add(ts_models.TrainingStatusSettings(user_id=_OTHER, easy_hr=120))
+        db.commit()
+    with pg_factory() as db:
+        for days_ago in range(_NIGHTS):
+            seconds, resting, hrv = _night(days_ago)
+            if days_ago == 3:
+                # a night the watch measured nothing of
+                seconds, resting, hrv = 0, 0, None
+            db.add(
+                sleep_models.HealthSleep(
+                    user_id=_USER,
+                    date=_day(days_ago),
+                    total_sleep_seconds=seconds,
+                    resting_heart_rate=resting,
+                    avg_overnight_hrv=hrv,
+                )
+            )
+        db.add(sleep_models.HealthSleep(user_id=_OTHER, date=_day(0), resting_heart_rate=70, avg_overnight_hrv=20))
+        db.add(ts_models.TrainingStatusFatigue(user_id=_USER, date=_day(1), rating=2))
+        db.add(ts_models.TrainingStatusFatigue(user_id=_USER, date=_day(60), rating=4))
+        db.add(ts_models.TrainingStatusFatigue(user_id=_OTHER, date=_day(1), rating=5))
+        db.add(ts_models.TrainingStatusSettings(user_id=_USER, easy_hr=150))
+        db.commit()
+    with pg_factory() as db:
+        pause = ts_crud.create_pause(_USER, _day(2), db)
+        ts_crud.save_session_days(_USER, ts_schema.SessionDays(vo2max=2, hills=4), '"0"', db)
+        move = ts_crud.replace_move(_USER, suggest.monday(date.today()), "long", date.today(), db)
+        db.commit()
+    return SimpleNamespace(tempo=tempo, race=race, easy=easy, theirs=theirs, pause=pause, move=move)
+
+
+def _build(pg_factory, user_id: uuid.UUID = _USER) -> dict[str, Any]:
+    with pg_factory() as db:
+        return ts_service.build_status(user_id, db)
+
+
+def _status(pg_factory) -> dict[str, Any]:
+    with pg_factory() as db:
+        return ts_service.get_status(_USER, db)
+
+
+def test_the_status_reads_the_athlete_profile_and_settings(pg_factory, scene, recorder):
+    out = _build(pg_factory)
+
+    (call,) = recorder.calls
+    assert (call.hr_max, call.hr_max_source, call.sex, call.easy_hr) == (181.0, "profile", "female", 150)
+    assert out["activities_total"] == 3
+    assert out["activities_pending"] == 0
+
+
+@pytest.mark.parametrize(("stored", "sex"), [("male", "male"), ("unspecified", "male")])
+def test_any_other_gender_reads_as_male(pg_factory, scene, recorder, stored, sex):
+    with pg_factory() as db:
+        db.get_one(users_models.Users, _USER).gender = stored
+        db.commit()
+    _build(pg_factory)
+    assert recorder.calls[0].sex == sex
+
+
+def test_without_a_profile_value_the_heart_rate_comes_from_the_age(pg_factory, scene, recorder):
+    with pg_factory() as db:
+        db.get_one(users_models.Users, _USER).max_heart_rate = None
+        db.commit()
+    _build(pg_factory)
+    expected, _ = ts_service.hr_max_for(SimpleNamespace(max_heart_rate=None, birthdate=date(1985, 3, 2)))
+    assert (recorder.calls[0].hr_max, recorder.calls[0].hr_max_source) == (expected, "age")
+
+
+def test_the_status_reads_each_analysed_activity_of_the_athlete(pg_factory, scene, recorder):
+    _build(pg_factory)
+
+    read = {
+        a.activity_id: (a.name, a.day, a.start, a.rpe, a.is_race, a.ignored, a.stopped_share, a.hr_flags, a.ascent)
+        for a in recorder.calls[0].activities
+    }
+    start = {days: datetime.combine(_day(days), datetime.min.time(), UTC).replace(hour=8) for days in (5, 12, 20)}
+    common = (0.25, {"dropout": 30}, 12.0)
+    assert read == {
+        scene.tempo: ("Tempo", _day(5), start[5], 7.0, None, False, *common),
+        scene.race: ("10 km race", _day(12), start[12], None, True, False, *common),
+        scene.easy: ("Easy", _day(20), start[20], 3.0, None, True, *common),
+    }
+    tempo = next(a for a in recorder.calls[0].activities if a.activity_id == scene.tempo)
+    assert (
+        tempo.sport,
+        tempo.sub_sport,
+        tempo.hr_source,
+        tempo.minutes,
+        tempo.moving_seconds,
+        tempo.distance,
+        tempo.hr_score,
+        tempo.speed_score,
+        tempo.gap_factor,
+    ) == ("running", "trail", "optical", 41.5, 2350, 8100.0, 0.91, 0.87, 1.03)
+
+
+def test_an_analysis_by_an_older_engine_is_not_read(pg_factory, scene, recorder):
+    # enough analysed runs that one left to analyse again does not hold the status back
+    for days_ago in range(30, 47):
+        _analysis(pg_factory, _USER, _activity(pg_factory, _USER, days_ago, "Filler"), days_ago)
+    older = _activity(pg_factory, _USER, 50, "Analysed by an older engine")
+    _analysis(pg_factory, _USER, older, 50, engine_version=analysis.ENGINE_VERSION - 1)
+
+    out = _build(pg_factory)
+
+    assert out["activities_pending"] == 1
+    (call,) = recorder.calls
+    read = {a.activity_id for a in call.activities}
+    assert len(read) == 20
+    assert older not in read
+
+
+def test_the_status_reads_every_night_and_fatigue_rating_of_the_athlete(pg_factory, scene, recorder):
+    _build(pg_factory)
+
+    health = {h.day: (h.sleep_seconds, h.resting_hr, h.hrv, h.fatigue) for h in recorder.calls[0].health}
+    expected: dict[date, tuple[Any, ...]] = {}
+    for days_ago in range(_NIGHTS):
+        seconds, resting, hrv = _night(days_ago)
+        expected[_day(days_ago)] = (float(seconds), float(resting), float(hrv), None)
+    expected[_day(3)] = (None, None, None, None)
+    expected[_day(1)] = (*expected[_day(1)][:3], 2)
+    expected[_day(60)] = (None, None, None, 4)
+    assert health == expected
+
+
+def test_the_status_reads_the_pause_and_the_plan(pg_factory, scene, recorder):
+    out = _build(pg_factory)
+
+    call = recorder.calls[0]
+    assert {_day(2), _day(1), date.today()} <= call.paused
+    assert call.preferred == {"vo2max": 2, "hills": 4}
+    assert call.moves == {"long": date.today()}
+    assert out["pause"]["id"] == str(scene.pause.id)
+    assert out["suggestion"]["moves"] == [scene.move.model_dump(mode="json")]
+
+
+def test_the_status_keeps_what_the_activity_pages_need(pg_factory, scene):
+    _build(pg_factory)
+
+    assert set(ts_service._summaries[_USER]) == {scene.tempo, scene.race, scene.easy}
+    assert ts_service._context[_USER]["critical_speed"] == _CRITICAL_SPEED
+
+
+def test_the_status_of_a_missing_user_fails_as_before(pg_factory, scene):
+    with pg_factory() as db, pytest.raises(NoResultFound):
+        ts_service.build_status(_ABSENT, db)
+    with pg_factory() as db, pytest.raises(NoResultFound):
+        ts_service.get_status(_ABSENT, db)
+
+
+def test_an_unchanged_status_is_served_from_the_cache(pg_factory, scene, recorder):
+    first = _status(pg_factory)
+    assert _status(pg_factory) is first
+    assert len(recorder.calls) == 1
+
+
+def _set_user(**values: Any) -> Callable[[Session, SimpleNamespace], None]:
+    def change(db: Session, scene: SimpleNamespace) -> None:
+        db.execute(update(users_models.Users).where(users_models.Users.id == _USER).values(**values))
+
+    return change
+
+
+def _set_night(days_ago: int, **values: Any) -> Callable[[Session, SimpleNamespace], None]:
+    def change(db: Session, scene: SimpleNamespace) -> None:
+        db.execute(
+            update(sleep_models.HealthSleep)
+            .where(sleep_models.HealthSleep.user_id == _USER, sleep_models.HealthSleep.date == _day(days_ago))
+            .values(**values)
+        )
+
+    return change
+
+
+def _set_tempo(**values: Any) -> Callable[[Session, SimpleNamespace], None]:
+    def change(db: Session, scene: SimpleNamespace) -> None:
+        db.execute(
+            update(ts_models.TrainingStatusActivity)
+            .where(ts_models.TrainingStatusActivity.activity_id == scene.tempo)
+            .values(**values)
+        )
+
+    return change
+
+
+def _add(make: Callable[[], Any]) -> Callable[[Session, SimpleNamespace], None]:
+    def change(db: Session, scene: SimpleNamespace) -> None:
+        db.add(make())
+
+    return change
+
+
+# Each changes one input of the cache key, without dropping the cache.
+_CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
+    "analysed again": _set_tempo(analysed_at=datetime.now(UTC)),
+    "an older night, the recent ones unchanged": _add(
+        lambda: sleep_models.HealthSleep(user_id=_USER, date=_day(_NIGHTS + 10), resting_heart_rate=50)
+    ),
+    "a recent night's HRV corrected": _set_night(1, avg_overnight_hrv=99),
+    "a recent night's sleep corrected": _set_night(4, total_sleep_seconds=12345),
+    "a recent night's resting heart rate corrected": _set_night(6, resting_heart_rate=70),
+    "a fatigue rating": _add(lambda: ts_models.TrainingStatusFatigue(user_id=_USER, date=_day(8), rating=3)),
+    "a run marked as not a race": _set_tempo(is_race=False),
+    "the profile heart rate": _set_user(max_heart_rate=182),
+    "the birthdate": _set_user(birthdate=date(1986, 3, 2)),
+    "the gender": _set_user(gender="male"),
+    "a pause": _add(lambda: ts_models.TrainingStatusPause(user_id=_USER, first_day=_day(30), last_day=_day(28))),
+    "the preferred days": lambda db, scene: ts_crud.save_session_days(_USER, ts_schema.SessionDays(), '"1"', db),
+    "a moved session": lambda db, scene: ts_crud.replace_move(
+        _USER, suggest.monday(date.today()), "main", date.today(), db
+    ),
+}
+
+
+@pytest.mark.parametrize("change", list(_CHANGES))
+def test_a_changed_input_builds_the_cached_status_again(pg_factory, scene, change):
+    first = _status(pg_factory)
+    assert _status(pg_factory) is first
+
+    with pg_factory() as db:
+        _CHANGES[change](db, scene)
+        db.commit()
+
+    again = _status(pg_factory)
+    assert again is not first
+    assert _status(pg_factory) is again
+
+
+def test_the_neighbour_s_inputs_leave_the_cached_status_served(pg_factory, scene):
+    first = _status(pg_factory)
+    with pg_factory() as db:
+        db.add(sleep_models.HealthSleep(user_id=_OTHER, date=_day(1), resting_heart_rate=60, avg_overnight_hrv=30))
+        db.execute(
+            update(sleep_models.HealthSleep)
+            .where(sleep_models.HealthSleep.user_id == _OTHER, sleep_models.HealthSleep.date == _day(0))
+            .values(avg_overnight_hrv=21)
+        )
+        db.add(ts_models.TrainingStatusFatigue(user_id=_OTHER, date=_day(2), rating=1))
+        db.execute(
+            update(ts_models.TrainingStatusActivity)
+            .where(ts_models.TrainingStatusActivity.activity_id == scene.theirs)
+            .values(is_race=True, analysed_at=datetime.now(UTC))
+        )
+        db.commit()
+
+    assert _status(pg_factory) is first
+
+
+def test_a_new_activity_to_analyse_builds_the_cached_status_again(pg_factory, scene):
+    first = _status(pg_factory)
+    _activity(pg_factory, _USER, 0, "Not analysed yet")
+
+    assert _status(pg_factory) is not first
+
+
+def test_an_analysis_starting_builds_the_cached_status_again(pg_factory, scene):
+    first = _status(pg_factory)
+    ts_service._running.add(_USER)
+
+    again = _status(pg_factory)
+    assert again is not first
+    assert again["analysing"] is True
+
+
+def _recorded_run(pg_factory, activity_id: uuid.UUID, days_ago: int) -> list[uuid.UUID]:
+    """Streams of a walk, laps of a track at 4 m/s and a walk back, with the three laps stored out of order."""
+    day = _day(days_ago)
+    start = datetime(day.year, day.month, day.day, 8, tzinfo=UTC)
+    times, lat, lon, walk = session(STANDARD, lane=3, laps=6, speed=_HOUR_SPEED)
+    stamp = [(start + timedelta(seconds=float(t))).strftime("%Y-%m-%dT%H:%M:%S") for t in times]
+    on_track = [walk <= t < times[-1] - walk for t in times]
+    with pg_factory() as db:
+        for stream_type, points in (
+            (
+                stream_constants.STREAM_TYPE_MAP,
+                [{"lat": float(a), "lon": float(o)} for a, o in zip(lat, lon, strict=True)],
+            ),
+            (stream_constants.STREAM_TYPE_SPEED, [{"vel": _HOUR_SPEED if on else 1.0} for on in on_track]),
+            (stream_constants.STREAM_TYPE_HR, [{"hr": 160.0 if on else 110.0} for on in on_track]),
+        ):
+            db.add(
+                stream_models.ActivityStreams(
+                    activity_id=activity_id,
+                    stream_type=stream_type,
+                    stream_waypoints=[{"time": s, **p} for s, p in zip(stamp, points, strict=True)],
+                )
+            )
+        track_seconds = int(times[-1] - 2 * walk)
+        bounds = [(0, int(walk)), (int(walk), track_seconds), (int(walk) + track_seconds, int(walk))]
+        # Timed for less than it lasted, as with a paused watch: the speed is on the timed seconds.
+        rows = [
+            lap_models.ActivityLaps(
+                activity_id=activity_id,
+                start_time=start + timedelta(seconds=first),
+                total_elapsed_time=seconds,
+                total_timer_time=_TIMED_SHARE * seconds,
+                total_distance=_TIMED_SHARE * seconds * (_HOUR_SPEED if lap == 1 else 1.0),
+            )
+            for lap, (first, seconds) in enumerate(bounds)
+        ]
+        db.add_all(rows[::-1])
+        db.commit()
+        return [row.id for row in rows]
+
+
+def _stored_speeds(pg_factory, activity_id: uuid.UUID) -> dict[str, Any] | None:
+    with pg_factory() as db:
+        details = db.scalar(
+            select(ts_models.TrainingStatusActivity.details).where(
+                ts_models.TrainingStatusActivity.activity_id == activity_id
+            )
+        )
+    return (details or {}).get("lap_speeds")
+
+
+def test_lap_speeds_are_worked_out_and_kept_on_first_view(pg_factory, scene):
+    lap_ids = _recorded_run(pg_factory, scene.tempo, 5)
+    with pg_factory() as db:
+        # laps of another run, which are not this one's
+        db.add(lap_models.ActivityLaps(activity_id=scene.race, start_time=datetime.now(UTC), total_distance=400))
+        db.commit()
+    worked_out = ts_service.lap_flat_speeds
+
+    with patch.object(ts_service, "lap_flat_speeds", side_effect=worked_out) as spy:
+        with pg_factory() as db:
+            first = ts_service.lap_labels(_USER, scene.tempo, db)
+        kept = _stored_speeds(pg_factory, scene.tempo)
+        with pg_factory() as db:
+            second = ts_service.lap_labels(_USER, scene.tempo, db)
+
+    assert spy.call_count == 1
+    assert kept is not None and set(kept) == {str(lap_id) for lap_id in lap_ids}
+    assert kept[str(lap_ids[0])] == pytest.approx(1.0, rel=0.05)
+    assert kept[str(lap_ids[1])] == pytest.approx(_HOUR_SPEED, rel=0.05)
+    assert first is not None
+    assert first == second
+    assert first["fast_pace"] == pytest.approx(1000.0 / (laps.FAST_SHARE * _HOUR_SPEED))
+    assert [lap["lap_id"] for lap in first["laps"]] == lap_ids
+    assert [lap["fast"] for lap in first["laps"]] == [False, True, False]
+    assert first["laps"][1]["flat_pace"] == pytest.approx(1000.0 / kept[str(lap_ids[1])])
+    # the rest of the analysis is kept beside the speeds
+    with pg_factory() as db:
+        details = db.scalar(
+            select(ts_models.TrainingStatusActivity.details).where(
+                ts_models.TrainingStatusActivity.activity_id == scene.tempo
+            )
+        )
+    assert details["stopped_share"] == 0.25
+
+
+def test_lap_labels_of_someone_else_s_run_are_not_given(pg_factory, scene):
+    with pg_factory() as db:
+        assert ts_service.lap_labels(_USER, scene.theirs, db) is None
+        assert ts_service.lap_labels(_USER, uuid.uuid4(), db) is None
+
+
+def test_the_activity_detail_reads_the_activity_and_its_recording(pg_factory, scene):
+    _recorded_run(pg_factory, scene.tempo, 5)
+
+    with pg_factory() as db:
+        detail = ts_service.activity_detail(_USER, scene.tempo, db)
+        theirs = ts_service.activity_detail(_USER, scene.theirs, db)
+        unknown = ts_service.activity_detail(_USER, uuid.uuid4(), db)
+
+    assert detail is not None
+    assert (detail["activity_id"], detail["name"]) == (scene.tempo, "Tempo")
+    assert detail["critical_pace"] == pytest.approx(1000.0 / _CRITICAL_SPEED)
+    assert detail["bouts"], "the recording was read: its track part is run above the critical speed"
+    assert theirs is None
+    assert unknown is None
+
+
+# `request_id` is set on every record by the log filter, not by the caller.
+_RECORD_ATTRS = {*vars(logging.makeLogRecord({})), "message", "asctime", "request_id"}
+
+
+def _logged(caplog) -> list[tuple[int, str, dict[str, str]]]:
+    """Level, message template and structured fields of each record of the service."""
+    return [
+        (record.levelno, record.msg, {k: str(v) for k, v in vars(record).items() if k not in _RECORD_ATTRS})
+        for record in caplog.records
+        if record.name == ts_service.logger.name
+    ]
+
+
+def test_a_pause_started_and_ended_is_committed_and_logged_by_its_id_alone(pg_factory, caplog):
+    ensure_user(pg_factory, _USER)
+    with caplog.at_level(logging.DEBUG, logger=ts_service.logger.name):
+        with pg_factory() as db:
+            pause = ts_service.start_pause(_USER, db)
+        with pg_factory() as db:
+            assert [p.id for p in ts_crud.get_pauses(_USER, db)] == [pause.id]
+        with pg_factory() as db:
+            ts_service.end_pause(_USER, pause.id, db)
+        with pg_factory() as db:
+            assert ts_crud.get_pauses(_USER, db) == []
+
+    ids = {"user_id": str(_USER), "pause_id": str(pause.id)}
+    assert [(level, fields) for level, _, fields in _logged(caplog)] == [(logging.INFO, ids), (logging.INFO, ids)]
+    assert all("%" not in message for _, message, _ in _logged(caplog))
+
+
+def test_lap_speeds_kept_on_first_view_are_logged_by_ids_alone(pg_factory, scene, caplog):
+    _recorded_run(pg_factory, scene.tempo, 5)
+    with caplog.at_level(logging.DEBUG, logger=ts_service.logger.name):
+        with pg_factory() as db:
+            ts_service.lap_labels(_USER, scene.tempo, db)
+        with pg_factory() as db:
+            ts_service.lap_labels(_USER, scene.tempo, db)
+
+    ((level, message, fields),) = _logged(caplog)
+    assert (level, fields) == (logging.DEBUG, {"user_id": str(_USER), "activity_id": str(scene.tempo)})
+    assert "%" not in message
