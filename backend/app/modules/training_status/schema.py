@@ -875,6 +875,8 @@ class Quality(BaseModel):
 
 
 SuggestionSignal = Literal["hrv_below", "resting_hr_elevated", "sleep_below_usual", "possible_illness", "unusual_night"]
+GoalKind = Literal["5k", "10k", "half", "marathon", "trail"]
+GoalPhase = Literal["general", "lead", "specific", "taper", "race", "recovery", "after"]
 
 
 class SuggestionReason(BaseModel):
@@ -890,6 +892,8 @@ class SuggestionReason(BaseModel):
         recent_km: Recent long runs the long run starts from, in kilometres.
         cap_km: Longest the long run may be, in kilometres.
         share: Share of the past weeks that had a run on that weekday.
+        kind: Kind of the race aimed at, on its day.
+        phase: Phase of the race goal a session belongs to.
     """
 
     code: Literal[
@@ -919,6 +923,11 @@ class SuggestionReason(BaseModel):
         "rating_less_work",
         "rating_longer",
         "rating_shorter",
+        "after_race",
+        "race",
+        "goal_main",
+        "goal_upkeep",
+        "taper_rest",
     ]
     signals: list[SuggestionSignal] | None = None
     day: datetime_date | None = None
@@ -928,6 +937,8 @@ class SuggestionReason(BaseModel):
     recent_km: float | None = None
     cap_km: float | None = None
     share: float | None = None
+    kind: GoalKind | None = None
+    phase: GoalPhase | None = None
 
 
 class SuggestedSession(BaseModel):
@@ -946,7 +957,7 @@ class SuggestedSession(BaseModel):
         seconds: Warm-up, repetitions with their recoveries and cool-down.
     """
 
-    type: Literal["threshold", "vo2max", "hills"]
+    type: Literal["threshold", "vo2max", "hills", "pace_5k", "pace_10k", "pace_half", "pace_marathon", "uphill_long"]
     main: bool = Field(description="The session of the block, as opposed to the upkeep of the other quality")
     reps: int
     rep_seconds: int
@@ -969,14 +980,14 @@ class SuggestedDay(BaseModel):
         load: Expected load.
         optional: Rest would do as well; not counted in the week.
         session: The quality session; null on other days.
-        distance_km: Distance of a long run; null on other days.
+        distance_km: Distance of a long run or of the race; null on other days.
         km: Estimated at the athlete's easy pace; null during a pause.
         reasons: Why the day is what it is.
     """
 
     day: datetime_date
     is_done: bool = Field(description="A run was recorded on this day, which can only be today")
-    kind: Literal["rest", "easy", "quality", "long", "pause"]
+    kind: Literal["rest", "easy", "quality", "long", "pause", "race"]
     minutes: int
     load: int
     optional: bool = Field(description="Rest would do as well; not counted in the week")
@@ -995,13 +1006,17 @@ class SuggestionWeekReason(BaseModel):
         usual: Usual weekly load.
         raised: Share by which the usual load is raised.
         best_recent: Highest load of the last two weeks.
+        share: Mean share of the usual load over the taper days of the week.
+        was: What the week would have aimed at without the taper.
     """
 
-    code: Literal["light_signals", "light_full_weeks", "usual", "gradual_return"]
+    code: Literal["light_signals", "light_full_weeks", "usual", "gradual_return", "taper"]
     signals: list[SuggestionSignal] | None = None
     usual: float | None = None
     raised: float | None = None
     best_recent: float | None = None
+    share: float | None = None
+    was: Literal["light_signals", "usual"] | None = None
 
 
 class SuggestionDoneDay(BaseModel):
@@ -1084,6 +1099,37 @@ class SuggestionPaces(BaseModel):
     easy: float = Field(description="Median of the easy runs of the last eight weeks")
 
 
+class SuggestionGoal(BaseModel):
+    """The race aimed at and where the week stands on the way to it.
+
+    Attributes:
+        kind: Kind of race.
+        day: Day of the race.
+        days_left: Days from today to the race; negative once it is past.
+        phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
+            weeks, the taper, the race week, the easy days after it, or the weeks the cycle is back.
+        expected_seconds: Time predicted today for this distance, brought forward by the progression gain
+            expected before the taper, in seconds; null for a trail and once the race is past.
+        low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
+        high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+    """
+
+    kind: GoalKind
+    day: datetime_date
+    days_left: int = Field(description="Days from today to the race; negative once it is past")
+    phase: GoalPhase
+    expected_seconds: float | None = Field(
+        description="Time predicted today for this distance, brought forward by the progression gain expected "
+        "before the taper, in seconds; null for a trail and once the race is past"
+    )
+    low_seconds: float | None = Field(
+        description="Faster end of its range, in seconds; null for a trail and once the race is past"
+    )
+    high_seconds: float | None = Field(
+        description="Slower end of its range, in seconds; null for a trail and once the race is past"
+    )
+
+
 SessionRole = Literal["main", "upkeep", "long"]
 
 
@@ -1157,6 +1203,7 @@ class Suggestion(BaseModel):
         done_today: What was recorded today; null when nothing.
         paces: Target paces.
         moves: Sessions moved this week, at most one per role.
+        goal: The race aimed at; absent without one.
     """
 
     day: datetime_date
@@ -1167,6 +1214,7 @@ class Suggestion(BaseModel):
     done_today: SuggestionDone | None
     paces: SuggestionPaces
     moves: list[Move] = Field(default_factory=list, description="Sessions moved this week, at most one per role")
+    goal: SuggestionGoal | None = Field(default=None, description="The race aimed at; absent without one")
 
 
 class Pause(BaseModel):

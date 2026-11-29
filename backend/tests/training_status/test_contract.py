@@ -8,7 +8,7 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from modules.training_status import analysis, load, schema, service, status
+from modules.training_status import analysis, load, schema, service, status, suggest
 
 from . import frozen, histories
 from .helpers import track
@@ -144,6 +144,42 @@ def test_real_history(day):
         saved("contract_real.json", out)
         for summary in summaries.values():
             sent(schema.ActivitySummary, summary)
+
+
+@pytest.mark.parametrize(
+    ("kind", "days_ahead", "phase"),
+    [
+        ("10k", 6, "race"),
+        ("half", 10, "taper"),
+        ("marathon", 45, "specific"),
+        ("trail", 55, "specific"),
+        ("half", -2, "recovery"),
+        ("5k", 120, "general"),
+    ],
+)
+def test_a_race_goal(kind, days_ahead, phase):
+    day = histories.END
+    metres = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0, "trail": 25000.0}[kind]
+    goal = suggest.Goal(day + timedelta(days=days_ahead), metres, kind, 1200.0 if kind == "trail" else 0.0)
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    race = {} if kind == "trail" or days_ahead < 0 else out["predictions"]["races"][kind]
+    assert out["suggestion"]["goal"] == {
+        "kind": kind,
+        "day": goal.day.isoformat(),
+        "days_left": days_ahead,
+        "phase": phase,
+        "expected_seconds": race.get("seconds"),
+        "low_seconds": race.get("low"),
+        "high_seconds": race.get("high"),
+    }
+    if phase == "race":
+        assert [d["kind"] for d in out["suggestion"]["days"]][-1] == "race"
+
+
+def test_without_a_goal_the_suggestion_has_no_goal_field():
+    assert "goal" not in synthetic(histories.constant(race_days_ago=100))["suggestion"]
 
 
 def test_a_field_missing_from_the_schema_is_noticed():

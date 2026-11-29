@@ -14441,7 +14441,7 @@ export interface components {
          *         load: Expected load.
          *         optional: Rest would do as well; not counted in the week.
          *         session: The quality session; null on other days.
-         *         distance_km: Distance of a long run; null on other days.
+         *         distance_km: Distance of a long run or of the race; null on other days.
          *         km: Estimated at the athlete's easy pace; null during a pause.
          *         reasons: Why the day is what it is.
          */
@@ -14462,7 +14462,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "rest" | "easy" | "quality" | "long" | "pause";
+            kind: "rest" | "easy" | "quality" | "long" | "pause" | "race";
             /**
              * Km
              * @description Estimated at the athlete's easy pace; null during a pause
@@ -14530,7 +14530,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "threshold" | "vo2max" | "hills";
+            type: "threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "uphill_long";
             /** Warmup Seconds */
             warmup_seconds: number;
         };
@@ -14547,6 +14547,7 @@ export interface components {
          *         done_today: What was recorded today; null when nothing.
          *         paces: Target paces.
          *         moves: Sessions moved this week, at most one per role.
+         *         goal: The race aimed at; absent without one.
          */
         Suggestion: {
             /**
@@ -14557,6 +14558,8 @@ export interface components {
             /** Days */
             days: components["schemas"]["SuggestedDay"][];
             done_today: components["schemas"]["SuggestionDone"] | null;
+            /** @description The race aimed at; absent without one */
+            goal?: components["schemas"]["SuggestionGoal"] | null;
             /**
              * Held
              * @description Yesterday's night signals, when this morning is clear
@@ -14622,6 +14625,58 @@ export interface components {
             minutes: number;
         };
         /**
+         * SuggestionGoal
+         * @description The race aimed at and where the week stands on the way to it.
+         *
+         *     Attributes:
+         *         kind: Kind of race.
+         *         day: Day of the race.
+         *         days_left: Days from today to the race; negative once it is past.
+         *         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
+         *             weeks, the taper, the race week, the easy days after it, or the weeks the cycle is back.
+         *         expected_seconds: Time predicted today for this distance, brought forward by the progression gain
+         *             expected before the taper, in seconds; null for a trail and once the race is past.
+         *         low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
+         *         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+         */
+        SuggestionGoal: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Days Left
+             * @description Days from today to the race; negative once it is past
+             */
+            days_left: number;
+            /**
+             * Expected Seconds
+             * @description Time predicted today for this distance, brought forward by the progression gain expected before the taper, in seconds; null for a trail and once the race is past
+             */
+            expected_seconds: number | null;
+            /**
+             * High Seconds
+             * @description Slower end of its range, in seconds; null for a trail and once the race is past
+             */
+            high_seconds: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "5k" | "10k" | "half" | "marathon" | "trail";
+            /**
+             * Low Seconds
+             * @description Faster end of its range, in seconds; null for a trail and once the race is past
+             */
+            low_seconds: number | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after";
+        };
+        /**
          * SuggestionPaces
          * @description Seconds per kilometre.
          *
@@ -14658,6 +14713,8 @@ export interface components {
          *         recent_km: Recent long runs the long run starts from, in kilometres.
          *         cap_km: Longest the long run may be, in kilometres.
          *         share: Share of the past weeks that had a run on that weekday.
+         *         kind: Kind of the race aimed at, on its day.
+         *         phase: Phase of the race goal a session belongs to.
          */
         SuggestionReason: {
             /** Block */
@@ -14668,13 +14725,17 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter";
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest";
             /** Day */
             day?: string | null;
             /** Days Off */
             days_off?: number | null;
             /** Easy Days */
             easy_days?: number | null;
+            /** Kind */
+            kind?: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            /** Phase */
+            phase?: ("general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after") | null;
             /** Recent Km */
             recent_km?: number | null;
             /** Share */
@@ -14738,6 +14799,8 @@ export interface components {
          *         usual: Usual weekly load.
          *         raised: Share by which the usual load is raised.
          *         best_recent: Highest load of the last two weeks.
+         *         share: Mean share of the usual load over the taper days of the week.
+         *         was: What the week would have aimed at without the taper.
          */
         SuggestionWeekReason: {
             /** Best Recent */
@@ -14746,13 +14809,17 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "light_signals" | "light_full_weeks" | "usual" | "gradual_return";
+            code: "light_signals" | "light_full_weeks" | "usual" | "gradual_return" | "taper";
             /** Raised */
             raised?: number | null;
+            /** Share */
+            share?: number | null;
             /** Signals */
             signals?: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[] | null;
             /** Usual */
             usual?: number | null;
+            /** Was */
+            was?: ("light_signals" | "usual") | null;
         };
         /**
          * SummaryPeriod

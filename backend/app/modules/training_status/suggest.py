@@ -1,8 +1,12 @@
-"""What to run today and until Sunday, for a runner with no race in view.
+"""What to run today and until Sunday.
 
 Rules of a coach written down, not an optimum: no trial tells what the ideal week is. Each number below is
 a convention unless a source is named. They were replayed day by day on fourteen months of one athlete's
 history before being written here.
+
+A race goal, when there is one, only moves the calendar toward its date: the phase of the week, its
+sessions, its load, its long run, the race day and the easy days after it. A day kept easy for any other
+reason stays easy.
 
 Nothing asks for an entry: a session not run is taken as a day without time and is neither chased nor
 counted against the athlete.
@@ -12,12 +16,13 @@ import math
 import statistics
 import uuid
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
+from . import predict
 from .status import Activity, StatusComputation, day_order
 
 # Coaching conventions unless a line names its source; the cut-offs were set on a replay of one athlete's
@@ -105,6 +110,46 @@ RATING_SHARE = 0.10  # of an easy run, or of each repetition, per step
 RATING_REPS = 5  # from this many repetitions a step adds or takes one
 HISTORY_DAYS = RATING_DAYS + RATING_FIT_DAYS
 
+# A race goal. The phases follow the coaching conventions; no trial compares one length of specific phase
+# with another, and the doses were cut down from what very good runners do.
+SPECIFIC_WEEKS = {"5k": 6, "10k": 6, "half": 8, "marathon": 8}  # convention, before the first taper week
+TRAIL_LONG_S = 90 * 60  # judgement: a trail expected to take longer gets the eight weeks of a long race
+# Wang 2023: pooled optimum 8 to 14 days for 5 and 10 km; Thomas and Busso 2005: 19 days; a half in the middle
+# of 10 to 14 days (judgement).
+TAPER_DAYS = {"5k": 8, "10k": 8, "half": 12, "marathon": 19}
+TAPER_MEAN = 0.50  # share of the usual volume over the taper; Bosquet 2007: cut by 41 to 60 %
+TAPER_TAU_DAYS = 4.0  # Banister 1999: a fast decay, four days, did better than a slow one
+# Easy days after the race. Convention: a marathon 7 to 14, a half 2 to 4; Daniels, one easy day per 3 km of
+# a 5 or 10 km race.
+RACE_RECOVERY = {"5k": 2, "10k": 3, "half": 3, "marathon": 10}
+TRAIL_RECOVERY = 3  # convention, as for a half
+# A trail is run as the road distance of similar duration, its climb counted as ITRA's kilometre-effort: one
+# kilometre per hundred metres (definition).
+TRAIL_CLIMB_M_PER_KM = 100.0
+TRAIL_GRADE = (10.0, 30.0)  # judgement: metres of climb per kilometre from which it is rolling, then steep
+RACE_LOAD_PER_MIN = {"marathon": 2.6, "other": 3.0}  # replay: load per predicted minute of the athlete's races
+# The longest a long run of the specific phase aims at, and its share of the usual weekly distance. The guard
+# `LONG_STEP` over the longest of the month is applied after them.
+HALF_LONG_KM = 22.0  # convention: 21 km once or twice; one more so that a short GPS track still passes 21
+MARATHON_LONG_KM = 32.0  # convention: toward 30 to 32 km
+HALF_LONG_SHARE = 0.45  # judgement: a third of a 48 km week stops at 16 km and never reaches 21
+MARATHON_LONG_SHARE = 0.50  # Knopp 2024: longest run 30.9 km of a 58.6 km peak week in low-volume plans
+# Long runs at the goal length after which the long run stops growing: a half "once or twice", a marathon
+# "two or three times" (convention); without it the replay planned the full length every week once reached.
+LONG_REACHED = {"half": (21.0, 2), "marathon": (30.0, 3)}
+MARATHON_LONG_LEAD_WEEKS = 4  # judgement: five steps of a tenth from 20 km start in the last general weeks
+# The engine's floors (`EASY_SCALE`, `SESSION_MINUTES`, `LONG_MIN`) would hold a taper week near a quarter
+# under the usual. Judgement: easy runs may shrink to this share, and each run stays a run.
+TAPER_EASY_SCALE_LOW = 0.30
+TAPER_EASY_MIN_MINUTES = 20.0
+# When those minimums hold a taper week above its share, an easy run is dropped rather than kept at its minimum;
+# convention: at least this share of the usual outings is kept through a taper. A session is never dropped, and
+# a taper week never goes above the usual week, in load or in kilometres (judgement).
+TAPER_KEEP_RUNS = 0.80
+RACE_EVE_MINUTES = 30.0  # judgement: the two days before the race
+RACE_WEEK_SESSION_DAYS = (4, 3, 5)  # convention: the last hard session 3 to 5 days before, in this order
+RACE_DONE_SHARE = 0.8  # judgement: a warm-up does not mark the race day done, most of the distance does
+
 
 @dataclass(frozen=True)
 class Rated:
@@ -166,6 +211,16 @@ class Day:
         return max(1 if self.hard else 0, math.floor(max(self.high / RECOVER_HIGH, self.load / RECOVER_LOAD)))
 
 
+@dataclass(frozen=True)
+class Goal:
+    """A race aimed at: its day, distance in metres, kind (5k, 10k, half, marathon or trail), a trail's climb."""
+
+    day: date
+    distance_m: float
+    kind: str
+    ascent_m: float = 0.0
+
+
 @dataclass
 class View:
     """Everything the rules read on the morning of a day: only what was recorded before it."""
@@ -180,6 +235,9 @@ class View:
     paused: frozenset[date] = frozenset()
     preferred: dict[str, int] = field(default_factory=dict)  # session type: weekday the athlete prefers
     moves: dict[str, date] = field(default_factory=dict)  # main, upkeep or long: day it was moved to this week
+    goal: Goal | None = None
+    races: dict[str, dict[str, float]] = field(default_factory=dict)  # predicted seconds, low and high, by name
+    gamma: float = predict.GAMMA_PRIOR[0]
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -204,6 +262,206 @@ class Suggestion:
 def monday(day: date) -> date:
     """Monday of the week of a day."""
     return day - timedelta(days=day.weekday())
+
+
+class Reps(NamedTuple):
+    """Repetitions of a session: its type, how many, seconds of each and seconds between two."""
+
+    type: str
+    reps: int
+    seconds: int
+    recovery: int
+
+
+class Kept(NamedTuple):
+    """One of the engine's sessions kept in a goal week, in its upkeep or light form."""
+
+    type: str
+    form: str
+
+
+# Sessions of the specific phase, by week; the last one is kept through the taper. Doses of the coaching
+# conventions; the length of a repetition, the recoveries and the progression are judgement inside them.
+SPECIFIC_SESSIONS = {
+    # 12 to 18 minutes at 5 km pace in repetitions of 2 to 4 minutes, half of one to recover
+    "5k": [
+        Reps("pace_5k", 5, 150, 90),
+        Reps("pace_5k", 4, 180, 90),
+        Reps("pace_5k", 5, 180, 90),
+        Reps("pace_5k", 4, 240, 120),
+        Reps("pace_5k", 6, 180, 90),
+        Reps("pace_5k", 4, 240, 120),
+        Reps("pace_5k", 5, 180, 90),
+        Reps("pace_5k", 6, 180, 90),
+    ],
+    # 20 to 30 minutes at 10 km pace in repetitions of 1 to 3 km
+    "10k": [
+        Reps("pace_10k", 5, 240, 90),
+        Reps("pace_10k", 4, 360, 90),
+        Reps("pace_10k", 3, 480, 120),
+        Reps("pace_10k", 5, 300, 90),
+        Reps("pace_10k", 4, 420, 90),
+        Reps("pace_10k", 3, 600, 120),
+        Reps("pace_10k", 5, 300, 90),
+        Reps("pace_10k", 4, 420, 90),
+    ],
+    # 20 to 40 minutes at half pace, in one go or 3 to 4 times 8 to 15 minutes
+    "half": [
+        Reps("pace_half", 3, 480, 90),
+        Reps("pace_half", 3, 600, 90),
+        Reps("pace_half", 2, 900, 120),
+        Reps("pace_half", 4, 480, 90),
+        Reps("pace_half", 3, 720, 90),
+        Reps("pace_half", 1, 1800, 0),
+        Reps("pace_half", 3, 720, 90),
+        Reps("pace_half", 4, 600, 90),
+    ],
+    # marathon pace, made longer before it is made faster
+    "marathon": [
+        Reps("pace_marathon", 2, 900, 120),
+        Reps("pace_marathon", 3, 900, 120),
+        Reps("pace_marathon", 2, 1200, 120),
+        Reps("pace_marathon", 3, 1200, 120),
+        Reps("pace_marathon", 2, 1500, 120),
+        Reps("pace_marathon", 1, 2400, 0),
+        Reps("pace_marathon", 2, 1500, 120),
+        Reps("pace_marathon", 1, 3000, 0),
+    ],
+}
+# Long climbs for a trail, run by effort, the way back down as long as the climb. Convention; doses judgement.
+UPHILL = [
+    Reps("uphill_long", 6, 180, 180),
+    Reps("uphill_long", 5, 240, 240),
+    Reps("uphill_long", 6, 240, 240),
+    Reps("uphill_long", 4, 300, 300),
+    Reps("uphill_long", 5, 300, 300),
+    Reps("uphill_long", 6, 240, 240),
+    Reps("uphill_long", 5, 300, 300),
+    Reps("uphill_long", 6, 300, 300),
+]
+# The second session of a specific week, taken in turn (convention): faster than race pace or at threshold.
+SPECIFIC_UPKEEP = {
+    "5k": (Kept("threshold", "upkeep"), Kept("vo2max", "light")),
+    "10k": (Kept("vo2max", "upkeep"), Kept("threshold", "upkeep")),
+    "half": (Kept("vo2max", "light"),),
+    "marathon": (Kept("vo2max", "light"),),
+}
+# Judgement: a goal session keeps the preferred day of the engine session it stands for.
+PREFERRED_AS = {
+    "pace_5k": "vo2max",
+    "pace_10k": "vo2max",
+    "pace_half": "threshold",
+    "pace_marathon": "threshold",
+    "uphill_long": "hills",
+    "threshold": "threshold",
+    "vo2max": "vo2max",
+    "hills": "hills",
+}
+
+
+@dataclass(frozen=True)
+class Countdown:
+    """Where the week of a Monday stands on the way to the goal, as read on one morning."""
+
+    goal: Goal
+    road: str  # the road distance the sessions follow
+    expected_s: float
+    phase: str  # general, lead, specific, taper, race, recovery or after
+    first_taper_day: date
+    first_specific: date
+    excluded: frozenset[date]  # Mondays of the weeks holding a taper day or the race
+    recovery_days: frozenset[date]
+    pace: tuple[float, float]  # race pace, slow and fast ends, s/km
+    grade: float  # metres of climb per kilometre of a trail
+    index: int = 0  # week of the phase, from 0
+    share: float = 1.0  # mean share of the usual volume over the taper days of the week
+
+    def taper_day(self, d: date) -> bool:
+        """A day of the taper, or of the race week after the race; the race day itself is apart."""
+        return d != self.goal.day and self.first_taper_day <= d < monday(self.goal.day) + timedelta(weeks=1)
+
+    def share_of(self, d: date) -> float:
+        """Share of the usual volume a day aims at: 1 before the taper, the race eve's after the race."""
+        if not self.taper_day(d):
+            return 1.0
+        return taper_share((self.goal.day - self.first_taper_day).days, max(1, (self.goal.day - d).days))
+
+
+def taper_share(n: int, days_before: int) -> float:
+    """Share of the usual volume `days_before` the race, from n to 1, in an n-day taper.
+
+    A decay fast then slow over a floor, the floor set so that the n days average `TAPER_MEAN`. A taper
+    entered late starts on the curve where its date puts it.
+    """
+    decay = [math.exp(-t / TAPER_TAU_DAYS) for t in range(1, n + 1)]
+    mean = sum(decay) / n
+    floor = (TAPER_MEAN - mean) / (1 - mean)
+    return floor + (1 - floor) * decay[n - days_before]
+
+
+def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float) -> tuple[str, float]:
+    """The road distance a goal follows and the seconds it is expected to take, a trail's from its climb."""
+    if goal.kind != "trail":
+        return goal.kind, races[goal.kind]["seconds"]
+    effort = goal.distance_m + goal.ascent_m / TRAIL_CLIMB_M_PER_KM * 1000.0
+    half = races["half"]["seconds"]
+    level = predict.implied_level(predict.RACE_DISTANCES["half"] / half, half, gamma)
+    seconds = predict.race_time(level, effort, gamma)
+    return min(predict.RACE_DISTANCES, key=lambda k: abs(math.log(races[k]["seconds"] / seconds))), seconds
+
+
+def countdown(view: View, start: date) -> Countdown | None:
+    """The goal's phase for the week of a Monday; None without a goal, or once it changes nothing any more."""
+    goal = view.goal
+    if goal is None:
+        return None
+    today = view.day
+    road, expected = road_of(goal, view.races, view.gamma)
+    race_week = monday(goal.day)
+    first_taper_day = goal.day - timedelta(days=TAPER_DAYS[road])
+    first_taper = monday(first_taper_day)
+    excluded = frozenset(first_taper + timedelta(weeks=k) for k in range((race_week - first_taper).days // 7 + 1))
+    if goal.kind == "trail":
+        # convention (Koop): the 6 or 8 weeks of a 10 km or of a long race, by `TRAIL_LONG_S`
+        weeks, easy_days = 6 if expected < TRAIL_LONG_S else 8, TRAIL_RECOVERY
+    else:
+        weeks, easy_days = SPECIFIC_WEEKS[road], RACE_RECOVERY[road]
+    # The taper weeks are kept out of `usual` for as long as they sit in its window.
+    if today > goal.day + timedelta(days=easy_days) and start >= race_week + timedelta(weeks=USUAL_WEEKS + 1):
+        return None
+    recovery = frozenset(goal.day + timedelta(days=k) for k in range(1, easy_days + 1))
+    first_specific = first_taper - timedelta(weeks=weeks)
+    race, metres = view.races[road], predict.RACE_DISTANCES[road]
+    if road in ("5k", "10k"):
+        pace = (race["seconds"] / metres * 1000, race["low"] / metres * 1000)
+    else:
+        pace = (race["high"] / metres * 1000, race["seconds"] / metres * 1000)
+    phase, index = "general", 0
+    if today > goal.day:
+        phase = "recovery" if today in recovery else "after"
+    elif start >= first_taper:
+        phase, index = "race" if start == race_week else "taper", (start - first_taper).days // 7
+    elif start >= first_specific:
+        phase, index = "specific", (start - first_specific).days // 7
+    elif (
+        road == "marathon"
+        and goal.kind != "trail"
+        and start >= first_specific - timedelta(weeks=MARATHON_LONG_LEAD_WEEKS)
+    ):
+        phase = "lead"
+    grade = goal.ascent_m / (goal.distance_m / 1000) if goal.kind == "trail" else 0.0
+    c = Countdown(goal, road, expected, phase, first_taper_day, first_specific, excluded, recovery, pace, grade, index)
+    if phase in ("taper", "race"):
+        taper = [d for k in range(7) if c.taper_day(d := start + timedelta(days=k))]
+        if taper:
+            c = replace(c, share=sum(c.share_of(d) for d in taper) / len(taper))
+    return c
+
+
+def race_load(c: Countdown) -> float:
+    """Load the race itself is counted at in its week."""
+    rate = RACE_LOAD_PER_MIN["marathon" if c.road == "marathon" and c.goal.kind != "trail" else "other"]
+    return rate * c.expected_s / 60
 
 
 def gather(
@@ -298,11 +556,16 @@ def paused_days(pauses: list[tuple[date, date | None]], run_days: set[date], tod
     return frozenset(out)
 
 
-def past_weeks(view: View, before: date, weeks: int) -> list[list[Day]]:
-    """Complete calendar weeks before a Monday, oldest first, without those mostly spent in a declared pause."""
+def past_weeks(view: View, before: date, weeks: int, excluded: Collection[date] = ()) -> list[list[Day]]:
+    """Complete calendar weeks before a Monday, oldest first, without those mostly spent in a declared pause.
+
+    excluded: Mondays of weeks left out as well, the taper and race weeks of a goal.
+    """
     out = []
     for k in range(weeks, 0, -1):
         start = before - timedelta(days=7 * k)
+        if start in excluded:
+            continue
         if sum(1 for i in range(7) if start + timedelta(days=i) in view.paused) < 3:
             out.append(week_days(view, start))
     return out
@@ -382,21 +645,35 @@ def restart(view: View) -> tuple[int, int] | None:
     return None
 
 
-def week_target(view: View, start: date) -> tuple[float, dict[str, Any]]:
-    """Load aimed at for the week starting on a Monday, and why."""
-    weeks = past_weeks(view, start, USUAL_WEEKS)
+def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[float, dict[str, Any]]:
+    """Load aimed at for the week starting on a Monday, and why; c: where the week stands toward a goal.
+
+    The taper and race weeks are left out of the usual load, so that the return after the race does not start
+    from a load cut on purpose.
+    """
+    weeks = past_weeks(view, start, USUAL_WEEKS, c.excluded if c else ())
     loads = [sum(d.load for d in w) for w in weeks] or [0.0]
     usual = statistics.median(loads)
     recent = loads[-2:]
     ceiling = max(WEEK_STEP * max(recent), 0.4 * usual)
+    tapering = c is not None and c.phase in ("taper", "race")
+    # Three rising weeks just before the taper would otherwise lighten the last full one.
+    before_taper = c is not None and c.phase == "specific" and start + timedelta(weeks=1) == min(c.excluded)
     why: dict[str, Any]
     if view.monday_signals:
         target, why = LIGHT_SHARE * usual, {"code": "light_signals", "signals": view.monday_signals}
-    elif len(loads) >= 3 and all(w >= usual for w in loads[-3:]):
+    elif len(loads) >= 3 and all(w >= usual for w in loads[-3:]) and not before_taper and not tapering:
         target, why = LIGHT_SHARE * usual, {"code": "light_full_weeks"}
     else:
         held = ramp(min(recent) / usual, 0.8, 1.0) if usual else 0.0
         target, why = usual * (1 + WEEK_RAISE * held), {"code": "usual", "usual": usual, "raised": WEEK_RAISE * held}
+    if c is not None and tapering:
+        # The sum of the week's days: a seventh of the week's own target before the taper, a seventh of the usual
+        # load times the day's share inside it. The race is added apart, as fixed load.
+        days = [start + timedelta(days=k) for k in range(7)]
+        tapered = sum(usual * c.share_of(d) if c.taper_day(d) else target for d in days if d != c.goal.day) / 7
+        if tapered < target:
+            target, why = tapered, {"code": "taper", "share": c.share, "usual": usual, "was": why["code"]}
     if target > ceiling:
         target, why = ceiling, {"code": "gradual_return", "best_recent": max(recent)}
     return target, why
@@ -502,6 +779,106 @@ def session(
     return out
 
 
+def shrink(spec: Reps, share: float) -> Reps:
+    """The same session with `share` of its work, at the same pace.
+
+    Fewer repetitions, two at least, each one shortened when two would still hold more than that share; a
+    single one is shortened.
+    """
+    # judgement: a single repetition keeps 5 minutes, a repetition 1 minute, rounded to the minute and to 30 s
+    if spec.reps == 1:
+        return Reps(spec.type, 1, max(300, round(spec.seconds * share / 60) * 60), 0)
+    kept = max(2, round(spec.reps * share))
+    each = min(spec.seconds, max(60, round(spec.seconds * spec.reps * share / kept / 30) * 30))
+    return Reps(spec.type, kept, each, spec.recovery)
+
+
+def goal_session(
+    spec: Reps, main: bool, light: bool, slot_minutes: float, step: int, pace: tuple[float, float], taper: bool
+) -> dict[str, Any]:
+    """A session of the goal, built as `session` builds the engine's; a taper day's is not filled to the slot."""
+    reps, seconds = spec.reps, spec.seconds
+    if light:
+        reps = max(1, reps - 1)
+    if reps >= RATING_REPS:
+        reps += step
+    else:
+        seconds = round(seconds * (1 + RATING_SHARE * step) / 30) * 30
+    work = reps * seconds + (reps - 1) * spec.recovery
+    floor = 0 if taper else round(max(slot_minutes, SESSION_MINUTES) * 60)
+    total = max(floor, work + WARM_UP_MIN_S + COOL_DOWN_S)
+    out = {
+        "type": spec.type,
+        "main": main,
+        "reps": reps,
+        "rep_seconds": seconds,
+        "recovery_seconds": spec.recovery,
+        "pace_slow": None,
+        "pace_fast": None,
+        "warmup_seconds": total - work - COOL_DOWN_S,
+        "cooldown_seconds": COOL_DOWN_S,
+        "seconds": total,
+    }
+    if spec.type.startswith("pace_"):
+        out["pace_slow"], out["pace_fast"] = pace
+    return out
+
+
+def upkeep_session(spec: Kept, view: View, slot_minutes: float, step: int, share: float | None) -> dict[str, Any]:
+    """An engine session in its upkeep or light form; on a taper day, the day's share of its work."""
+    out = session(spec.type, 0, False, spec.form == "light", view, slot_minutes, step)
+    if share is not None:
+        kept = shrink(Reps(spec.type, out["reps"], out["rep_seconds"], out["recovery_seconds"]), share)
+        work = kept.reps * kept.seconds + (kept.reps - 1) * kept.recovery
+        out.update(
+            reps=kept.reps,
+            rep_seconds=kept.seconds,
+            recovery_seconds=kept.recovery,
+            warmup_seconds=WARM_UP_MIN_S,
+            seconds=work + WARM_UP_MIN_S + COOL_DOWN_S,
+        )
+    return out
+
+
+def goal_sessions(c: Countdown) -> tuple[Reps | None, Reps | Kept | None]:
+    """The main and upkeep sessions of a specific, taper or race week; the race week holds the main one only."""
+    steep = c.goal.kind == "trail" and c.grade > TRAIL_GRADE[1]
+    main = UPHILL if steep else SPECIFIC_SESSIONS[c.road]
+    upkeep: Reps | Kept
+    if c.phase == "specific":
+        if c.goal.kind == "trail" and TRAIL_GRADE[0] <= c.grade <= TRAIL_GRADE[1]:
+            upkeep = UPHILL[min(c.index, len(UPHILL) - 1)]
+        elif steep:
+            upkeep = Kept(("threshold", "vo2max")[c.index % 2], "upkeep")
+        else:
+            turns = SPECIFIC_UPKEEP[c.road]
+            upkeep = turns[c.index % len(turns)]
+        return main[min(c.index, len(main) - 1)], upkeep
+    if c.phase == "race":
+        return main[-1], None
+    if c.phase == "taper":
+        upkeep = UPHILL[-1] if c.goal.kind == "trail" and c.grade >= TRAIL_GRADE[0] else Kept("vo2max", "light")
+        return main[-1], upkeep
+    return None, None
+
+
+def lengthened(view: View, start: date, c: Countdown, long_km: float, cap_km: float) -> float:
+    """The long run of a half or a marathon in its specific weeks, and of a marathon's last general ones.
+
+    It grows toward the goal's length and its share of the usual weekly distance, never past `cap_km`, until
+    enough long runs at that length were recorded. A trail grows like its road distance.
+    """
+    weeks = [w for w in past_weeks(view, start, USUAL_WEEKS) if any(d.ran for d in w)]
+    volume = statistics.median(sum(d.run_km for d in w) for w in weeks) if weeks else 0.0
+    share, top = (MARATHON_LONG_SHARE, MARATHON_LONG_KM) if c.road == "marathon" else (HALF_LONG_SHARE, HALF_LONG_KM)
+    wanted = min(cap_km, share * volume, top) if c.phase == "specific" or c.road == "marathon" else long_km
+    at, enough = LONG_REACHED[c.road]
+    reached = sum(1 for d in view.days.values() if c.first_specific <= d.day < view.day and d.longest_km >= at)
+    if reached >= enough:
+        wanted = long_km
+    return max(long_km, wanted)
+
+
 def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     """Suggestions from this morning to Sunday, and the figures of the week."""
     today = view.day
@@ -512,9 +889,15 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     if today in view.paused:
         return {d: Suggestion(d, "pause", reasons=[{"code": "paused"}]) for d in days}, info
 
-    target, target_why = week_target(view, start)
-    light = target_why["code"].startswith("light")
-    rated = rating_steps(view)
+    c = countdown(view, start)
+    goal_week = c is not None and c.phase in ("specific", "taper", "race")
+    taper = c is not None and c.phase in ("taper", "race")
+    race_day = c.goal.day if c is not None and c.goal.day in days else None
+    target, target_why = week_target(view, start, c)
+    if c is not None and race_day is not None:
+        target += race_load(c)
+    light = target_why["code"].startswith("light") or target_why.get("was") == "light_signals"
+    rated = {"hard": 0, "easy": 0} if taper else rating_steps(view)
     name, week = block(start)
     other = "vo2max" if name == "threshold" else "threshold"
     slot, weekend = slots(view, start)
@@ -529,10 +912,21 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     # Days that must stay easy: the return from a stop, what recent big days still ask for, this morning's signs.
     forced: dict[date, tuple[str, dict[str, Any]]] = {}
     back = restart(view)
+    if c is not None and c.phase == "recovery":
+        # The rest after a race that was run is not a stop to come back from: its own easy days come first.
+        if back and max(d.day for d in view.days.values() if d.ran and d.day < today) >= c.goal.day:
+            back = None
+        for d in days:
+            if d in c.recovery_days:
+                forced[d] = (
+                    "big",
+                    {"code": "after_race", "day": c.goal.day.isoformat(), "easy_days": len(c.recovery_days)},
+                )
     if back:
         left, gap = back
         for d in days[:left]:
-            forced[d] = ("restart", {"code": "restart", "days_off": gap})
+            if d not in forced:
+                forced[d] = ("restart", {"code": "restart", "days_off": gap})
     for i in range(1, 8):
         past = view.get(today - timedelta(days=i))
         for k in range(1, past.recover + 1):
@@ -540,21 +934,42 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             if d in days and d not in forced:
                 kind = "big" if past.recover > 1 else "recover"
                 forced[d] = (kind, {"code": "after_" + kind, "day": past.day.isoformat(), "easy_days": past.recover})
+    if c is not None and race_day is not None:
+        # The days after the race this week, before the race has a record to ask for them.
+        after_race = {"code": "after_race", "day": race_day.isoformat(), "easy_days": len(c.recovery_days)}
+        for d in sorted(c.recovery_days):
+            if d in days and d not in forced:
+                forced[d] = ("big", after_race)
     signs = view.signals or view.held
     if signs and today not in forced:
         forced[today] = ("signal", {"code": "signals" if view.signals else "day_after_signals", "signals": signs})
+    # Neither the race day nor what follows it holds a session, a long run or a move.
+    no_quality = {d for d in days if d >= race_day} if race_day else set()
+    if c is not None:  # whatever week they fall in: a Monday race's eve is a Sunday of the taper
+        no_quality |= {d for d in days if 1 <= (c.goal.day - d).days <= 2}
 
     long_km, recent_km, cap_km = long_run(view, start)
+    if c is not None and c.phase in ("specific", "lead") and c.road in ("half", "marathon"):
+        long_km = lengthened(view, start, c, long_km, cap_km)
+    if c is not None and taper:
+        long_km = min(long_km, c.share_of(start + timedelta(days=6)) * recent_km)
     if light:
         long_km *= LIGHT_SHARE
-    # A long run is longer than an ordinary outing, and only Saturday's can stand in for Sunday's.
-    long_km = min(max(long_km, LONG_MIN * usual_km), cap_km) if cap_km else long_km
-    long_done = any(d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km for d in done)
+    # A long run is longer than an ordinary outing, and only Saturday's can stand in for Sunday's. A taper long run
+    # only goes down.
+    if taper:
+        long_km = min(long_km, cap_km) if cap_km else long_km
+    else:
+        long_km = min(max(long_km, LONG_MIN * usual_km), cap_km) if cap_km else long_km
+    # A race run on a Saturday is not the week's long run.
+    long_done = any(
+        d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km and (c is None or d.day != c.goal.day) for d in done
+    )
     long_day = start + timedelta(days=6)
     blocked: set[date] = set()
     moved_long = view.moves.get("long")
     if moved_long is not None and moved_long in days:
-        if forced.get(moved_long, ("signal",))[0] == "signal":
+        if forced.get(moved_long, ("signal",))[0] == "signal" and moved_long not in no_quality:
             long_day = moved_long
         else:
             blocked.add(moved_long)
@@ -564,6 +979,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         and not long_done
         and long_day in days
         and forced.get(long_day, ("signal",))[0] == "signal"
+        and long_day not in no_quality
+        and not (c is not None and c.phase == "race")
     )
     long_why = [{"code": "long_basis", "recent_km": recent_km, "cap_km": cap_km}]
     if signs and long_day == today:
@@ -575,12 +992,23 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             long_km *= BIG_LONG_SHARE
             long_why.insert(0, {"code": "long_halved", "day": past.day.isoformat()})
             break
-    if long_km < LONG_MIN * usual_km:
+    if long_km < LONG_MIN * usual_km and not taper:
         plan_long = False  # too short to be called a long run: an ordinary easy run instead
     info.update(long_km=long_km)
 
     needed = max(0, QUALITY_PER_WEEK - sum(1 for d in done if d.hard))
     kinds = {"main": name, "upkeep": other}
+    main_spec: Reps | None = None
+    upkeep_spec: Reps | Kept | None = None
+    if c is not None and goal_week:
+        main_spec, upkeep_spec = goal_sessions(c)
+        if main_spec is not None:
+            kinds["main"] = PREFERRED_AS[main_spec.type]
+        if upkeep_spec is not None:
+            kinds["upkeep"] = PREFERRED_AS[upkeep_spec.type]
+        if kinds["upkeep"] == kinds["main"]:  # two roles on one preferred day would land on the same day
+            kinds["upkeep"] = ""
+        needed = max(0, (1 if upkeep_spec is None else 2) - sum(1 for d in done if d.hard))
 
     def pinned(role: str) -> date | None:
         weekday = view.preferred.get(kinds[role])
@@ -593,19 +1021,28 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         if (pinned_day := pinned(role)) and pinned_day < today and view.get(pinned_day).hard
     }
     roles = [role for role in ("upkeep", "main") if role not in ran][-needed:] if needed else []
+    if goal_week and upkeep_spec is None:
+        roles = [role for role in roles if role == "main"]
     placed: dict[str, date] = {}
     how: dict[date, str] = {}
     unavailable: dict[str, date] = {}
+    order = [start + timedelta(days=weekday) for weekday in QUALITY_WEEKDAYS]
+    if c is not None and c.phase == "race":
+        order = [c.goal.day - timedelta(days=k) for k in RACE_WEEK_SESSION_DAYS]
 
     def near_hard(d: date, taken: Collection[date]) -> bool:
-        return any(n in taken or (plan_long and n == long_day) for n in (d - timedelta(days=1), d + timedelta(days=1)))
+        return any(
+            n in taken or (plan_long and n == long_day) or (c is not None and n == c.goal.day)
+            for n in (d - timedelta(days=1), d + timedelta(days=1))
+        )
 
     # What the athlete moved this week comes first, then the days they prefer, then the usual slots.
     for role in roles:
         moved_day = view.moves.get(role)
         if moved_day is None or moved_day not in days or moved_day in placed.values():
             continue
-        if moved_day in forced or (plan_long and moved_day == long_day):
+        outside = c is not None and c.phase == "race" and moved_day not in order
+        if moved_day in forced or (plan_long and moved_day == long_day) or moved_day in no_quality or outside:
             blocked.add(moved_day)
             continue
         placed[role], how[moved_day] = moved_day, "moved"
@@ -614,18 +1051,27 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         if role in placed or weekday is None:
             continue
         d = start + timedelta(days=weekday)
-        if d in days and d not in forced and d != long_day and not near_hard(d, placed.values()):
+        in_window = not (c is not None and c.phase == "race") or d in order
+        if (
+            d in days
+            and d not in forced
+            and d != long_day
+            and not near_hard(d, placed.values())
+            and d not in no_quality
+            and in_window
+        ):
             placed[role], how[d] = d, "preferred_day"
         elif d in days:
             unavailable[role] = d
     free = [role for role in roles if role not in placed]
     chosen: list[date] = list(placed.values())
     found: list[date] = []
-    for weekday in QUALITY_WEEKDAYS:
-        d = start + timedelta(days=weekday)
+    for d in order:
         if len(found) >= len(free) or d not in days or d in forced or not has_slot(d) or d in chosen:
             continue
         if plan_long and d == long_day:
+            continue
+        if d in no_quality:
             continue
         if near_hard(d, chosen):
             continue
@@ -643,10 +1089,26 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         why = [forced[d][1]] if d in forced and not (plan_long and d == long_day) else []
         if d in blocked:
             why.append({"code": "move_blocked"})
-        if d in chosen:
+        if c is not None and d == race_day:
+            # No session: a road race's time and range are in `goal_of`, a trail has none; `minutes` is the
+            # plan's duration, which the week's load counts.
+            km = c.goal.distance_m / 1000
+            out[d] = Suggestion(
+                d,
+                "race",
+                c.expected_s / 60,
+                race_load(c),
+                [*why, {"code": "race", "kind": c.goal.kind}],
+                distance_km=km,
+            )
+        elif d in chosen:
             main = role_of[d] == "main"
             load = quality_load * (0.75 if light else 1.0 if main else 0.85)
-            why.append({"code": "block_main" if main else "block_upkeep", "block": name})
+            spec = main_spec if main else upkeep_spec
+            if c is not None and spec is not None:
+                why.append({"code": "goal_main" if main else "goal_upkeep", "phase": c.phase})
+            else:
+                why.append({"code": "block_main" if main else "block_upkeep", "block": name})
             if d in how:
                 why.append({"code": how[d]})
             if role_of[d] in unavailable:
@@ -656,7 +1118,17 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             step = 0 if light else rated["hard"]
             if step:
                 why.append({"code": "rating_more_work" if step > 0 else "rating_less_work"})
-            workout = session(name if main else other, week, main, light, view, minutes, step)
+            if c is not None and spec is not None:
+                day_share = c.share_of(d) if c.taper_day(d) else None
+                if isinstance(spec, Kept):
+                    workout = upkeep_session(spec, view, minutes, step, day_share)
+                else:
+                    work = spec if day_share is None else shrink(spec, day_share)
+                    workout = goal_session(work, main, light, minutes, step, c.pace, day_share is not None)
+                if day_share is not None:  # the load follows the shorter session
+                    load *= workout["seconds"] / (max(minutes, SESSION_MINUTES) * 60)
+            else:
+                workout = session(name if main else other, week, main, light, view, minutes, step)
             out[d] = Suggestion(d, "quality", workout["seconds"] / 60, load, why, session=workout)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
@@ -687,19 +1159,126 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     # Easy runs stretch or shrink so that the week lands near its target; nothing is caught up beyond that.
     easy = [s for s in out.values() if s.kind == "easy" and not s.optional]
     fixed = done_load + sum(s.load for s in out.values() if s.kind != "easy")
-    if easy:
-        wanted = (target - fixed) / sum(s.load for s in easy)
-        scale = min(max(wanted, EASY_SCALE[0]), EASY_SCALE[1])
-        for s in easy:
-            short = s.day in forced and forced[s.day][0] in ("restart", "big")
-            cap = GAP_EASY_MINUTES if short else EASY_MAX_MINUTES
-            planned = min(s.minutes * scale, cap)
-            step = 0 if light or s.day in forced else rated["easy"]
-            s.minutes = min(planned * (1 + RATING_SHARE * step), cap)
-            if s.minutes != planned:
-                s.reasons.append({"code": "rating_longer" if s.minutes > planned else "rating_shorter"})
-            s.load = s.minutes * easy_rate
     pace = easy_pace(view, start)
+    base = {s.day: (s.minutes, s.load) for s in easy}
+    weight = {s.day: c.share_of(s.day) if c is not None else 1.0 for s in easy}
+    caps: dict[date, float] = {}
+    for s in easy:
+        short = s.day in forced and forced[s.day][0] in ("restart", "big")
+        caps[s.day] = GAP_EASY_MINUTES if short else EASY_MAX_MINUTES
+        if c is not None and 1 <= (c.goal.day - s.day).days <= 2:
+            caps[s.day] = min(caps[s.day], RACE_EVE_MINUTES)
+    budget = target - fixed  # load left for the easy runs
+
+    def size(runs: list[Suggestion]) -> dict[date, tuple[float, float, str | None]]:
+        """Minutes, minutes before the taper minimum, and rating code of easy runs sized together on `budget`.
+
+        A taper day's run is weighted by the day's share and never longer than that share of itself, so that a
+        run missed earlier is not caught up later; it keeps `TAPER_EASY_SCALE_LOW` of itself and
+        `TAPER_EASY_MIN_MINUTES`, so that each run stays a run.
+        """
+        sized: dict[date, tuple[float, float, str | None]] = {}
+        if not runs:
+            return sized
+        wanted = budget / sum(base[s.day][1] * weight[s.day] for s in runs)
+        for s in runs:
+            minutes, cap = base[s.day][0], caps[s.day]
+            tapered = c is not None and c.taper_day(s.day)
+            if tapered:
+                scale = min(max(wanted * weight[s.day], TAPER_EASY_SCALE_LOW), weight[s.day])
+            else:
+                scale = min(max(wanted, EASY_SCALE[0]), EASY_SCALE[1])
+            planned = raw = min(minutes * scale, cap)
+            if tapered:
+                planned = max(planned, min(TAPER_EASY_MIN_MINUTES, minutes))
+            step = 0 if light or s.day in forced else rated["easy"]
+            rated_minutes = min(planned * (1 + RATING_SHARE * step), cap)
+            code = None
+            if rated_minutes != planned:
+                code = "rating_longer" if rated_minutes > planned else "rating_shorter"
+            sized[s.day] = (rated_minutes, raw, code)
+        return sized
+
+    sized = size(easy)
+    if c is not None and taper:
+        # The race day and the easy days after it are not counted in the taper week.
+        counted = [
+            d
+            for k in range(7)
+            if (d := start + timedelta(days=k)) < c.goal.day or (d > c.goal.day and d not in c.recovery_days)
+        ]
+        keep = math.ceil(TAPER_KEEP_RUNS * sum(1 for d in counted if has_slot(d)) - 1e-9)
+        runs = sum(1 for d in done if d.ran and d.day in counted) + sum(
+            1 for s in out.values() if s.day in counted and not s.optional and s.kind in ("easy", "quality", "long")
+        )
+        weeks = past_weeks(view, start, USUAL_WEEKS, c.excluded)
+        usual_week_km = statistics.median([sum(d.run_km for d in w) for w in weeks] or [0.0])
+        usual_load = statistics.median([sum(d.load for d in w) for w in weeks] or [0.0])
+        dropped: list[date] = []
+        fixed_in = [s for s in out.values() if s.day in counted and s.kind != "easy" and not s.optional]
+        done_in = [d for d in done if d.day in counted]
+        room_load = usual_load - sum(d.load for d in done_in) - sum(s.load for s in fixed_in)
+        room_km = usual_week_km - sum(d.run_km for d in done_in) - sum(distance(s, pace) for s in fixed_in)
+        budget = min(budget, room_load, room_km * pace / 60 * easy_rate)
+        sized = size(easy)
+
+        taper_day = c.taper_day
+
+        def droppable(below: bool) -> list[Suggestion]:
+            """Easy runs of taper days not kept easy for another reason, shortest first; below: a minimum lifts them."""
+            return sorted(
+                (
+                    s
+                    for s in easy
+                    if s.day in counted
+                    and taper_day(s.day)
+                    and s.day not in forced
+                    and (not below or sized[s.day][1] < min(TAPER_EASY_MIN_MINUTES, base[s.day][0]))
+                ),
+                key=lambda s: (sized[s.day][1], s.day),
+            )
+
+        def over(sz: dict[date, tuple[float, float, str | None]]) -> bool:
+            """Whether the week would go above the usual week, in load or in kilometres."""
+            mine = [m for d, (m, _, _) in sz.items() if d in counted]
+            load_w = sum(d.load for d in done_in) + sum(s.load for s in fixed_in)
+            load_w += sum(m * easy_rate for m in mine)
+            km_w = sum(d.run_km for d in done_in) + sum(distance(s, pace) for s in fixed_in)
+            km_w += sum(m * 60 / pace for m in mine)
+            return load_w > usual_load + 1e-6 or km_w > usual_week_km + 1e-6
+
+        for below in (True, False):  # first the runs a minimum would lift, then any while the week is over usual
+            while runs > keep and (cands := droppable(below)) and (below or over(sized)):
+                easy.remove(cands[0])
+                dropped.append(cands[0].day)
+                runs -= 1
+                sized = size(easy)
+        # Still over the usual week with the share of outings kept: the long run comes down to an ordinary outing
+        # first. Then easy runs go below that share only if dropping them brings the week under usual; when it
+        # would not, the outings are kept and the week stays over. Sessions are never touched.
+        long_s = next((s for s in fixed_in if s.kind == "long"), None)
+        if long_s is not None and long_s.distance_km is not None and over(sized):
+            for km in [long_s.distance_km * f / 20 for f in range(19, 0, -1)]:  # steps of 5 % (judgement)
+                if km < usual_km:
+                    break
+                long_s.distance_km, long_s.minutes = km, km * LONG_PACE
+                long_s.load = long_s.minutes * easy_rate * 1.1
+                if not over(sized):
+                    break
+            info.update(long_km=long_s.distance_km)
+        rest_alone = size([s for s in easy if s not in droppable(False)])
+        while over(sized) and not over(rest_alone) and (cands := droppable(False)):
+            easy.remove(cands[0])
+            dropped.append(cands[0].day)
+            runs -= 1
+            sized = size(easy)
+        for d in dropped:
+            out[d] = Suggestion(d, "rest", reasons=[{"code": "taper_rest"}])
+    for s in easy:
+        s.minutes, _, code = sized[s.day]
+        if code:
+            s.reasons.append({"code": code})
+        s.load = s.minutes * easy_rate
     planned_km: list[float] = []
     for s in out.values():
         s.km = km = distance(s, pace)
@@ -740,11 +1319,17 @@ def done_days(view: View) -> list[dict[str, Any]]:
     return out
 
 
-def describe(s: Suggestion, ran: Day | None = None) -> dict[str, Any]:
-    """A suggestion as the page receives it; `ran` is what was recorded today, which marks today done."""
+def describe(s: Suggestion, ran: Day | None = None, goal: Goal | None = None) -> dict[str, Any]:
+    """A suggestion as the page receives it; `ran` is what was recorded today, which marks today done.
+
+    A race day is done once most of the goal's distance is recorded, not by a warm-up.
+    """
+    is_done = ran is not None and ran.day == s.day and ran.ran
+    if s.kind == "race" and goal is not None:
+        is_done = ran is not None and ran.day == s.day and ran.longest_km >= RACE_DONE_SHARE * goal.distance_m / 1000
     return {
         "day": s.day.isoformat(),
-        "is_done": ran is not None and ran.day == s.day and ran.ran,
+        "is_done": is_done,
         "kind": s.kind,
         "minutes": round(s.minutes),
         "load": round(s.load),
@@ -767,12 +1352,14 @@ def build(
     paused: frozenset[date] = frozenset(),
     preferred: dict[str, int] | None = None,
     moves: dict[str, date] | None = None,
+    goal: Goal | None = None,
+    races: dict[str, dict[str, float]] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
     It is drawn from what was recorded before that day, so that it does not change once the athlete has
     run; what was run today is given beside it. comp: the status computation, read for the recovery
-    markers of the last mornings.
+    markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads.
     """
 
     def signals(day: date) -> list[str]:
@@ -786,17 +1373,31 @@ def build(
     held = [] if now else [s for s in signals(today - timedelta(days=1)) if s in HELD_SIGNALS]
     paces = vo2max_paces(pace_30, gamma)
     days = gather(activities, parts, today)
-    view = View(today, days, now, held, signals(monday(today)), pace_60, paces, paused, preferred or {}, moves or {})
+    view = View(
+        today,
+        days,
+        now,
+        held,
+        signals(monday(today)),
+        pace_60,
+        paces,
+        paused,
+        preferred or {},
+        moves or {},
+        goal,
+        races or {},
+        gamma,
+    )
     suggestions, week = plan(view)
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     week["start"] = week["start"].isoformat()
     week["done_days"] = done_days(view)
-    return {
+    out = {
         "day": today.isoformat(),
         "signals": now,
         "held": held,
         "week": week,
-        "days": [describe(s, ran) for s in suggestions.values()],
+        "days": [describe(s, ran, goal) for s in suggestions.values()],
         "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
         if ran
         else None,
@@ -806,4 +1407,35 @@ def build(
             "vo2max_fast": paces[1],
             "easy": easy_pace(view, monday(today)),
         },
+    }
+    if (shown_goal := goal_of(view)) is not None:
+        out["goal"] = shown_goal
+    return out
+
+
+def goal_of(view: View) -> dict[str, Any] | None:
+    """The goal as the page shows it this morning; None without one, or once it changes nothing any more.
+
+    A road race carries the time expected on the day and its range, until the race day itself: once it is
+    past, a time expected would move as the race is uploaded. A trail carries none: read off the road
+    distance its sessions follow, its time was 7 to 10.5 % off.
+    """
+    start = monday(view.day)
+    c = countdown(view, start)
+    if c is None:
+        return None
+    times: dict[str, float | None] = {"expected_seconds": None, "low_seconds": None, "high_seconds": None}
+    if c.goal.kind != "trail" and view.day <= c.goal.day:
+        race = view.races[c.road]
+        times = {
+            "expected_seconds": predict.projection(race["seconds"], start, c.first_taper_day),
+            "low_seconds": predict.projection(race["low"], start, c.first_taper_day),
+            "high_seconds": predict.projection(race["high"], start, c.first_taper_day),
+        }
+    return {
+        "kind": c.goal.kind,
+        "day": c.goal.day.isoformat(),
+        "days_left": (c.goal.day - view.day).days,
+        "phase": c.phase,
+        **times,
     }

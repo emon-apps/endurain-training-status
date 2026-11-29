@@ -793,6 +793,7 @@ def compute_status(
     paused: frozenset[date] = frozenset(),
     preferred: dict[str, int] | None = None,
     moves: dict[str, date] | None = None,
+    goal: suggest.Goal | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -808,6 +809,7 @@ def compute_status(
         paused: Days of the declared pauses.
         preferred: Weekday of each kind of session the athlete prefers.
         moves: Day each session was moved to this week.
+        goal: The race aimed at, which moves the suggested weeks toward its date.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1164,6 +1166,8 @@ def compute_status(
         paused,
         preferred,
         moves,
+        goal,
+        races,
     )
     return body, summaries, context
 

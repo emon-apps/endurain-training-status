@@ -1,0 +1,628 @@
+"""A race goal: the countdown of phases toward its date, and what each phase does to the week."""
+
+import itertools
+import statistics
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, timedelta
+
+import pytest
+
+from modules.training_status import planned_run_utils, predict, service, suggest
+from modules.training_status.suggest import Day, View
+
+from . import frozen, histories
+from .test_suggest import routine
+
+RACE_WEEK = date(2027, 3, 1)  # a Monday
+RACE = RACE_WEEK + timedelta(days=6)
+RACES = {
+    "5k": {"seconds": 1140.0, "low": 1110.0, "high": 1175.0},
+    "10k": {"seconds": 2380.0, "low": 2320.0, "high": 2450.0},
+    "half": {"seconds": 5300.0, "low": 5170.0, "high": 5450.0},
+    "marathon": {"seconds": 11200.0, "low": 10900.0, "high": 11600.0},
+}
+EASY = {0: 35.0, 2: 45.0, 3: 30.0}  # weekday: minutes
+LONG_KM = 15.0
+
+
+def goal(kind: str, day: date = RACE, ascent_m: float = 0.0):
+    metres = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0, "trail": 25000.0}[kind]
+    return suggest.Goal(day, metres, kind, ascent_m)
+
+
+def day_of(d: date, scale: float = 1.0) -> Day | None:
+    """The same week every week, a run cut to `scale` of itself: no lighter week among them."""
+    weekday = d.weekday()
+    if weekday in EASY:
+        m = EASY[weekday] * scale
+        return Day(d, m * 1.3, 0.0, 0.0, m, m * 1.3, m / 5.5, m / 5.5, m)
+    if weekday in (1, 4):
+        minutes, km = 50.0 * scale, 10.0 * scale
+        return Day(d, 100.0 * scale, 80.0 * scale, 0.0, minutes, 100.0 * scale, km, km, minutes)
+    if weekday == 6:
+        km = LONG_KM * scale
+        return Day(d, 100.0 * scale, 0.0, 0.0, km * 5.2, 100.0 * scale, km, km, km * 5.2)
+    return None
+
+
+def steady(until: date, weeks: int = 30, scale: Callable[[date], float] = lambda d: 1.0) -> dict[date, Day]:
+    out = {}
+    for i in range(1, 7 * weeks + 1):
+        d = until - timedelta(days=i)
+        if (x := day_of(d, scale(d))) is not None:
+            out[d] = x
+    return out
+
+
+def morning(today: date, race, days: dict[date, Day] | None = None, **more) -> View:
+    days = routine(today) if days is None else {d: x for d, x in days.items() if d < today}
+    return View(
+        today,
+        days,
+        more.pop("signals", []),
+        pace_60=232.0,
+        pace_vo2max=(214.0, 205.0),
+        goal=race,
+        races=RACES,
+        **more,
+    )
+
+
+def phase(today: date, race) -> str | None:
+    c = suggest.countdown(View(today, {}, [], goal=race, races=RACES), suggest.monday(today))
+    return None if c is None else c.phase
+
+
+def codes(s) -> list[str]:
+    return [r["code"] for r in s.reasons]
+
+
+def shown(plan: dict) -> list[dict]:
+    return [suggest.describe(s) for s in plan.values()]
+
+
+def test_each_phase_of_the_countdown_to_a_10k():
+    race = goal("10k")
+    assert phase(RACE_WEEK - timedelta(weeks=8), race) == "general"
+    assert phase(RACE_WEEK - timedelta(weeks=7), race) == "specific"
+    assert phase(RACE_WEEK - timedelta(weeks=2), race) == "specific"
+    assert phase(RACE_WEEK - timedelta(weeks=1), race) == "taper"
+    assert phase(RACE_WEEK + timedelta(days=2), race) == "race"
+    assert phase(RACE, race) == "race"
+    assert [phase(RACE + timedelta(days=k), race) for k in range(1, 4)] == ["recovery"] * 3
+    assert phase(RACE + timedelta(days=4), race) == "after"
+    assert phase(RACE_WEEK + timedelta(weeks=suggest.USUAL_WEEKS + 1, days=-1), race) == "after"
+    assert phase(RACE_WEEK + timedelta(weeks=suggest.USUAL_WEEKS + 1), race) is None
+
+
+def test_a_marathon_lengthens_its_long_run_in_the_last_general_weeks():
+    race = goal("marathon")
+    first_specific = RACE_WEEK - timedelta(weeks=2 + suggest.SPECIFIC_WEEKS["marathon"])
+    assert phase(first_specific, race) == "specific"
+    assert phase(first_specific - timedelta(weeks=1), race) == "lead"
+    assert phase(first_specific - timedelta(weeks=suggest.MARATHON_LONG_LEAD_WEEKS), race) == "lead"
+    assert phase(first_specific - timedelta(weeks=suggest.MARATHON_LONG_LEAD_WEEKS + 1), race) == "general"
+
+
+def test_a_goal_far_ahead_leaves_the_week_as_it_is():
+    today = RACE_WEEK - timedelta(weeks=20)
+    assert phase(today, goal("half")) == "general"
+    plan, week = suggest.plan(morning(today, goal("half")))
+    without, week_without = suggest.plan(morning(today, None))
+    assert shown(plan) == shown(without)
+    assert week == week_without
+
+
+def test_a_goal_long_past_is_forgotten_and_the_cycle_comes_back():
+    today = RACE_WEEK + timedelta(weeks=suggest.USUAL_WEEKS + 1)
+    assert phase(today, goal("marathon")) is None
+    plan, week = suggest.plan(morning(today, goal("marathon")))
+    without, week_without = suggest.plan(morning(today, None))
+    assert shown(plan) == shown(without)
+    assert week == week_without
+
+
+def test_after_the_recovery_the_sessions_are_the_calendar_blocks_again():
+    today = RACE + timedelta(days=8)
+    assert phase(today, goal("10k")) == "after"
+    plan, week = suggest.plan(morning(today, goal("10k")))
+    types = {s.session["type"] for s in plan.values() if s.kind == "quality"}
+    assert types and types <= set(suggest.BLOCKS)
+    assert week["block"] == suggest.block(suggest.monday(today))[0]
+
+
+def test_a_goal_closer_than_its_taper_is_a_taper_alone():
+    race = goal("marathon")
+    entered = RACE - timedelta(days=suggest.TAPER_DAYS["marathon"] - 2)
+    phases = {phase(entered + timedelta(days=k), race) for k in range((RACE - entered).days + 1)}
+    assert phases == {"taper", "race"}
+    _, week = suggest.plan(morning(entered, race))
+    assert week["target_why"]["code"] == "taper"
+
+
+def test_the_taper_falls_day_by_day_to_half_the_usual_volume_on_average():
+    for n in suggest.TAPER_DAYS.values():
+        shares = [suggest.taper_share(n, k) for k in range(n, 0, -1)]
+        assert shares[0] < 1.0
+        assert all(a > b for a, b in itertools.pairwise(shares))
+        assert statistics.fmean(shares) == pytest.approx(suggest.TAPER_MEAN)
+
+
+def test_each_week_of_a_marathon_taper_aims_lower_than_the_one_before():
+    race = goal("marathon")
+    targets = []
+    for weeks in (3, 2, 1):
+        start = RACE_WEEK - timedelta(weeks=weeks)
+        view = morning(start, race, steady(start))
+        target, why = suggest.week_target(view, start, suggest.countdown(view, start))
+        targets.append(target / why["usual"])
+    assert targets[0] > 1.0, "the week before the taper is a full one"
+    assert targets[1] < 0.75
+    assert targets[2] < 0.6 and targets[2] < targets[1]
+    start = RACE_WEEK - timedelta(weeks=1)
+    view = morning(start, race, steady(start))
+    _, why = suggest.week_target(view, start, suggest.countdown(view, start))
+    assert why["code"] == "taper" and why["was"] == "usual"
+
+
+def test_the_sessions_of_a_taper_are_shorter_than_the_usual_slot():
+    start = RACE_WEEK - timedelta(weeks=1)
+    plan, week = suggest.plan(morning(start, goal("half")))
+    quality = [s for s in plan.values() if s.kind == "quality"]
+    assert len(quality) == 2
+    assert all(s.minutes < suggest.SESSION_MINUTES for s in quality)
+    assert week["target"] < 0.8 * week["target_why"]["usual"]
+
+
+def test_a_marathon_long_run_grows_but_never_past_the_step_over_the_longest_of_the_month():
+    race = goal("marathon")
+    start = RACE_WEEK - timedelta(weeks=6)
+    view = morning(start, race, steady(start))
+    c = suggest.countdown(view, start)
+    assert c is not None and c.phase == "specific"
+    long_km, _, cap_km = suggest.long_run(view, start)
+    longer = suggest.lengthened(view, start, c, long_km, cap_km)
+    assert long_km < longer <= cap_km
+    plan, week = suggest.plan(view)
+    assert plan[start + timedelta(days=6)].kind == "long"
+    assert week["long_km"] <= suggest.LONG_STEP * LONG_KM
+
+
+def test_the_days_after_a_marathon_stay_easy_even_when_the_race_asked_for_little():
+    race = goal("marathon")
+    days = steady(RACE + timedelta(days=1))
+    days[RACE] = Day(RACE, 140.0, 30.0, 0.0, 170.0, 140.0, 42.2, 42.2, 170.0)
+    assert days[RACE].recover == 0, "the record alone would ask for no easy day"
+    plan, week = suggest.plan(morning(RACE + timedelta(days=1), race, days))
+    assert all(s.kind != "quality" for s in plan.values())
+    assert all(codes(s)[0] == "after_race" for s in plan.values())
+    assert plan[RACE + timedelta(days=7)].kind != "long"
+    assert week["mode"] != "restart"
+
+
+def test_the_return_after_the_race_starts_from_the_training_before_the_taper():
+    race = goal("marathon")
+    first_taper_day = RACE - timedelta(days=suggest.TAPER_DAYS["marathon"])
+
+    def ran(d: date) -> float:
+        return 0.4 if first_taper_day <= d < RACE else 0.5 if RACE < d <= RACE + timedelta(days=7) else 1.0
+
+    days = steady(RACE + timedelta(days=15), weeks=40, scale=ran)
+    days[RACE] = Day(RACE, 450.0, 150.0, 0.0, 190.0, 450.0, 42.2, 42.2, 190.0)
+    full = sum(d.load for d in suggest.week_days(morning(RACE, race, days), RACE_WEEK - timedelta(weeks=5)))
+    for today in (RACE + timedelta(days=8), RACE + timedelta(days=15)):
+        view = morning(today, race, days)
+        target, why = suggest.week_target(view, today, suggest.countdown(view, today))
+        assert target >= 0.95 * full, (today, why)
+
+
+def test_the_specific_weeks_hold_race_pace_work_at_the_predicted_pace():
+    race = goal("10k")
+    today = RACE_WEEK - timedelta(weeks=5)
+    plan, week = suggest.plan(morning(today, race))
+    sessions = {s.session["type"]: s for s in plan.values() if s.kind == "quality"}
+    assert set(sessions) == {"pace_10k", "vo2max"}
+    main = sessions["pace_10k"]
+    assert main.session["main"] and not sessions["vo2max"].session["main"]
+    assert main.session["pace_slow"] == pytest.approx(RACES["10k"]["seconds"] / 10)
+    assert main.session["pace_fast"] == pytest.approx(RACES["10k"]["low"] / 10)
+    assert {"code": "goal_main", "phase": "specific"} in main.reasons
+    assert week["block"] == suggest.block(today)[0]
+
+
+def test_a_steep_trail_works_on_long_climbs():
+    race = goal("trail", ascent_m=1200.0)
+    today = RACE_WEEK - timedelta(weeks=5)
+    plan, _ = suggest.plan(morning(today, race))
+    quality = [s for s in plan.values() if s.kind == "quality"]
+    assert [s.session["main"] for s in quality if s.session["type"] == "uphill_long"] == [True]
+    taper, _ = suggest.plan(morning(RACE_WEEK - timedelta(weeks=1), race))
+    assert phase(RACE_WEEK - timedelta(weeks=1), race) == "taper"
+    assert sum(1 for s in taper.values() if s.kind == "quality" and s.session["main"]) == 1
+
+
+def test_the_race_week_holds_one_session_three_to_five_days_before_and_the_race():
+    race = goal("10k")
+    plan, week = suggest.plan(morning(RACE_WEEK, race))
+    quality = [d for d, s in plan.items() if s.kind == "quality"]
+    assert len(quality) == 1 and 3 <= (RACE - quality[0]).days <= 5
+    day = plan[RACE]
+    assert day.kind == "race" and day.distance_km == 10.0 and day.session is None
+    assert day.reasons == [{"code": "race", "kind": "10k"}]
+    assert all(s.kind != "long" for s in plan.values())
+    for k in (1, 2):
+        assert plan[RACE - timedelta(days=k)].minutes <= suggest.RACE_EVE_MINUTES
+    assert week["target"] > 0
+
+
+def test_a_session_moved_onto_the_race_day_is_not_applied():
+    plan, _ = suggest.plan(morning(RACE_WEEK, goal("10k"), moves={"main": RACE, "long": RACE}))
+    assert plan[RACE].kind == "race"
+    assert sum(1 for s in plan.values() if s.kind == "quality") == 1
+
+
+def test_the_watch_gets_nothing_on_race_day_and_a_warm_up_does_not_mark_it_done():
+    race = goal("10k")
+    plan, _ = suggest.plan(morning(RACE - timedelta(days=1), race))
+    suggestion = {"day": RACE.isoformat(), "days": [suggest.describe(s, None, race) for s in plan.values()]}
+    assert planned_run_utils.planned_run(suggestion) is None
+    warm_up = Day(RACE, 20.0, 0.0, 0.0, 15.0, 20.0, 2.5, 2.5, 15.0)
+    assert warm_up.ran
+    assert not suggest.describe(plan[RACE], warm_up, race)["is_done"]
+    raced = Day(RACE, 120.0, 60.0, 0.0, 40.0, 120.0, 10.1, 10.1, 55.0)
+    assert suggest.describe(plan[RACE], raced, race)["is_done"]
+
+
+def test_morning_signs_keep_a_specific_day_easy():
+    today = RACE_WEEK - timedelta(weeks=5, days=-1)
+    race = goal("10k")
+    assert suggest.plan(morning(today, race))[0][today].kind == "quality"
+    plan, _ = suggest.plan(morning(today, race, signals=["hrv_below"]))
+    assert plan[today].kind == "easy" and codes(plan[today])[0] == "signals"
+
+
+def test_ratings_do_not_move_the_doses_during_the_taper():
+    from .test_suggest import rated
+
+    start = RACE_WEEK - timedelta(weeks=1)
+    days = rated(routine(start, weeks=44), low=4)
+    assert suggest.rating_steps(morning(start, None, days))["hard"] == 1
+    plan, _ = suggest.plan(morning(start, goal("half"), days))
+    assert any(s.kind == "quality" for s in plan.values())
+    assert not [c for s in plan.values() for c in codes(s) if c.startswith("rating_")]
+
+
+def test_a_taper_drops_an_easy_run_rather_than_keeping_it_at_its_minimum():
+    start = RACE_WEEK - timedelta(weeks=1)
+    view = morning(start, goal("marathon"))
+    plan, week = suggest.plan(view)
+    usual_plan, _ = suggest.plan(morning(start, None))
+
+    rests = [s for s in plan.values() if s.kind == "rest"]
+    assert rests and all(codes(s) == ["taper_rest"] for s in rests)
+    assert suggest.TAPER_KEEP_RUNS == 0.80
+    assert (outings(usual_plan), outings(plan)) == (6, 5), "one easy run of six goes, five are kept"
+    assert sum(1 for s in plan.values() if s.kind == "quality") == sum(
+        1 for s in usual_plan.values() if s.kind == "quality"
+    )
+    weeks = suggest.past_weeks(view, start, suggest.USUAL_WEEKS)
+    assert week["projected"] <= statistics.median(sum(d.load for d in w) for w in weeks)
+    assert week["projected_km"] <= statistics.median(sum(d.run_km for d in w) for w in weeks)
+
+
+def test_the_taper_lasts_its_days_and_the_easy_days_after_the_race_their_count():
+    days_before = {}
+    for kind in ("5k", "10k", "half", "marathon"):
+        c = suggest.countdown(View(RACE_WEEK, {}, [], goal=goal(kind), races=RACES), RACE_WEEK)
+        assert c is not None
+        days_before[kind] = (RACE - c.first_taper_day).days
+    assert days_before == {"5k": 8, "10k": 8, "half": 12, "marathon": 19}
+    assert phase(RACE + timedelta(days=10), goal("marathon")) == "recovery"
+    assert phase(RACE + timedelta(days=11), goal("marathon")) == "after"
+    assert phase(RACE + timedelta(days=3), goal("10k")) == "recovery"
+    assert phase(RACE + timedelta(days=4), goal("10k")) == "after"
+
+
+def test_the_eve_of_a_monday_marathon_holds_neither_a_long_run_nor_a_session():
+    race = goal("marathon", day=RACE + timedelta(days=1))
+    plan, _ = suggest.plan(morning(RACE_WEEK, race))
+    for d in (RACE - timedelta(days=1), RACE):
+        assert plan[d].kind not in ("quality", "long")
+        assert plan[d].minutes <= 30
+    assert sum(1 for s in plan.values() if s.kind == "quality") >= 1
+
+
+def test_a_warm_up_of_several_outings_does_not_mark_a_5k_done():
+    race = goal("5k")
+    plan, _ = suggest.plan(morning(RACE - timedelta(days=1), race))
+    warm_ups = Day(RACE, 30.0, 0.0, 0.0, 25.0, 30.0, 4.3, 2.2, 25.0)
+    assert not suggest.describe(plan[RACE], warm_ups, race)["is_done"]
+    raced = Day(RACE, 90.0, 40.0, 0.0, 20.0, 90.0, 7.2, 5.0, 40.0)
+    assert suggest.describe(plan[RACE], raced, race)["is_done"]
+
+
+def test_two_sessions_borrowing_the_same_preferred_day_both_take_place():
+    today = RACE_WEEK - timedelta(weeks=7)
+    plan, _ = suggest.plan(morning(today, goal("10k"), preferred={"vo2max": 1}))
+    quality = {d: s for d, s in plan.items() if s.kind == "quality"}
+    assert len(quality) == 2
+    assert quality[today + timedelta(days=1)].session["type"] == "pace_10k"
+
+
+def test_a_session_moved_outside_the_race_week_window_is_not_applied():
+    for moved in (RACE_WEEK, RACE - timedelta(days=1)):
+        plan, _ = suggest.plan(morning(RACE_WEEK, goal("10k"), moves={"main": moved}))
+        assert plan[moved].kind != "quality"
+        assert "move_blocked" in codes(plan[moved])
+        assert [3 <= (RACE - d).days <= 5 for d, s in plan.items() if s.kind == "quality"] == [True]
+
+
+def test_a_morning_sign_on_race_day_stays_among_its_reasons():
+    plan, _ = suggest.plan(morning(RACE, goal("10k"), signals=["hrv_below"]))
+    assert plan[RACE].kind == "race"
+    assert codes(plan[RACE]) == ["signals", "race"]
+
+
+def weekly(until: date, easy: dict[int, float], sessions: tuple[int, ...], weeks: int = 30) -> dict[date, Day]:
+    """Short easy runs and sessions of 5 km, no long run: a week the taper minimums can hold above its usual."""
+    out = {}
+    for i in range(1, 7 * weeks + 1):
+        d = until - timedelta(days=i)
+        if d.weekday() in easy:
+            m = easy[d.weekday()]
+            out[d] = Day(d, m * 1.3, 0.0, 0.0, m, m * 1.3, m / 5.5, m / 5.5, m)
+        elif d.weekday() in sessions:
+            out[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 5.0, 5.0, 50.0)
+    return out
+
+
+def usual_week(view: View, start: date) -> tuple[float, float]:
+    c = suggest.countdown(view, start)
+    assert c is not None
+    weeks = suggest.past_weeks(view, start, suggest.USUAL_WEEKS, c.excluded)
+    return (
+        statistics.median(sum(d.load for d in w) for w in weeks),
+        statistics.median(sum(d.run_km for d in w) for w in weeks),
+    )
+
+
+def outings(p: dict) -> int:
+    return sum(1 for s in p.values() if s.kind in ("easy", "quality", "long") and not s.optional)
+
+
+def test_a_taper_week_goes_under_its_share_of_outings_when_that_brings_it_under_the_usual_week():
+    start = RACE_WEEK - timedelta(weeks=1)
+    days = weekly(start, {0: 20.0, 2: 20.0, 3: 20.0, 5: 20.0}, (1,))
+    view = morning(start, goal("marathon"), days)
+    plan, week = suggest.plan(view)
+    usual_plan, _ = suggest.plan(morning(start, None, days))
+    assert (outings(usual_plan), outings(plan)) == (6, 3), "three outings of six, under the four of 80 %"
+    assert sum(1 for s in plan.values() if s.kind == "quality") == 2
+    assert sum(1 for s in plan.values() if codes(s) == ["taper_rest"]) == 3
+    load, km = usual_week(view, start)
+    assert week["projected"] <= load and week["projected_km"] <= km
+
+
+def test_a_taper_week_keeps_its_outings_when_dropping_them_would_not_bring_it_under_the_usual_week():
+    start = RACE_WEEK - timedelta(weeks=1)
+    days = weekly(start, {3: 20.0}, (1, 4))
+    view = morning(start, goal("marathon"), days)
+    plan, week = suggest.plan(view)
+    assert outings(plan) == 3
+    assert not [s for s in plan.values() if s.kind == "rest"]
+    assert sum(1 for s in plan.values() if s.kind == "quality") == 2
+    _, km = usual_week(view, start)
+    assert week["projected_km"] > km, "the sessions alone hold the week over: the outings are kept"
+
+
+def race_time(g: dict | None) -> tuple[float | None, float | None, float | None]:
+    assert g is not None
+    return g["expected_seconds"], g["low_seconds"], g["high_seconds"]
+
+
+def test_a_road_goal_shows_its_predicted_time_and_range():
+    today = RACE_WEEK - timedelta(weeks=5)
+    expected, low, high = race_time(suggest.goal_of(morning(today, goal("half"))))
+    assert (expected, low, high) == (5300.0, 5170.0, 5450.0)
+    assert low < expected < high
+
+
+def test_a_marathon_goal_shows_the_marathon_prediction_and_its_range():
+    today = RACE_WEEK - timedelta(weeks=5)
+    assert race_time(suggest.goal_of(morning(today, goal("marathon")))) == (11200.0, 10900.0, 11600.0)
+
+
+def test_a_trail_goal_shows_no_race_time_but_keeps_its_plan():
+    today = RACE_WEEK - timedelta(weeks=5)
+    view = morning(today, goal("trail", ascent_m=1200.0))
+    shown_goal = suggest.goal_of(view)
+    assert race_time(shown_goal) == (None, None, None)
+    assert shown_goal is not None and shown_goal["phase"] == "specific"
+    plan, _ = suggest.plan(morning(RACE_WEEK, goal("trail", ascent_m=1200.0)))
+    assert plan[RACE].kind == "race" and plan[RACE].minutes > 0 and plan[RACE].load > 0
+
+
+def test_without_a_goal_nothing_is_shown():
+    assert suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), None)) is None
+
+
+def test_the_shipped_projection_keeps_the_predicted_time():
+    first_taper_day = RACE - timedelta(days=12)
+    assert predict.projection(5300.0, first_taper_day - timedelta(weeks=20), first_taper_day) == 5300.0
+    assert predict.projection(5300.0, first_taper_day - timedelta(weeks=4), first_taper_day) == 5300.0
+
+
+def test_a_projected_gain_is_capped_per_week_and_in_all_and_stops_at_the_taper(monkeypatch):
+    first_taper_day = RACE - timedelta(days=12)
+
+    def projected(before: timedelta) -> float:
+        return predict.projection(5300.0, first_taper_day - before, first_taper_day)
+
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.001)
+    assert projected(timedelta(weeks=4)) == pytest.approx(5300.0 / 1.004)
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
+    assert projected(timedelta(weeks=4)) == pytest.approx(5300.0 / 1.01)
+    assert projected(timedelta(days=13)) == pytest.approx(5300.0 / 1.0025)
+    assert projected(timedelta(weeks=20)) == pytest.approx(5300.0 / 1.02)
+    assert projected(timedelta(days=0)) == 5300.0
+    assert projected(timedelta(days=-1)) == 5300.0
+
+
+def test_a_projected_gain_moves_the_range_with_the_time_and_none_comes_in_the_taper(monkeypatch):
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
+    far = race_time(suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), goal("half"))))
+    assert far == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
+    taper = race_time(suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=1), goal("half"))))
+    assert taper == (5300.0, 5170.0, 5450.0)
+
+
+def test_the_race_day_keeps_its_time_and_a_race_run_shows_none():
+    assert race_time(suggest.goal_of(morning(RACE, goal("10k")))) == (2380.0, 2320.0, 2450.0)
+    for days_after, shown_phase in ((1, "recovery"), (8, "after")):
+        shown_goal = suggest.goal_of(morning(RACE + timedelta(days=days_after), goal("10k")))
+        assert race_time(shown_goal) == (None, None, None)
+        assert shown_goal is not None and shown_goal["phase"] == shown_phase
+
+
+def test_a_marathon_read_in_its_first_taper_week_gains_nothing(monkeypatch):
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
+    first_taper_monday = date(2027, 2, 15)  # the race on Sunday 7 March, its taper from Tuesday 16 February
+    view = morning(first_taper_monday, goal("marathon"))
+    assert phase(first_taper_monday, goal("marathon")) == "taper"
+    assert race_time(suggest.goal_of(view)) == (11200.0, 10900.0, 11600.0)
+
+
+def test_the_weeks_left_are_counted_from_the_monday_of_the_week(monkeypatch):
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
+    sunday = date(2027, 1, 31)  # 29 days from its Monday to the half's taper, 23 from itself
+    shown = race_time(suggest.goal_of(morning(sunday, goal("half"))))
+    assert shown == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
+
+
+def test_the_climbs_beside_a_rolling_trail_are_its_upkeep_session():
+    race = suggest.Goal(RACE, 18000.0, "trail", 300.0)
+    for today in (RACE_WEEK - timedelta(weeks=5), RACE_WEEK - timedelta(weeks=1)):
+        plan, _ = suggest.plan(morning(today, race))
+        sessions = {s.session["type"]: s for s in plan.values() if s.kind == "quality"}
+        assert set(sessions) == {"pace_half", "uphill_long"}, today
+        assert sessions["pace_half"].session["main"]
+        assert not sessions["uphill_long"].session["main"]
+        assert codes(sessions["uphill_long"])[0] == "goal_upkeep"
+
+
+def test_a_goal_moved_follows_its_new_date_from_the_next_morning():
+    today = RACE_WEEK - timedelta(weeks=1)
+    assert phase(today, goal("half")) == "taper"
+    later = goal("half", day=RACE + timedelta(weeks=3))
+    plan, week = suggest.plan(morning(today, later))
+    assert phase(today, later) == "specific"
+    assert week["target_why"]["code"] != "taper"
+    quality = [s for s in plan.values() if s.kind == "quality"]
+    assert len(quality) == 2 and all(s.minutes >= suggest.SESSION_MINUTES for s in quality)
+    assert all(codes(s)[0] in ("goal_main", "goal_upkeep") and s.reasons[0]["phase"] == "specific" for s in quality)
+    sooner = goal("half", day=today + timedelta(days=6))
+    plan, _ = suggest.plan(morning(today, sooner))
+    assert plan[sooner.day].kind == "race"
+
+
+def test_a_pause_comes_before_the_goal_in_the_specific_weeks_and_in_the_taper():
+    for today in (RACE_WEEK - timedelta(weeks=4), RACE_WEEK - timedelta(weeks=1)):
+        paused = frozenset(today + timedelta(days=k) for k in range(-2, 3))
+        plan, _ = suggest.plan(morning(today, goal("half"), paused=paused))
+        assert {s.kind for s in plan.values()} == {"pause"}, today
+
+
+def test_a_stop_just_before_the_taper_is_come_back_from_gently():
+    start = RACE_WEEK - timedelta(weeks=1)
+    assert phase(start, goal("half")) == "taper"
+    days = {d: x for d, x in steady(start).items() if d <= start - timedelta(days=7)}
+    plan, _ = suggest.plan(morning(start, goal("half"), days))
+    for d in (start, start + timedelta(days=1)):
+        assert plan[d].kind == "easy" and codes(plan[d])[0] == "restart"
+        assert plan[d].minutes <= suggest.GAP_EASY_MINUTES
+    assert any(s.kind == "quality" for s in plan.values())
+
+
+def test_morning_signs_keep_a_taper_day_easy():
+    today = RACE_WEEK - timedelta(weeks=1, days=-1)
+    race = goal("half")
+    assert phase(today, race) == "taper"
+    assert suggest.plan(morning(today, race))[0][today].kind == "quality"
+    plan, _ = suggest.plan(morning(today, race, signals=["hrv_below"]))
+    assert plan[today].kind == "easy" and codes(plan[today])[0] == "signals"
+
+
+def test_a_race_not_run_leaves_its_easy_days_then_the_cycle_comes_back():
+    race = goal("10k")
+    days = steady(RACE + timedelta(days=4))
+    del days[RACE]
+    plan, _ = suggest.plan(morning(RACE + timedelta(days=1), race, days))
+    for k in range(1, 4):
+        assert codes(plan[RACE + timedelta(days=k)])[0] == "after_race"
+    today = RACE + timedelta(days=4)
+    assert phase(today, race) == "after"
+    plan, week = suggest.plan(morning(today, race, days))
+    assert week["target_why"]["code"] != "taper"
+    types = {s.session["type"] for s in plan.values() if s.kind == "quality"}
+    assert types and types <= set(suggest.BLOCKS)
+
+
+def test_the_projection_is_read_again_each_week_from_the_level_of_the_day(monkeypatch):
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.0025)
+    race = goal("half")
+    today = RACE_WEEK - timedelta(weeks=5)  # four whole weeks before the half's taper, from Tuesday 23 February
+    now = race_time(suggest.goal_of(morning(today, race)))
+    assert now == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
+    slower = {k: {x: v * 1.02 for x, v in r.items()} for k, r in RACES.items()}
+    later = race_time(suggest.goal_of(replace(morning(today + timedelta(weeks=1), race), races=slower)))
+    half = slower["half"]
+    assert later == pytest.approx((half["seconds"] / 1.0075, half["low"] / 1.0075, half["high"] / 1.0075))
+
+
+def outside_the_suggestion(body: dict) -> dict:
+    return frozen.as_json({k: v for k, v in body.items() if k != "suggestion"})
+
+
+# A race week holds its race-pace session alone: no threshold or VO2max session to read a training pace on.
+@pytest.mark.parametrize(
+    ("kind", "days_ahead", "training_sessions"),
+    [("marathon", 45, True), ("half", 10, True), ("10k", 6, False), ("half", -2, True)],
+)
+def test_a_goal_moves_neither_the_level_nor_the_predictions_nor_the_training_paces(
+    monkeypatch, kind, days_ahead, training_sessions
+):
+    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
+    day = histories.END
+    metres = {"10k": 10000.0, "half": 21097.5, "marathon": 42195.0}[kind]
+    race = suggest.Goal(day + timedelta(days=days_ahead), metres, kind)
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    nights = histories.health(day)
+    with_goal, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day, goal=race)
+    without, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day)
+    assert outside_the_suggestion(with_goal) == outside_the_suggestion(without)
+    paces = without["suggestion"]["paces"]
+    assert with_goal["suggestion"]["paces"] == paces
+    training = {"threshold": (paces["threshold"],) * 2, "vo2max": (paces["vo2max_slow"], paces["vo2max_fast"])}
+    checked = 0
+    for d in with_goal["suggestion"]["days"]:
+        if d["kind"] == "quality" and (kept := training.get(d["session"]["type"])) is not None:
+            assert (d["session"]["pace_slow"], d["session"]["pace_fast"]) == kept
+            checked += 1
+    assert (checked > 0) == training_sessions
+
+
+def test_a_low_volume_marathon_without_hrv_keeps_its_cost_and_its_plan():
+    day = histories.END
+    race = suggest.Goal(day + timedelta(days=45), 42195.0, "marathon")
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    body, _, _ = service.compute_status(activities, [], 190.0, "profile", "male", day, goal=race)
+    assert body["predictions"]["marathon"]["cost"] > 0, "a low weekly volume costs time on a marathon"
+    marathon = body["predictions"]["races"]["marathon"]
+    assert body["suggestion"]["goal"]["phase"] == "specific" and body["suggestion"]["signals"] == []
+    days = body["suggestion"]["days"]
+    paced = [d["session"] for d in days if d["kind"] == "quality" and d["session"]["type"] == "pace_marathon"]
+    assert paced, "the specific week holds its marathon-pace session"
+    km = predict.RACE_DISTANCES["marathon"] / 1000
+    for x in paced:
+        assert (x["pace_slow"], x["pace_fast"]) == pytest.approx((marathon["high"] / km, marathon["seconds"] / km))

@@ -9,6 +9,7 @@ for each side: an effort that was not all-out says nothing about how much faster
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 
 import numpy as np
 
@@ -69,6 +70,11 @@ UNREADY_COST = 0.06
 UNREADY_SD = 0.05
 # Fading out of the last weeks of the window the weekly distance is averaged over. Judgement.
 VOLUME_DAYS = (42.0, 70.0)
+# Level projection to a race day. 07b §8: default gain 0, cap +2 % of speed over 8-12 weeks, <= 0.25 %/week,
+# none in the taper; a4.md: measured gain and taper bonus not distinguishable from noise -> gain 0, no bonus.
+GAIN_PER_WEEK = 0.0
+GAIN_CAP = 0.02
+GAIN_RATE_CAP = 0.0025
 
 
 def endurance_ratio(duration_s: float, gamma: float) -> float:
@@ -558,3 +564,19 @@ def marathon(day_level: DayLevel, history: LevelHistory, weekly_km: float, long_
         extra_slow=float(np.hypot(slow, unsure)),
     )
     return MarathonEstimate(seconds, low, high, readiness >= 0.5, {"own": own}, readiness, cost, unsure)
+
+
+def projection(seconds: float, start: date, first_taper_day: date) -> float:
+    """Time expected on race day from the time predicted now.
+
+    Args:
+        seconds: Time predicted now.
+        start: Monday of the week the projection is read in.
+        first_taper_day: First day of the taper.
+
+    Returns:
+        The time, in seconds: faster by a capped gain for each whole week left before the taper.
+    """
+    weeks = max(0, (first_taper_day - start).days // 7)
+    gain = min(GAIN_CAP, min(GAIN_PER_WEEK, GAIN_RATE_CAP) * weeks)
+    return seconds / (1 + gain)
