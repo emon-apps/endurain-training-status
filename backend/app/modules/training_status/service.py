@@ -19,11 +19,19 @@ import core.config as core_config
 import core.etag as core_etag
 import core.exceptions as core_exceptions
 import core.logger as core_logger
+import modules.activities.activity.contracts as activity_contracts
+import modules.activities.activity.integration_service as activity_integration
+import modules.activities.activity_laps.contracts as activity_laps_contracts
+import modules.activities.activity_laps.integration_service as activity_laps_integration
 import modules.activities.activity_streams.constants as stream_constants
+import modules.activities.activity_streams.integration_service as activity_streams_integration
 import modules.activities.activity_track.contracts as activity_track_contracts
 import modules.activities.activity_track.integration_service as activity_track_integration
+import modules.health.health_sleep.integration_service as health_sleep_integration
 import modules.training_status.crud as ts_crud
 import modules.training_status.schema as ts_schema
+import modules.users.users.integration_service as users_integration
+import modules.users.users.schema as users_schema
 from core.database import SessionLocal
 from modules.training_status import analysis, efforts, laps, load, predict, status, suggest, track
 
@@ -64,6 +72,7 @@ STREAM_CHANNELS = {
     stream_constants.STREAM_TYPE_TEMPERATURE: ("temp",),
 }
 BATCH = 25
+USER_PAGE = 100
 MAX_ATTEMPTS = 3
 # What the data of one activity or one user can raise; anything else is a fault of the code or the platform.
 DATA_ERRORS: tuple[type[Exception], ...] = (
@@ -97,11 +106,11 @@ _context: dict[uuid.UUID, dict[str, Any]] = {}
 _building: dict[uuid.UUID, threading.Lock] = {}
 
 
-def hr_max_for(user: ts_crud.Athlete) -> tuple[float, str]:
+def hr_max_for(user: users_schema.UserRead) -> tuple[float, str]:
     """Return the maximum heart rate of a user and where it comes from.
 
     Args:
-        user: The athlete.
+        user: The athlete, as the users module publishes them.
 
     Returns:
         The heart rate, and ``profile``, ``age`` or ``default``.
@@ -131,7 +140,9 @@ def fit_index() -> dict[uuid.UUID, str]:
     return index
 
 
-def load_track(activity: ts_crud.StoredActivity, files: dict[uuid.UUID, str], db: Session) -> track.Track | None:
+def load_track(
+    activity: activity_contracts.ActivityAnalysisRef, files: dict[uuid.UUID, str], db: Session
+) -> track.Track | None:
     """Load the recording of an activity, from its original file or else from its stored streams.
 
     A part run on an athletics track is laid on its lane.
@@ -155,7 +166,7 @@ def load_track(activity: ts_crud.StoredActivity, files: dict[uuid.UUID, str], db
     else:
         origin = activity.start_time.replace(tzinfo=None)
         streams: dict[str, dict[float, float]] = {}
-        for row in ts_crud.get_streams(activity.id, db):
+        for row in activity_streams_integration.list_streams_for_derivation(activity.id, db):
             for key in STREAM_CHANNELS.get(row.stream_type, ()):
                 channel = "speed" if key == "vel" else key
                 values = streams.setdefault(channel, {})
@@ -198,7 +209,7 @@ def lay_track_part(loaded: track.Track, correction: activity_track_contracts.Tra
     loaded.lon[part] = laid.lon
 
 
-def local_day(activity: ts_crud.StoredActivity) -> date:
+def local_day(activity: activity_contracts.ActivityAnalysisRef) -> date:
     """Return the day an activity started on, in its own time zone, or in UTC when that is unknown.
 
     Args:
@@ -216,7 +227,7 @@ def local_day(activity: ts_crud.StoredActivity) -> date:
     return activity.start_time.astimezone(zone).date()
 
 
-def empty_analysis(activity: ts_crud.StoredActivity) -> analysis.ActivityAnalysis:
+def empty_analysis(activity: activity_contracts.ActivityAnalysisRef) -> analysis.ActivityAnalysis:
     """Activity without any recording (manual entry): keep its duration so it can still receive a typical load."""
     sport, sub_sport = SPORTS.get(activity.activity_type, ("other", "generic"))
     seconds = float(activity.total_timer_time or 0)
@@ -269,7 +280,11 @@ def pending_ids(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
     locks = activity_track_integration.get_lock_ids(user_id, db)
     analysed_locks = ts_crud.get_analysed_lock_ids(user_id, locks, db)
     relocked = [activity_id for activity_id, lock_id in analysed_locks.items() if locks.get(activity_id) != lock_id]
-    return ts_crud.get_pending_activity_ids(user_id, analysis.ENGINE_VERSION, MAX_ATTEMPTS, midnight, relocked, db)
+    owned = activity_integration.list_owned_activity_ids_newest_first(user_id, db)
+    up_to_date = ts_crud.get_up_to_date_activity_ids(
+        user_id, analysis.ENGINE_VERSION, MAX_ATTEMPTS, midnight, relocked, db
+    )
+    return [activity_id for activity_id in owned if activity_id not in up_to_date]
 
 
 def analyse_pending(user_id: uuid.UUID) -> None:
@@ -280,7 +295,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
         _running.add(user_id)
     try:
         with SessionLocal() as db:
-            user = ts_crud.get_athlete(user_id, db)
+            user = users_integration.get_user(user_id, db)
             if user is None:
                 return
             hr_max, _ = hr_max_for(user)
@@ -288,7 +303,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
             ids = pending_ids(user_id, db)
             locks = activity_track_integration.get_lock_ids(user_id, db)
             for position, activity_id in enumerate(ids):
-                activity = ts_crud.get_activity(activity_id, db)
+                activity = activity_integration.get_owned_activity_for_analysis(activity_id, user_id, db)
                 if activity is None:
                     continue
                 try:
@@ -319,7 +334,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
 
 
 def store_analysis(
-    activity: ts_crud.StoredActivity,
+    activity: activity_contracts.ActivityAnalysisRef,
     result: analysis.ActivityAnalysis,
     db: Session,
     failed: bool = False,
@@ -389,11 +404,16 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
     Returns:
         The activities, and one health day per night or rating.
     """
-    analysed = ts_crud.get_analysed_activities(user_id, analysis.ENGINE_VERSION, db)
+    analysed = ts_crud.get_analyses(user_id, analysis.ENGINE_VERSION, db)
+    refs = {ref.id: ref for ref in activity_integration.list_owned_activities_for_status(user_id, db)}
     files = fit_index()
     items = []
-    for activity in analysed:
-        row, rpe = activity.analysis, activity.workout_rpe
+    for row in analysed:
+        activity = refs.get(row.activity_id)
+        # its activity was deleted after the analyses were read
+        if activity is None:
+            continue
+        rpe = activity.workout_rpe
         details = row.details or {}
         items.append(
             status.Activity(
@@ -427,7 +447,7 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
             )
         )
     health: dict[date, status.HealthDay] = {}
-    for night in ts_crud.get_nights(user_id, db):
+    for night in health_sleep_integration.list_health_sleep_nights(user_id, None, db):
         health[night.date] = status.HealthDay(
             day=night.date,
             resting_hr=float(night.resting_heart_rate) if night.resting_heart_rate else None,
@@ -472,9 +492,9 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     Returns:
         The status, as ``TrainingStatus`` describes it.
     """
-    user = ts_crud.require_athlete(user_id, db)
+    user = users_integration.require_user(user_id, db)
     hr_max, hr_max_source = hr_max_for(user)
-    total = ts_crud.count_activities(user_id, db)
+    total = activity_integration.count_owned_activities(user_id, db)
     pending = len(pending_ids(user_id, db))
     activities, health = load_inputs(user_id, db)
     out: dict[str, Any] = {
@@ -1150,15 +1170,20 @@ def compute_status(
 
 def refresh_all() -> None:
     """Analyse new activities and prepare the status of every user, so the page is ready when opened."""
-    with SessionLocal() as db:
-        user_ids = ts_crud.get_user_ids_with_activities(db)
-    for user_id in user_ids:
-        try:
-            analyse_pending(user_id)
-            with SessionLocal() as db:
-                get_status(user_id, db)
-        except DATA_ERRORS as err:
-            logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
+    after_id: uuid.UUID | None = None
+    while True:
+        with SessionLocal() as db:
+            user_ids = activity_integration.list_user_ids_with_activities(after_id, USER_PAGE, db)
+        for user_id in user_ids:
+            try:
+                analyse_pending(user_id)
+                with SessionLocal() as db:
+                    get_status(user_id, db)
+            except DATA_ERRORS as err:
+                logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
+        if len(user_ids) < USER_PAGE:
+            return
+        after_id = user_ids[-1]
 
 
 def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
@@ -1172,16 +1197,16 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         The status, as ``TrainingStatus`` describes it.
     """
     analysed = ts_crud.get_analysis_stamp(user_id, db)
-    nights = ts_crud.count_nights(user_id, db)
+    nights = health_sleep_integration.count_health_sleep_nights(user_id, db)
     # Garmin corrects a night after creating it, so the recent values are part of the key, not only the count.
     recent = [
         (night.date, night.total_sleep_seconds, night.resting_heart_rate, night.avg_overnight_hrv)
-        for night in ts_crud.get_recent_nights(user_id, RECENT_NIGHTS, db)
+        for night in health_sleep_integration.list_health_sleep_nights(user_id, RECENT_NIGHTS, db)
     ]
     sleep_key = (nights, zlib.crc32(repr(recent).encode()))
     ratings = ts_crud.count_fatigue_ratings(user_id, db)
     races = ts_crud.count_race_flags(user_id, db)
-    user = ts_crud.require_athlete(user_id, db)
+    user = users_integration.require_user(user_id, db)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
     plan = (
@@ -1228,8 +1253,8 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
     """What one activity contributed, with each stretch run faster than the 30-minute speed."""
     get_status(user_id, db)
     summary = _summaries.get(user_id, {}).get(activity_id)
-    activity = ts_crud.get_activity(activity_id, db)
-    if summary is None or activity is None or activity.user_id != user_id:
+    activity = activity_integration.get_owned_activity_for_analysis(activity_id, user_id, db)
+    if summary is None or activity is None:
         return None
     context = _context[user_id]
     out = {
@@ -1245,7 +1270,9 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
 
 
 def lap_flat_speeds(
-    activity: ts_crud.StoredActivity, rows: Sequence[ts_crud.StoredLap], db: Session
+    activity: activity_contracts.ActivityAnalysisRef,
+    rows: Sequence[activity_laps_contracts.ActivityLapRef],
+    db: Session,
 ) -> dict[str, float | None]:
     """Return the flat-equivalent speed of each lap of an activity; a lap on a laid track part uses its distance.
 
@@ -1289,15 +1316,15 @@ def track_overlaps(
 def lap_labels(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:
     """For a run the watch did not split into steps: the laps run fast for the level of that day."""
     get_status(user_id, db)
-    activity = ts_crud.get_activity(activity_id, db)
+    activity = activity_integration.get_owned_activity_for_analysis(activity_id, user_id, db)
     row = ts_crud.get_analysis(user_id, activity_id, db)
-    if activity is None or row is None or activity.user_id != user_id:
+    if activity is None or row is None:
         return None
     out: dict[str, Any] = {"fast_pace": None, "laps": []}
     level = _context.get(user_id, {}).get("levels", {}).get(row.day.toordinal())
     if row.sport != "running" or level is None:
         return out
-    rows = ts_crud.get_laps(activity_id, db)
+    rows = activity_laps_integration.list_laps_for_derivation(activity_id, db)
     if not rows or any(lap.intensity for lap in rows):
         return out
     details = row.details or {}

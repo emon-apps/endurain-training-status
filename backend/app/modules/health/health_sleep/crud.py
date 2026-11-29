@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 import core.sync as core_sync
 import modules.health.computation as health_computation
 import modules.health.constants as health_constants
+import modules.health.health_sleep.contracts as health_sleep_contracts
 import modules.health.health_sleep.models as health_sleep_models
 import modules.health.health_sleep.schema as health_sleep_schema
 import modules.health.record_crud as health_record_crud
@@ -212,6 +213,32 @@ def get_health_sleep_by_date_and_user_id(
         The record, or ``None``.
     """
     return health_record_crud.find_by_date(SPEC, user_id, date, db)
+
+
+def get_nights_by_user_id(user_id: uuid.UUID, limit: int | None, db: Session) -> list[health_sleep_contracts.Night]:
+    """Retrieve a user's nights, newest first, as stored and unvalidated.
+
+    Args:
+        user_id: The nights' owner.
+        limit: The most nights to return; ``None`` for every night.
+        db: Database session.
+
+    Returns:
+        The nights, newest first.
+    """
+    sleep = health_sleep_models.HealthSleep
+    rows = db.execute(
+        select(sleep.date, sleep.total_sleep_seconds, sleep.resting_heart_rate, sleep.avg_overnight_hrv)
+        .where(sleep.user_id == user_id)
+        .order_by(sleep.date.desc())
+        .limit(limit)
+    )
+    return [
+        health_sleep_contracts.Night(
+            date=day, total_sleep_seconds=seconds, resting_heart_rate=resting, avg_overnight_hrv=hrv
+        )
+        for day, seconds, resting, hrv in rows
+    ]
 
 
 def create_health_sleep(

@@ -165,6 +165,26 @@ def get_stream_for_derivation(
     return activity_streams_crud.get_activity_stream_by_type(activity_id, stream_type, db)
 
 
+def list_streams_for_derivation(
+    activity_id: uuid.UUID,
+    db: Session,
+) -> list[activity_streams_contracts.ActivityStreamRef]:
+    """Return every unmasked stream of an activity for an internal derived artifact, in one query.
+
+    No masking is applied: the caller derives an artifact for the owner rather
+    than serving a viewer, and has already resolved the activity for that owner.
+    The points are not validated, so the caller copes with a row that holds no list.
+
+    Args:
+        activity_id: ID of the activity.
+        db: Database session.
+
+    Returns:
+        The activity's streams, empty when it has none.
+    """
+    return activity_streams_crud.get_activity_stream_refs(activity_id, db)
+
+
 def get_gps_waypoints_for_activities(
     activity_ids: list[uuid.UUID], db: Session
 ) -> dict[uuid.UUID, list[dict[str, Any]]]:

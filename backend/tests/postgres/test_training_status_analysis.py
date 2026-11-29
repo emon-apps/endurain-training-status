@@ -5,6 +5,7 @@ activity's own columns, its streams, its earlier analysis, the lock it was analy
 activities.
 """
 
+import contextlib
 import dataclasses
 import logging
 import uuid
@@ -17,7 +18,7 @@ from unittest.mock import patch
 import fitdecode
 import pytest
 import sqlalchemy.exc as sa_exc
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
@@ -624,3 +625,101 @@ def test_a_user_whose_analysis_fails_on_a_data_error_does_not_stop_the_next(pg_f
 def test_an_error_outside_the_data_errors_leaves_the_refresh(pg_factory):
     with pytest.raises(sa_exc.IntegrityError):
         _refresh_two_users(pg_factory, status_error=sa_exc.IntegrityError("INSERT", {}, Exception("duplicate key")))
+
+
+def _statements(pg_factory) -> contextlib.AbstractContextManager[list[str]]:
+    """Collect every statement the test database runs, until the block ends."""
+
+    @contextlib.contextmanager
+    def listening():
+        statements: list[str] = []
+        with pg_factory() as db:
+            engine = db.get_bind()
+
+        def record(conn, cursor, statement, *rest) -> None:
+            statements.append(statement)
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            yield statements
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+
+    return listening()
+
+
+def _pending_statements(pg_factory, user_id: uuid.UUID, count: int) -> int:
+    ensure_user(pg_factory, user_id)
+    ids = [_activity(pg_factory, user_id, _start(days)) for days in range(count)]
+    for activity_id in ids[::2]:
+        _analysis(pg_factory, user_id, activity_id)
+    with pg_factory() as db, _statements(pg_factory) as statements:
+        pending = ts_service.pending_ids(user_id, db)
+    assert pending == ids[1::2]
+    return len(statements)
+
+
+def test_the_queries_of_the_pending_list_do_not_grow_with_the_activities(pg_factory):
+    few = _pending_statements(pg_factory, _USER, 2)
+    many = _pending_statements(pg_factory, _OTHER, 20)
+
+    # the locks, the analysed locks, the owner's activities, the up to date analyses
+    assert few == many == 4
+
+
+def _analysis_statements(pg_factory, count: int) -> int:
+    for days in range(count):
+        start = _start(days, hour=6)
+        _streams(pg_factory, _activity(pg_factory, _USER, start), start)
+    with (
+        _statements(pg_factory) as statements,
+        patch.object(ts_service, "SessionLocal", pg_factory),
+        patch.object(ts_service, "fit_index", dict),
+    ):
+        ts_service.analyse_pending(_USER)
+    assert len(_rows(pg_factory)) >= count
+    return len(statements)
+
+
+def test_the_queries_of_the_analysis_per_activity_do_not_grow_with_the_activities(pg_factory, athlete):
+    # each call analyses only what the previous ones left, so its cost is its own count of activities
+    none = _analysis_statements(pg_factory, 0)
+    one = _analysis_statements(pg_factory, 1)
+    three = _analysis_statements(pg_factory, 3)
+
+    per_activity = one - none
+    assert per_activity == 7
+    assert three - none == 3 * per_activity
+
+
+_FOURTH = uuid.UUID(int=34)
+
+
+def test_the_refresh_goes_through_every_page_of_users_without_holding_the_page_open(pg_factory):
+    for user_id in (_USER, _OTHER, _IDLE, _FOURTH):
+        ensure_user(pg_factory, user_id)
+    for user_id in (_FOURTH, _USER, _OTHER):
+        _activity(pg_factory, user_id, _start(1))
+    opened: list[object] = []
+    analysed: list[tuple[uuid.UUID, int]] = []
+    prepared: list[tuple[uuid.UUID, int]] = []
+
+    @contextlib.contextmanager
+    def tracked():
+        with pg_factory() as db:
+            opened.append(db)
+            try:
+                yield db
+            finally:
+                opened.remove(db)
+
+    with (
+        patch.object(ts_service, "SessionLocal", tracked),
+        patch.object(ts_service, "USER_PAGE", 2),
+        patch.object(ts_service, "analyse_pending", lambda user_id: analysed.append((user_id, len(opened)))),
+        patch.object(ts_service, "get_status", lambda user_id, db: prepared.append((user_id, len(opened)))),
+    ):
+        ts_service.refresh_all()
+
+    assert analysed == [(_USER, 0), (_OTHER, 0), (_FOURTH, 0)]
+    assert prepared == [(_USER, 1), (_OTHER, 1), (_FOURTH, 1)]

@@ -1,14 +1,9 @@
-"""Persistence of the training status: analyses, pauses, the week plan, fatigue ratings, settings and run flags.
-
-The analysis and the status also read users, activities with their streams and laps, and nights here, for want of
-operations their modules publish.
-"""
+"""Persistence of the training status: analyses, pauses, the week plan, fatigue ratings, settings and run flags."""
 
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, delete, func, not_, or_, select
@@ -18,13 +13,8 @@ from sqlalchemy.orm import Session
 import core.database as core_database
 import core.etag as core_etag
 import core.exceptions as core_exceptions
-import modules.activities.activity.models as activity_models
-import modules.activities.activity_laps.models as lap_models
-import modules.activities.activity_streams.models as stream_models
-import modules.health.health_sleep.models as sleep_models
 import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
-import modules.users.users.models as users_models
 from modules.training_status import suggest
 
 
@@ -342,61 +332,6 @@ def update_effort_flag(user_id: uuid.UUID, activity_id: uuid.UUID, ignored: bool
 
 
 @dataclass(frozen=True)
-class Athlete:
-    """What the analysis and the status read of a user.
-
-    Attributes:
-        max_heart_rate: Maximum heart rate set in the profile, in beats per minute.
-        birthdate: Day of birth.
-        gender: Gender as stored: male, female or unspecified.
-    """
-
-    max_heart_rate: int | None
-    birthdate: date | None
-    gender: str
-
-
-@dataclass(frozen=True)
-class StoredActivity:
-    """What the analysis reads of an activity, under the names of its columns.
-
-    Attributes:
-        id: Activity id.
-        user_id: Its owner.
-        activity_type: Endurain activity type.
-        start_time: When it started.
-        end_time: When it ended.
-        timezone: Its time zone name, if known.
-        total_timer_time: Timed duration, in seconds.
-        distance: Distance, in metres.
-        elevation_gain: Elevation gain, in metres.
-    """
-
-    id: uuid.UUID
-    user_id: uuid.UUID
-    activity_type: int
-    start_time: datetime
-    end_time: datetime
-    timezone: str | None
-    total_timer_time: Decimal
-    distance: int
-    elevation_gain: int | None
-
-
-@dataclass(frozen=True)
-class StoredStream:
-    """One stored stream of an activity, handed over as read: an activity holds thousands of points.
-
-    Attributes:
-        stream_type: Stream type code.
-        stream_waypoints: Its points.
-    """
-
-    stream_type: int
-    stream_waypoints: list[dict[str, Any]]
-
-
-@dataclass(frozen=True)
 class AnalysisValues:
     """The analysis of an activity as it is stored.
 
@@ -475,40 +410,6 @@ class StoredAnalysis:
 
 
 @dataclass(frozen=True)
-class AnalysedActivity:
-    """An analysis with what the status reads of its activity.
-
-    Attributes:
-        analysis: The analysis.
-        name: Name of the activity.
-        start_time: When it started.
-        workout_rpe: Perceived exertion, 10 to 100.
-    """
-
-    analysis: StoredAnalysis
-    name: str | None
-    start_time: datetime
-    workout_rpe: int | None
-
-
-@dataclass(frozen=True)
-class Night:
-    """What the status reads of a night, under the names of its columns.
-
-    Attributes:
-        date: The night.
-        total_sleep_seconds: Time asleep, in seconds.
-        resting_heart_rate: Resting heart rate, in beats per minute.
-        avg_overnight_hrv: Overnight heart rate variability, in milliseconds.
-    """
-
-    date: date
-    total_sleep_seconds: int | None
-    resting_heart_rate: int | None
-    avg_overnight_hrv: int | None
-
-
-@dataclass(frozen=True)
 class StoredRating:
     """A fatigue rating as stored, unchecked: the column holds no bound.
 
@@ -519,98 +420,6 @@ class StoredRating:
 
     date: date
     rating: int
-
-
-@dataclass(frozen=True)
-class StoredLap:
-    """What the lap labels read of a lap, under the names of its columns.
-
-    Attributes:
-        id: Lap id.
-        start_time: When it started.
-        total_elapsed_time: Elapsed duration, in seconds.
-        total_timer_time: Timed duration, in seconds.
-        total_distance: Distance, in metres.
-        intensity: Step the watch gave it, if any.
-    """
-
-    id: uuid.UUID
-    start_time: datetime
-    total_elapsed_time: Decimal | None
-    total_timer_time: Decimal | None
-    total_distance: Decimal | None
-    intensity: str | None
-
-
-def _athlete(row: users_models.Users) -> Athlete:
-    return Athlete(max_heart_rate=row.max_heart_rate, birthdate=row.birthdate, gender=row.gender)
-
-
-def get_athlete(user_id: uuid.UUID, db: Session) -> Athlete | None:
-    """Return what the analysis reads of a user.
-
-    Args:
-        user_id: The user.
-        db: Database session.
-
-    Returns:
-        The athlete, or None when there is no such user.
-    """
-    row = db.get(users_models.Users, user_id)
-    return _athlete(row) if row is not None else None
-
-
-def get_activity(activity_id: uuid.UUID, db: Session) -> StoredActivity | None:
-    """Return what the analysis reads of an activity.
-
-    Args:
-        activity_id: The activity.
-        db: Database session.
-
-    Returns:
-        The activity, or None when there is no such activity.
-    """
-    row = db.get(activity_models.Activity, activity_id)
-    if row is None:
-        return None
-    return StoredActivity(
-        id=row.id,
-        user_id=row.user_id,
-        activity_type=row.activity_type,
-        start_time=row.start_time,
-        end_time=row.end_time,
-        timezone=row.timezone,
-        total_timer_time=row.total_timer_time,
-        distance=row.distance,
-        elevation_gain=row.elevation_gain,
-    )
-
-
-def get_streams(activity_id: uuid.UUID, db: Session) -> list[StoredStream]:
-    """Return the stored streams of an activity.
-
-    Args:
-        activity_id: The activity.
-        db: Database session.
-
-    Returns:
-        Its streams.
-    """
-    stream = stream_models.ActivityStreams
-    rows = db.execute(select(stream.stream_type, stream.stream_waypoints).where(stream.activity_id == activity_id))
-    return [StoredStream(stream_type=stream_type, stream_waypoints=points) for stream_type, points in rows]
-
-
-def get_user_ids_with_activities(db: Session) -> list[uuid.UUID]:
-    """Return every user that has at least one activity.
-
-    Args:
-        db: Database session.
-
-    Returns:
-        The user ids.
-    """
-    return list(db.execute(select(activity_models.Activity.user_id).distinct()).scalars())
 
 
 def get_analysed_lock_ids(
@@ -635,17 +444,17 @@ def get_analysed_lock_ids(
     return {activity_id: lock_id for activity_id, lock_id in rows}
 
 
-def get_pending_activity_ids(
+def get_up_to_date_activity_ids(
     user_id: uuid.UUID,
     engine_version: int,
     max_attempts: int,
     retry_before: datetime,
     read_again: Collection[uuid.UUID],
     db: Session,
-) -> list[uuid.UUID]:
-    """Return the activities of a user that have no analysis by an engine version, in one statement.
+) -> set[uuid.UUID]:
+    """Return the activities of a user that have an up to date analysis by an engine version.
 
-    An analysis counts as none when it failed fewer than ``max_attempts`` times and before ``retry_before``,
+    An analysis is not up to date when it failed fewer than ``max_attempts`` times and before ``retry_before``,
     or when its activity is to be read again.
 
     Args:
@@ -657,7 +466,7 @@ def get_pending_activity_ids(
         db: Database session.
 
     Returns:
-        The activity ids, newest first.
+        The activity ids.
     """
     row = ts_models.TrainingStatusActivity
     retry = and_(row.failed_attempts > 0, row.failed_attempts < max_attempts, row.analysed_at < retry_before)
@@ -667,12 +476,7 @@ def get_pending_activity_ids(
         not_(retry),
         row.activity_id.not_in(list(read_again)),
     )
-    query = (
-        select(activity_models.Activity.id)
-        .where(activity_models.Activity.user_id == user_id, activity_models.Activity.id.not_in(done))
-        .order_by(activity_models.Activity.start_time.desc())
-    )
-    return list(db.execute(query).scalars())
+    return set(db.execute(done).scalars())
 
 
 def save_analysis(
@@ -712,36 +516,6 @@ def save_analysis(
     db.flush()
 
 
-def require_athlete(user_id: uuid.UUID, db: Session) -> Athlete:
-    """Return what the status reads of a user.
-
-    Args:
-        user_id: The user.
-        db: Database session.
-
-    Returns:
-        The athlete.
-
-    Raises:
-        NoResultFound: There is no such user.
-    """
-    return _athlete(db.get_one(users_models.Users, user_id))
-
-
-def count_activities(user_id: uuid.UUID, db: Session) -> int:
-    """Return how many activities a user has, analysed or not.
-
-    Args:
-        user_id: The user.
-        db: Database session.
-
-    Returns:
-        The count.
-    """
-    activity = activity_models.Activity
-    return db.scalar(select(func.count()).select_from(activity).where(activity.user_id == user_id)) or 0
-
-
 def _stored_analysis(row: ts_models.TrainingStatusActivity) -> StoredAnalysis:
     return StoredAnalysis(
         activity_id=row.activity_id,
@@ -762,8 +536,8 @@ def _stored_analysis(row: ts_models.TrainingStatusActivity) -> StoredAnalysis:
     )
 
 
-def get_analysed_activities(user_id: uuid.UUID, engine_version: int, db: Session) -> list[AnalysedActivity]:
-    """Return the analyses of a user made by an engine version, with what the status reads of their activity.
+def get_analyses(user_id: uuid.UUID, engine_version: int, db: Session) -> list[StoredAnalysis]:
+    """Return the analyses of a user made by an engine version.
 
     Args:
         user_id: The athlete.
@@ -771,18 +545,11 @@ def get_analysed_activities(user_id: uuid.UUID, engine_version: int, db: Session
         db: Database session.
 
     Returns:
-        The analysed activities.
+        The analyses.
     """
-    row, activity = ts_models.TrainingStatusActivity, activity_models.Activity
-    rows = db.execute(
-        select(row, activity.name, activity.start_time, activity.workout_rpe)
-        .join(activity, activity.id == row.activity_id)
-        .where(row.user_id == user_id, row.engine_version == engine_version)
-    )
-    return [
-        AnalysedActivity(analysis=_stored_analysis(analysed), name=name, start_time=start, workout_rpe=rpe)
-        for analysed, name, start, rpe in rows
-    ]
+    row = ts_models.TrainingStatusActivity
+    rows = db.execute(select(row).where(row.user_id == user_id, row.engine_version == engine_version)).scalars()
+    return [_stored_analysis(analysed) for analysed in rows]
 
 
 def get_analysis(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> StoredAnalysis | None:
@@ -848,67 +615,6 @@ def count_race_flags(user_id: uuid.UUID, db: Session) -> int:
     return db.scalar(select(func.count()).select_from(row).where(row.user_id == user_id, row.is_race.is_not(None))) or 0
 
 
-def _night(row: sleep_models.HealthSleep) -> Night:
-    return Night(
-        date=row.date,
-        total_sleep_seconds=row.total_sleep_seconds,
-        resting_heart_rate=row.resting_heart_rate,
-        avg_overnight_hrv=row.avg_overnight_hrv,
-    )
-
-
-def get_nights(user_id: uuid.UUID, db: Session) -> list[Night]:
-    """Return every night of a user.
-
-    Args:
-        user_id: The user.
-        db: Database session.
-
-    Returns:
-        The nights.
-    """
-    rows = db.execute(select(sleep_models.HealthSleep).where(sleep_models.HealthSleep.user_id == user_id)).scalars()
-    return [_night(row) for row in rows]
-
-
-def get_recent_nights(user_id: uuid.UUID, limit: int, db: Session) -> list[Night]:
-    """Return the last nights of a user.
-
-    Args:
-        user_id: The user.
-        limit: How many nights.
-        db: Database session.
-
-    Returns:
-        The nights, newest first.
-    """
-    sleep = sleep_models.HealthSleep
-    rows = db.execute(
-        select(sleep.date, sleep.total_sleep_seconds, sleep.resting_heart_rate, sleep.avg_overnight_hrv)
-        .where(sleep.user_id == user_id)
-        .order_by(sleep.date.desc())
-        .limit(limit)
-    )
-    return [
-        Night(date=day, total_sleep_seconds=seconds, resting_heart_rate=resting, avg_overnight_hrv=hrv)
-        for day, seconds, resting, hrv in rows
-    ]
-
-
-def count_nights(user_id: uuid.UUID, db: Session) -> int:
-    """Return how many nights a user has.
-
-    Args:
-        user_id: The user.
-        db: Database session.
-
-    Returns:
-        The count.
-    """
-    sleep = sleep_models.HealthSleep
-    return db.scalar(select(func.count()).select_from(sleep).where(sleep.user_id == user_id)) or 0
-
-
 def get_fatigue_ratings(user_id: uuid.UUID, db: Session) -> list[StoredRating]:
     """Return every fatigue rating of a user.
 
@@ -951,28 +657,3 @@ def get_easy_hr(user_id: uuid.UUID, db: Session) -> int | None:
     """
     settings = ts_models.TrainingStatusSettings
     return db.scalar(select(settings.easy_hr).where(settings.user_id == user_id))
-
-
-def get_laps(activity_id: uuid.UUID, db: Session) -> list[StoredLap]:
-    """Return the laps of an activity.
-
-    Args:
-        activity_id: The activity.
-        db: Database session.
-
-    Returns:
-        The laps, in the order they were run.
-    """
-    lap = lap_models.ActivityLaps
-    rows = db.execute(select(lap).where(lap.activity_id == activity_id).order_by(lap.start_time)).scalars()
-    return [
-        StoredLap(
-            id=row.id,
-            start_time=row.start_time,
-            total_elapsed_time=row.total_elapsed_time,
-            total_timer_time=row.total_timer_time,
-            total_distance=row.total_distance,
-            intensity=row.intensity,
-        )
-        for row in rows
-    ]

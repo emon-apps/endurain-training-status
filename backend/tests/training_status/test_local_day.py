@@ -6,15 +6,15 @@ from decimal import Decimal
 
 import pytest
 
-import modules.training_status.crud as ts_crud
+import modules.activities.activity.contracts as activity_contracts
 import modules.training_status.service as ts_service
 
 # 23:30 UTC is already the next day east of Greenwich
 _START = datetime(2026, 3, 1, 23, 30, tzinfo=UTC)
 
 
-def _activity(timezone: str | None) -> ts_crud.StoredActivity:
-    return ts_crud.StoredActivity(
+def _activity(timezone: str | None) -> activity_contracts.ActivityAnalysisRef:
+    return activity_contracts.ActivityAnalysisRef(
         id=uuid.uuid4(),
         user_id=uuid.uuid4(),
         activity_type=1,

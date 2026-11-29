@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+import modules.activities.activity_laps.contracts as activity_laps_contracts
 import modules.activities.activity_laps.models as activity_laps_models
 import modules.activities.activity_laps.schema as activity_laps_schema
 import modules.activities.activity_laps.serializers as activity_laps_serializers
@@ -43,6 +44,38 @@ def get_activity_laps(
     activity_laps = db.scalars(stmt).all()
 
     return [activity_laps_serializers.to_read_schema(lap) for lap in activity_laps]
+
+
+def get_activity_lap_refs(activity_id: uuid.UUID, db: Session) -> list[activity_laps_contracts.ActivityLapRef]:
+    """Retrieve every lap of an activity, unpaged, in recorded order.
+
+    Performs no access check and no masking: the caller has already resolved the
+    activity for its owner.
+
+    Args:
+        activity_id: The activity ID.
+        db: Database session.
+
+    Returns:
+        The laps, empty when the activity has none.
+    """
+    lap = activity_laps_models.ActivityLaps
+    rows = db.execute(
+        select(lap.id, lap.start_time, lap.total_elapsed_time, lap.total_timer_time, lap.total_distance, lap.intensity)
+        .where(lap.activity_id == activity_id)
+        .order_by(lap.start_time, lap.id)
+    )
+    return [
+        activity_laps_contracts.ActivityLapRef(
+            id=row.id,
+            start_time=row.start_time,
+            total_elapsed_time=row.total_elapsed_time,
+            total_timer_time=row.total_timer_time,
+            total_distance=row.total_distance,
+            intensity=row.intensity,
+        )
+        for row in rows
+    ]
 
 
 def count_activity_laps(activity_id: uuid.UUID, db: Session) -> int:

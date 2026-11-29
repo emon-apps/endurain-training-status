@@ -22,6 +22,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import field_validator
 
@@ -120,6 +121,53 @@ class ActivityLocationRef:
     """
 
     id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class ActivityAnalysisRef:
+    """What the training analysis reads of an activity, as stored.
+
+    The time zone is the stored name, not canonicalised as ``ActivityRead`` does: the analysis places an activity in
+    a local day from exactly what the column holds.
+
+    Attributes:
+        id: The activity id.
+        user_id: Its owner.
+        activity_type: Stored activity type code.
+        start_time: When it started.
+        end_time: When it ended.
+        timezone: Its time zone name as stored, if any.
+        total_timer_time: Timed duration, in seconds.
+        distance: Distance, in metres.
+        elevation_gain: Elevation gain, in metres.
+    """
+
+    id: uuid.UUID
+    user_id: uuid.UUID
+    activity_type: int
+    start_time: datetime
+    end_time: datetime
+    timezone: str | None
+    total_timer_time: Decimal
+    distance: int
+    elevation_gain: int | None
+
+
+@dataclass(frozen=True)
+class ActivityStatusRef:
+    """What the training status reads of an activity, as stored.
+
+    Attributes:
+        id: The activity id.
+        name: Its name, if any.
+        start_time: When it started.
+        workout_rpe: Perceived exertion, 10 to 100, if given.
+    """
+
+    id: uuid.UUID
+    name: str | None
+    start_time: datetime
+    workout_rpe: int | None
 
 
 @dataclass(frozen=True)

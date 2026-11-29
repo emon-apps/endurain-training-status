@@ -6,7 +6,7 @@ never reach a client. They carry parser output into generic activity ingestion.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import modules.activities.activity_streams.schema as activity_streams_schema
 
@@ -114,6 +114,22 @@ class ParsedStream:
 
     stream_type: int
     stream_waypoints: Sequence[Mapping[str, object]]
+
+
+@dataclass(frozen=True)
+class ActivityStreamRef:
+    """A stored stream as a derived reader takes it: its type and its points, unchecked.
+
+    Not ``ActivityStreamsRead``: that schema validates the points as a list of objects, and a single old row holding
+    anything else would make the whole read fail, taking down the derivation that only wanted the other streams.
+
+    Attributes:
+        stream_type: Stored stream type code.
+        stream_waypoints: The stored JSON, as it is: normally a list of point objects, possibly null.
+    """
+
+    stream_type: int
+    stream_waypoints: Any
 
 
 class ActivityStreamsCreate(activity_streams_schema.ActivityStreamsBase):

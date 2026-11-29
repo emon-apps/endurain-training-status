@@ -16,9 +16,9 @@ from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select, update
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+import core.exceptions as core_exceptions
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
 import modules.activities.activity_laps.models as lap_models
@@ -313,6 +313,22 @@ def test_an_analysis_by_an_older_engine_is_not_read(pg_factory, scene, recorder)
     assert older not in read
 
 
+def test_an_analysis_whose_activity_is_gone_from_the_owner_s_list_is_skipped(pg_factory, scene):
+    # the activity deleted between the read of the analyses and the read of the activities
+    read_refs = ts_service.activity_integration.list_owned_activities_for_status
+
+    def without_the_race(user_id: uuid.UUID, db: Session) -> list[activity_contracts.ActivityStatusRef]:
+        return [ref for ref in read_refs(user_id, db) if ref.id != scene.race]
+
+    with (
+        patch.object(ts_service.activity_integration, "list_owned_activities_for_status", without_the_race),
+        pg_factory() as db,
+    ):
+        activities, _ = ts_service.load_inputs(_USER, db)
+
+    assert {(a.activity_id, a.name) for a in activities} == {(scene.tempo, "Tempo"), (scene.easy, "Easy")}
+
+
 def test_the_status_reads_every_night_and_fatigue_rating_of_the_athlete(pg_factory, scene, recorder):
     _build(pg_factory)
 
@@ -345,10 +361,10 @@ def test_the_status_keeps_what_the_activity_pages_need(pg_factory, scene):
     assert ts_service._context[_USER]["critical_speed"] == _CRITICAL_SPEED
 
 
-def test_the_status_of_a_missing_user_fails_as_before(pg_factory, scene):
-    with pg_factory() as db, pytest.raises(NoResultFound):
+def test_the_status_of_a_missing_user_is_not_found(pg_factory, scene):
+    with pg_factory() as db, pytest.raises(core_exceptions.NotFoundError):
         ts_service.build_status(_ABSENT, db)
-    with pg_factory() as db, pytest.raises(NoResultFound):
+    with pg_factory() as db, pytest.raises(core_exceptions.NotFoundError):
         ts_service.get_status(_ABSENT, db)
 
 

@@ -551,6 +551,75 @@ def filter_existing_activity_ids(activity_ids: Sequence[uuid.UUID], db: Session)
     return activity_crud.get_existing_activity_ids(activity_ids, db)
 
 
+def get_owned_activity_for_analysis(
+    activity_id: uuid.UUID, user_id: uuid.UUID, db: Session
+) -> activity_contracts.ActivityAnalysisRef | None:
+    """Return what the training analysis reads of an activity the user owns, unmasked and as stored.
+
+    Args:
+        activity_id: The activity to read.
+        user_id: The owner it must belong to.
+        db: Database session.
+
+    Returns:
+        The activity, or None when it does not exist or belongs to someone else.
+    """
+    return activity_crud.get_activity_analysis_ref(activity_id, user_id, db)
+
+
+def list_user_ids_with_activities(after_id: uuid.UUID | None, limit: int, db: Session) -> list[uuid.UUID]:
+    """List the users who have at least one activity, ascending, a page at a time.
+
+    Args:
+        after_id: Return only users with an id greater than this; None starts from the first user.
+        limit: Maximum number of user ids to return.
+        db: Database session.
+
+    Returns:
+        The user ids, ascending.
+    """
+    return activity_crud.list_user_ids_with_activities(after_id, limit, db)
+
+
+def count_owned_activities(user_id: uuid.UUID, db: Session) -> int:
+    """Count every activity a user owns, private and hidden ones included.
+
+    Args:
+        user_id: The owner.
+        db: Database session.
+
+    Returns:
+        The number of activities.
+    """
+    return activity_crud.count_user_activities(user_id, db, user_is_owner=True)
+
+
+def list_owned_activity_ids_newest_first(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
+    """List the id of every activity a user owns, private and hidden ones included.
+
+    Args:
+        user_id: The owner.
+        db: Database session.
+
+    Returns:
+        The activity ids, latest start first.
+    """
+    return activity_crud.get_user_activity_ids_newest_first(user_id, db)
+
+
+def list_owned_activities_for_status(user_id: uuid.UUID, db: Session) -> list[activity_contracts.ActivityStatusRef]:
+    """List what the training status reads of every activity a user owns, unmasked and as stored.
+
+    Args:
+        user_id: The owner.
+        db: Database session.
+
+    Returns:
+        One reference per activity, in no particular order.
+    """
+    return activity_crud.get_user_activity_status_refs(user_id, db)
+
+
 def get_readable_activity(
     activity_id: uuid.UUID, requester_user_id: uuid.UUID, db: Session
 ) -> activity_schema.ActivityRead:

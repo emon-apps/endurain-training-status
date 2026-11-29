@@ -41,6 +41,27 @@ def get_activity_streams(
     return activity_streams_serializers.to_read_schemas(activity_streams)
 
 
+def get_activity_stream_refs(activity_id: uuid.UUID, db: Session) -> list[activity_streams_contracts.ActivityStreamRef]:
+    """Get the type and the stored points of every stream of an activity, unvalidated.
+
+    Performs no access check and no masking: the caller has already resolved the
+    activity for its owner.
+
+    Args:
+        activity_id: The activity identifier.
+        db: Database session.
+
+    Returns:
+        The activity's streams, empty when it has none.
+    """
+    stream = activity_streams_models.ActivityStreams
+    rows = db.execute(select(stream.stream_type, stream.stream_waypoints).where(stream.activity_id == activity_id))
+    return [
+        activity_streams_contracts.ActivityStreamRef(stream_type=stream_type, stream_waypoints=points)
+        for stream_type, points in rows
+    ]
+
+
 def get_activities_streams(
     activity_ids: list[uuid.UUID],
     db: Session,

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_laps.contracts as activity_laps_contracts
 import modules.activities.activity_laps.crud as activity_laps_crud
 import modules.activities.activity_laps.schema as activity_laps_schema
 import modules.activities.activity_laps.service as activity_laps_service
@@ -107,3 +108,19 @@ def list_for_activity(
         The page envelope, empty when the laps are hidden from this viewer.
     """
     return activity_laps_service.list_for_activity(activity, requester_user_id, db)
+
+
+def list_laps_for_derivation(activity_id: uuid.UUID, db: Session) -> list[activity_laps_contracts.ActivityLapRef]:
+    """Return every unmasked lap of an activity for an internal derived artifact, in recorded order.
+
+    No masking and no page: the caller derives an artifact for the owner rather
+    than serving a viewer, and has already resolved the activity for that owner.
+
+    Args:
+        activity_id: ID of the activity.
+        db: Database session.
+
+    Returns:
+        The laps by start time then id, empty when the activity has none.
+    """
+    return activity_laps_crud.get_activity_lap_refs(activity_id, db)

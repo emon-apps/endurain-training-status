@@ -902,6 +902,103 @@ def get_activity_by_id_if_is_public(activity_id: uuid.UUID, db: Session) -> acti
     return schema
 
 
+def get_activity_analysis_ref(
+    activity_id: uuid.UUID, user_id: uuid.UUID, db: Session
+) -> activity_contracts.ActivityAnalysisRef | None:
+    """Return what the training analysis reads of an activity, when the user owns it.
+
+    Args:
+        activity_id: Activity ID.
+        user_id: The owner the activity must belong to.
+        db: Database session.
+
+    Returns:
+        The stored values, or None when there is no such activity or it belongs to someone else.
+    """
+    activity = activity_models.Activity
+    row = db.execute(
+        select(
+            activity.id,
+            activity.user_id,
+            activity.activity_type,
+            activity.start_time,
+            activity.end_time,
+            activity.timezone,
+            activity.total_timer_time,
+            activity.distance,
+            activity.elevation_gain,
+        ).where(activity.id == activity_id, activity.user_id == user_id)
+    ).one_or_none()
+    if row is None:
+        return None
+    return activity_contracts.ActivityAnalysisRef(
+        id=row.id,
+        user_id=row.user_id,
+        activity_type=row.activity_type,
+        start_time=row.start_time,
+        end_time=row.end_time,
+        timezone=row.timezone,
+        total_timer_time=row.total_timer_time,
+        distance=row.distance,
+        elevation_gain=row.elevation_gain,
+    )
+
+
+def list_user_ids_with_activities(after_id: uuid.UUID | None, limit: int, db: Session) -> list[uuid.UUID]:
+    """List the users who have at least one activity, ascending, a page at a time.
+
+    Args:
+        after_id: Return only users with an id greater than this; None starts from the first user.
+        limit: Maximum number of user ids to return.
+        db: Database session.
+
+    Returns:
+        The user ids, ascending.
+    """
+    activity = activity_models.Activity
+    stmt = select(activity.user_id).distinct().order_by(activity.user_id).limit(limit)
+    if after_id is not None:
+        stmt = stmt.where(activity.user_id > after_id)
+    return list(db.execute(stmt).scalars())
+
+
+def get_user_activity_ids_newest_first(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
+    """Return the id of every activity of a user, masked or not.
+
+    Args:
+        user_id: Owner user ID.
+        db: Database session.
+
+    Returns:
+        The activity ids, latest start first.
+    """
+    activity = activity_models.Activity
+    stmt = select(activity.id).where(activity.user_id == user_id).order_by(activity.start_time.desc())
+    return list(db.execute(stmt).scalars())
+
+
+def get_user_activity_status_refs(user_id: uuid.UUID, db: Session) -> list[activity_contracts.ActivityStatusRef]:
+    """Return what the training status reads of every activity of a user, masked or not.
+
+    Args:
+        user_id: Owner user ID.
+        db: Database session.
+
+    Returns:
+        The stored values of each activity, in no particular order.
+    """
+    activity = activity_models.Activity
+    rows = db.execute(
+        select(activity.id, activity.name, activity.start_time, activity.workout_rpe).where(activity.user_id == user_id)
+    )
+    return [
+        activity_contracts.ActivityStatusRef(
+            id=row.id, name=row.name, start_time=row.start_time, workout_rpe=row.workout_rpe
+        )
+        for row in rows
+    ]
+
+
 def get_existing_activity_ids(activity_ids: Sequence[uuid.UUID], db: Session) -> set[uuid.UUID]:
     """Return which of the given activity IDs still have a row.
 

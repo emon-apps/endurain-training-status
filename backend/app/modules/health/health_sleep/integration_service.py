@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 import core.sync as core_sync
+import modules.health.health_sleep.contracts as health_sleep_contracts
 import modules.health.health_sleep.crud as health_sleep_crud
 import modules.health.health_sleep.schema as health_sleep_schema
 import modules.health.health_sleep.service as health_sleep_service
@@ -29,6 +30,33 @@ def get_health_sleep_by_date(user_id: uuid.UUID, date: str, db: Session) -> heal
         The record, or ``None``.
     """
     return health_sleep_crud.get_health_sleep_by_date_and_user_id(user_id, date, db)
+
+
+def list_health_sleep_nights(user_id: uuid.UUID, limit: int | None, db: Session) -> list[health_sleep_contracts.Night]:
+    """Return a user's nights, newest first, as stored: no night is refused on the way out.
+
+    Args:
+        user_id: The nights' owner.
+        limit: The most nights to return; ``None`` for every night.
+        db: Database session.
+
+    Returns:
+        The nights, newest first.
+    """
+    return health_sleep_crud.get_nights_by_user_id(user_id, limit, db)
+
+
+def count_health_sleep_nights(user_id: uuid.UUID, db: Session) -> int:
+    """Return how many nights a user has.
+
+    Args:
+        user_id: The nights' owner.
+        db: Database session.
+
+    Returns:
+        The number of nights.
+    """
+    return health_sleep_crud.get_health_sleep_number_by_user_id(user_id, db)
 
 
 def upsert_health_sleep(
