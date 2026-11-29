@@ -17,17 +17,25 @@ _USER = uuid.UUID(int=8)
 def test_preferred_days_start_empty_and_follow_their_version(pg_factory):
     ensure_user(pg_factory, _USER)
     with pg_factory() as db:
-        assert ts_service.read_session_days(_USER, db) == ts_schema.SessionDaysRead(version=0)
+        assert ts_service.read_session_days(_USER, db) == ts_schema.SessionDaysRead(
+            vo2max=None, threshold=None, hills=None, version=0
+        )
 
     with pg_factory() as db:
-        saved = ts_service.set_session_days(_USER, ts_schema.SessionDays(vo2max=1, hills=3), db, if_match='"0"')
+        saved = ts_service.set_session_days(
+            _USER, ts_schema.SessionDays(vo2max=1, threshold=None, hills=3), db, if_match='"0"'
+        )
     assert (saved.vo2max, saved.threshold, saved.hills, saved.version) == (1, None, 3, 1)
 
     with pg_factory() as db, pytest.raises(core_exceptions.PreconditionFailedError):
-        ts_service.set_session_days(_USER, ts_schema.SessionDays(), db, if_match='"0"')
+        ts_service.set_session_days(
+            _USER, ts_schema.SessionDays(vo2max=None, threshold=None, hills=None), db, if_match='"0"'
+        )
 
     with pg_factory() as db:
-        cleared = ts_service.set_session_days(_USER, ts_schema.SessionDays(threshold=4), db, if_match='"1"')
+        cleared = ts_service.set_session_days(
+            _USER, ts_schema.SessionDays(vo2max=None, threshold=4, hills=None), db, if_match='"1"'
+        )
     assert (cleared.vo2max, cleared.threshold, cleared.hills, cleared.version) == (None, 4, None, 2)
 
 

@@ -1,6 +1,5 @@
 """Routes of the training status: the status itself, fatigue, settings, pauses, the week plan and run flags."""
 
-import uuid
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, Security, status
@@ -17,7 +16,6 @@ router = APIRouter()
 
 @router.get(
     "",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.TrainingStatus,
     response_model_exclude_unset=True,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
@@ -36,11 +34,12 @@ def read_training_status(
 
 @router.put(
     "/fatigue",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.FatigueRating,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_fatigue_rating(
+    request: Request,
     payload: ts_schema.FatigueRating,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
@@ -55,7 +54,9 @@ def set_fatigue_rating(
     response_model=ts_schema.Pause,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def create_pause(
+    request: Request,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> ts_schema.Pause:
@@ -70,10 +71,13 @@ def create_pause(
 @router.post(
     "/pauses/{pause_id}/end",
     status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def end_pause(
-    pause_id: uuid.UUID,
+    request: Request,
+    pause_id: core_dependencies.UuidId,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> None:
@@ -141,12 +145,13 @@ def create_move(
 @router.post(
     "/moves/{move_id}/cancel",
     status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
 )
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def cancel_move(
     request: Request,
-    move_id: uuid.UUID,
+    move_id: core_dependencies.UuidId,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> None:
@@ -156,11 +161,12 @@ def cancel_move(
 
 @router.put(
     "/settings",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.Settings,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_settings(
+    request: Request,
     payload: ts_schema.Settings,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
@@ -171,12 +177,13 @@ def set_settings(
 
 @router.put(
     "/activities/{activity_id}/race",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.RaceFlagResult,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_race_flag(
-    activity_id: uuid.UUID,
+    request: Request,
+    activity_id: core_dependencies.UuidId,
     payload: ts_schema.RaceFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
@@ -187,12 +194,13 @@ def set_race_flag(
 
 @router.put(
     "/activities/{activity_id}/effort",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.EffortFlagResult,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
 )
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_effort_flag(
-    activity_id: uuid.UUID,
+    request: Request,
+    activity_id: core_dependencies.UuidId,
     payload: ts_schema.EffortFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
@@ -203,7 +211,6 @@ def set_effort_flag(
 
 @router.get(
     "/activities",
-    status_code=status.HTTP_200_OK,
     response_model=list[ts_schema.ActivitySummary],
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
@@ -218,12 +225,11 @@ def search_activities(
 
 @router.get(
     "/activities/{activity_id}",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.ActivityDetail,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
 def read_training_status_activity(
-    activity_id: uuid.UUID,
+    activity_id: core_dependencies.UuidId,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict[str, Any]:
@@ -236,12 +242,11 @@ def read_training_status_activity(
 
 @router.get(
     "/activities/{activity_id}/laps",
-    status_code=status.HTTP_200_OK,
     response_model=ts_schema.LapLabels,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
 def read_lap_labels(
-    activity_id: uuid.UUID,
+    activity_id: core_dependencies.UuidId,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict[str, Any]:

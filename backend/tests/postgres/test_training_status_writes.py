@@ -315,3 +315,30 @@ def test_the_cached_status_is_dropped_once_the_write_is_committed(pg_factory, wr
     assert response.status_code == 200
     assert seen_when_dropped == [expected]
     assert _USER not in ts_service._cache
+
+
+@pytest.mark.parametrize(
+    ("write", "missing"), [(_fatigue_write, "rating"), (_settings_write, "easy_hr"), (_race_write, "is_race")]
+)
+def test_a_put_without_its_nullable_field_is_refused_and_keeps_what_was_saved(pg_factory, write, missing):
+    ensure_user(pg_factory, _USER)
+    path, body, saved, expected = write(pg_factory)
+    client = _client(pg_factory)
+    assert client.put(path, json=body).status_code == 200
+
+    response = client.put(path, json={key: value for key, value in body.items() if key != missing})
+
+    assert response.status_code == 422
+    assert saved() == expected
+
+
+@pytest.mark.parametrize("write", [_fatigue_write, _settings_write, _race_write, _effort_write])
+def test_a_put_with_an_unknown_field_is_refused_and_writes_nothing(pg_factory, write):
+    ensure_user(pg_factory, _USER)
+    path, body, saved, _ = write(pg_factory)
+    before = saved()
+
+    response = _client(pg_factory).put(path, json={**body, "note": "tired"})
+
+    assert response.status_code == 422
+    assert saved() == before

@@ -15,8 +15,10 @@ class FatigueRating(BaseModel):
         rating: 1 (fresh) to 5 (exhausted); null clears the rating.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     date: datetime_date
-    rating: int | None = Field(default=None, ge=1, le=5, description="1 (fresh) to 5 (exhausted), null to clear")
+    rating: int | None = Field(ge=1, le=5, description="1 (fresh) to 5 (exhausted), null to clear")
 
 
 class Settings(BaseModel):
@@ -26,9 +28,9 @@ class Settings(BaseModel):
         easy_hr: Heart rate up to which talking stays easy; null clears it.
     """
 
-    easy_hr: int | None = Field(
-        default=None, ge=80, le=220, description="Heart rate up to which talking stays easy, null to clear"
-    )
+    model_config = ConfigDict(extra="forbid")
+
+    easy_hr: int | None = Field(ge=80, le=220, description="Heart rate up to which talking stays easy, null to clear")
 
 
 class RaceFlag(BaseModel):
@@ -38,7 +40,9 @@ class RaceFlag(BaseModel):
         is_race: True or False, or null to let the engine decide.
     """
 
-    is_race: bool | None = Field(default=None, description="True, False, or null to let the engine decide")
+    model_config = ConfigDict(extra="forbid")
+
+    is_race: bool | None = Field(description="True, False, or null to let the engine decide")
 
 
 class EffortFlag(BaseModel):
@@ -47,6 +51,8 @@ class EffortFlag(BaseModel):
     Attributes:
         ignored: True to keep the run out of the efforts that set the level.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     ignored: bool = Field(description="True to keep this run out of the reference efforts")
 
@@ -1144,9 +1150,9 @@ class SessionDays(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    vo2max: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the VMA sessions")
-    threshold: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the threshold sessions")
-    hills: int | None = Field(default=None, ge=0, le=6, description="Preferred weekday of the hill sessions")
+    vo2max: int | None = Field(ge=0, le=6, description="Preferred weekday of the VMA sessions")
+    threshold: int | None = Field(ge=0, le=6, description="Preferred weekday of the threshold sessions")
+    hills: int | None = Field(ge=0, le=6, description="Preferred weekday of the hill sessions")
 
 
 class SessionDaysRead(SessionDays):

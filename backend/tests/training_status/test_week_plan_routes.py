@@ -4,6 +4,7 @@ import uuid
 from datetime import date
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -28,7 +29,11 @@ def _client() -> TestClient:
 
 
 def test_the_preferred_days_are_read_with_their_etag():
-    with patch.object(ts_router.ts_service, "read_session_days", return_value=ts_schema.SessionDaysRead(version=0)):
+    with patch.object(
+        ts_router.ts_service,
+        "read_session_days",
+        return_value=ts_schema.SessionDaysRead(vo2max=None, threshold=None, hills=None, version=0),
+    ):
         response = _client().get("/training_status/session-days")
 
     assert response.status_code == 200
@@ -38,10 +43,11 @@ def test_the_preferred_days_are_read_with_their_etag():
 
 def test_saving_the_preferred_days_needs_if_match_and_answers_the_new_etag():
     client = _client()
-    saved = ts_schema.SessionDaysRead(vo2max=1, version=1)
+    days = {"vo2max": 1, "threshold": None, "hills": None}
+    saved = ts_schema.SessionDaysRead(vo2max=1, threshold=None, hills=None, version=1)
     with patch.object(ts_router.ts_service, "set_session_days", return_value=saved) as save:
-        missing = client.put("/training_status/session-days", json={"vo2max": 1})
-        response = client.put("/training_status/session-days", json={"vo2max": 1}, headers={"If-Match": '"0"'})
+        missing = client.put("/training_status/session-days", json=days)
+        response = client.put("/training_status/session-days", json=days, headers={"If-Match": '"0"'})
 
     assert missing.status_code == 428
     assert response.status_code == 200
@@ -50,9 +56,20 @@ def test_saving_the_preferred_days_needs_if_match_and_answers_the_new_etag():
 
 
 def test_a_weekday_out_of_range_is_refused():
-    response = _client().put("/training_status/session-days", json={"hills": 7}, headers={"If-Match": '"0"'})
+    days = {"vo2max": None, "threshold": None, "hills": 7}
+    response = _client().put("/training_status/session-days", json=days, headers={"If-Match": '"0"'})
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("missing", ["vo2max", "threshold", "hills"])
+def test_preferred_days_without_one_of_the_days_are_refused(missing):
+    days = {kind: day for kind, day in {"vo2max": 1, "threshold": 3, "hills": 5}.items() if kind != missing}
+    with patch.object(ts_router.ts_service, "set_session_days") as save:
+        response = _client().put("/training_status/session-days", json=days, headers={"If-Match": '"0"'})
+
+    assert response.status_code == 422
+    save.assert_not_called()
 
 
 def test_a_move_is_created_then_cancelled():

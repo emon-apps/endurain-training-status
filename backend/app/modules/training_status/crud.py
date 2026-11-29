@@ -108,7 +108,7 @@ def _session_days_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStat
 
 def _session_days_read(row: ts_models.TrainingStatusSessionDays | None) -> ts_schema.SessionDaysRead:
     if row is None:
-        return ts_schema.SessionDaysRead(version=0)
+        return ts_schema.SessionDaysRead(vo2max=None, threshold=None, hills=None, version=0)
     return ts_schema.SessionDaysRead(
         vo2max=row.vo2max_day, threshold=row.threshold_day, hills=row.hills_day, version=row.version
     )

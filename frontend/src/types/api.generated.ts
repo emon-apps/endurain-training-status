@@ -7103,7 +7103,7 @@ export interface components {
              * Rating
              * @description 1 (fresh) to 5 (exhausted), null to clear
              */
-            rating?: number | null;
+            rating: number | null;
         };
         /**
          * FeedScope
@@ -13090,7 +13090,7 @@ export interface components {
              * Is Race
              * @description True, False, or null to let the engine decide
              */
-            is_race?: boolean | null;
+            is_race: boolean | null;
         };
         /**
          * RaceFlagResult
@@ -13823,17 +13823,17 @@ export interface components {
              * Hills
              * @description Preferred weekday of the hill sessions
              */
-            hills?: number | null;
+            hills: number | null;
             /**
              * Threshold
              * @description Preferred weekday of the threshold sessions
              */
-            threshold?: number | null;
+            threshold: number | null;
             /**
              * Vo2Max
              * @description Preferred weekday of the VMA sessions
              */
-            vo2max?: number | null;
+            vo2max: number | null;
         };
         /**
          * SessionDaysRead
@@ -13847,12 +13847,12 @@ export interface components {
              * Hills
              * @description Preferred weekday of the hill sessions
              */
-            hills?: number | null;
+            hills: number | null;
             /**
              * Threshold
              * @description Preferred weekday of the threshold sessions
              */
-            threshold?: number | null;
+            threshold: number | null;
             /**
              * Version
              * @description 0 until the days are first saved; also sent as the ETag
@@ -13862,7 +13862,7 @@ export interface components {
              * Vo2Max
              * @description Preferred weekday of the VMA sessions
              */
-            vo2max?: number | null;
+            vo2max: number | null;
         };
         /**
          * Settings
@@ -13876,7 +13876,7 @@ export interface components {
              * Easy Hr
              * @description Heart rate up to which talking stays easy, null to clear
              */
-            easy_hr?: number | null;
+            easy_hr: number | null;
         };
         /**
          * SignUpConfirm
