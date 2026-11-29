@@ -28,7 +28,7 @@ Mocks cannot show whether a change was committed, and SQLite shares one connecti
 | Did the job/service commit, so a fresh session sees it? | `create_sqlite_session_factory()` and read back through a new session |
 | Isolation between sessions, a failed flush, unique indexes, FKs | `tests/postgres/` (`@pytest.mark.postgres`, fixture `pg_factory`) |
 
-- `postgres` tests need `TEST_DATABASE_URL` naming a **disposable** database (its name must contain `test`; the schema is dropped and recreated). Unset, they are skipped, so the default run needs no database.
+- `postgres` tests need `TEST_DATABASE_URL` naming a **disposable** database (its name must contain `test`; the schema is built once per process and its tables are truncated between tests; under xdist each worker uses `<name>_<worker>`). Unset, they are skipped, so the default run needs no database.
 - Persistence tests may insert rows (the "never instantiate models" rule is for unit tests); PostgreSQL enforces FKs, so create the user first with `ensure_user`.
 - A test that must hold on both backends parametrizes its factory fixture over `sqlite` and `postgres` (see `test_job_state_persistence.py`).
 

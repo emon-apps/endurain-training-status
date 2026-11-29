@@ -18,7 +18,7 @@ from tests._helpers.db import (
     POSTGRES_TEST_URL_ENV,
     create_postgres_session_factory,
     create_sqlite_session_factory,
-    drop_postgres_schema,
+    dispose_postgres_factory,
     ensure_user,
     postgres_test_url,
 )
@@ -61,7 +61,7 @@ def factory(request):
     try:
         yield session_factory
     finally:
-        drop_postgres_schema(session_factory)
+        dispose_postgres_factory(session_factory)
 
 
 def _add_job(factory, **overrides) -> None:

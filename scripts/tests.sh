@@ -48,7 +48,7 @@ backend() {
       step format uv run --no-sync ruff format --check .
       step lint uv run --no-sync ruff check --no-cache .
       step imports env PYTHONPATH=app uv run --no-sync lint-imports --no-cache
-      step pytest uv run --no-sync pytest -q -p no:cacheprovider
+      step pytest uv run --no-sync pytest -n 5 -q -p no:cacheprovider
       step mypy uv run --no-sync mypy
       step ty uv run --no-sync ty check
       [ -z "$failed" ] || { echo "-- failed:$failed"; exit 1; }'

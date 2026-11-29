@@ -21,7 +21,7 @@ import model_registry as orm_model_registry
 from alembic import command
 from core.database import Base
 from migrations import schema_scope
-from tests._helpers.db import disposable_postgres_url
+from tests._helpers.db import disposable_postgres_url, mark_postgres_schema_stale
 
 #: The head of the v0.20.x chain, the only supported source of an upgrade to v0.21.
 V0_20_HEAD = "d54bdd779392"
@@ -54,7 +54,8 @@ def upgrade_engine() -> Engine:
     """Create an engine on the disposable database with the session time zone the application pins (UTC).
 
     Raises:
-        RuntimeError: If ``TEST_DATABASE_URL`` is unset or does not name a disposable database.
+        RuntimeError: If ``TEST_DATABASE_URL`` is unset or :func:`postgres_test_url` does not name a disposable
+            database.
     """
     return sa.create_engine(disposable_postgres_url(), connect_args={"options": "-c timezone=utc"})
 
@@ -68,6 +69,7 @@ def reset_public_schema(engine: Engine) -> None:
     database = engine.url.database or ""
     if "test" not in database:
         raise RuntimeError(f"Refusing to drop the public schema of '{database}': it is not a disposable database.")
+    mark_postgres_schema_stale()
     with engine.begin() as connection:
         connection.execute(sa.text("DROP SCHEMA public CASCADE"))
         connection.execute(sa.text("CREATE SCHEMA public"))

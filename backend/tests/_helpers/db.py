@@ -1,10 +1,12 @@
 import os
+import re
+import sqlite3
 import uuid
 from collections.abc import Sequence
 from typing import Any
 from unittest.mock import MagicMock
 
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -76,6 +78,37 @@ def _import_all_models() -> None:
     orm_model_registry.import_all_models()
 
 
+_sqlite_model: Engine | None = None
+
+
+def _sqlite_engine() -> Engine:
+    """Return a new engine over a private in-memory copy of the schema, built once per process.
+
+    The copy is one ``sqlite3`` connection held by ``StaticPool``, so every session of the engine sees the same data
+    and no other engine does.
+    """
+    global _sqlite_model
+    if _sqlite_model is None:
+        from core.database import Base
+
+        _import_all_models()
+        model = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(model)
+        _sqlite_model = model
+    source = _sqlite_model
+
+    def copy_of_the_model() -> sqlite3.Connection:
+        connection = sqlite3.connect(":memory:", check_same_thread=False)
+        model = source.raw_connection()
+        try:
+            model.driver_connection.backup(connection)
+        finally:
+            model.close()
+        return connection
+
+    return create_engine("sqlite://", creator=copy_of_the_model, poolclass=StaticPool)
+
+
 def create_sqlite_session() -> Session:
     """Create a real in-memory SQLite session with all tables created.
 
@@ -84,16 +117,7 @@ def create_sqlite_session() -> Session:
     filters). Prefer the mock-DB helpers for ordinary unit tests. The caller is
     responsible for closing the returned session.
     """
-    from core.database import Base
-
-    _import_all_models()
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    return Session(engine)
+    return Session(_sqlite_engine())
 
 
 def create_sqlite_session_factory() -> sessionmaker[Session]:
@@ -105,16 +129,7 @@ def create_sqlite_session_factory() -> sessionmaker[Session]:
     (e.g. the durable job runner). Dispose the engine in teardown via
     ``factory.kw["bind"].dispose()`` to avoid a ``ResourceWarning``.
     """
-    from core.database import Base
-
-    _import_all_models()
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine)
+    return sessionmaker(bind=_sqlite_engine())
 
 
 #: Environment variable naming a *disposable* PostgreSQL database for the tests
@@ -123,15 +138,29 @@ POSTGRES_TEST_URL_ENV = "TEST_DATABASE_URL"
 
 
 def postgres_test_url() -> str | None:
-    """Return the configured PostgreSQL test database URL, or ``None``."""
-    return os.environ.get(POSTGRES_TEST_URL_ENV) or None
+    """Return the PostgreSQL test database URL of this test process, or ``None``.
+
+    Under pytest-xdist each worker gets its own database, ``<database>_<worker>``, because every Postgres test empties
+    or rebuilds the schema and two workers sharing one database would erase each other's tables.
+
+    Returns:
+        The URL of ``TEST_DATABASE_URL``, with the database suffixed by ``PYTEST_XDIST_WORKER`` when it is set, or
+        ``None`` when ``TEST_DATABASE_URL`` is unset.
+    """
+    url = os.environ.get(POSTGRES_TEST_URL_ENV) or None
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    if url is None or not worker:
+        return url
+    parsed = make_url(url)
+    # ``str(URL)`` masks the password as ``***``.
+    return parsed.set(database=f"{parsed.database}_{worker}").render_as_string(hide_password=False)
 
 
 def disposable_postgres_url() -> str:
-    """Return ``TEST_DATABASE_URL`` after checking that it names a disposable database.
+    """Return the URL of :func:`postgres_test_url` after checking that it names a disposable database.
 
     Raises:
-        RuntimeError: If the variable is unset or the database name does not contain ``test``.
+        RuntimeError: If ``TEST_DATABASE_URL`` is unset or the database name does not contain ``test``.
     """
     url = postgres_test_url()
     if url is None:
@@ -145,38 +174,63 @@ def disposable_postgres_url() -> str:
     return url
 
 
+_postgres_schema_ready = False
+
+# ``DO`` blocks are matched too: a migration can run its DDL inside one.
+_POSTGRES_DDL = re.compile(r"\s*(?:(?:--[^\n]*(?:\n|$)|/\*.*?\*/)\s*)*(?:ALTER|CREATE|DROP|COMMENT|DO)\b", re.I | re.S)
+
+
+def mark_postgres_schema_stale() -> None:
+    """Make the next :func:`create_postgres_session_factory` drop and recreate the whole schema."""
+    global _postgres_schema_ready
+    _postgres_schema_ready = False
+
+
+def _mark_stale_on_ddl(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+    if _POSTGRES_DDL.match(statement):
+        mark_postgres_schema_stale()
+
+
 def create_postgres_session_factory() -> sessionmaker[Session]:
-    """Create a sessionmaker over a real PostgreSQL test database.
+    """Create a sessionmaker over a real PostgreSQL test database, with every table empty.
 
     Unlike the SQLite helpers, sessions here get their own pooled connection, so
     one session's uncommitted work is invisible to another and a failed flush
     leaves the session unusable until it is rolled back, exactly as in
-    production. The schema is dropped and recreated, so the database named by
-    ``TEST_DATABASE_URL`` must be disposable: anything whose name does not
-    contain ``test`` is refused. Dispose in teardown with
-    :func:`drop_postgres_schema`.
+    production. The schema is built once per process, then every table is
+    truncated and its identity restarted, so the database of
+    :func:`postgres_test_url` must be disposable: anything whose name does not
+    contain ``test`` is refused. A schema statement run through the returned
+    factory's engine, such as a migration step a test replays, makes the next
+    call rebuild the schema instead. Release the connections in teardown with
+    :func:`dispose_postgres_factory`.
 
     Raises:
-        RuntimeError: If the database name does not contain ``test``.
+        RuntimeError: If ``TEST_DATABASE_URL`` is unset or the database name does not contain ``test``.
     """
+    global _postgres_schema_ready
     from core.database import Base
 
     url = disposable_postgres_url()
 
     _import_all_models()
     engine = create_engine(url)
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    if _postgres_schema_ready:
+        quote = engine.dialect.identifier_preparer.format_table
+        tables = ", ".join(quote(table) for table in Base.metadata.sorted_tables)
+        with engine.begin() as connection:
+            connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    else:
+        Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
+        _postgres_schema_ready = True
+    event.listen(engine, "before_cursor_execute", _mark_stale_on_ddl)
     return sessionmaker(bind=engine)
 
 
-def drop_postgres_schema(factory: sessionmaker[Session]) -> None:
-    """Drop everything the factory created and release its connections."""
-    from core.database import Base
-
-    engine = factory.kw["bind"]
-    Base.metadata.drop_all(engine)
-    engine.dispose()
+def dispose_postgres_factory(factory: sessionmaker[Session]) -> None:
+    """Release the connections of a factory from :func:`create_postgres_session_factory`."""
+    factory.kw["bind"].dispose()
 
 
 def ensure_user(factory: sessionmaker[Session], user_id: uuid.UUID) -> None:

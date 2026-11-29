@@ -20,7 +20,7 @@ from tests._helpers import alembic_chain
 from tests._helpers.db import (
     POSTGRES_TEST_URL_ENV,
     create_postgres_session_factory,
-    drop_postgres_schema,
+    dispose_postgres_factory,
     postgres_test_url,
 )
 
@@ -53,16 +53,16 @@ def pg_factory():
     try:
         yield factory
     finally:
-        drop_postgres_schema(factory)
+        dispose_postgres_factory(factory)
 
 
 @pytest.fixture
 def upgrade_db():
     """Yield an engine on an empty database, for the tests that run the real Alembic chain.
 
-    It drops the whole ``public`` schema before the test and again after it, so it must never run beside other
-    Postgres tests: the suite runs serially, and the reset in teardown leaves an empty schema for the ``pg_factory``
-    tests that follow.
+    It drops the whole ``public`` schema before the test and again after it, so it must never run beside another
+    Postgres test of the same process. The reset in teardown leaves an empty schema for the ``pg_factory`` tests that
+    follow.
     """
     if postgres_test_url() is None:
         pytest.skip(f"{POSTGRES_TEST_URL_ENV} is not set")

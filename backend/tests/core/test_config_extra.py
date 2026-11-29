@@ -1,5 +1,6 @@
 """Extra tests for core configuration module."""
 
+import base64
 import os
 import uuid
 from pathlib import Path
@@ -1190,7 +1191,7 @@ class TestPublishedExampleSecrets:
             ("SECRET_KEY", _SECRET_KEY, "openssl rand -hex 32"),
             ("SECRET_KEY", f"{'x' * 32}, {_SECRET_KEY}", "openssl rand -hex 32"),
             ("FERNET_KEY", _FERNET_KEY, "openssl rand -base64 32"),
-            ("FERNET_KEY", f"{Fernet.generate_key().decode()},{_FERNET_KEY}", "openssl rand -base64 32"),
+            ("FERNET_KEY", f"{base64.urlsafe_b64encode(b'x' * 32).decode()},{_FERNET_KEY}", "openssl rand -base64 32"),
             ("DB_PASSWORD", _DB_PASSWORD, "openssl rand -hex 32"),
         ],
     )

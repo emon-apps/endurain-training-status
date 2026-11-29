@@ -1,4 +1,5 @@
 import contextlib
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 from importlib import import_module
@@ -8,7 +9,8 @@ import httpx2
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import CursorResult
+from sqlalchemy import CursorResult, create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 import core.exceptions as core_exceptions
@@ -23,6 +25,7 @@ import modules.auth.security_generation.integration_service as security_generati
 import modules.server_settings.contracts as server_settings_contracts
 import modules.users.users.schema as user_schema
 from tests._helpers.auth import MOCK_USER_ID, OTHER_USER_ID
+from tests._helpers.db import disposable_postgres_url, postgres_test_url
 from tests._helpers.security_generation import FakeSecurityGenerations
 
 #: The id of the session the test app's overridden principal and token overrides carry.
@@ -44,6 +47,21 @@ DEFAULT_ROUTER_MODULES = [
 PUBLIC_ROUTER_MODULES = [
     "modules.server_settings.public_router",
 ]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _xdist_worker_database() -> None:
+    """Create the database :func:`postgres_test_url` names for this xdist worker."""
+    if postgres_test_url() is None or not os.environ.get("PYTEST_XDIST_WORKER"):
+        return
+    url = make_url(disposable_postgres_url())
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+            connection.execute(text(f'CREATE DATABASE "{url.database}"'))
+    finally:
+        admin.dispose()
 
 
 @pytest.fixture(autouse=True)
