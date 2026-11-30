@@ -16,8 +16,12 @@ with the reason it still exists, and anything not listed fails.
 
 import ast
 import fnmatch
+import functools
 import pathlib
 import tomllib
+import types
+from collections.abc import Mapping
+from typing import NamedTuple
 
 from tests._helpers.module_roles import MODULES
 from tests._helpers.module_roles import role_of as _role
@@ -134,7 +138,25 @@ def _names_a_module(dotted: str) -> bool:
     return base.with_suffix(".py").is_file() or base.is_dir()
 
 
-def _imported_modules(path: pathlib.Path) -> set[str]:
+@functools.cache
+def _parse(path: pathlib.Path) -> ast.Module:
+    """
+    Return a file's syntax tree, parsed once per process.
+
+    The tree is shared by every test in the process, so no caller may mutate a
+    node, and node identity (``id``) is stable across callers.
+
+    Args:
+        path: The Python file to parse.
+
+    Returns:
+        The parsed module.
+    """
+    return ast.parse(path.read_text())
+
+
+@functools.cache
+def _imported_modules(path: pathlib.Path) -> frozenset[str]:
     """
     Return every fully qualified module this file imports.
 
@@ -144,9 +166,8 @@ def _imported_modules(path: pathlib.Path) -> set[str]:
     Returns:
         The imported dotted module paths, including ``TYPE_CHECKING`` imports.
     """
-    tree = ast.parse(path.read_text())
     found: set[str] = set()
-    for node in ast.walk(tree):
+    for node in ast.walk(_parse(path)):
         if isinstance(node, ast.Import):
             found.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
@@ -158,7 +179,7 @@ def _imported_modules(path: pathlib.Path) -> set[str]:
             for alias in node.names:
                 candidate = f"{node.module}.{alias.name}"
                 found.add(candidate if _names_a_module(candidate) else node.module)
-    return found
+    return frozenset(found)
 
 
 def _matches(pair: tuple[str, str], rules: dict[tuple[str, str], str]) -> bool:
@@ -179,7 +200,8 @@ def _matches(pair: tuple[str, str], rules: dict[tuple[str, str], str]) -> bool:
     )
 
 
-def _python_files(root: pathlib.Path) -> list[pathlib.Path]:
+@functools.cache
+def _python_files(root: pathlib.Path) -> tuple[pathlib.Path, ...]:
     """
     Return the Python files under a directory, newest-stable ordered.
 
@@ -187,9 +209,9 @@ def _python_files(root: pathlib.Path) -> list[pathlib.Path]:
         root: The directory to walk.
 
     Returns:
-        The sorted list of ``.py`` files, excluding caches.
+        The sorted ``.py`` files, excluding caches.
     """
-    return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
+    return tuple(sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts))
 
 
 def _session_names(tree: ast.AST) -> set[str]:
@@ -229,17 +251,40 @@ def _symbol_reference_nodes(tree: ast.AST, symbols: set[str]) -> list[tuple[ast.
     """
     references: list[tuple[ast.AST, str]] = []
     for node in ast.walk(tree):
-        candidates: tuple[str | None, ...]
-        if isinstance(node, ast.Name):
-            candidates = (node.id,)
-        elif isinstance(node, ast.Attribute):
-            candidates = (node.attr,)
-        elif isinstance(node, ast.alias):
-            candidates = (node.name.rsplit(".", 1)[-1], node.asname)
-        else:
-            continue
-        references.extend((node, candidate) for candidate in candidates if candidate in symbols)
+        references.extend((node, candidate) for candidate in _reference_candidates(node) if candidate in symbols)
     return references
+
+
+def _reference_candidates(node: ast.AST) -> tuple[str | None, ...]:
+    """Return the symbol names one AST node may reference.
+
+    Args:
+        node: Any node.
+
+    Returns:
+        The name of a ``Name``, the attribute of an ``Attribute``, the last segment and alias of an
+        ``alias``, and nothing for any other node.
+    """
+    if isinstance(node, ast.Name):
+        return (node.id,)
+    if isinstance(node, ast.Attribute):
+        return (node.attr,)
+    if isinstance(node, ast.alias):
+        return (node.name.rsplit(".", 1)[-1], node.asname)
+    return ()
+
+
+@functools.cache
+def _referenced_symbols(path: pathlib.Path) -> frozenset[str | None]:
+    """Return every symbol name a file references, so a file naming none of a set can be skipped unwalked.
+
+    Args:
+        path: The Python file.
+
+    Returns:
+        The union of ``_reference_candidates`` over the file's nodes.
+    """
+    return frozenset(candidate for node in ast.walk(_parse(path)) for candidate in _reference_candidates(node))
 
 
 #: Layer rules are stated once, by role, and apply to every file whose stem
@@ -604,7 +649,46 @@ def _transaction_ending_surface() -> set[str]:
     return found
 
 
-def _names_reached_through(tree: ast.AST, module: str) -> set[str]:
+class _ReachIndex(NamedTuple):
+    """What ``_names_reached_through`` reads of one file, gathered in a single walk."""
+
+    #: The aliases of every ``import`` statement.
+    imports: tuple[ast.alias, ...]
+    #: Every absolute ``from x import y`` statement.
+    from_imports: tuple[ast.ImportFrom, ...]
+    #: The attribute names read on each value, keyed by the value's source text.
+    attributes: Mapping[str, frozenset[str]]
+
+
+@functools.cache
+def _reach_index(path: pathlib.Path) -> _ReachIndex:
+    """
+    Return a file's imports and attribute reads, indexed once per process.
+
+    Args:
+        path: The Python file.
+
+    Returns:
+        The index ``_names_reached_through`` resolves every module against.
+    """
+    imports: list[ast.alias] = []
+    from_imports: list[ast.ImportFrom] = []
+    attributes: dict[str, set[str]] = {}
+    for node in ast.walk(_parse(path)):
+        if isinstance(node, ast.Import):
+            imports.extend(node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            from_imports.append(node)
+        elif isinstance(node, ast.Attribute):
+            attributes.setdefault(ast.unparse(node.value), set()).add(node.attr)
+    return _ReachIndex(
+        imports=tuple(imports),
+        from_imports=tuple(from_imports),
+        attributes=types.MappingProxyType({value: frozenset(attrs) for value, attrs in attributes.items()}),
+    )
+
+
+def _names_reached_through(path: pathlib.Path, module: str) -> set[str]:
     """
     Return the names a file accesses on one module.
 
@@ -613,29 +697,27 @@ def _names_reached_through(tree: ast.AST, module: str) -> set[str]:
     ``module.thing``.
 
     Args:
-        tree: The parsed file.
+        path: The Python file.
         module: Fully qualified dotted module path, e.g.
             ``modules.activities.activity_laps.integration_service``.
 
     Returns:
         The attribute names read from the module and the names imported from it.
     """
+    index = _reach_index(path)
     package, _, leaf = module.rpartition(".")
     bound: set[str] = set()
     names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == module:
-                    bound.add(alias.asname or alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0:
-            if node.module == module:
-                names.update(alias.name for alias in node.names)
-            elif node.module == package:
-                bound.update(alias.asname or alias.name for alias in node.names if alias.name == leaf)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and ast.unparse(node.value) in bound:
-            names.add(node.attr)
+    for alias in index.imports:
+        if alias.name == module:
+            bound.add(alias.asname or alias.name)
+    for node in index.from_imports:
+        if node.module == module:
+            names.update(alias.name for alias in node.names)
+        elif node.module == package:
+            bound.update(alias.asname or alias.name for alias in node.names if alias.name == leaf)
+    for value in bound:
+        names.update(index.attributes.get(value, ()))
     return names
 
 
@@ -1278,7 +1360,7 @@ class TestOwnerScopedBulkReads:
         offenders: list[str] = []
         for bulk_read, package in _BULK_ACTIVITY_READS.items():
             integration_path = _MODULES_ROOT / "activities" / package / "integration_service.py"
-            integration_tree = ast.parse(integration_path.read_text())
+            integration_tree = _parse(integration_path)
             reader_functions = [
                 node
                 for node in integration_tree.body
@@ -1315,10 +1397,13 @@ class TestOwnerScopedBulkReads:
 
             references: list[tuple[pathlib.Path, ast.AST]] = []
             for path in _python_files(_APP_ROOT):
-                tree = integration_tree if path == integration_path else ast.parse(path.read_text())
+                if helper.name not in _referenced_symbols(path):
+                    continue
+                # ``permitted_reference_ids`` holds ids of ``integration_tree`` nodes, which ``_parse`` returns
+                # again for the same path: a copy here would turn the wiring itself into an offender.
                 references.extend(
                     (path, node)
-                    for node, _symbol in _symbol_reference_nodes(tree, {helper.name})
+                    for node, _symbol in _symbol_reference_nodes(_parse(path), {helper.name})
                     if id(node) not in permitted_reference_ids
                 )
             if len(permitted_reference_ids) != 1:
@@ -1359,7 +1444,6 @@ class TestModuleSurface:
         face. A new operation lands here together with the caller that needed it,
         or it stays private until then.
         """
-        trees = {path: ast.parse(path.read_text()) for path in _python_files(_APP_ROOT)}
         offenders: list[str] = []
         for module_name in _MODULE_NAMES:
             for path in _python_files(_MODULES_ROOT / module_name):
@@ -1368,11 +1452,11 @@ class TestModuleSurface:
                 dotted = ".".join(path.relative_to(_APP_ROOT).with_suffix("").parts)
                 called = {
                     name
-                    for other, tree in trees.items()
+                    for other in _python_files(_APP_ROOT)
                     if path.parent not in other.parents
-                    for name in _names_reached_through(tree, dotted)
+                    for name in _names_reached_through(other, dotted)
                 }
-                for node in trees[path].body:
+                for node in _parse(path).body:
                     if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                         continue
                     if node.name.startswith("_") or node.name in called:
