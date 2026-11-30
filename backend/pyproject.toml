@@ -151,6 +151,7 @@ filterwarnings = [
 ]
 
 [tool.coverage.run]
+core = "sysmon"
 source = ["app"]
 omit = ["*/tests/*", "*/__pycache__/*", "*/alembic/*", "*/migrations/*"]
 
