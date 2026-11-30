@@ -4,18 +4,27 @@
 #
 #   scripts/tests.sh                     backend, frontend and mobile
 #   scripts/tests.sh backend frontend    a subset
+#   TESTS_SELECTION='tests/x/test_y.py -k z' scripts/tests.sh backend
+#                                        pytest on that selection only, paths from backend/: no ruff,
+#                                        import-linter, mypy, ty nor coverage floor, so a pass is NOT
+#                                        a green suite
 #
 # backend   ruff, import-linter, pytest (with a disposable PostgreSQL), mypy, ty
 # frontend  npm run check (type-check, lint, format, unit tests)
 # mobile    type-check and build of the app's web layer, then its Playwright checks
 #
-# Exit: 0 every check passed · 1 a check failed · 4 a tool could not start
+# Exit: 0 every check passed · 1 a check failed · 2 usage · 4 a tool could not start, or the
+#       selection collected no test
 set -uo pipefail
 
 TREE=$(cd "$(dirname "$0")/.." && pwd)
 MAIN=$(cd "$(git -C "$TREE" rev-parse --git-common-dir)/.." && pwd)   # the main checkout, for what git does not hold
 SUITES=("$@")
 [ ${#SUITES[@]} -gt 0 ] || SUITES=(backend frontend mobile)
+SELECTION="${TESTS_SELECTION:-}"
+if [ -n "$SELECTION" ] && [ "${SUITES[*]}" != backend ]; then
+  printf 'TESTS_SELECTION is for the backend suite alone, not: %s\n' "${SUITES[*]}" >&2; exit 2
+fi
 FAILED=()
 
 say() { printf '\n== %s\n' "$*"; }
@@ -41,8 +50,18 @@ backend() {
     -v endurain-tests-cache:/cache -v "$TREE":/repo:ro -w /repo/backend \
     -e TEST_DATABASE_URL="postgresql+psycopg://endurain:test@$db:5432/endurain_test" \
     -e RUFF_CACHE_DIR=/cache/ruff -e MYPY_CACHE_DIR=/cache/mypy -e COVERAGE_FILE=/cache/coverage "${mounts[@]}" \
-    "$image" sh -c '
+    -e TESTS_SELECTION="$SELECTION" "$image" sh -c '
       uv sync --frozen -q || exit 4
+      if [ -n "$TESTS_SELECTION" ]; then
+        # split into pytest arguments, never globbed nor evaluated
+        set -f; echo "-- pytest $TESTS_SELECTION"
+        uv run --no-sync pytest -q -p no:cacheprovider --no-cov $TESTS_SELECTION
+        case $? in
+          0) exit 0 ;;
+          1|2) exit 1 ;;   # a failing test, or one that does not even import: a red
+          *) echo "-- the selection ran no test (wrong path, nothing collected)"; exit 4 ;;
+        esac
+      fi
       failed=""
       step() { name=$1; shift; echo "-- $name"; "$@" || failed="$failed $name"; }
       step format uv run --no-sync ruff format --check .
@@ -89,11 +108,17 @@ for suite in "${SUITES[@]}"; do
     *) printf 'unknown suite: %s (backend, frontend, mobile)\n' "$suite" >&2; exit 2 ;;
   esac
   say "$suite"
-  if "$suite"; then say "$suite: passed"; else say "$suite: FAILED"; FAILED+=("$suite"); fi
+  "$suite"; code=$?
+  [ "$code" = 4 ] && { say "$suite: could not run"; exit 4; }   # not a red: no verdict at all
+  if [ "$code" = 0 ]; then say "$suite: passed"; else say "$suite: FAILED"; FAILED+=("$suite"); fi
 done
 
 if [ ${#FAILED[@]} -gt 0 ]; then
   printf '\n⛔ failed: %s\n' "${FAILED[*]}"
   exit 1
+fi
+if [ -n "$SELECTION" ]; then
+  printf '\n✅ passed: backend selection only (%s), not the suite\n' "$SELECTION"
+  exit 0
 fi
 printf '\n✅ passed: %s\n' "${SUITES[*]}"
