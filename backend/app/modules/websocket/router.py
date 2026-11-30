@@ -74,8 +74,8 @@ async def websocket_endpoint(
 ) -> None:
     """Handle WebSocket connections for real-time hints.
 
-    Refuses a browser origin the API does not serve, then counts the handshake against the client
-    network and refuses it with ``1013`` past ``MAX_HANDSHAKES_PER_WINDOW`` a window, then validates the
+    Refuses a browser origin served by neither the API nor the embedded app, then counts the handshake against the
+    client network and refuses it with ``1013`` past ``MAX_HANDSHAKES_PER_WINDOW`` a window, then validates the
     short-lived ticket before accepting the connection, then serves an authenticated WebSocket that
     receives "something changed, refetch" hints. The ticket is consumed on first use (single-use) and
     binds the socket to the session it was issued for; a ticket whose session no longer exists is accepted and closed

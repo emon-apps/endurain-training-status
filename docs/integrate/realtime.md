@@ -28,7 +28,7 @@ A ticket is single use, bound to your user and to the session of the access toke
 
 ### Origin check
 
-A browser sends an `Origin` header with the handshake. Endurain accepts it only when the origin is one it serves (the same list as CORS: your `ENDURAIN_HOST`, and the development origins in `development`). A different origin is refused with close code `1008`. A client that sends no `Origin`, such as a mobile app, is accepted, and the ticket still authenticates it.
+A browser sends an `Origin` header with the handshake. Endurain accepts it only when the origin is one it serves (the same list as CORS: your `ENDURAIN_HOST`, and the development origins in `development`), or when it is exactly `https://localhost`, the page origin of an embedded mobile app (a Capacitor shell). That origin is accepted at the websocket handshake only, not by CORS: accepting it opens nothing, because the single-use ticket, issued only to a request carrying an access token in `Authorization`, is still what authenticates the connection. A different origin, including `http://localhost` or `https://localhost` on another port, is refused with close code `1008`. A client that sends no `Origin`, such as a native app, is accepted, and the ticket still authenticates it.
 
 ### Handshake limit
 
@@ -69,7 +69,7 @@ Ignore a `message` you do not recognise: new types can be added. The notificatio
 
 | Close code | Meaning | What the client should do |
 | ---------- | ------- | ------------------------- |
-| `1008` | Invalid or expired ticket, origin not allowed, or the client sent data | Get a fresh ticket and reconnect. If it keeps failing, check the access token and the origin |
+| `1008` | Invalid or expired ticket, origin not allowed, or the client sent data | Get a fresh ticket and reconnect. If it keeps failing, check the access token and the origin: your `ENDURAIN_HOST`, or exactly `https://localhost` for an embedded mobile app |
 | `1013` | The ticket store is unavailable, or too many handshakes came from your network | Retry later with backoff |
 | `1001` | The server ended a connection after 15 minutes | Reconnect with a new ticket |
 | `4001` | This connection was replaced by a newer one | **Do not reconnect** automatically |
