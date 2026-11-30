@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft } from '@lucide/vue'
+import { ArrowLeft, Check } from '@lucide/vue'
 
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
@@ -19,6 +19,7 @@ import {
   type DayTone,
   type WeekDay,
   dayTone,
+  isDayRun,
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
@@ -102,9 +103,10 @@ function row(d: WeekDay, s: Suggestion) {
     plan: d.plan,
   }
   if (d.done) {
-    const ran = d.done.km > 0
+    const ran = isDayRun(d)
     return {
       ...base,
+      ran,
       title: ran
         ? t(d.done.hard ? 'trainingStatus.week.doneHard' : 'trainingStatus.week.doneEasy')
         : t('trainingStatus.week.nothing'),
@@ -117,6 +119,7 @@ function row(d: WeekDay, s: Suggestion) {
   const plan = d.plan!
   return {
     ...base,
+    ran: false,
     title: text.title(plan),
     meta: text.figures(plan),
     tag: d.today
@@ -275,9 +278,16 @@ function row(d: WeekDay, s: Suggestion) {
                 </div>
                 <span
                   v-if="r.tag"
-                  class="shrink-0 rounded-full px-2.5 py-0.5 text-hint font-medium"
+                  class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-hint font-medium"
                   :class="r.tagLook"
                 >
+                  <span
+                    v-if="r.ran"
+                    class="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                    aria-hidden="true"
+                  >
+                    <Check class="size-3" aria-hidden="true" />
+                  </span>
                   {{ r.tag }}
                 </span>
               </component>

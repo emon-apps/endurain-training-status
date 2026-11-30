@@ -20,6 +20,7 @@ import {
 } from '@/features/trainingStatus/utils/format'
 
 import {
+  isDayRun,
   sessionPhases,
   sessionProfile,
   weekDays,
@@ -241,6 +242,24 @@ describe('the day and the week as the engine sent them', () => {
     const [today] = weekDays(suggestion)
     expect(today!.done).toEqual({ day: '2026-11-27', load: 120, minutes: 47, km: 9.4, hard: true })
     expect(today!.plan?.session).toBe(VO2MAX)
+  })
+
+  it('marks as run only a day that holds a recorded run with distance', () => {
+    const ran = { load: 50, minutes: 40, km: 8, hard: false }
+    const idle = { load: 0, minutes: 0, km: 0, hard: false }
+    const past = '2026-11-24'
+    const today = '2026-11-27'
+    const ahead = '2026-11-28'
+    const ranToday = { day: today, ...ran }
+    const quality = planned(ahead, { kind: 'quality', session: VO2MAX })
+    const optional = planned(ahead, { optional: true })
+    expect(isDayRun({ day: past, today: false, done: { day: past, ...ran } })).toBe(true)
+    expect(isDayRun({ day: today, today: true, plan: planned(today), done: ranToday })).toBe(true)
+    expect(isDayRun({ day: past, today: false, done: { day: past, ...idle } })).toBe(false)
+    expect(isDayRun({ day: today, today: true, plan: planned(today) })).toBe(false)
+    expect(isDayRun({ day: ahead, today: false, plan: planned(ahead) })).toBe(false)
+    expect(isDayRun({ day: ahead, today: false, plan: quality })).toBe(false)
+    expect(isDayRun({ day: ahead, today: false, plan: optional })).toBe(false)
   })
 
   it('puts a run recorded today in place of its suggestion in the totals of the week', () => {

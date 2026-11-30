@@ -89,11 +89,16 @@ export function weekDays(suggestion: Suggestion): WeekDay[] {
   ]
 }
 
+/** Whether a run with distance was recorded on the day, today included. */
+export function isDayRun(d: WeekDay): boolean {
+  return d.done != null && d.done.km > 0
+}
+
 export type DayTone = 'easy' | 'quality' | 'long' | 'none'
 
 /** Colour family of a day, from what it holds. */
 export function dayTone(d: WeekDay): DayTone {
-  if (d.done) return d.done.km > 0 ? (d.done.hard ? 'quality' : 'easy') : 'none'
+  if (d.done) return isDayRun(d) ? (d.done.hard ? 'quality' : 'easy') : 'none'
   const kind = d.plan?.kind
   return kind === 'quality' || kind === 'long' || kind === 'easy' ? kind : 'none'
 }
