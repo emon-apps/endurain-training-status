@@ -113,6 +113,7 @@ nav:
     - Server settings: features/server-settings.md
     - User management: features/user-management.md
     - Sleep scoring: features/sleep-scoring.md
+    - Training status: features/training-status.md
     - Integrations: features/integrations.md
     - Gallery: gallery.md
     - Tools: tools.md
