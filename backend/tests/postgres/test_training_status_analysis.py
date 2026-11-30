@@ -20,10 +20,12 @@ import pytest
 import sqlalchemy.exc as sa_exc
 from sqlalchemy import event, select
 
+import core.exceptions as core_exceptions
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
 import modules.activities.activity_streams.constants as stream_constants
 import modules.activities.activity_streams.models as stream_models
+import modules.training_status.crud as ts_crud
 import modules.training_status.models as ts_models
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
@@ -413,6 +415,68 @@ def test_a_failing_activity_is_tried_again_on_later_days_up_to_the_ceiling(pg_fa
     _analysed_yesterday(pg_factory, retried)
     with _locks({}), pg_factory() as db:
         assert retried not in ts_service.pending_ids(_USER, db)
+
+
+def _flag(factory, activity_id: uuid.UUID) -> int:
+    """Mark a run as a race kept out of the efforts through the ORM, as the athlete does, and return its version."""
+    with factory() as db:
+        row = db.scalars(
+            select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity_id)
+        ).one()
+        row.is_race, row.ignore_effort = True, True
+        db.commit()
+        return row.version
+
+
+@pytest.mark.parametrize("failed", [False, True], ids=["analysed", "failed"])
+def test_an_analysis_made_again_leaves_the_version_and_what_the_athlete_said(pg_factory, athlete, failed):
+    start = _start(2)
+    activity_id = _activity(pg_factory, _USER, start)
+    _streams(pg_factory, activity_id, start)
+    _analysis(pg_factory, _USER, activity_id, engine_version=analysis.ENGINE_VERSION - 1)
+    version = _flag(pg_factory, activity_id)
+    assert version > 1
+
+    _analyse(pg_factory, {}, broken=start if failed else None)
+    row = _rows(pg_factory)[activity_id]
+
+    assert row.engine_version == analysis.ENGINE_VERSION
+    assert row.failed_attempts == (1 if failed else 0)
+    assert (row.version, row.is_race, row.ignore_effort) == (version, True, True)
+
+
+def test_saved_lap_speeds_leave_the_version_and_the_other_details(pg_factory, athlete):
+    activity_id = _activity(pg_factory, _USER, _start(2))
+    _analysis(pg_factory, _USER, activity_id)
+    with pg_factory() as db:
+        row = db.scalars(
+            select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity_id)
+        ).one()
+        row.details = {"stopped_share": 0.25, "lap_speeds": {"old": 1.0}}
+        db.commit()
+        version = row.version
+    assert version > 1
+
+    with pg_factory() as db:
+        ts_crud.save_lap_speeds(_USER, activity_id, {"lap": 3.5}, db)
+        db.commit()
+    row = _rows(pg_factory)[activity_id]
+
+    assert row.version == version
+    assert row.details == {"stopped_share": 0.25, "lap_speeds": {"lap": 3.5}}
+
+
+def test_lap_speeds_are_not_saved_on_someone_else_s_analysis(pg_factory, athlete):
+    ensure_user(pg_factory, _OTHER)
+    activity_id = _activity(pg_factory, _USER, _start(2))
+    _analysis(pg_factory, _USER, activity_id)
+
+    with pg_factory() as db:
+        with pytest.raises(core_exceptions.NotFoundError, match="Activity analysis not found"):
+            ts_crud.save_lap_speeds(_OTHER, activity_id, {"lap": 3.5}, db)
+        db.commit()
+
+    assert _rows(pg_factory)[activity_id].details is None
 
 
 def test_without_a_profile_maximum_the_heart_rate_comes_from_the_age(pg_factory):

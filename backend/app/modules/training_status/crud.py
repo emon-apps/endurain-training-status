@@ -2,11 +2,11 @@
 
 import uuid
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import and_, delete, func, not_, or_, select
+from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -232,54 +232,126 @@ def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
     return bool(matched)
 
 
-def save_fatigue_rating(user_id: uuid.UUID, rating: ts_schema.FatigueRating, db: Session) -> ts_schema.FatigueRating:
-    """Stage how tired the athlete felt on a day, in place of an earlier rating of that day.
+def _fatigue_row(user_id: uuid.UUID, day: date, db: Session) -> ts_models.TrainingStatusFatigue | None:
+    fatigue = ts_models.TrainingStatusFatigue
+    return db.execute(select(fatigue).where(fatigue.user_id == user_id, fatigue.date == day)).scalar_one_or_none()
+
+
+def _fatigue_read(day: date, row: ts_models.TrainingStatusFatigue | None) -> ts_schema.FatigueRatingRead:
+    if row is None:
+        return ts_schema.FatigueRatingRead(date=day, rating=None, version=0)
+    return ts_schema.FatigueRatingRead(date=day, rating=row.rating, version=row.version)
+
+
+def get_fatigue_rating(user_id: uuid.UUID, day: date, db: Session) -> ts_schema.FatigueRatingRead:
+    """Return how tired the athlete felt on a day, unrated at version 0 while the day has no row.
 
     Args:
         user_id: The athlete.
-        rating: The day and its rating; a null rating removes the day's rating.
+        day: The day.
         db: Database session.
 
     Returns:
-        The rating as saved.
+        The rating of the day.
     """
-    row = db.execute(
-        select(ts_models.TrainingStatusFatigue).where(
-            ts_models.TrainingStatusFatigue.user_id == user_id,
-            ts_models.TrainingStatusFatigue.date == rating.date,
-        )
+    return _fatigue_read(day, _fatigue_row(user_id, day, db))
+
+
+def save_fatigue_rating(
+    user_id: uuid.UUID, day: date, level: ts_schema.FatigueLevel, if_match: str, db: Session
+) -> ts_schema.FatigueRatingRead:
+    """Stage how tired the athlete felt on a day, replacing the rating the client read.
+
+    A cleared rating keeps its row at a null rating: deleted, the row would start again at version 1, and a
+    client still holding that version would write over the clearing unrefused.
+
+    Args:
+        user_id: The athlete.
+        day: The day rated.
+        level: The rating; null clears it.
+        if_match: The version the client read, 0 while the day has no row.
+        db: Database session.
+
+    Returns:
+        The saved rating; a day cleared before it was ever rated stays without a row, at version 0.
+
+    Raises:
+        PreconditionFailedError: The day's rating changed since the client read it.
+    """
+    row = _fatigue_row(user_id, day, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "fatigue rating")
+    if row is None:
+        if level.rating is None:
+            return _fatigue_read(day, None)
+        row = ts_models.TrainingStatusFatigue(user_id=user_id, date=day)
+        db.add(row)
+    row.rating = level.rating
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client rated the day first at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The fatigue rating was modified by someone else; re-read it and retry"
+        ) from err
+    return _fatigue_read(day, row)
+
+
+def _settings_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusSettings | None:
+    return db.execute(
+        select(ts_models.TrainingStatusSettings).where(ts_models.TrainingStatusSettings.user_id == user_id)
     ).scalar_one_or_none()
-    if rating.rating is None:
-        if row is not None:
-            db.delete(row)
-    elif row is None:
-        db.add(ts_models.TrainingStatusFatigue(user_id=user_id, date=rating.date, rating=rating.rating))
-    else:
-        row.rating = rating.rating
-    db.flush()
-    return ts_schema.FatigueRating(date=rating.date, rating=rating.rating)
 
 
-def save_settings(user_id: uuid.UUID, settings: ts_schema.Settings, db: Session) -> ts_schema.Settings:
-    """Stage what the athlete tells the module about themselves, on their one settings row.
+def _settings_read(row: ts_models.TrainingStatusSettings | None) -> ts_schema.SettingsRead:
+    if row is None:
+        return ts_schema.SettingsRead(easy_hr=None, version=0)
+    return ts_schema.SettingsRead(easy_hr=row.easy_hr, version=row.version)
+
+
+def get_settings(user_id: uuid.UUID, db: Session) -> ts_schema.SettingsRead:
+    """Return what the athlete told the module about themselves, empty at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The settings.
+    """
+    return _settings_read(_settings_row(user_id, db))
+
+
+def save_settings(
+    user_id: uuid.UUID, settings: ts_schema.Settings, if_match: str, db: Session
+) -> ts_schema.SettingsRead:
+    """Stage what the athlete tells the module about themselves on their one row, replacing what the client read.
 
     Args:
         user_id: The athlete.
         settings: The settings; a null value clears it and keeps the row.
+        if_match: The version the client read, 0 before the first save.
         db: Database session.
 
     Returns:
-        The settings as saved.
+        The saved settings.
+
+    Raises:
+        PreconditionFailedError: The settings changed since the client read them.
     """
-    row = db.execute(
-        select(ts_models.TrainingStatusSettings).where(ts_models.TrainingStatusSettings.user_id == user_id)
-    ).scalar_one_or_none()
+    row = _settings_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "settings")
     if row is None:
         row = ts_models.TrainingStatusSettings(user_id=user_id)
         db.add(row)
     row.easy_hr = settings.easy_hr
-    db.flush()
-    return ts_schema.Settings(easy_hr=row.easy_hr)
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The settings were modified by someone else; re-read them and retry"
+        ) from err
+    return _settings_read(row)
 
 
 def _analysis_row(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusActivity | None:
@@ -291,44 +363,79 @@ def _analysis_row(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> ts
     ).scalar_one_or_none()
 
 
-def update_race_flag(user_id: uuid.UUID, activity_id: uuid.UUID, is_race: bool | None, db: Session) -> bool:
-    """Stage whether a run of the user was a race.
+def analysis_exists(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> bool:
+    """Return whether a user has an analysis of an activity.
+
+    Args:
+        user_id: The athlete.
+        activity_id: The activity.
+        db: Database session.
+
+    Returns:
+        Whether the analysis exists.
+    """
+    row = ts_models.TrainingStatusActivity
+    found = select(row.id).where(row.user_id == user_id, row.activity_id == activity_id)
+    return db.execute(found).first() is not None
+
+
+def update_race_flag(
+    user_id: uuid.UUID, activity_id: uuid.UUID, is_race: bool | None, if_match: str, db: Session
+) -> int | None:
+    """Stage whether a run of the user was a race, at the version of the run the client read.
+
+    The run is looked for before its version is compared: a run of someone else is not found, whatever the
+    version sent.
 
     Args:
         user_id: The runner.
         activity_id: The run.
         is_race: True or False, or None to let the engine decide.
+        if_match: The version of the run the client read.
         db: Database session.
 
     Returns:
-        Whether the user has an analysis of that run.
+        The version of the run's flags, or None when the user has no analysis of that run.
+
+    Raises:
+        PreconditionFailedError: The run's flags changed since the client read them.
     """
     row = _analysis_row(user_id, activity_id, db)
     if row is None:
-        return False
+        return None
+    core_etag.require_if_match(if_match, row.version, "activity analysis")
     row.is_race = is_race
     db.flush()
-    return True
+    return row.version
 
 
-def update_effort_flag(user_id: uuid.UUID, activity_id: uuid.UUID, ignored: bool, db: Session) -> bool:
-    """Stage whether a run of the user is kept out of the efforts that set the level.
+def update_effort_flag(
+    user_id: uuid.UUID, activity_id: uuid.UUID, ignored: bool, if_match: str, db: Session
+) -> int | None:
+    """Stage whether a run of the user is kept out of the efforts that set the level, at the version it read.
+
+    The run is looked for before its version is compared, as for the race flag.
 
     Args:
         user_id: The runner.
         activity_id: The run.
         ignored: True to keep the run out.
+        if_match: The version of the run the client read.
         db: Database session.
 
     Returns:
-        Whether the user has an analysis of that run.
+        The version of the run's flags, or None when the user has no analysis of that run.
+
+    Raises:
+        PreconditionFailedError: The run's flags changed since the client read them.
     """
     row = _analysis_row(user_id, activity_id, db)
     if row is None:
-        return False
+        return None
+    core_etag.require_if_match(if_match, row.version, "activity analysis")
     row.ignore_effort = ignored
     db.flush()
-    return True
+    return row.version
 
 
 @dataclass(frozen=True)
@@ -390,6 +497,7 @@ class StoredAnalysis:
         details: Flags, best efforts, steady blocks and lap speeds.
         is_race: Whether the athlete says it was a race, None to let the engine decide.
         ignore_effort: Whether the athlete keeps it out of the efforts that set the level.
+        version: Version of those two flags, read with them.
     """
 
     activity_id: uuid.UUID
@@ -407,6 +515,7 @@ class StoredAnalysis:
     details: dict[str, Any] | None
     is_race: bool | None
     ignore_effort: bool
+    version: int
 
 
 @dataclass(frozen=True)
@@ -491,28 +600,16 @@ def save_analysis(
         failed: Whether the analysis failed, which counts one more attempt; a success clears the count.
         db: Database session.
     """
-    row = db.execute(
-        select(ts_models.TrainingStatusActivity).where(ts_models.TrainingStatusActivity.activity_id == activity_id)
-    ).scalar_one_or_none()
-    if row is None:
-        row = ts_models.TrainingStatusActivity(activity_id=activity_id, user_id=user_id)
-        db.add(row)
-    row.failed_attempts = (row.failed_attempts or 0) + 1 if failed else 0
-    row.engine_version = values.engine_version
-    row.analysed_at = values.analysed_at
-    row.track_lock_id = values.track_lock_id
-    row.day = values.day
-    row.sport = values.sport
-    row.sub_sport = values.sub_sport
-    row.hr_source = values.hr_source
-    row.minutes = values.minutes
-    row.moving_seconds = values.moving_seconds
-    row.distance = values.distance
-    row.ascent = values.ascent
-    row.hr_score = values.hr_score
-    row.speed_score = values.speed_score
-    row.gap_factor = values.gap_factor
-    row.details = values.details
+    row = ts_models.TrainingStatusActivity
+    columns = asdict(values)
+    matched = core_database.rowcount(
+        db,
+        update(row)
+        .where(row.activity_id == activity_id)
+        .values(failed_attempts=row.failed_attempts + 1 if failed else 0, **columns),
+    )
+    if not matched:
+        db.add(row(activity_id=activity_id, user_id=user_id, failed_attempts=1 if failed else 0, **columns))
     db.flush()
 
 
@@ -533,6 +630,7 @@ def _stored_analysis(row: ts_models.TrainingStatusActivity) -> StoredAnalysis:
         details=row.details,
         is_race=row.is_race,
         ignore_effort=row.ignore_effort,
+        version=row.version,
     )
 
 
@@ -579,26 +677,29 @@ def save_lap_speeds(user_id: uuid.UUID, activity_id: uuid.UUID, speeds: dict[str
     Raises:
         NotFoundError: The user has no analysis of that activity.
     """
-    row = _analysis_row(user_id, activity_id, db)
-    if row is None:
+    row = ts_models.TrainingStatusActivity
+    owned = and_(row.user_id == user_id, row.activity_id == activity_id)
+    stored = db.execute(select(row.details).where(owned)).one_or_none()
+    if stored is None:
         raise core_exceptions.NotFoundError("Activity analysis not found")
-    row.details = {**(row.details or {}), "lap_speeds": speeds}
+    db.execute(update(row).where(owned).values(details={**(stored.details or {}), "lap_speeds": speeds}))
     db.flush()
 
 
-def get_analysis_stamp(user_id: uuid.UUID, db: Session) -> tuple[int, datetime | None]:
-    """Return how many analyses a user has and when the last one was made.
+def get_analysis_stamp(user_id: uuid.UUID, db: Session) -> tuple[int, datetime | None, int]:
+    """Return how many analyses a user has, when the last one was made and the sum of their versions.
 
     Args:
         user_id: The athlete.
         db: Database session.
 
     Returns:
-        The count, and the time of the last analysis or None.
+        The count, the time of the last analysis or None, and the sum of the versions, 0 without an analysis.
     """
     row = ts_models.TrainingStatusActivity
-    count, last = db.execute(select(func.count(), func.max(row.analysed_at)).where(row.user_id == user_id)).one()
-    return count, last
+    stamp = select(func.count(), func.max(row.analysed_at), func.coalesce(func.sum(row.version), 0))
+    count, last, versions = db.execute(stamp.where(row.user_id == user_id)).one()
+    return count, last, versions
 
 
 def count_race_flags(user_id: uuid.UUID, db: Session) -> int:
@@ -628,21 +729,26 @@ def get_fatigue_ratings(user_id: uuid.UUID, db: Session) -> list[StoredRating]:
     rows = db.execute(
         select(ts_models.TrainingStatusFatigue).where(ts_models.TrainingStatusFatigue.user_id == user_id)
     ).scalars()
-    return [StoredRating(date=row.date, rating=row.rating) for row in rows]
+    return [StoredRating(date=row.date, rating=row.rating) for row in rows if row.rating is not None]
 
 
-def count_fatigue_ratings(user_id: uuid.UUID, db: Session) -> int:
-    """Return how many fatigue ratings a user has.
+def get_fatigue_stamp(user_id: uuid.UUID, db: Session) -> tuple[int, int]:
+    """Return how many days a user rated and the sum of the versions of their fatigue rows.
+
+    A cleared day is not counted, but its row's version is summed: clearing a rating, then rating the day again,
+    each give a stamp of their own.
 
     Args:
         user_id: The athlete.
         db: Database session.
 
     Returns:
-        The count.
+        The count of rated days, and the sum of the versions, 0 without a row.
     """
     fatigue = ts_models.TrainingStatusFatigue
-    return db.scalar(select(func.count()).select_from(fatigue).where(fatigue.user_id == user_id)) or 0
+    stamp = select(func.count(fatigue.rating), func.coalesce(func.sum(fatigue.version), 0))
+    count, versions = db.execute(stamp.where(fatigue.user_id == user_id)).one()
+    return count, versions
 
 
 def get_easy_hr(user_id: uuid.UUID, db: Session) -> int | None:
@@ -657,3 +763,18 @@ def get_easy_hr(user_id: uuid.UUID, db: Session) -> int | None:
     """
     settings = ts_models.TrainingStatusSettings
     return db.scalar(select(settings.easy_hr).where(settings.user_id == user_id))
+
+
+def get_settings_version(user_id: uuid.UUID, db: Session) -> int:
+    """Return the version of a user's settings row.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The version, 0 without a row.
+    """
+    settings = ts_models.TrainingStatusSettings
+    version = select(func.coalesce(func.sum(settings.version), 0))
+    return db.execute(version.where(settings.user_id == user_id)).scalar_one()

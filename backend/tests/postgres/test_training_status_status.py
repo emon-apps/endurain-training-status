@@ -324,9 +324,10 @@ def test_an_analysis_whose_activity_is_gone_from_the_owner_s_list_is_skipped(pg_
         patch.object(ts_service.activity_integration, "list_owned_activities_for_status", without_the_race),
         pg_factory() as db,
     ):
-        activities, _ = ts_service.load_inputs(_USER, db)
+        activities, _, versions = ts_service.load_inputs(_USER, db)
 
     assert {(a.activity_id, a.name) for a in activities} == {(scene.tempo, "Tempo"), (scene.easy, "Easy")}
+    assert versions == {scene.tempo: 1, scene.easy: 1}
 
 
 def test_the_status_reads_every_night_and_fatigue_rating_of_the_athlete(pg_factory, scene, recorder):
@@ -341,6 +342,24 @@ def test_the_status_reads_every_night_and_fatigue_rating_of_the_athlete(pg_facto
     expected[_day(1)] = (*expected[_day(1)][:3], 2)
     expected[_day(60)] = (None, None, None, 4)
     assert health == expected
+
+
+def test_a_cleared_fatigue_rating_is_built_as_a_day_without_one(pg_factory, scene, recorder):
+    _build(pg_factory)
+    with pg_factory() as db:
+        ts_service.set_fatigue_rating(_USER, _day(60), ts_schema.FatigueLevel(rating=None), db, if_match='"1"')
+    with pg_factory() as db:
+        ratings = ts_crud.get_fatigue_ratings(_USER, db)
+    _build(pg_factory)
+
+    assert [(r.date, r.rating) for r in ratings] == [(_day(1), 2)]
+    rated, cleared = ({h.day: h for h in call.health} for call in recorder.calls)
+    assert rated[_day(60)].fatigue == 4
+    # the day has no night either: once its rating is cleared, nothing of it reaches the engine
+    assert _day(60) not in cleared
+    assert {day: h.fatigue for day, h in cleared.items()} == {
+        day: h.fatigue for day, h in rated.items() if day != _day(60)
+    }
 
 
 def test_the_status_reads_the_pause_and_the_plan(pg_factory, scene, recorder):
@@ -446,6 +465,71 @@ def test_a_changed_input_builds_the_cached_status_again(pg_factory, scene, chang
     again = _status(pg_factory)
     assert again is not first
     assert _status(pg_factory) is again
+
+
+# Each changes a value the athlete set, leaving every count the key reads as it was.
+_VALUES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
+    "a race no longer marked as one": lambda db, scene: ts_service.set_race_flag(
+        _USER, scene.race, ts_schema.RaceFlag(is_race=False), db, if_match='"1"'
+    ),
+    "a run taken back into the efforts": lambda db, scene: ts_service.set_effort_flag(
+        _USER, scene.easy, ts_schema.EffortFlag(ignored=False), db, if_match='"1"'
+    ),
+    "a fatigue rating changed": lambda db, scene: ts_service.set_fatigue_rating(
+        _USER, _day(1), ts_schema.FatigueLevel(rating=3), db, if_match='"1"'
+    ),
+    "a fatigue rating cleared": lambda db, scene: ts_service.set_fatigue_rating(
+        _USER, _day(1), ts_schema.FatigueLevel(rating=None), db, if_match='"1"'
+    ),
+    "the easy heart rate changed": lambda db, scene: ts_service.set_settings(
+        _USER, ts_schema.Settings(easy_hr=155), db, if_match='"1"'
+    ),
+}
+
+
+@pytest.mark.parametrize("change", list(_VALUES))
+def test_a_changed_value_builds_the_cached_status_again_without_the_invalidation(pg_factory, scene, change):
+    first = _status(pg_factory)
+    assert _status(pg_factory) is first
+
+    with patch.object(ts_service, "invalidate"), pg_factory() as db:
+        _VALUES[change](db, scene)
+
+    again = _status(pg_factory)
+    assert again is not first
+    assert _status(pg_factory) is again
+
+
+def test_an_analysis_made_again_leaves_the_versions_in_the_key(pg_factory, scene):
+    with pg_factory() as db:
+        count, last, versions = ts_crud.get_analysis_stamp(_USER, db)
+    assert versions == 3
+    values = ts_crud.AnalysisValues(
+        engine_version=analysis.ENGINE_VERSION,
+        analysed_at=datetime.now(UTC),
+        track_lock_id=None,
+        day=_day(5),
+        sport="running",
+        sub_sport="trail",
+        hr_source="optical",
+        minutes=41.5,
+        moving_seconds=2350,
+        distance=8100.0,
+        ascent=12.0,
+        hr_score=0.91,
+        speed_score=0.87,
+        gap_factor=1.03,
+        details={"stopped_share": 0.25},
+    )
+
+    with pg_factory() as db:
+        ts_crud.save_analysis(scene.tempo, _USER, values, False, db)
+        db.commit()
+    with pg_factory() as db:
+        again = ts_crud.get_analysis_stamp(_USER, db)
+
+    assert again[1] != last
+    assert (again[0], again[2]) == (count, versions)
 
 
 def test_the_neighbour_s_inputs_leave_the_cached_status_served(pg_factory, scene):

@@ -4083,7 +4083,7 @@ export interface paths {
         };
         /**
          * Search Activities
-         * @description Runs matching a name or a date (YYYY-MM-DD prefix), to mark races older than the recent list.
+         * @description One page of the analysed runs, newest first, to mark races older than the recent list.
          */
         get: operations["search_activities"];
         put?: never;
@@ -4103,7 +4103,7 @@ export interface paths {
         };
         /**
          * Read Training Status Activity
-         * @description Contribution of one activity to each kind of work, with its stretches above critical speed.
+         * @description Contribution of one activity to each kind of work, with its stretches above critical speed and its ETag.
          */
         get: operations["read_training_status_activity"];
         put?: never;
@@ -4124,7 +4124,7 @@ export interface paths {
         get?: never;
         /**
          * Set Effort Flag
-         * @description Keep a run out of the efforts that set the level, or take it back in.
+         * @description Keep a run out of the efforts that set the level, or take it back in, at the version of the run read.
          */
         put: operations["set_effort_flag"];
         post?: never;
@@ -4164,7 +4164,7 @@ export interface paths {
         get?: never;
         /**
          * Set Race Flag
-         * @description Mark a run as a race or not, or let the engine decide with null.
+         * @description Mark a run as a race or not, or let the engine decide with null, at the version of the run read.
          */
         put: operations["set_race_flag"];
         post?: never;
@@ -4174,14 +4174,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/training_status/fatigue": {
+    "/api/v1/training_status/fatigue/{day}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read Fatigue Rating
+         * @description How tired the athlete felt on a day, with its ETag. No rating and version 0 while the day was never rated.
+         */
+        get: operations["read_fatigue_rating"];
         /**
          * Set Fatigue Rating
          * @description Rate how tired the athlete felt on a day, or clear the rating with null.
@@ -4311,7 +4315,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read Settings
+         * @description What the athlete told the module about themselves, with its ETag. Version 0 until first saved.
+         */
+        get: operations["read_settings"];
         /**
          * Set Settings
          * @description Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy.
@@ -5209,6 +5217,12 @@ export interface components {
             sub_sport: string;
             /** Uncertainty */
             uncertainty: number;
+            /**
+             * Version
+             * @description Version of its race and effort flags, the If-Match of their writes
+             * @default 1
+             */
+            readonly version: number;
         };
         /**
          * ActivityDetailRead
@@ -6102,6 +6116,7 @@ export interface components {
          *         high: Load above the easy heart rate.
          *         fast_seconds: Seconds run faster than the 30-minute speed.
          *         fast_metres: Metres gained on the 30-minute speed while faster than it.
+         *         version: Version of its race and effort flags, the If-Match of their writes.
          */
         ActivitySummary: {
             /** Activity Id */
@@ -6159,6 +6174,12 @@ export interface components {
             sub_sport: string;
             /** Uncertainty */
             uncertainty: number;
+            /**
+             * Version
+             * @description Version of its race and effort flags, the If-Match of their writes
+             * @default 1
+             */
+            readonly version: number;
         };
         /**
          * ActivitySummaryRead
@@ -6839,12 +6860,18 @@ export interface components {
          *     Attributes:
          *         activity_id: The run.
          *         ignored: Whether the run is kept out of the reference efforts.
+         *         version: Version of the run's flags; also sent as the ETag.
          */
         EffortFlagResult: {
             /** Activity Id */
             activity_id: string | number;
             /** Ignored */
             ignored: boolean;
+            /**
+             * Version
+             * @description Version of the run's flags, shared with its race flag; also the ETag
+             */
+            readonly version: number;
         };
         /**
          * ElevationStreamRead
@@ -7066,6 +7093,20 @@ export interface components {
          */
         FastingType: "16:8" | "18:6" | "20:4" | "OMAD" | "24h" | "36h" | "48h" | "72h" | "custom";
         /**
+         * FatigueLevel
+         * @description How tired the athlete felt, as a day's rating is written; the day is in the path.
+         *
+         *     Attributes:
+         *         rating: 1 (fresh) to 5 (exhausted); null clears the rating.
+         */
+        FatigueLevel: {
+            /**
+             * Rating
+             * @description 1 (fresh) to 5 (exhausted), null to clear
+             */
+            rating: number | null;
+        };
+        /**
          * FatigueMarker
          * @description Fatigue the athlete reported lately.
          *
@@ -7086,14 +7127,13 @@ export interface components {
             today: number | null;
         };
         /**
-         * FatigueRating
-         * @description How tired the athlete felt on a day.
+         * FatigueRatingRead
+         * @description A day's rating as stored, with its version.
          *
          *     Attributes:
-         *         date: Day rated.
-         *         rating: 1 (fresh) to 5 (exhausted); null clears the rating.
+         *         version: 0 while the day was never rated; also sent as the ETag.
          */
-        FatigueRating: {
+        FatigueRatingRead: {
             /**
              * Date
              * Format: date
@@ -7104,6 +7144,11 @@ export interface components {
              * @description 1 (fresh) to 5 (exhausted), null to clear
              */
             rating: number | null;
+            /**
+             * Version
+             * @description 0 while the day was never rated; also sent as the ETag
+             */
+            readonly version: number;
         };
         /**
          * FeedScope
@@ -12327,6 +12372,19 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Page[ActivitySummary] */
+        Page_ActivitySummary_: {
+            /** Items */
+            items: components["schemas"]["ActivitySummary"][];
+            /** Next */
+            next?: number | null;
+            /** Num Records */
+            num_records: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
         /** Page[ActivityWorkoutStepsRead] */
         Page_ActivityWorkoutStepsRead_: {
             /** Items */
@@ -13099,12 +13157,18 @@ export interface components {
          *     Attributes:
          *         activity_id: The run.
          *         is_race: The flag; null when the engine decides.
+         *         version: Version of the run's flags; also sent as the ETag.
          */
         RaceFlagResult: {
             /** Activity Id */
             activity_id: string | number;
             /** Is Race */
             is_race: boolean | null;
+            /**
+             * Version
+             * @description Version of the run's flags, shared with its effort flag; also the ETag
+             */
+            readonly version: number;
         };
         /**
          * RacePrediction
@@ -13238,6 +13302,12 @@ export interface components {
             sub_sport: string;
             /** Uncertainty */
             uncertainty: number;
+            /**
+             * Version
+             * @description Version of its race and effort flags, the If-Match of their writes
+             * @default 1
+             */
+            readonly version: number;
         };
         /**
          * RefreshTokenRequest
@@ -13877,6 +13947,25 @@ export interface components {
              * @description Heart rate up to which talking stays easy, null to clear
              */
             easy_hr: number | null;
+        };
+        /**
+         * SettingsRead
+         * @description The settings as stored, with their version.
+         *
+         *     Attributes:
+         *         version: 0 until the settings are first saved; also sent as the ETag.
+         */
+        SettingsRead: {
+            /**
+             * Easy Hr
+             * @description Heart rate up to which talking stays easy, null to clear
+             */
+            easy_hr: number | null;
+            /**
+             * Version
+             * @description 0 until the settings are first saved; also sent as the ETag
+             */
+            readonly version: number;
         };
         /**
          * SignUpConfirm
@@ -38744,8 +38833,15 @@ export interface operations {
     };
     search_activities: {
         parameters: {
-            query: {
-                search: string;
+            query?: {
+                /** @description Keep only runs whose name contains this text */
+                name_contains?: string | null;
+                page_number?: number | null;
+                num_records?: number | null;
+                /** @description First day to include (inclusive, `YYYY-MM-DD`). */
+                start_date?: string | null;
+                /** @description Last day to include (inclusive, `YYYY-MM-DD`). Defaults to no upper bound. */
+                end_date?: string | null;
             };
             header?: never;
             path?: never;
@@ -38759,7 +38855,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivitySummary"][];
+                    "application/json": components["schemas"]["Page_ActivitySummary_"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -38842,6 +38938,8 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -38926,7 +39024,9 @@ export interface operations {
     set_effort_flag: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "If-Match": string;
+            };
             path: {
                 activity_id: string;
             };
@@ -38941,10 +39041,21 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["EffortFlagResult"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -38985,6 +39096,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The body is larger than the route accepts. */
             413: {
                 headers: {
@@ -38996,6 +39116,15 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39138,7 +39267,9 @@ export interface operations {
     set_race_flag: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "If-Match": string;
+            };
             path: {
                 activity_id: string;
             };
@@ -39153,10 +39284,21 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["RaceFlagResult"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -39197,8 +39339,123 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The body is larger than the route accepts. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_fatigue_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FatigueRatingRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39255,23 +39512,38 @@ export interface operations {
     set_fatigue_rating: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
+            header: {
+                "If-Match": string;
+            };
+            path: {
+                day: string;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FatigueRating"];
+                "application/json": components["schemas"]["FatigueLevel"];
             };
         };
         responses: {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FatigueRating"];
+                    "application/json": components["schemas"]["FatigueRatingRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -39294,8 +39566,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The request conflicts with the current state. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39314,6 +39604,15 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39966,10 +40265,89 @@ export interface operations {
             };
         };
     };
-    set_settings: {
+    read_settings: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -39982,10 +40360,21 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Settings"];
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -40017,6 +40406,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The body is larger than the route accepts. */
             413: {
                 headers: {
@@ -40028,6 +40426,15 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
                 headers: {
                     [name: string]: unknown;
                 };

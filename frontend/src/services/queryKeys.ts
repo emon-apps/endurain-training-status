@@ -49,6 +49,7 @@ export const queryKeys = {
     status: () => ['trainingStatus', 'status'] as const,
     laps: (id: string) => ['trainingStatus', 'laps', id] as const,
     sessionDays: () => ['trainingStatus', 'sessionDays'] as const,
+    settings: () => ['trainingStatus', 'settings'] as const,
   },
   /**
    * Health domain — the consolidated daily dashboard stats and the user's

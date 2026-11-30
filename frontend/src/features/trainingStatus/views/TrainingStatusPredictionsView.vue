@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { ChevronRight, Flag } from '@lucide/vue'
@@ -33,10 +33,13 @@ import {
   toTime,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
+import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
 const raceFlag = useRaceFlagMutation()
 const effortFlag = useEffortFlagMutation()
+// the two flags of a run share its version: neither goes out while the other is being saved and read again
+const flagging = computed(() => raceFlag.isPending.value || effortFlag.isPending.value)
 
 const RACES: RaceKey[] = ['5k', '10k', 'half', 'marathon']
 const selected = ref<RaceKey>('half')
@@ -116,14 +119,35 @@ const found = useRunSearchQuery(settled)
 const dismissed = ref<ActivitySummary | null>(null)
 
 function setRace(activity: ActivitySummary, isRace: boolean | null): void {
-  raceFlag.mutate({ activityId: activity.activity_id, isRace })
-  dismissed.value = isRace === false ? activity : null
+  dismissed.value = null
+  raceFlag.mutate(
+    { activityId: activity.activity_id, isRace, version: rowVersion(activity.version) },
+    {
+      // the run leaves the list: undoing goes out at the version this write gave it
+      onSuccess: (saved) => {
+        if (isRace === false) dismissed.value = { ...activity, version: saved.version }
+      },
+    },
+  )
 }
 
 function undoDismiss(): void {
   if (!dismissed.value) return
-  raceFlag.mutate({ activityId: dismissed.value.activity_id, isRace: dismissed.value.is_race })
+  const undone = dismissed.value
+  raceFlag.mutate({
+    activityId: undone.activity_id,
+    isRace: undone.is_race,
+    version: rowVersion(undone.version),
+  })
   dismissed.value = null
+}
+
+function setEffort(activity: ActivitySummary, ignored: boolean): void {
+  effortFlag.mutate({
+    activityId: activity.activity_id,
+    ignored,
+    version: rowVersion(activity.version),
+  })
 }
 
 function averagePace(activity: ActivitySummary): string {
@@ -306,13 +330,8 @@ function averagePace(activity: ActivitySummary): string {
             <Button
               size="sm"
               variant="ghost"
-              :disabled="effortFlag.isPending.value"
-              @click="
-                effortFlag.mutate({
-                  activityId: data.predictions!.reference.activity_id,
-                  ignored: true,
-                })
-              "
+              :disabled="flagging"
+              @click="setEffort(data.predictions!.reference, true)"
             >
               {{ t('trainingStatus.predictions.ignore') }}
             </Button>
@@ -365,18 +384,26 @@ function averagePace(activity: ActivitySummary): string {
                   v-if="activity.is_race !== true"
                   size="sm"
                   variant="outline"
+                  :disabled="flagging"
                   @click="setRace(activity, true)"
                 >
                   <Flag class="size-3.5" aria-hidden="true" />
                   {{ t('trainingStatus.predictions.confirm') }}
                 </Button>
-                <Button v-else size="sm" variant="ghost" @click="setRace(activity, null)">
+                <Button
+                  v-else
+                  size="sm"
+                  variant="ghost"
+                  :disabled="flagging"
+                  @click="setRace(activity, null)"
+                >
                   {{ t('trainingStatus.predictions.unconfirm') }}
                 </Button>
                 <Button
                   v-if="activity.is_race !== true"
                   size="sm"
                   variant="ghost"
+                  :disabled="flagging"
                   @click="setRace(activity, false)"
                 >
                   {{ t('trainingStatus.predictions.notARace') }}
@@ -401,8 +428,8 @@ function averagePace(activity: ActivitySummary): string {
               <Button
                 size="sm"
                 variant="ghost"
-                :disabled="effortFlag.isPending.value"
-                @click="effortFlag.mutate({ activityId: activity.activity_id, ignored: false })"
+                :disabled="flagging"
+                @click="setEffort(activity, false)"
               >
                 {{ t('trainingStatus.predictions.restore') }}
               </Button>
@@ -449,7 +476,7 @@ function averagePace(activity: ActivitySummary): string {
               v-if="activity.is_race !== true"
               size="sm"
               variant="outline"
-              :disabled="raceFlag.isPending.value"
+              :disabled="flagging"
               @click="setRace(activity, true)"
             >
               <Flag class="size-3.5" aria-hidden="true" />
@@ -459,7 +486,7 @@ function averagePace(activity: ActivitySummary): string {
               v-else
               size="sm"
               variant="ghost"
-              :disabled="raceFlag.isPending.value"
+              :disabled="flagging"
               @click="setRace(activity, null)"
             >
               {{ t('trainingStatus.predictions.unconfirm') }}

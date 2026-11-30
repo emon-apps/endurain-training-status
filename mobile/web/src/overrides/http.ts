@@ -200,6 +200,8 @@ async function write<T>(method: string, path: string, init: ApiFetchOptions): Pr
     bumpWriteEpoch()
     return result
   } catch (error) {
+    // a 412 says the server changed since our read: the re-read that follows must reach it
+    if (error instanceof HttpError && error.status === 412) bumpWriteEpoch()
     if (!(error instanceof OfflineError)) throw error
     // a timed-out write may have landed: only repeat what is safe to repeat
     if (rule && (!error.timedOut || rule.idempotent)) {

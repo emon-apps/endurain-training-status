@@ -183,6 +183,8 @@ export interface SeriesPoint {
 
 export interface ActivitySummary {
   activity_id: string
+  /** Version of its race and effort flags. Absent from what the engine alone returns; the server adds it. */
+  version?: number
   day: string
   name: string
   sport: string
@@ -486,3 +488,11 @@ export type SessionRole = Schemas['Move']['role']
 export type Move = Schemas['Move']
 /** The weekday preferred for each kind of session, 0 for Monday, with its version. */
 export type SessionDays = Schemas['SessionDaysRead']
+/** What the athlete told the module about themselves, with its version. */
+export type Settings = Schemas['SettingsRead']
+/** A run's race flag as saved, with the version of its flags. */
+export type RaceFlagResult = Schemas['RaceFlagResult']
+/** A run's effort flag as saved, with the version of its flags. */
+export type EffortFlagResult = Schemas['EffortFlagResult']
+/** How tired the athlete felt on a day, with its version: no rating at version 0 while never rated. */
+export type FatigueRating = Schemas['FatigueRatingRead']

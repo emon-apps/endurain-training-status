@@ -1,5 +1,6 @@
 import { storeToRefs } from 'pinia'
-import { toValue, type MaybeRefOrGetter } from 'vue'
+import { toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
@@ -8,7 +9,9 @@ import type { SessionDays, SessionRole } from '@/features/trainingStatus/types'
 import {
   cancelMove,
   endPause,
+  fetchFatigueRating,
   fetchSessionDays,
+  fetchSettings,
   fetchActivityDetail,
   fetchTrainingStatus,
   saveEffortFlag,
@@ -20,6 +23,8 @@ import {
   searchRuns,
   startPause,
 } from '@/features/trainingStatus/services/trainingStatus'
+import { useToasts } from '@/composables/useToasts'
+import { isStaleWrite } from '@/services/ifMatch'
 import { queryKeys } from '@/services/queryKeys'
 
 const POLL_WHILE_ANALYSING_MS = 5000
@@ -38,12 +43,26 @@ export function useTrainingStatusQuery() {
   })
 }
 
+export function useFatigueQuery(day: Ref<string>) {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: [...queryKeys.trainingStatus.all(), 'fatigue', day] as const,
+    queryFn: ({ signal }) => fetchFatigueRating(day.value, signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Rates a day at the version read. Saved, the day is read again rather than set from the answer, so that the
+ * app's offline copy carries the new version; refused with 412, another device rated first and the day is read
+ * again with the status. The mutation settles once they are read: the next rating goes out at the new version.
+ */
 export function useFatigueMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { date: string; rating: number | null }) =>
-      saveFatigueRating(input.date, input.rating),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+    mutationFn: (input: { day: string; rating: number | null; version: number }) =>
+      saveFatigueRating(input.day, input.rating, input.version),
+    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
   })
 }
 
@@ -63,29 +82,67 @@ export function useEndPauseMutation() {
   })
 }
 
-export function useSettingsMutation() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { easy_hr: number | null }) => saveSettings(input),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+export function useSettingsQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.settings(),
+    queryFn: ({ signal }) => fetchSettings(signal),
+    enabled: isAuthenticated,
   })
 }
 
-export function useRaceFlagMutation() {
+/**
+ * Saves the settings at the version read. The answer carries the new version, so the next change is made
+ * against it; a 412 means another device saved first, and the settings are read again.
+ */
+export function useSettingsMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { activityId: string; isRace: boolean | null }) =>
-      saveRaceFlag(input.activityId, input.isRace),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+    mutationFn: (input: { easy_hr: number | null; version: number }) =>
+      saveSettings({ easy_hr: input.easy_hr }, input.version),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.settings(), saved)
+      // Not the setting just answered: refetched now, the app's offline copy would postdate the write and
+      // answer the re-read after a 412 itself.
+      void client.invalidateQueries({
+        queryKey: queryKeys.trainingStatus.all(),
+        predicate: (query) => query.queryKey[1] !== 'settings',
+      })
+    },
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.settings() }),
+  })
+}
+
+/**
+ * What a flag of a run does once answered. The race and effort flags of a run share its version, so the mutation
+ * settles only once the run is read again, saved or refused with 412: the next flag of the same run, either one,
+ * goes out at the new version. A 412 means another device flagged the run first.
+ */
+function useRunFlagSettled() {
+  const client = useQueryClient()
+  const toasts = useToasts()
+  const { t } = useI18n()
+  return {
+    onError: (error: unknown) => {
+      if (isStaleWrite(error)) toasts.error(t('app.staleError'))
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+  }
+}
+
+export function useRaceFlagMutation() {
+  return useMutation({
+    mutationFn: (input: { activityId: string; isRace: boolean | null; version: number }) =>
+      saveRaceFlag(input.activityId, input.isRace, input.version),
+    ...useRunFlagSettled(),
   })
 }
 
 export function useEffortFlagMutation() {
-  const client = useQueryClient()
   return useMutation({
-    mutationFn: (input: { activityId: string; ignored: boolean }) =>
-      saveEffortFlag(input.activityId, input.ignored),
-    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.all() }),
+    mutationFn: (input: { activityId: string; ignored: boolean; version: number }) =>
+      saveEffortFlag(input.activityId, input.ignored, input.version),
+    ...useRunFlagSettled(),
   })
 }
 
@@ -93,7 +150,7 @@ export function useRunSearchQuery(search: MaybeRefOrGetter<string>) {
   const { isAuthenticated } = storeToRefs(useAuthStore())
   return useQuery({
     queryKey: [...queryKeys.trainingStatus.all(), 'search', search] as const,
-    queryFn: ({ signal }) => searchRuns(toValue(search).trim(), signal),
+    queryFn: ({ signal }) => searchRuns(toValue(search), signal),
     enabled: () => isAuthenticated.value && toValue(search).trim().length >= 2,
   })
 }

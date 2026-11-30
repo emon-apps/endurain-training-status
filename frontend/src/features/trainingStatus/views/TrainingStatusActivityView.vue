@@ -29,6 +29,7 @@ import {
   withUnit,
 } from '@/features/trainingStatus/utils/format'
 import { flagLabels } from '@/features/trainingStatus/utils/flags'
+import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -42,6 +43,10 @@ function back(): void {
 const activityId = computed(() => String(route.params.id))
 const query = useActivityDetailQuery(activityId)
 const raceFlag = useRaceFlagMutation()
+
+function setRace(detail: ActivityDetail, isRace: boolean | null): void {
+  raceFlag.mutate({ activityId: detail.activity_id, isRace, version: rowVersion(detail.version) })
+}
 
 function clock(seconds: number): string {
   const total = Math.round(seconds)
@@ -107,7 +112,7 @@ function share(detail: ActivityDetail, value: number): string {
             size="sm"
             variant="ghost"
             :disabled="raceFlag.isPending.value"
-            @click="raceFlag.mutate({ activityId: query.data.value.activity_id, isRace: null })"
+            @click="setRace(query.data.value, null)"
           >
             {{ t('trainingStatus.predictions.unconfirm') }}
           </Button>
@@ -116,7 +121,7 @@ function share(detail: ActivityDetail, value: number): string {
             size="sm"
             variant="outline"
             :disabled="raceFlag.isPending.value"
-            @click="raceFlag.mutate({ activityId: query.data.value.activity_id, isRace: true })"
+            @click="setRace(query.data.value, true)"
           >
             <Flag class="size-3.5" aria-hidden="true" />
             {{ t('trainingStatus.predictions.confirm') }}

@@ -9,8 +9,8 @@ module deliberately publishes.
 composition namespaces containing several independent modules (`activity`, `activity_laps`,
 `activity_streams`, `health_weight`, `health_sleep`, and so on). `modules/followers` is the reference
 for a module that stays flat; `garmin`, `strava`, `notifications`, `server_settings`, `websocket`,
-`jobs` and `sync` are flat too. Every top-level module follows one of these shapes, and a new module
-does too.
+`jobs`, `sync` and `training_status` are flat too. Every top-level module follows one of these shapes,
+and a new module does too.
 
 ## Rules at a glance
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Marker, SeriesPoint, TrainingStatus } from '@/features/trainingStatus/types'
@@ -12,26 +13,43 @@ import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
-import { useFatigueMutation } from '@/features/trainingStatus/composables/useTrainingStatus'
+import {
+  useFatigueMutation,
+  useFatigueQuery,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
+import { fatigueTap } from '@/features/trainingStatus/utils/fatigue'
 import { formatHours, formatNumber, toTime, withUnit } from '@/features/trainingStatus/utils/format'
+import { useToasts } from '@/composables/useToasts'
+import { isStaleWrite } from '@/services/ifMatch'
+import { todayIsoDate } from '@/utils/datetime'
 
 const { t, te } = useI18n()
+const toasts = useToasts()
+// set again on each tap: a page left open past midnight reads and rates the new day
+const day = ref(todayIsoDate())
+const read = useFatigueQuery(day)
 const fatigue = useFatigueMutation()
 
 const RATINGS = [1, 2, 3, 4, 5]
 
-function today(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, '0')}`
-}
-
 function todayRating(data: TrainingStatus): number | null {
-  return data.recovery!.series.fatigue.find((p) => p.day === today())?.value ?? null
+  return data.recovery!.series.fatigue.find((p) => p.day === todayIsoDate())?.value ?? null
 }
 
+// Not held back until the day is read: offline or never opened, version 0 is right for a day never rated.
 function rate(data: TrainingStatus, rating: number): void {
-  fatigue.mutate({ date: today(), rating: todayRating(data) === rating ? null : rating })
+  day.value = todayIsoDate()
+  fatigue.mutate(
+    {
+      day: day.value,
+      ...fatigueTap(rating, day.value, read.data.value, todayRating(data)),
+    },
+    {
+      onError: (error) => {
+        if (isStaleWrite(error)) toasts.error(t('app.staleError'))
+      },
+    },
+  )
 }
 
 /** The advice is the one of the status, so that the two pages never disagree. */

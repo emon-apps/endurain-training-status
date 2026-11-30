@@ -4,21 +4,41 @@ import uuid
 from datetime import date as datetime_date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 
-class FatigueRating(BaseModel):
-    """How tired the athlete felt on a day.
+class FatigueLevel(BaseModel):
+    """How tired the athlete felt, as a day's rating is written; the day is in the path.
 
     Attributes:
-        date: Day rated.
         rating: 1 (fresh) to 5 (exhausted); null clears the rating.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    date: datetime_date
     rating: int | None = Field(ge=1, le=5, description="1 (fresh) to 5 (exhausted), null to clear")
+
+
+class FatigueRating(FatigueLevel):
+    """How tired the athlete felt on a day.
+
+    Attributes:
+        date: Day rated.
+    """
+
+    date: datetime_date
+
+
+class FatigueRatingRead(FatigueRating):
+    """A day's rating as stored, with its version.
+
+    Attributes:
+        version: 0 while the day was never rated; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 while the day was never rated; also sent as the ETag")
 
 
 class Settings(BaseModel):
@@ -31,6 +51,18 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     easy_hr: int | None = Field(ge=80, le=220, description="Heart rate up to which talking stays easy, null to clear")
+
+
+class SettingsRead(Settings):
+    """The settings as stored, with their version.
+
+    Attributes:
+        version: 0 until the settings are first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the settings are first saved; also sent as the ETag")
 
 
 class RaceFlag(BaseModel):
@@ -63,10 +95,12 @@ class RaceFlagResult(BaseModel):
     Attributes:
         activity_id: The run.
         is_race: The flag; null when the engine decides.
+        version: Version of the run's flags; also sent as the ETag.
     """
 
     activity_id: uuid.UUID | int
     is_race: bool | None
+    version: int = Field(ge=1, description="Version of the run's flags, shared with its effort flag; also the ETag")
 
 
 class EffortFlagResult(BaseModel):
@@ -75,10 +109,12 @@ class EffortFlagResult(BaseModel):
     Attributes:
         activity_id: The run.
         ignored: Whether the run is kept out of the reference efforts.
+        version: Version of the run's flags; also sent as the ETag.
     """
 
     activity_id: uuid.UUID | int
     ignored: bool
+    version: int = Field(ge=1, description="Version of the run's flags, shared with its race flag; also the ETag")
 
 
 # What GET /training_status sends. frontend/src/features/trainingStatus/types.ts mirrors these models.
@@ -311,6 +347,7 @@ class ActivitySummary(BaseModel):
         high: Load above the easy heart rate.
         fast_seconds: Seconds run faster than the 30-minute speed.
         fast_metres: Metres gained on the 30-minute speed while faster than it.
+        version: Version of its race and effort flags, the If-Match of their writes.
     """
 
     activity_id: uuid.UUID | int
@@ -336,6 +373,10 @@ class ActivitySummary(BaseModel):
     high: float
     fast_seconds: float
     fast_metres: float
+    # Added by the service after the engine, which knows no row: unset in what the engine returns.
+    version: StrictInt = Field(
+        default=1, ge=1, description="Version of its race and effort flags, the If-Match of their writes"
+    )
 
 
 class ReferenceEffort(ActivitySummary):

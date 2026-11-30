@@ -75,6 +75,17 @@ class TrainingStatusActivity(Base):
     details: Mapped[dict[str, Any] | None] = mapped_column(
         JSON, nullable=True, comment="Flags, best efforts and steady blocks"
     )
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    # ``version`` changes only for what the athlete sets (``is_race``, ``ignore_effort``). What the engine derives
+    # (``crud.save_analysis``, ``crud.save_lap_speeds``) is written with Core UPDATEs that leave it alone, so a
+    # background analysis or the opening of an activity page never fails the athlete's If-Match.
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
 class TrainingStatusSettings(Base):
@@ -93,6 +104,14 @@ class TrainingStatusSettings(Base):
     easy_hr: Mapped[int | None] = mapped_column(
         Integer, nullable=True, comment="Heart rate up to which the athlete can hold a conversation (bpm)"
     )
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
 class TrainingStatusFatigue(Base):
@@ -109,7 +128,15 @@ class TrainingStatusFatigue(Base):
         comment="User ID that the rating belongs",
     )
     date: Mapped[date_type] = mapped_column(nullable=False, index=True)
-    rating: Mapped[int] = mapped_column(Integer, nullable=False, comment="1 (fresh) to 5 (exhausted)")
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True, comment="1 (fresh) to 5 (exhausted)")
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
 class TrainingStatusPause(Base):

@@ -3,6 +3,7 @@
  * functions so the URLs are exactly the ones the pages ask for.
  */
 import { getBackendAssetUrl } from '@/services/runtime'
+import { todayIsoDate } from '@/utils/datetime'
 
 import { readMeta, writeMeta } from './cache'
 import { rememberImage } from './media'
@@ -86,6 +87,8 @@ async function run(): Promise<void> {
   let cursor: string | null = null
   await drain([
     () => training.fetchTrainingStatus(),
+    () => training.fetchSettings(),
+    () => training.fetchFatigueRating(todayIsoDate()),
     () => activities.fetchActivityStats(user.id, 'week'),
     () => activities.fetchActivityStats(user.id, 'month'),
     () => goals.fetchGoalResults(),

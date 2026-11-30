@@ -109,8 +109,8 @@ def test_small_answers():
     sent(schema.FatigueRating, {"date": "2026-06-01", "rating": 4})
     sent(schema.FatigueRating, {"date": "2026-06-01", "rating": None})
     sent(schema.Settings, {"easy_hr": 150})
-    sent(schema.RaceFlagResult, {"activity_id": 3, "is_race": None})
-    sent(schema.EffortFlagResult, {"activity_id": 3, "ignored": True})
+    sent(schema.RaceFlagResult, {"activity_id": 3, "is_race": None, "version": 2})
+    sent(schema.EffortFlagResult, {"activity_id": 3, "ignored": True, "version": 2})
 
 
 def test_every_status_the_engine_can_give_is_in_the_schema():

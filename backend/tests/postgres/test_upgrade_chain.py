@@ -237,6 +237,9 @@ def test_a_seeded_v0_20_install_upgrades_to_head_keeping_every_row(upgrade_db):
     assert _scalar(upgrade_db, "SELECT start_time FROM activity_sets WHERE duration = 30").isoformat() == (
         "2024-05-01T10:00:00+00:00"
     )
+    assert _rows(upgrade_db, "SELECT version FROM training_status_settings") == [(1,)]
+    assert _rows(upgrade_db, "SELECT version FROM training_status_fatigue") == [(1,)]
+    assert _rows(upgrade_db, "SELECT version FROM training_status_activities") == [(1,)]
     assert alembic_chain.schema_differences(upgrade_db) == []
     alembic_chain.bootstrap_substrate(upgrade_db)
     assert alembic_chain.schema_differences(upgrade_db) == []

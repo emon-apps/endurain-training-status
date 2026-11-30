@@ -54,6 +54,31 @@ let tokenCount = 1
 let pendingChallenge = null
 let workoutSent = false
 let sessionDays = { vo2max: null, threshold: null, hills: null, version: 0 }
+const fixtureStatus = FIXTURE && existsSync(FIXTURE) ? JSON.parse(readFileSync(FIXTURE, 'utf8')) : null
+// The versioned records the fake API keeps, by the name /__mock/advance takes. The setting starts as the
+// fixture's status reports it; a stored value means a row, so version 1.
+const givenEasyHr = fixtureStatus?.balance?.easy_hr_given ?? null
+const versioned = { settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 } }
+
+// Every run summary of a status, wherever the status lists it.
+const runSummaries = (status) => [
+  ...(status.activities ?? []),
+  ...(status.races ?? []),
+  ...(status.predictions?.ignored ?? []),
+  ...(status.predictions?.reference ? [status.predictions.reference] : []),
+]
+const fixtureRuns = new Map(fixtureStatus ? runSummaries(fixtureStatus).map((s) => [s.activity_id, s]) : [])
+
+// A day's fatigue rating is its own record, `fatigue/<day>`, at version 0 and no rating until written. The flags
+// of an analysed run share one record, `activity/<id>`, from the fixture's flags at version 1, as its analysis row
+// starts; a run the fixture does not hold has none.
+function record(key) {
+  const day = key.match(/^fatigue\/(\d{4}-\d{2}-\d{2})$/)?.[1]
+  if (day) versioned[key] ??= { date: day, rating: null, version: 0 }
+  const run = fixtureRuns.get(key.match(/^activity\/(.+)$/)?.[1])
+  if (run) versioned[key] ??= { is_race: run.is_race, ignored: run.ignored, version: 1 }
+  return versioned[key]
+}
 let moves = []
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
@@ -205,10 +230,39 @@ const serverSettings = {
   allowed_redirect_uris: [],
 }
 
+// A write to a versioned record names the version it read, as the server requires.
+function versionedWrite(key, headers, body) {
+  const stored = record(key)
+  if (headers['if-match'] === undefined) return problem(428, 'precondition-required', 'If-Match is required')
+  // after the header, as the server's dependency answers first; before the version, which must not tell
+  if (!stored) return problem(404, 'not-found', 'Activity analysis not found')
+  if (headers['if-match'] !== `"${stored.version}"`) return problem(412, 'precondition-failed', 'stale')
+  const changes = JSON.parse(body)
+  // a write that changes nothing keeps the version, as SQLAlchemy emits no UPDATE; and the server keeps no
+  // row for a day cleared before it was ever rated
+  const unchanged = Object.entries(changes).every(([field, value]) => stored[field] === value)
+  if (unchanged && (stored.version > 0 || key.startsWith('fatigue/'))) return { status: 200, value: stored }
+  versioned[key] = { ...stored, ...changes, version: stored.version + 1 }
+  return { status: 200, value: versioned[key] }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
     if (status.suggestion) status.suggestion.moves = moves
+    // each run shows its flags as last written, with their version; a run kept out is listed as such
+    for (const summary of runSummaries(status)) Object.assign(summary, record(`activity/${summary.activity_id}`))
+    if (status.predictions) {
+      const ignored = new Map(runSummaries(status).filter((s) => s.ignored).map((s) => [s.activity_id, s]))
+      status.predictions.ignored = [...ignored.values()]
+    }
+    // the ratings written here show in the status, as the server's engine reads them
+    const series = status.recovery?.series
+    for (const { date, rating } of Object.values(versioned).filter((r) => 'date' in r)) {
+      if (!series?.fatigue) break
+      series.fatigue = series.fatigue.filter((point) => point.day !== date)
+      if (rating !== null) series.fatigue.push({ day: date, value: rating })
+    }
     return status
   }
   return {
@@ -219,6 +273,26 @@ function trainingStatus() {
     engine_version: 1,
     status: 'insufficient',
   }
+}
+
+// The runs of the loaded status, filtered and paged like the server's search. The server ignores an
+// unknown parameter, so the mock refuses `search` itself: an app still sending it fails here, not silently.
+function runSearch(params) {
+  if (params.has('search')) return problem(422, 'validation', 'unknown parameter search')
+  const status = trainingStatus()
+  const byId = new Map([...(status.activities ?? []), ...(status.races ?? [])].map((s) => [s.activity_id, s]))
+  const needle = (params.get('name_contains') ?? '').toLowerCase()
+  const start = params.get('start_date') ?? ''
+  const end = params.get('end_date') ?? ''
+  const runs = [...byId.values()]
+    .filter((s) => s.sport === 'running' && s.name.toLowerCase().includes(needle))
+    .filter((s) => (!start || s.day >= start) && (!end || s.day <= end))
+    .sort((a, b) => b.day.localeCompare(a.day) || String(b.activity_id).localeCompare(String(a.activity_id)))
+  const pageNumber = Number(params.get('page_number') ?? 1)
+  const numRecords = Number(params.get('num_records') ?? 25)
+  const items = runs.slice((pageNumber - 1) * numRecords, pageNumber * numRecords)
+  const next = pageNumber * numRecords < runs.length ? pageNumber + 1 : null
+  return { status: 200, value: { items, total: runs.length, page: pageNumber, num_records: numRecords, next } }
 }
 
 const problem = (status, name, detail) => ({
@@ -299,8 +373,22 @@ function api(method, path, body, headers) {
   if (/^GET \/activities\/[0-9a-f-]{36}\/track-lock$/.test(route)) return json(null)
   if (route === `GET /users/${USER_ID}/activities/stats`) return json({})
   if (route === 'GET /training_status') return json(trainingStatus())
-  if (route === 'PUT /training_status/fatigue') return json({ ok: true })
+  // the day is in the path: the old route is gone, as on the server
+  if ((m = route.match(/^(GET|PUT) \/training_status\/fatigue\/(\d{4}-\d{2}-\d{2})$/))) {
+    const key = `fatigue/${m[2]}`
+    return m[1] === 'GET' ? json(record(key)) : versionedWrite(key, headers, body)
+  }
+  if (path.split('?')[0].startsWith('/training_status/fatigue')) return problem(404, 'not-found', 'Not Found')
+  if (route === 'GET /training_status/settings') return json(versioned.settings)
+  if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
+  if (route === 'GET /training_status/activities') return runSearch(new URLSearchParams(path.split('?')[1] ?? ''))
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
+  if ((m = route.match(/^PUT \/training_status\/activities\/([0-9a-f-]{36})\/(race|effort)$/))) {
+    const answer = versionedWrite(`activity/${m[1]}`, headers, body)
+    if (answer.status !== 200) return answer
+    const { is_race, ignored, version } = answer.value
+    return json(m[2] === 'race' ? { activity_id: m[1], is_race, version } : { activity_id: m[1], ignored, version })
+  }
   // the week plan: preferred days versioned like the server does, moves kept in memory
   if (route === 'GET /training_status/session-days') return json(sessionDays)
   if (route === 'PUT /training_status/session-days') {
@@ -364,6 +452,28 @@ function handle(req, res) {
     res.end(mode)
     return
   }
+  // another device wrote: the record takes the fields sent and moves to its next version
+  if (url.pathname === '/__mock/advance') {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      const key = url.searchParams.get('key') ?? ''
+      const stored = record(key)
+      if (!stored) return void res.writeHead(404).end(`no versioned record '${key}'`)
+      const changes = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+      versioned[key] = { ...stored, ...changes, version: stored.version + 1 }
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(versioned[key]))
+    })
+    return
+  }
+  if (url.pathname === '/__mock/record') {
+    const stored = record(url.searchParams.get('key') ?? '')
+    if (!stored) return void res.writeHead(404).end('no such versioned record')
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(stored))
+    return
+  }
   if (url.pathname === '/__mock/log') {
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(log))
@@ -379,7 +489,7 @@ function handle(req, res) {
 
   // images the backend serves itself, both behind a signed token: map preview and avatar
   if (/^\/api\/v1\/activities\/[0-9a-f-]{36}\/thumbnail$/.test(url.pathname) && !BACKEND) {
-    log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', at: Date.now() })
+    log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', headers: req.headers, at: Date.now() })
     if (!url.searchParams.get('t')) return void res.writeHead(404, { ...SECURITY_HEADERS, ...corsHeaders(req) }).end()
     res.writeHead(200, {
       'Content-Type': 'image/webp',
@@ -402,7 +512,7 @@ function handle(req, res) {
 
   if (url.pathname.startsWith('/api/v1')) {
     if (BACKEND) {
-      log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', at: Date.now() })
+      log.push({ method: req.method, path: url.pathname.slice('/api/v1'.length) + url.search, body: '', headers: req.headers, at: Date.now() })
       return void forward(req, res, url)
     }
     const chunks = []
@@ -410,8 +520,10 @@ function handle(req, res) {
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8')
       const path = url.pathname.slice('/api/v1'.length) + url.search
-      log.push({ method: req.method, path, body: req.method === 'GET' ? '' : body, at: Date.now() })
+      const entry = { method: req.method, path, body: req.method === 'GET' ? '' : body, headers: req.headers, at: Date.now() }
+      log.push(entry)
       const { status, value } = api(req.method, path, body, req.headers)
+      entry.status = status
       res.writeHead(status, {
         'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
         ...SECURITY_HEADERS,

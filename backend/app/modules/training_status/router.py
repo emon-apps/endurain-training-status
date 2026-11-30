@@ -1,11 +1,14 @@
 """Routes of the training status: the status itself, fatigue, settings, pauses, the week plan and run flags."""
 
-from typing import Any
+from datetime import date
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, Security, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, Security, status
 
+import core.date_range as core_date_range
 import core.dependencies as core_dependencies
 import core.etag as core_etag
+import core.pagination as core_pagination
 import core.rate_limit as core_rate_limit
 import modules.auth.dependencies as auth_dependencies
 import modules.training_status.schema as ts_schema
@@ -32,20 +35,42 @@ def read_training_status(
     return result
 
 
+@router.get(
+    "/fatigue/{day}",
+    response_model=ts_schema.FatigueRatingRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:read"])],
+)
+def read_fatigue_rating(
+    day: date,
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.FatigueRatingRead:
+    """How tired the athlete felt on a day, with its ETag. No rating and version 0 while the day was never rated."""
+    rating = ts_service.read_fatigue_rating(token_user_id, day, db)
+    core_etag.set_etag(response, rating.version)
+    return rating
+
+
 @router.put(
-    "/fatigue",
-    response_model=ts_schema.FatigueRating,
+    "/fatigue/{day}",
+    response_model=ts_schema.FatigueRatingRead,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_fatigue_rating(
     request: Request,
-    payload: ts_schema.FatigueRating,
+    response: Response,
+    day: date,
+    payload: ts_schema.FatigueLevel,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> ts_schema.FatigueRating:
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.FatigueRatingRead:
     """Rate how tired the athlete felt on a day, or clear the rating with null."""
-    return ts_service.set_fatigue_rating(token_user_id, payload, db)
+    rating = ts_service.set_fatigue_rating(token_user_id, day, payload, db, if_match=if_match)
+    core_etag.set_etag(response, rating.version)
+    return rating
 
 
 @router.post(
@@ -159,20 +184,40 @@ def cancel_move(
     ts_service.cancel_move(token_user_id, move_id, db)
 
 
+@router.get(
+    "/settings",
+    response_model=ts_schema.SettingsRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:read"])],
+)
+def read_settings(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.SettingsRead:
+    """What the athlete told the module about themselves, with its ETag. Version 0 until first saved."""
+    settings = ts_service.read_settings(token_user_id, db)
+    core_etag.set_etag(response, settings.version)
+    return settings
+
+
 @router.put(
     "/settings",
-    response_model=ts_schema.Settings,
+    response_model=ts_schema.SettingsRead,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:write"])],
 )
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_settings(
     request: Request,
+    response: Response,
     payload: ts_schema.Settings,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> ts_schema.Settings:
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.SettingsRead:
     """Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy."""
-    return ts_service.set_settings(token_user_id, payload, db)
+    settings = ts_service.set_settings(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, settings.version)
+    return settings
 
 
 @router.put(
@@ -183,13 +228,17 @@ def set_settings(
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_race_flag(
     request: Request,
+    response: Response,
     activity_id: core_dependencies.UuidId,
     payload: ts_schema.RaceFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
 ) -> ts_schema.RaceFlagResult:
-    """Mark a run as a race or not, or let the engine decide with null."""
-    return ts_service.set_race_flag(token_user_id, activity_id, payload, db)
+    """Mark a run as a race or not, or let the engine decide with null, at the version of the run read."""
+    saved = ts_service.set_race_flag(token_user_id, activity_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, saved.version)
+    return saved
 
 
 @router.put(
@@ -200,27 +249,44 @@ def set_race_flag(
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def set_effort_flag(
     request: Request,
+    response: Response,
     activity_id: core_dependencies.UuidId,
     payload: ts_schema.EffortFlag,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
 ) -> ts_schema.EffortFlagResult:
-    """Keep a run out of the efforts that set the level, or take it back in."""
-    return ts_service.set_effort_flag(token_user_id, activity_id, payload, db)
+    """Keep a run out of the efforts that set the level, or take it back in, at the version of the run read."""
+    saved = ts_service.set_effort_flag(token_user_id, activity_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, saved.version)
+    return saved
 
 
 @router.get(
     "/activities",
-    response_model=list[ts_schema.ActivitySummary],
+    response_model=core_pagination.Page[ts_schema.ActivitySummary],
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
 def search_activities(
-    search: str,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
-) -> list[dict[str, Any]]:
-    """Runs matching a name or a date (YYYY-MM-DD prefix), to mark races older than the recent list."""
-    return ts_service.search_runs(token_user_id, search, db)
+    page: core_pagination.ListPage,
+    date_range: core_date_range.DateRangeQuery,
+    name_contains: Annotated[
+        str | None,
+        Query(min_length=1, max_length=250, description="Keep only runs whose name contains this text"),
+    ] = None,
+) -> core_pagination.Page[ts_schema.ActivitySummary]:
+    """One page of the analysed runs, newest first, to mark races older than the recent list."""
+    return ts_service.search_runs(
+        token_user_id,
+        db,
+        page_number=page.page_number,
+        num_records=page.num_records,
+        name_contains=name_contains,
+        start_date=date_range.start_date,
+        end_date=date_range.end_date,
+    )
 
 
 @router.get(
@@ -230,13 +296,15 @@ def search_activities(
 )
 def read_training_status_activity(
     activity_id: core_dependencies.UuidId,
+    response: Response,
     token_user_id: auth_dependencies.CurrentUserId,
     db: core_dependencies.DbSession,
 ) -> dict[str, Any]:
-    """Contribution of one activity to each kind of work, with its stretches above critical speed."""
+    """Contribution of one activity to each kind of work, with its stretches above critical speed and its ETag."""
     detail = ts_service.activity_detail(token_user_id, activity_id, db)
     if detail is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Activity analysis not found")
+    core_etag.set_etag(response, detail["version"])
     return detail
 
 

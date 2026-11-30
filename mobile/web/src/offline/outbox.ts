@@ -22,6 +22,11 @@ interface QueueRule {
   path: RegExp
   /** Safe to send twice: may be queued even when the first try timed out. */
   idempotent: boolean
+  /**
+   * A write to the same path still waiting takes the new body and keeps its place and its `If-Match`: two
+   * edits made offline leave one, sent at the version that was read, instead of a second one refused with 412.
+   */
+  replacesQueued?: boolean
   /** Shows the edit in the cached answers and returns what the caller expects. */
   apply: (body: Json, path: string) => Promise<unknown>
 }
@@ -35,27 +40,34 @@ function isRecord(value: unknown): value is Json {
  * Each rule mirrors one upstream service call; see README before adding one.
  */
 const RULES: QueueRule[] = [
-  // daily fatigue rating: saveFatigueRating(date, rating)
+  // a day's fatigue rating: saveFatigueRating(day, rating, version)
   {
     method: 'PUT',
-    path: /^\/training_status\/fatigue$/,
+    path: /^\/training_status\/fatigue\/\d{4}-\d{2}-\d{2}$/,
+    // the If-Match version makes a second delivery a refusal, not a second rating
     idempotent: true,
-    apply: async (body) => {
+    replacesQueued: true,
+    apply: async (body, path) => {
+      const day = path.slice('/training_status/fatigue/'.length)
+      const rating = typeof body.rating === 'number' ? body.rating : null
       await patchCached(
-        (path) => path === '/training_status',
+        (cached) => cached === '/training_status',
         (value) => {
           if (!isRecord(value) || !isRecord(value.recovery)) return undefined
           const series = value.recovery.series
           if (!isRecord(series) || !Array.isArray(series.fatigue)) return undefined
-          const points = (series.fatigue as Json[]).filter((point) => point.day !== body.date)
-          if (body.rating !== null && body.rating !== undefined) {
-            points.push({ day: body.date, value: body.rating })
-          }
+          const points = (series.fatigue as Json[]).filter((point) => point.day !== day)
+          if (rating !== null) points.push({ day, value: rating })
           series.fatigue = points
           return value
         },
       )
-      return null
+      // the version stays the one read: the write in the queue goes out at it
+      await patchCached(
+        (cached) => cached === path,
+        (value) => (isRecord(value) ? { ...value, rating } : undefined),
+      )
+      return (await peekCached<Json>(path)) ?? { date: day, rating, version: 0 }
     },
   },
   // activity name, notes, visibility: editActivity(id, input, version)
@@ -155,15 +167,26 @@ export async function enqueue<T>(
   } catch {
     // keep the empty object
   }
-  queue.push({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    method,
-    path,
-    body,
-    headers,
-    at: Date.now(),
-    attempts: 0,
-  })
+  // the write being sent has left with its body: an edit made meanwhile queues behind it
+  const waiting = rule.replacesQueued
+    ? queue.find(
+        (write, index) =>
+          write.method === method && write.path === path && !(replaying && index === 0),
+      )
+    : undefined
+  if (waiting) {
+    waiting.body = body
+  } else {
+    queue.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      method,
+      path,
+      body,
+      headers,
+      at: Date.now(),
+      attempts: 0,
+    })
+  }
   await persist()
   return (await rule.apply(parsed, path)) as T
 }

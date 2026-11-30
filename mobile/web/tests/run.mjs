@@ -1,7 +1,7 @@
 // End-to-end checks at phone size against tests/mock-server.mjs.
 // Run inside the Playwright image, see README ("Checks").
 import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -114,7 +114,18 @@ async function noSideScroll(label) {
   if (width > viewport) throw new Error(`${label}: page is ${width}px wide in a ${viewport}px viewport`)
 }
 
+// The day the app rates, in the page's time zone; today's rating is versioned per day by the simulator.
+const ratingDay = await page.evaluate(() => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+})
+const fatigueKey = `fatigue/${ratingDay}`
+const fatiguePath = `/training_status/fatigue/${ratingDay}`
+
 try {
+  // a rating another device gave today before this phone signs in: the phone learns it from the prefetch alone
+  await fetch(`${BASE}/__mock/advance?key=${fatigueKey}`, { method: 'POST', body: JSON.stringify({ rating: 2 }) })
+
   await check('first launch asks for the server', async () => {
     await page.goto(`${BASE}/index.html`)
     await page.getByTestId('server-setup').waitFor({ timeout: 10_000 })
@@ -185,6 +196,43 @@ try {
     }
   })
 
+  // the search this check makes stays in the page's memory, at the versions it was read with
+  let searchedEarlier = null
+  await check('predictions page: an older run is found by its name', async () => {
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    if (!fixture || !existsSync(fixture)) throw new Error(`no training status fixture at '${fixture}'`)
+    const status = JSON.parse(readFileSync(fixture, 'utf8'))
+    const names = [...new Set([...(status.activities ?? []), ...(status.races ?? [])]
+      .filter((s) => s.sport === 'running')
+      .map((s) => s.name))]
+    await page.goto(`${BASE}/index.html#/training-status/predictions`)
+    const card = page.locator('[data-slot="card"]', { has: page.locator('input[type=search]') })
+    await card.waitFor({ timeout: 10_000 })
+    // a name already listed on the page would be seen without any search
+    let name = null
+    for (const candidate of names) {
+      if ((await page.getByText(candidate, { exact: true }).count()) === 0) {
+        name = candidate
+        break
+      }
+    }
+    if (!name) throw new Error(`none of the ${names.length} run names of the fixture is absent from the page`)
+    searchedEarlier = name
+    await card.locator('input[type=search]').fill(name)
+    try {
+      await card.locator('li', { hasText: name }).first().waitFor({ timeout: 8000 })
+    } catch {
+      const sent = (await mockLog()).filter((e) => e.path.startsWith('/training_status/activities?')).map((e) => e.path)
+      throw new Error(`no result named '${name}' (requests: ${sent.join(', ') || 'none'})`)
+    }
+    const wanted = `/training_status/activities?${new URLSearchParams({ name_contains: name })}`
+    if (!(await mockLog()).some((e) => e.path.startsWith(wanted))) {
+      throw new Error(`the result was not asked for by ${wanted}`)
+    }
+    await noSideScroll('predictions search')
+    await shot('05c2-predictions-search')
+  })
+
   await check('session page: the run of the day is sent to the watch', async () => {
     await page.goto(`${BASE}/index.html#/training-status/session`)
     await text('Pourquoi cette séance').waitFor({ timeout: 10_000 })
@@ -253,6 +301,104 @@ try {
     await page.screenshot({ path: `${SHOTS}05h-week-plan.png`, fullPage: true })
   })
 
+  // ---- the flags of a run: race and effort share the version of the run --------------
+  // runs listed alone under their name, neither races nor kept out, so that their row is the only one shown
+  const plainRuns = (() => {
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    if (!existsSync(fixture)) return []
+    const status = JSON.parse(readFileSync(fixture, 'utf8'))
+    const all = [...(status.activities ?? []), ...(status.races ?? [])]
+    const races = new Set((status.races ?? []).map((s) => s.activity_id))
+    const named = (name) => new Set(all.filter((s) => s.name.toLowerCase().includes(name.toLowerCase())).map((s) => s.activity_id))
+    return (status.activities ?? []).filter(
+      (s) =>
+        s.sport === 'running' &&
+        s.is_race !== true &&
+        !s.ignored &&
+        !races.has(s.activity_id) &&
+        named(s.name).size === 1 &&
+        s.name !== searchedEarlier,
+    )
+  })()
+  const flagWrites = async (since) =>
+    (await mockLog()).filter((e) => e.method === 'PUT' && /\/training_status\/activities\/[^/]+\/(race|effort)$/.test(e.path) && e.at >= since)
+  const advanceRun = (run, changes) =>
+    fetch(`${BASE}/__mock/advance?key=activity/${run.activity_id}`, { method: 'POST', body: JSON.stringify(changes) }).then((r) => r.json())
+  const searchCard = () => page.locator('[data-slot="card"]', { has: page.locator('input[type=search]') })
+
+  async function foundRow(run) {
+    const card = searchCard()
+    await card.waitFor({ timeout: 10_000 })
+    // the server's answer to this search, read at the versions it holds now
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === 'GET' && new URL(r.url()).searchParams.get('name_contains') === run.name,
+      { timeout: 8000 },
+    )
+    await card.locator('input[type=search]').fill(run.name)
+    await answered
+    await sleep(300)
+    const row = card.locator('li', { hasText: run.name }).first()
+    await row.waitFor({ timeout: 8000 })
+    return row
+  }
+
+  // clicks a flag button and returns the answer with the If-Match that went out
+  async function flag(button, kind) {
+    const started = Date.now()
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith(`/${kind}`),
+      { timeout: 8000 },
+    )
+    await button.click()
+    const response = await answered
+    await sleep(200)
+    const sent = (await flagWrites(started)).at(-1)
+    return { status: response.status(), ifMatch: sent?.headers?.['if-match'] ?? 'none', body: await response.json() }
+  }
+
+  const [confirmed, twice, conflicted] = plainRuns
+  await check('predictions page: confirming a race sends the version of its row', async () => {
+    if (!conflicted) throw new Error(`the fixture has ${plainRuns.length} runs listed alone, 3 are needed`)
+    // another device kept this one out: it is read with that new version, then the ignored list holds it
+    await advanceRun(twice, { ignored: true })
+    const { version } = await advanceRun(confirmed, {})
+    await page.goto(`${BASE}/index.html#/training-status/predictions`)
+    const row = await foundRow(confirmed)
+    const sent = await flag(row.getByRole('button', { name: 'Marquer comme compétition' }), 'race')
+    if (sent.status !== 200 || sent.ifMatch !== `"${version}"`) {
+      throw new Error(`the confirmation answered ${sent.status} with If-Match ${sent.ifMatch}, not the "${version}" of the row`)
+    }
+    await row.getByRole('button', { name: 'Retirer la confirmation' }).waitFor({ timeout: 8000 })
+  })
+
+  await check('predictions page: a race then an effort on the same run both pass at the version each found', async () => {
+    const row = await foundRow(twice)
+    const race = await flag(row.getByRole('button', { name: 'Marquer comme compétition' }), 'race')
+    if (race.status !== 200) throw new Error(`the race answered ${race.status} with If-Match ${race.ifMatch}`)
+    const restore = page
+      .locator('li', { hasText: twice.name })
+      .filter({ has: page.getByRole('button', { name: 'Reprendre en compte' }) })
+      .getByRole('button', { name: 'Reprendre en compte' })
+    const effort = await flag(restore, 'effort')
+    if (effort.status !== 200 || effort.ifMatch !== `"${race.body.version}"`) {
+      throw new Error(`the effort answered ${effort.status} with If-Match ${effort.ifMatch}, not the "${race.body.version}" the race returned`)
+    }
+    await sleep(500)
+    if (await text('modifié ailleurs').count()) throw new Error('a conflict message showed after two writes of this phone')
+  })
+
+  await check('predictions page: a run changed elsewhere shows the message, then the run read again', async () => {
+    const row = await foundRow(conflicted)
+    const button = row.getByRole('button', { name: 'Marquer comme compétition' })
+    await button.waitFor({ timeout: 8000 })
+    await advanceRun(conflicted, { is_race: true })
+    const refused = await flag(button, 'race')
+    if (refused.status !== 412) throw new Error(`a confirmation after another device's answered ${refused.status} (If-Match ${refused.ifMatch})`)
+    await text('modifié ailleurs').waitFor({ timeout: 8000 })
+    await row.getByRole('button', { name: 'Retirer la confirmation' }).waitFor({ timeout: 8000 })
+    await shot('05c3-predictions-flag-conflict')
+  })
+
   await check('refresh pulls new activities from the linked provider', async () => {
     await page.getByRole('button', { name: /Actualiser|Refresh/ }).first().click()
     const started = Date.now()
@@ -273,6 +419,123 @@ try {
       if (warmed && busy === 0) break
       if (Date.now() - started > 60_000) throw new Error('prefetch did not reach activity 101')
       await sleep(500)
+    }
+  })
+
+  // ---- the easy heart rate: a versioned setting --------------------------------
+  const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+  const givenEasyHr = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).balance?.easy_hr_given : null
+  // values apart from the stored one, so a value read again cannot be mistaken for another
+  const easyHr = (step) => (givenEasyHr ?? 140) + 2 * step
+  const settingsLog = async (method) =>
+    (await mockLog()).filter((e) => e.method === method && e.path === '/training_status/settings')
+
+  async function easyHrForm() {
+    await page.goto(`${BASE}/index.html#/training-status/load`)
+    const input = page.locator('#training-status-easy-hr')
+    await input.waitFor({ timeout: 10_000 })
+    await input.scrollIntoViewIfNeeded()
+    const form = page.locator('form', { has: input })
+    const note = form.locator('p').last()
+    const button = form.getByRole('button', { name: 'Enregistrer' })
+    const save = async (hr) => {
+      // typed before the setting is read, the value would be replaced by the one read
+      const ready = Date.now()
+      while (!(await button.isEnabled())) {
+        if (Date.now() - ready > 8000) throw new Error('the save button stayed disabled')
+        await sleep(100)
+      }
+      await input.fill(String(hr))
+      const answered = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/settings'),
+        { timeout: 8000 },
+      )
+      await button.click()
+      const response = await answered
+      await sleep(500)
+      const sent = (await settingsLog('PUT')).at(-1)
+      if (JSON.parse(sent?.body || '{}').easy_hr !== hr) throw new Error(`typed ${hr}, sent ${sent?.body}`)
+      return { response, ifMatch: sent?.headers?.['if-match'] ?? 'none', note: await note.innerText() }
+    }
+    const conflictShows = async (other) => {
+      const started = Date.now()
+      for (;;) {
+        const [shown, said] = [await input.inputValue(), await note.innerText()]
+        if (shown === String(other) && said.includes('modifié ailleurs')) return
+        if (Date.now() - started > 8000) {
+          throw new Error(`after the conflict the field shows ${shown || 'nothing'} (other device: ${other}), note: "${said}"`)
+        }
+        await sleep(300)
+      }
+    }
+    return { input, button, save, conflictShows }
+  }
+
+  await check('offline: the easy heart rate saved shows on a load page never opened', async () => {
+    if (givenEasyHr == null) throw new Error('the fixture carries no easy heart rate to show')
+    await setMode('refuse')
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/load`)
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      const input = page.locator('#training-status-easy-hr')
+      await input.waitFor({ timeout: 8000 })
+      const started = Date.now()
+      while ((await input.inputValue()) !== String(givenEasyHr)) {
+        if (Date.now() - started > 5000) {
+          throw new Error(`offline the field shows '${await input.inputValue()}', not the saved ${givenEasyHr}`)
+        }
+        await sleep(300)
+      }
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  await check('load page: the easy heart rate is saved twice, then a conflict shows the value read again', async () => {
+    const { save, conflictShows } = await easyHrForm()
+    const one = await save(easyHr(1))
+    if (one.response.status() !== 200) {
+      throw new Error(`first save answered ${one.response.status()} (If-Match ${one.ifMatch}), note: "${one.note}"`)
+    }
+    const { version } = await one.response.json()
+    const two = await save(easyHr(2))
+    if (two.response.status() !== 200 || two.ifMatch !== `"${version}"`) {
+      throw new Error(
+        `second save answered ${two.response.status()} with If-Match ${two.ifMatch}, not the "${version}" the first returned`,
+      )
+    }
+
+    await fetch(`${BASE}/__mock/advance?key=settings`, { method: 'POST', body: JSON.stringify({ easy_hr: easyHr(3) }) })
+    const three = await save(easyHr(4))
+    if (three.response.status() !== 412) throw new Error(`a save after another device's answered ${three.response.status()}`)
+    await conflictShows(easyHr(3))
+    await shot('05i-load-easy-hr-conflict')
+  })
+
+  await check('load page: a conflict as the first save after a fresh read is read again from the server', async () => {
+    // the phone's copy must be older than 20 s for the reopened page to ask the server again
+    const last = Math.max(0, ...(await settingsLog('GET')).map((e) => e.at))
+    await sleep(Math.max(0, last + 21_000 - Date.now()))
+    const reopened = Date.now()
+    await page.reload()
+    const { save, conflictShows } = await easyHrForm()
+    const asked = Date.now()
+    while (!(await settingsLog('GET')).some((e) => e.at > reopened)) {
+      if (Date.now() - asked > 8000) throw new Error('the reopened page did not ask the server for the setting')
+      await sleep(200)
+    }
+    await sleep(500)
+
+    await fetch(`${BASE}/__mock/advance?key=settings`, { method: 'POST', body: JSON.stringify({ easy_hr: easyHr(5) }) })
+    const refused = await save(easyHr(6))
+    if (refused.response.status() !== 412) throw new Error(`a save after another device's answered ${refused.response.status()}`)
+    await conflictShows(easyHr(5))
+    const again = await save(easyHr(7))
+    if (again.response.status() !== 200) {
+      throw new Error(`the save after the conflict answered ${again.response.status()} (If-Match ${again.ifMatch})`)
     }
   })
 
@@ -325,8 +588,101 @@ try {
     await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
   })
 
-  // ---- offline edit, replayed later -----------------------------------------
+  // ---- the day's fatigue rating: offline edit, replayed later ---------------------
+  const fatigueWrites = async (since) =>
+    (await mockLog()).filter((e) => e.method === 'PUT' && e.path.startsWith('/training_status/fatigue') && e.at >= since)
+  const sentLine = (writes) =>
+    writes
+      .map((e) => `PUT ${e.path} ${e.body} If-Match ${e.headers?.['if-match'] ?? 'none'} -> ${e.status}`)
+      .join('; ') || 'none'
+  const serverRating = () => fetch(`${BASE}/__mock/record?key=${fatigueKey}`).then((r) => r.json())
+  const advanceRating = (rating) =>
+    fetch(`${BASE}/__mock/advance?key=${fatigueKey}`, { method: 'POST', body: JSON.stringify({ rating }) })
+  // a rating other than the one given, so that a tap never clears the day
+  const otherThan = (rating) => ((rating ?? 0) % 5) + 1
+
+  async function fatigueCard({ offline }) {
+    await page.goto(`${BASE}/index.html#/training-status/recovery`)
+    // reloaded, the app starts away from the server; online it keeps the reachability it has
+    if (offline) await page.reload()
+    const banner = page.getByTestId('offline-banner')
+    await (offline ? banner.waitFor({ timeout: 9000 }) : banner.waitFor({ state: 'detached', timeout: 10_000 }))
+    const buttons = page.locator('main .grid-cols-5 button')
+    await buttons.first().waitFor({ timeout: 8000 })
+    await buttons.first().scrollIntoViewIfNeeded()
+    // the day's read answers from the phone or the server: a tap before it would go out at version 0
+    await sleep(1000)
+    const shown = async () => {
+      const selected = await buttons.evaluateAll((all) => all.findIndex((b) => b.classList.contains('bg-primary')))
+      return selected < 0 ? null : selected + 1
+    }
+    const tap = (rating) => buttons.nth(rating - 1).click()
+    const save = async (rating) => {
+      const answered = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().includes('/training_status/fatigue'),
+        { timeout: 8000 },
+      )
+      await tap(rating)
+      const response = await answered
+      await sleep(300)
+      const sent = (await fatigueWrites(0)).at(-1)
+      if (sent?.path !== fatiguePath || JSON.parse(sent.body || '{}').rating !== rating) {
+        throw new Error(`tapped ${rating}, sent ${sentLine([sent].filter(Boolean))}`)
+      }
+      return { response, ifMatch: sent.headers?.['if-match'] ?? 'none' }
+    }
+    const shows = async (rating, what, alsoText) => {
+      const started = Date.now()
+      for (;;) {
+        const said = alsoText ? await text(alsoText).count() : 1
+        if ((await shown()) === rating && said > 0) return
+        if (Date.now() - started > 8000) {
+          throw new Error(`${what}: the card shows ${await shown()}, not ${rating}${said ? '' : `, no "${alsoText}"`}`)
+        }
+        await sleep(200)
+      }
+    }
+    return { shown, tap, save, shows }
+  }
+
+  const pending = page.getByTestId('pending-count')
+  async function replay() {
+    await setMode('ok')
+    await page.getByTestId('sync-button').click()
+    await pending.waitFor({ state: 'detached', timeout: 10_000 })
+  }
+  // one red check must not leave the next one offline or with a queue
+  async function settle() {
+    await setMode('ok')
+    if (await pending.count()) await replay().catch(() => {})
+  }
+
+  await check('offline: a rating given elsewhere and never shown here is changed at its version', async () => {
+    try {
+      const prefetched = (await mockLog()).some((e) => e.method === 'GET' && e.path === fatiguePath)
+      if (!prefetched) throw new Error(`the day's rating was not prefetched (no GET ${fatiguePath})`)
+      const { version } = await serverRating()
+      await setMode('refuse')
+      const card = await fatigueCard({ offline: true })
+      await card.shows(2, 'offline, the rating given elsewhere')
+      const started = Date.now()
+      await card.tap(4)
+      await pending.waitFor({ timeout: 5000 })
+      await replay()
+      const writes = await fatigueWrites(started)
+      const [sent] = writes
+      if (writes.length !== 1 || sent.path !== fatiguePath || sent.headers?.['if-match'] !== `"${version}"` || sent.status !== 200) {
+        throw new Error(`expected one PUT ${fatiguePath} at If-Match "${version}" answered 200, saw ${sentLine(writes)}`)
+      }
+      await card.shows(4, 'after the replay')
+      await sleep(1000)
+    } finally {
+      await settle()
+    }
+  })
+
   await check('offline edit is queued, then replayed when the server is back', async () => {
+    const started = Date.now()
     await setMode('refuse')
     const before = (await mockLog()).filter((entry) => entry.method === 'PUT').length
     await page.goto(`${BASE}/index.html#/training-status/recovery`)
@@ -345,12 +701,92 @@ try {
     await setMode('ok')
     await page.getByTestId('sync-button').click()
     await page.getByTestId('pending-count').waitFor({ state: 'detached', timeout: 10_000 })
-    const puts = (await mockLog()).filter(
-      (entry) => entry.method === 'PUT' && entry.path === '/training_status/fatigue',
-    )
-    if (puts.length !== 1) throw new Error(`expected 1 replayed PUT, saw ${puts.length}`)
+    const puts = (await fatigueWrites(started)).filter((entry) => entry.path === fatiguePath)
+    if (puts.length !== 1) {
+      throw new Error(`expected 1 replayed PUT ${fatiguePath}, saw ${puts.length} (sent: ${sentLine(await fatigueWrites(started))})`)
+    }
     await sleep(600)
     await shot('10-replayed-online-light')
+  })
+
+  await check('recovery page: two ratings in a row, then a conflict shows the message and the rating read again', async () => {
+    try {
+      const card = await fatigueCard({ offline: false })
+      const first = otherThan(await card.shown())
+      const one = await card.save(first)
+      if (one.response.status() !== 200) {
+        throw new Error(`the first rating answered ${one.response.status()} (If-Match ${one.ifMatch})`)
+      }
+      const { version } = await one.response.json()
+      const two = await card.save(otherThan(first))
+      if (two.response.status() !== 200 || two.ifMatch !== `"${version}"`) {
+        throw new Error(`the second rating answered ${two.response.status()} with If-Match ${two.ifMatch}, not the "${version}" the first returned`)
+      }
+
+      const elsewhere = otherThan(otherThan(first))
+      await advanceRating(elsewhere)
+      const three = await card.save(otherThan(elsewhere))
+      if (three.response.status() !== 412) throw new Error(`a rating after another device's answered ${three.response.status()}`)
+      await card.shows(elsewhere, 'after the conflict', 'modifié ailleurs')
+      await shot('10b-fatigue-conflict')
+    } finally {
+      await settle()
+    }
+  })
+
+  await check('offline: two ratings of the day leave one write, replayed with the second at its version', async () => {
+    try {
+      const { version } = await serverRating()
+      await setMode('refuse')
+      const card = await fatigueCard({ offline: true })
+      const first = otherThan(await card.shown())
+      const second = otherThan(first)
+      const started = Date.now()
+      await card.tap(first)
+      await pending.waitFor({ timeout: 5000 })
+      await card.shows(first, 'offline, the first rating')
+      // the words, not a number: in French the one-change form reads "aucune modification en attente"
+      const one = await pending.innerText()
+      await card.tap(second)
+      await card.shows(second, 'offline, the second rating')
+      const waiting = await pending.innerText()
+      if (waiting !== one) throw new Error(`one rating left "${one}", two ratings of the day "${waiting}"`)
+      await replay()
+      const writes = await fatigueWrites(started)
+      const [sent] = writes
+      if (
+        writes.length !== 1 ||
+        JSON.parse(sent.body).rating !== second ||
+        sent.headers?.['if-match'] !== `"${version}"` ||
+        sent.status !== 200
+      ) {
+        throw new Error(`expected one PUT of ${second} at If-Match "${version}" answered 200, saw ${sentLine(writes)}`)
+      }
+    } finally {
+      await settle()
+    }
+  })
+
+  await check('offline: a rating changed elsewhere meanwhile is refused at the replay, the server one shows', async () => {
+    try {
+      await setMode('refuse')
+      const card = await fatigueCard({ offline: true })
+      const mine = otherThan(await card.shown())
+      const started = Date.now()
+      await card.tap(mine)
+      await pending.waitFor({ timeout: 5000 })
+      const elsewhere = otherThan(mine)
+      await advanceRating(elsewhere)
+      await replay()
+      const writes = await fatigueWrites(started)
+      if (writes.length !== 1 || writes[0].status !== 412) {
+        throw new Error(`expected one PUT refused with 412, saw ${sentLine(writes)}`)
+      }
+      await card.shows(elsewhere, 'after the refused replay', 'abandonnée')
+      await shot('10c-fatigue-dropped')
+    } finally {
+      await settle()
+    }
   })
 
   // ---- dark theme and narrow screen -------------------------------------------

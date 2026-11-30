@@ -105,10 +105,13 @@ Assumptions about the backend (v0.21 mobile mode), all in `src/overrides/http.ts
 - the `device_id` the server returns is kept and sent back as `X-Device-Id`;
 - `/public/server-settings` is the "is the server there" probe.
 
-Offline edits are an allow-list in `src/offline/outbox.ts`: fatigue rating
-(`PUT /training_status/fatigue`), activity edit (`PATCH /activities/{id}`, queued with its
-`If-Match` version, so the server refuses it if the activity changed meanwhile) and a new
-weight entry (`POST /health/weight`). Each rule mirrors one upstream service call and its cached answers.
+Offline edits are an allow-list in `src/offline/outbox.ts`: a day's fatigue rating
+(`PUT /training_status/fatigue/{day}`, queued with the `If-Match` version of that day's rating;
+a second rating of the same day made offline replaces the one waiting, so one write goes out),
+activity edit (`PATCH /activities/{id}`, queued with its `If-Match` version) and a new weight
+entry (`POST /health/weight`). A versioned edit is refused by the server, and dropped with a
+message, if the record changed meanwhile. Each rule mirrors one upstream service call and its
+cached answers.
 
 ## How it behaves
 
@@ -123,10 +126,11 @@ weight entry (`POST /health/weight`). Each rule mirrors one upstream service cal
   only make sense with the server (integrations, import, security, users, server
   settings) are greyed out while offline.
 - **Prefetch.** After login and on each reconnect (at most every 30 min, or from
-  Menu > Application): training status, the last 75 activities in the feed, detail,
-  streams, laps of the latest 30, health, gear, profile. One request at a time, 120 ms
-  apart. The heavy part of an activity (streams, laps) is downloaded once; later it is
-  only refreshed when the activity is opened.
+  Menu > Application): training status, its easy heart rate setting and today's fatigue
+  rating, the last 75 activities in the feed, detail, streams, laps of the latest 30,
+  health, gear, profile.
+  One request at a time, 120 ms apart. The heavy part of an activity (streams, laps) is
+  downloaded once; later it is only refreshed when the activity is opened.
 - **Storage.** Answers up to 12 MB each, 150 MB in total, least recently used and largest
   first out. Map tiles are not mirrored; offline the track is drawn without a background.
 - **Images from the server** (map previews of the feed, avatars, activity photos, login

@@ -19,6 +19,7 @@ import core.config as core_config
 import core.etag as core_etag
 import core.exceptions as core_exceptions
 import core.logger as core_logger
+import core.pagination as core_pagination
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity_laps.contracts as activity_laps_contracts
@@ -394,7 +395,9 @@ def int_keys[V](mapping: dict[str, V] | None) -> dict[int, V]:
     return {int(k): v for k, v in (mapping or {}).items()}
 
 
-def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity], list[status.HealthDay]]:
+def load_inputs(
+    user_id: uuid.UUID, db: Session
+) -> tuple[list[status.Activity], list[status.HealthDay], dict[uuid.UUID, int]]:
     """Load the analysed activities and the nights and fatigue ratings of a user.
 
     Args:
@@ -402,12 +405,14 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
         db: Database session.
 
     Returns:
-        The activities, and one health day per night or rating.
+        The activities, one health day per night or rating, and the version of each activity's flags, read in the
+        same row as the flags so that a client never holds a flag older than the version it sends.
     """
     analysed = ts_crud.get_analyses(user_id, analysis.ENGINE_VERSION, db)
     refs = {ref.id: ref for ref in activity_integration.list_owned_activities_for_status(user_id, db)}
     files = fit_index()
     items = []
+    versions: dict[uuid.UUID, int] = {}
     for row in analysed:
         activity = refs.get(row.activity_id)
         # its activity was deleted after the analyses were read
@@ -415,6 +420,7 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
             continue
         rpe = activity.workout_rpe
         details = row.details or {}
+        versions[row.activity_id] = row.version
         items.append(
             status.Activity(
                 activity_id=row.activity_id,
@@ -456,7 +462,7 @@ def load_inputs(user_id: uuid.UUID, db: Session) -> tuple[list[status.Activity],
         )
     for rating in ts_crud.get_fatigue_ratings(user_id, db):
         health.setdefault(rating.date, status.HealthDay(day=rating.date)).fatigue = rating.rating
-    return items, list(health.values())
+    return items, list(health.values()), versions
 
 
 def pace(seconds: float, metres: float) -> float:
@@ -496,7 +502,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     hr_max, hr_max_source = hr_max_for(user)
     total = activity_integration.count_owned_activities(user_id, db)
     pending = len(pending_ids(user_id, db))
-    activities, health = load_inputs(user_id, db)
+    activities, health, versions = load_inputs(user_id, db)
     out: dict[str, Any] = {
         "generated_at": datetime.now(UTC).isoformat(),
         "activities_total": total,
@@ -541,7 +547,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         if day is not None
     }
     moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
-    body, _summaries[user_id], _context[user_id] = compute_status(
+    body, summaries, context = compute_status(
         activities,
         health,
         hr_max,
@@ -553,6 +559,9 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         preferred=preferred,
         moves={m.role: m.day for m in moves},
     )
+    stamp_versions(body, summaries, versions)
+    # published once versioned: the search and the activity page read them without the build lock
+    _summaries[user_id], _context[user_id] = summaries, context
     if "suggestion" in body:
         body["suggestion"]["moves"] = [m.model_dump(mode="json") for m in moves]
     out.update(body)
@@ -560,6 +569,32 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     if current:
         out["pause"] = current.model_dump(mode="json")
     return out
+
+
+def stamp_versions(
+    body: dict[str, Any], summaries: dict[uuid.UUID, dict[str, Any]], versions: dict[uuid.UUID, int]
+) -> None:
+    """Give each activity of a computed status the version of its flags, which the engine does not know.
+
+    Each list of the body holds summaries of its own, not those kept for the activity pages, so every place
+    ``TrainingStatus`` types as an ``ActivitySummary`` is given it here.
+
+    Args:
+        body: The status as ``compute_status`` returned it.
+        summaries: The summary of each activity, kept for the search and the activity pages.
+        versions: The version of each analysed activity.
+    """
+    predictions = body.get("predictions", {})
+    reference = predictions.get("reference")
+    shown = [
+        *summaries.values(),
+        *body.get("races", []),
+        *body.get("activities", []),
+        *predictions.get("ignored", []),
+        *([reference] if reference else []),
+    ]
+    for summary in shown:
+        summary["version"] = versions[summary["activity_id"]]
 
 
 def start_pause(user_id: uuid.UUID, db: Session) -> ts_schema.Pause:
@@ -695,90 +730,150 @@ def cancel_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> None:
     logger.debug("Session move cancelled", extra=core_logger.context(user_id=user_id))
 
 
-def set_fatigue_rating(user_id: uuid.UUID, rating: ts_schema.FatigueRating, db: Session) -> ts_schema.FatigueRating:
-    """Rate how tired the athlete felt on a day, or clear the day's rating.
+def read_fatigue_rating(user_id: uuid.UUID, day: date, db: Session) -> ts_schema.FatigueRatingRead:
+    """Return how tired the athlete felt on a day.
 
     Args:
         user_id: The athlete.
-        rating: The day and its rating; a null rating clears it.
+        day: The day.
         db: Database session.
 
     Returns:
-        The rating as saved.
+        The rating, unrated at version 0 while the day was never rated.
     """
-    saved = ts_crud.save_fatigue_rating(user_id, rating, db)
-    db.commit()
+    return ts_crud.get_fatigue_rating(user_id, day, db)
+
+
+def set_fatigue_rating(
+    user_id: uuid.UUID, day: date, level: ts_schema.FatigueLevel, db: Session, *, if_match: str
+) -> ts_schema.FatigueRatingRead:
+    """Rate how tired the athlete felt on a day, or clear the day's rating, replacing the rating the client read.
+
+    Args:
+        user_id: The athlete.
+        day: The day rated.
+        level: The rating; null clears it.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved rating.
+
+    Raises:
+        PreconditionFailedError: The day's rating changed since the client read it.
+    """
+    with core_etag.refuse_stale_write(db, "fatigue rating", lambda: True, "The fatigue rating was not found"):
+        saved = ts_crud.save_fatigue_rating(user_id, day, level, if_match, db)
+        db.commit()
     invalidate(user_id)
     logger.info("Fatigue rating saved", extra=core_logger.context(user_id=user_id))
     return saved
 
 
-def set_settings(user_id: uuid.UUID, settings: ts_schema.Settings, db: Session) -> ts_schema.Settings:
-    """Save what the athlete tells the module about themselves.
+def read_settings(user_id: uuid.UUID, db: Session) -> ts_schema.SettingsRead:
+    """Return what the athlete told the module about themselves.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The settings, empty at version 0 until first saved.
+    """
+    return ts_crud.get_settings(user_id, db)
+
+
+def set_settings(
+    user_id: uuid.UUID, settings: ts_schema.Settings, db: Session, *, if_match: str
+) -> ts_schema.SettingsRead:
+    """Replace the settings the client read.
 
     Args:
         user_id: The athlete.
         settings: The settings.
         db: Database session.
+        if_match: The version the client read.
 
     Returns:
-        The settings as saved.
+        The saved settings.
+
+    Raises:
+        PreconditionFailedError: The settings changed since the client read them.
     """
-    saved = ts_crud.save_settings(user_id, settings, db)
-    db.commit()
+    with core_etag.refuse_stale_write(db, "settings", lambda: True, "The settings were not found"):
+        saved = ts_crud.save_settings(user_id, settings, if_match, db)
+        db.commit()
     invalidate(user_id)
     logger.info("Training status settings saved", extra=core_logger.context(user_id=user_id))
     return saved
 
 
 def set_race_flag(
-    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.RaceFlag, db: Session
+    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.RaceFlag, db: Session, *, if_match: str
 ) -> ts_schema.RaceFlagResult:
-    """Mark a run as a race or not, or let the engine decide.
+    """Mark a run as a race or not, or let the engine decide, at the version of the run the client read.
 
     Args:
         user_id: The runner.
         activity_id: The run.
         flag: The race flag.
         db: Database session.
+        if_match: The version of the run the client read.
 
     Returns:
         The flag as saved.
 
     Raises:
         NotFoundError: The user has no analysis of that run.
+        PreconditionFailedError: The run's flags changed since the client read them.
     """
-    if not ts_crud.update_race_flag(user_id, activity_id, flag.is_race, db):
-        raise core_exceptions.NotFoundError("Activity analysis not found")
-    db.commit()
+    with core_etag.refuse_stale_write(
+        db,
+        "activity analysis",
+        lambda: ts_crud.analysis_exists(user_id, activity_id, db),
+        "Activity analysis not found",
+    ):
+        version = ts_crud.update_race_flag(user_id, activity_id, flag.is_race, if_match, db)
+        if version is None:
+            raise core_exceptions.NotFoundError("Activity analysis not found")
+        db.commit()
     invalidate(user_id)
     logger.info("Race flag saved", extra=core_logger.context(user_id=user_id, activity_id=activity_id))
-    return ts_schema.RaceFlagResult(activity_id=activity_id, is_race=flag.is_race)
+    return ts_schema.RaceFlagResult(activity_id=activity_id, is_race=flag.is_race, version=version)
 
 
 def set_effort_flag(
-    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.EffortFlag, db: Session
+    user_id: uuid.UUID, activity_id: uuid.UUID, flag: ts_schema.EffortFlag, db: Session, *, if_match: str
 ) -> ts_schema.EffortFlagResult:
-    """Keep a run out of the efforts that set the level, or take it back in.
+    """Keep a run out of the efforts that set the level, or take it back in, at the version of the run read.
 
     Args:
         user_id: The runner.
         activity_id: The run.
         flag: The effort flag.
         db: Database session.
+        if_match: The version of the run the client read.
 
     Returns:
         The flag as saved.
 
     Raises:
         NotFoundError: The user has no analysis of that run.
+        PreconditionFailedError: The run's flags changed since the client read them.
     """
-    if not ts_crud.update_effort_flag(user_id, activity_id, flag.ignored, db):
-        raise core_exceptions.NotFoundError("Activity analysis not found")
-    db.commit()
+    with core_etag.refuse_stale_write(
+        db,
+        "activity analysis",
+        lambda: ts_crud.analysis_exists(user_id, activity_id, db),
+        "Activity analysis not found",
+    ):
+        version = ts_crud.update_effort_flag(user_id, activity_id, flag.ignored, if_match, db)
+        if version is None:
+            raise core_exceptions.NotFoundError("Activity analysis not found")
+        db.commit()
     invalidate(user_id)
     logger.info("Effort flag saved", extra=core_logger.context(user_id=user_id, activity_id=activity_id))
-    return ts_schema.EffortFlagResult(activity_id=activity_id, ignored=flag.ignored)
+    return ts_schema.EffortFlagResult(activity_id=activity_id, ignored=flag.ignored, version=version)
 
 
 def compute_status(
@@ -1208,8 +1303,9 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         for night in health_sleep_integration.list_health_sleep_nights(user_id, RECENT_NIGHTS, db)
     ]
     sleep_key = (nights, zlib.crc32(repr(recent).encode()))
-    ratings = ts_crud.count_fatigue_ratings(user_id, db)
+    ratings = ts_crud.get_fatigue_stamp(user_id, db)
     races = ts_crud.count_race_flags(user_id, db)
+    settings = ts_crud.get_settings_version(user_id, db)
     user = users_integration.require_user(user_id, db)
     profile = (user.max_heart_rate, user.birthdate, str(user.gender))
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
@@ -1217,7 +1313,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         ts_crud.get_session_days(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
     )
-    key = (analysed, sleep_key, ratings, races, pauses, plan, date.today(), user_id in _running, profile)
+    key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:
         building = _building.setdefault(user_id, threading.Lock())
     # The page and the scheduler may ask at the same time: build once, the other waits for it.
@@ -1239,18 +1335,47 @@ def invalidate(user_id: uuid.UUID) -> None:
     _cache.pop(user_id, None)
 
 
-def search_runs(user_id: uuid.UUID, query: str, db: Session, limit: int = 20) -> list[dict[str, Any]]:
-    """Runs whose name or date matches, newest first, so that an old race can be found and marked."""
+def search_runs(
+    user_id: uuid.UUID,
+    db: Session,
+    *,
+    page_number: int,
+    num_records: int,
+    name_contains: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> core_pagination.Page[ts_schema.ActivitySummary]:
+    """Return one page of the analysed runs, newest first, so that an old race can be found and marked.
+
+    Args:
+        user_id: Owner user ID.
+        db: Database session.
+        page_number: Page number (1-indexed).
+        num_records: Records per page.
+        name_contains: Keep only runs whose name contains this text, whatever its case.
+        start_date: Keep only runs on this day or later.
+        end_date: Keep only runs on this day or earlier.
+
+    Returns:
+        The runs on the page. ``total`` counts every run matching the filters; runs of one day are ordered by
+        activity ID.
+    """
     get_status(user_id, db)
-    needle = query.strip().lower()
-    if len(needle) < 2:
-        return []
-    runs = [
-        s
-        for s in _summaries.get(user_id, {}).values()
-        if s["sport"] == "running" and (needle in s["name"].lower() or s["day"].startswith(needle))
-    ]
-    return sorted(runs, key=lambda s: s["day"], reverse=True)[:limit]
+    needle = (name_contains or "").lower()
+    first = start_date.isoformat() if start_date else ""
+    last = end_date.isoformat() if end_date else "9999-12-31"
+    runs = sorted(
+        (
+            s
+            for s in _summaries.get(user_id, {}).values()
+            if s["sport"] == "running" and needle in s["name"].lower() and first <= s["day"] <= last
+        ),
+        key=lambda s: (s["day"], str(s["activity_id"])),
+        reverse=True,
+    )
+    offset = (page_number - 1) * num_records
+    items = [ts_schema.ActivitySummary.model_validate(s) for s in runs[offset : offset + num_records]]
+    return core_pagination.Page[ts_schema.ActivitySummary].build(items, len(runs), page_number, num_records)
 
 
 def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:

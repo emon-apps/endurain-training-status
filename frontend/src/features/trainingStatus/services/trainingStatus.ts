@@ -1,14 +1,20 @@
 import type {
   ActivityDetail,
   ActivitySummary,
+  EffortFlagResult,
+  FatigueRating,
   LapLabels,
   Move,
   Pause,
+  RaceFlagResult,
   SessionDays,
   SessionRole,
+  Settings,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
+import type { Schemas } from '@/types'
 
+import { runSearchFilters } from '@/features/trainingStatus/utils/runSearch'
 import { apiFetch } from '@/services/http'
 import { ifMatchHeaders } from '@/services/ifMatch'
 
@@ -19,10 +25,20 @@ export async function fetchTrainingStatus(signal?: AbortSignal): Promise<Trainin
   return status
 }
 
-export function saveFatigueRating(date: string, rating: number | null): Promise<unknown> {
-  return apiFetch('/training_status/fatigue', {
+export function fetchFatigueRating(day: string, signal?: AbortSignal): Promise<FatigueRating> {
+  return apiFetch<FatigueRating>(`/training_status/fatigue/${day}`, { signal })
+}
+
+/** Rates `day`, or clears it with null, against the `version` the caller read; a stale copy is refused with 412. */
+export function saveFatigueRating(
+  day: string,
+  rating: number | null,
+  version: number,
+): Promise<FatigueRating> {
+  return apiFetch<FatigueRating>(`/training_status/fatigue/${day}`, {
     method: 'PUT',
-    body: JSON.stringify({ date, rating }),
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify({ rating }),
   })
 }
 
@@ -34,32 +50,55 @@ export function endPause(pauseId: string): Promise<unknown> {
   return apiFetch(`/training_status/pauses/${pauseId}/end`, { method: 'POST' })
 }
 
-export function saveSettings(settings: { easy_hr: number | null }): Promise<unknown> {
-  return apiFetch('/training_status/settings', {
+export function fetchSettings(signal?: AbortSignal): Promise<Settings> {
+  return apiFetch<Settings>('/training_status/settings', { signal })
+}
+
+/** Replaces the settings the caller read at `version`; a stale copy is refused with 412. */
+export function saveSettings(
+  input: { easy_hr: number | null },
+  version: number,
+): Promise<Settings> {
+  return apiFetch<Settings>('/training_status/settings', {
     method: 'PUT',
-    body: JSON.stringify(settings),
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify(input),
   })
 }
 
-export function saveRaceFlag(activityId: string, isRace: boolean | null): Promise<unknown> {
-  return apiFetch(`/training_status/activities/${activityId}/race`, {
+/** Flags a run as a race or not, or leaves it to the engine with null, against the `version` of the run read. */
+export function saveRaceFlag(
+  activityId: string,
+  isRace: boolean | null,
+  version: number,
+): Promise<RaceFlagResult> {
+  return apiFetch<RaceFlagResult>(`/training_status/activities/${activityId}/race`, {
     method: 'PUT',
+    headers: ifMatchHeaders(version),
     body: JSON.stringify({ is_race: isRace }),
   })
 }
 
-export function saveEffortFlag(activityId: string, ignored: boolean): Promise<unknown> {
-  return apiFetch(`/training_status/activities/${activityId}/effort`, {
+/** Keeps a run out of the efforts or takes it back, against the `version` of the run read. */
+export function saveEffortFlag(
+  activityId: string,
+  ignored: boolean,
+  version: number,
+): Promise<EffortFlagResult> {
+  return apiFetch<EffortFlagResult>(`/training_status/activities/${activityId}/effort`, {
     method: 'PUT',
+    headers: ifMatchHeaders(version),
     body: JSON.stringify({ ignored }),
   })
 }
 
-export function searchRuns(search: string, signal?: AbortSignal): Promise<ActivitySummary[]> {
-  return apiFetch<ActivitySummary[]>(
-    `/training_status/activities?search=${encodeURIComponent(search)}`,
+export async function searchRuns(text: string, signal?: AbortSignal): Promise<ActivitySummary[]> {
+  const params = new URLSearchParams({ ...runSearchFilters(text), num_records: '20' })
+  const page = await apiFetch<Schemas['Page_ActivitySummary_']>(
+    `/training_status/activities?${params.toString()}`,
     { signal },
   )
+  return page.items as ActivitySummary[]
 }
 
 export function fetchActivityDetail(
