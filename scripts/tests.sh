@@ -53,7 +53,7 @@ backend() {
       step ty uv run --no-sync ty check
       [ -z "$failed" ] || { echo "-- failed:$failed"; exit 1; }'
   local code=$?
-  docker rm -f "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1
+  docker rm -fv "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1
   return $code
 }
 
