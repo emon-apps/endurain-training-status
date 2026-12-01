@@ -6,6 +6,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
+from modules.training_status import predict
+
 
 class FatigueLevel(BaseModel):
     """How tired the athlete felt, as a day's rating is written; the day is in the path.
@@ -1252,6 +1254,65 @@ class StrengthSettingsRead(StrengthSettings):
     model_config = ConfigDict(extra="ignore")
 
     version: int = Field(ge=0, description="0 until the settings are first saved; also sent as the ETag")
+
+
+class GoalFields(BaseModel):
+    """The race the athlete aims at, every field null when there is none.
+
+    Attributes:
+        day: Day of the race.
+        kind: Kind of race.
+        distance_m: Distance of the race, in metres.
+        ascent_m: Positive climb of a trail, in metres; null for a road race.
+    """
+
+    day: datetime_date | None = Field(description="Day of the race")
+    kind: GoalKind | None = Field(description="Kind of race")
+    distance_m: float | None = Field(gt=0, le=1_000_000, description="Distance of the race, in metres")
+    ascent_m: float | None = Field(
+        ge=0, le=100_000, description="Positive climb of a trail, in metres; null for a road race"
+    )
+
+
+class Goal(GoalFields):
+    """The race to aim at, or every field null to remove the goal.
+
+    A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
+    or later.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _check_race(self) -> Self:
+        if self.day is None and self.kind is None and self.distance_m is None and self.ascent_m is None:
+            return self
+        if self.day is None or self.kind is None or self.distance_m is None:
+            raise ValueError("A goal needs its day, kind and distance, or every field null to remove it")
+        if self.day < datetime_date.today():
+            raise ValueError("The race day is in the past")
+        if self.kind == "trail":
+            if self.ascent_m is None:
+                raise ValueError("A trail needs its climb, 0 when flat")
+        elif self.ascent_m is not None:
+            raise ValueError("Only a trail has a climb")
+        elif self.distance_m != predict.RACE_DISTANCES[self.kind]:
+            raise ValueError(f"A {self.kind} is {predict.RACE_DISTANCES[self.kind]} metres")
+        return self
+
+
+class GoalRead(GoalFields):
+    """The goal race as stored, with its version.
+
+    The stored day may have passed since it was saved, so the read schema does not re-check the request's rules.
+
+    Attributes:
+        version: 0 until the goal is first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the goal is first saved; also sent as the ETag")
 
 
 class MoveCreate(BaseModel):

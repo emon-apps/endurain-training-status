@@ -7,6 +7,8 @@ import type {
   Move,
   Pause,
   RaceFlagResult,
+  RaceGoal,
+  RaceGoalFields,
   SessionDays,
   SessionRole,
   Settings,
@@ -135,4 +137,17 @@ export function moveSession(role: SessionRole, day: string): Promise<Move> {
 
 export function cancelMove(moveId: string): Promise<unknown> {
   return apiFetch(`/training_status/moves/${moveId}/cancel`, { method: 'POST' })
+}
+
+export function fetchGoal(signal?: AbortSignal): Promise<RaceGoal> {
+  return apiFetch<RaceGoal>('/training_status/goal', { signal })
+}
+
+/** Replaces the race the caller read at `version`, or removes it with every field null; a stale copy is refused with 412. */
+export function saveGoal(goal: RaceGoalFields, version: number): Promise<RaceGoal> {
+  return apiFetch<RaceGoal>('/training_status/goal', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify(goal),
+  })
 }

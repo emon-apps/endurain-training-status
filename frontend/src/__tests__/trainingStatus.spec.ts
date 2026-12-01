@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import { mount } from '@vue/test-utils'
+import { defineComponent, ref } from 'vue'
 
 import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue?raw'
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
@@ -9,7 +12,14 @@ import type {
   SuggestedDay,
   SuggestedSession,
   Suggestion,
+  SuggestionGoal,
+  SuggestionWeek,
 } from '@/features/trainingStatus/types'
+
+import i18n from '@/i18n'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import TrainingStatusPredictionsView from '@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'
+import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
 
 import { flagLabels } from '@/features/trainingStatus/utils/flags'
 import {
@@ -20,12 +30,25 @@ import {
 } from '@/features/trainingStatus/utils/format'
 
 import {
+  dayTone,
   isDayRun,
   sessionPhases,
   sessionProfile,
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
+import { canSendToWatch, goalTimes, serverGoalErrors } from '@/features/trainingStatus/utils/goal'
+import { HttpError } from '@/services/http'
+
+vi.mock('@/features/auth/composables/useCurrentUser', () => ({
+  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: true }) }),
+}))
+vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useRaceFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
+  useEffortFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
+  useRunSearchQuery: () => ({ data: ref([]) }),
+}))
 import { reasonParams, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 function status(fields: Partial<StatusLabel>): StatusLabel {
@@ -287,5 +310,184 @@ describe('the day and the week as the engine sent them', () => {
       projectedKm: 42,
       projectedLoad: 320,
     })
+  })
+})
+
+const HALF: SuggestionGoal = {
+  kind: 'half',
+  day: '2026-12-20',
+  days_left: 20,
+  phase: 'taper',
+  expected_seconds: 5520,
+  low_seconds: 5340,
+  high_seconds: 5760,
+}
+
+describe('the race day', () => {
+  it('has its own colour, planned and once run', () => {
+    const race = planned('2026-12-20', { kind: 'race', distance_km: 21.0975, km: 21.1 })
+    expect(dayTone({ day: race.day, today: true, plan: race })).toBe('race')
+    const ran = { day: race.day, load: 300, minutes: 92, km: 21.2, hard: true }
+    expect(dayTone({ day: race.day, today: true, plan: race, done: ran })).toBe('race')
+    expect(dayTone({ day: race.day, today: true, plan: planned(race.day), done: ran })).toBe(
+      'quality',
+    )
+  })
+
+  it('sends nothing to the watch on the race day, as on a rest day', () => {
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'race' }))).toBe(false)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'rest' }))).toBe(false)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'long' }))).toBe(true)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'long', is_done: true }))).toBe(false)
+  })
+
+  it('gives the predicted time of a road race with its range, and none for a trail', () => {
+    expect(goalTimes(HALF)).toEqual({
+      time: '1\u00a0h\u00a032',
+      low: '1\u00a0h\u00a029',
+      high: '1\u00a0h\u00a036',
+    })
+    expect(
+      goalTimes({
+        ...HALF,
+        kind: '10k',
+        expected_seconds: 2400,
+        low_seconds: 2350,
+        high_seconds: 2460,
+      }),
+    ).toEqual({
+      time: '40:00',
+      low: '39:10',
+      high: '41:00',
+    })
+    expect(goalTimes({ ...HALF, kind: 'trail' })).toBeNull()
+    expect(
+      goalTimes({ ...HALF, expected_seconds: null, low_seconds: null, high_seconds: null }),
+    ).toBeNull()
+  })
+
+  it('names the fields a refusal points at, and none when it points at the whole race', () => {
+    const refused = (field: string) =>
+      new HttpError(
+        422,
+        'Unprocessable Content',
+        null,
+        'urn:endurain:error:validation-failed',
+        null,
+        [{ field, message: 'x', type: 'value_error' }],
+      )
+    expect(serverGoalErrors(refused('body.ascent_m'))).toEqual({ ascent: true })
+    expect(serverGoalErrors(refused('body.distance_m'))).toEqual({ distance: true })
+    expect(serverGoalErrors(refused('body'))).toEqual({})
+    expect(serverGoalErrors(new HttpError(412, 'Precondition Failed'))).toBeNull()
+  })
+})
+
+/** The wording helpers, run inside a component as they would be on a screen. */
+function suggestionText(): ReturnType<typeof useSuggestionText> {
+  let text!: ReturnType<typeof useSuggestionText>
+  mount(
+    defineComponent({
+      setup() {
+        text = useSuggestionText()
+        return () => null
+      },
+    }),
+    { global: { plugins: [i18n] } },
+  )
+  return text
+}
+
+describe('the weeks before the race', () => {
+  const week: SuggestionWeek = {
+    start: '2026-11-30',
+    done_days: [],
+    block: 'threshold',
+    block_week: 2,
+  }
+
+  it('names the phase instead of the block while the race sets the sessions', () => {
+    const text = suggestionText()
+    expect(text.block(week, { ...HALF, phase: 'specific' })).toBe('Specific preparation')
+    expect(text.block(week, { ...HALF, phase: 'general' })).toBe('Threshold block, week 2 of 4')
+    expect(text.block(week, null)).toBe('Threshold block, week 2 of 4')
+  })
+
+  it('names the race by its kind and day, the days left and the phase', () => {
+    const text = suggestionText()
+    expect(text.goalLine({ ...HALF, phase: 'specific', days_left: 45 })).toBe(
+      'Half marathon on Dec 20 · 45 days to go · specific preparation',
+    )
+    expect(text.goalLine({ ...HALF, phase: 'after', days_left: -40 })).toBeNull()
+  })
+})
+
+describe('the session page', () => {
+  function sessionPage(day: SuggestedDay) {
+    const data = {
+      suggestion: { day: day.day, days: [day], done_today: null, paces: { easy: 330 } },
+    }
+    return mount(TrainingStatusSessionView, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          RouterLink: true,
+          SendToWatch: true,
+        },
+      },
+    })
+  }
+
+  it('offers no sending to the watch on the race day', () => {
+    const race = planned('2026-12-20', { kind: 'race', distance_km: 21.0975 })
+    expect(sessionPage(race).find('send-to-watch-stub').exists()).toBe(false)
+    expect(
+      sessionPage(planned('2026-12-20', { kind: 'long' }))
+        .find('send-to-watch-stub')
+        .exists(),
+    ).toBe(true)
+  })
+})
+
+describe('the predictions page', () => {
+  const NOTE = 'Counts the progress expected by then, with no guarantee.'
+
+  function predictionsPage(goal: SuggestionGoal | null) {
+    const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
+    const data = {
+      suggestion: { goal },
+      races: [],
+      predictions: {
+        races: { '5k': race, '10k': race, half: race, marathon: race },
+        key_sessions: [],
+        history: [],
+        reference: null,
+        reference_age_days: null,
+        reference_fresh: false,
+        ignored: [],
+        gamma_personal: false,
+        marathon: { cost: 0, parts: {} },
+        accuracy: { races: 0, too_slow: 0, mean_error: null },
+      },
+    }
+    return mount(TrainingStatusPredictionsView, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          RouterLink: true,
+          TimeChart: true,
+        },
+      },
+    }).text()
+  }
+
+  it('says what the race-day time counts, and nothing without one', () => {
+    const page = predictionsPage(HALF)
+    expect(page).toContain('Predicted time on the day: 1\u00a0h\u00a032')
+    expect(page).toContain(NOTE)
+    expect(predictionsPage({ ...HALF, kind: 'trail' })).not.toContain(NOTE)
+    expect(predictionsPage(null)).not.toContain(NOTE)
   })
 })

@@ -416,7 +416,7 @@
     "explainDefault": "Facile et soutenu : part de la charge de vos sports d'endurance sous et au-dessus de votre premier seuil (SV1), la fréquence cardiaque jusqu'à laquelle vous tenez une conversation. Ce seuil n'est pas mesuré : à défaut il vaut {hr} bpm, et la fourchette montre ce que donneraient {margin} bpm de moins ou de plus. Tant que c'est le cas, la carte ne juge rien.",
     "explainEntered": "Facile et soutenu : part de la charge de vos sports d'endurance sous et au-dessus de votre premier seuil (SV1) ({hr} bpm, saisi par vous).",
     "explainFast": "Rapide : le temps couru plus vite que votre allure 30 min ({pace} /km), pente prise en compte, par passages d'au moins {seconds} secondes. Chaque minute compte d'autant plus qu'elle est rapide : en plein à partir de {fullPace} /km, pour moitié à mi-chemin, presque rien juste sous {pace}. Un tempo un peu trop vif pèse donc peu. Sans cette pondération : {plain}. La fréquence cardiaque réagit trop lentement pour le voir. Le repère est votre moyenne des douze derniers mois : une habitude, pas une cible.",
-    "disclaimer": "Cette carte décrit ce que vous avez fait. Ce qu'il faudrait faire dépend de votre objectif, qu'elle ne connaît pas.",
+    "disclaimer": "Cette carte décrit ce que vous avez fait. Elle ne le juge ni au regard d'une course, ni d'aucun autre but.",
     "easy": {
       "label": "Votre premier seuil (SV1)",
       "hint": "Le premier seuil ventilatoire : la fréquence cardiaque jusqu'à laquelle vous pouvez tenir une conversation en courant.",
@@ -503,14 +503,20 @@
       "rating_more_work": "Un peu plus de travail : vos dernières séances vous ont paru plus faciles que d'habitude pour ce que vous avez couru.",
       "rating_less_work": "Un peu moins de travail : vos dernières séances vous ont paru plus dures que d'habitude pour ce que vous avez couru.",
       "rating_longer": "Un peu plus long : vos derniers footings vous ont paru plus faciles que d'habitude pour ce que vous avez couru.",
-      "rating_shorter": "Un peu plus court : vos derniers footings vous ont paru plus durs que d'habitude pour ce que vous avez couru."
+      "rating_shorter": "Un peu plus court : vos derniers footings vous ont paru plus durs que d'habitude pour ce que vous avez couru.",
+      "after_race": "{days} jours faciles après la course du {day}.",
+      "race": "Votre course : {race}.",
+      "goal_main": "Séance principale de cette phase : {phase}.",
+      "goal_upkeep": "Séance d'entretien pendant cette phase : {phase}.",
+      "taper_rest": "Repos : la course approche, on court moins."
     },
     "week": {
       "why": {
         "light_signals": "Semaine allégée : {signals} lundi.",
         "light_full_weeks": "Semaine allégée après trois semaines pleines.",
         "usual": "Votre semaine habituelle ({usual}).",
-        "gradual_return": "Retour progressif : au plus 30 % de plus que la meilleure de vos deux dernières semaines ({best})."
+        "gradual_return": "Retour progressif : au plus 30 % de plus que la meilleure de vos deux dernières semaines ({best}).",
+        "taper": "Plus léger avant la course : environ {share} de votre semaine habituelle ({usual}) sur ces jours."
       },
       "block": "Bloc {block}, semaine {week} sur 4",
       "blocks": {
@@ -538,7 +544,13 @@
       "long": "Sortie longue facile",
       "rest": "Repos, ou très facile",
       "pause": "En pause",
-      "quality": "Séance"
+      "quality": "Séance",
+      "race": "Jour de course",
+      "pace_5k": "Allure 5 km : {reps} × {rep}",
+      "pace_10k": "Allure 10 km : {reps} × {rep}",
+      "pace_half": "Allure semi : {reps} × {rep}",
+      "pace_marathon": "Allure marathon : {reps} × {rep}",
+      "uphill_long": "Côtes longues : {reps} × {rep}"
     },
     "openSession": "Voir la séance",
     "openWeek": "Voir la semaine",
@@ -561,7 +573,8 @@
       "easy": "Footing",
       "quality": "Séance",
       "long": "Sortie longue",
-      "planned": "Clair : prévu"
+      "planned": "Clair : prévu",
+      "race": "Course"
     },
     "loadTitle": "Charge de la semaine",
     "target": "objectif {target}",
@@ -571,7 +584,7 @@
     "done": "Fait",
     "doneEasy": "Sortie facile",
     "doneHard": "Séance",
-    "nothing": "Pas de course",
+    "nothing": "Pas de sortie",
     "optional": "Facultatif",
     "modes": {
       "light": "Semaine allégée",
@@ -618,5 +631,52 @@
     "none": "Pas de préférence",
     "stale": "Modifié depuis un autre appareil : voici la dernière version, choisissez à nouveau.",
     "error": "Pas enregistré. Réessayez."
+  },
+  "raceGoal": {
+    "title": "Votre course",
+    "hint": "Les semaines qui la précèdent y mènent : des séances à l'allure de course, puis moins de course à pied les derniers jours. Sans course, le plan suit votre cycle habituel.",
+    "set": "Fixer une course",
+    "change": "Modifier",
+    "remove": "Retirer la course",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "day": "Date",
+    "kind": "Distance",
+    "pick": "Choisir…",
+    "official": "Distance officielle : {km}",
+    "distance": "Longueur",
+    "ascent": "Dénivelé positif",
+    "line": "{race} du {day}",
+    "countdown": "J-{days} | J-{days}",
+    "predicted": "Chrono prédit le jour J : {time} (entre {low} et {high})",
+    "predictedNote": "Compte la progression attendue d'ici là, sans garantie.",
+    "past": "Votre course du {day} est passée : le plan a repris votre cycle habituel. Vous pouvez en fixer une autre.",
+    "stale": "Cette course a été modifiée sur un autre appareil : la voici telle qu'elle est maintenant.",
+    "errors": {
+      "day": "Choisissez aujourd'hui ou un jour suivant.",
+      "kind": "Choisissez une distance.",
+      "distance": "Indiquez la longueur en km.",
+      "ascent": "Indiquez le dénivelé en mètres, 0 si c'est plat.",
+      "invalid": "La course n'a pas été enregistrée : vérifiez la date et la distance.",
+      "failed": "La course n'a pas pu être enregistrée. Réessayez.",
+      "read": "La course n'a pas pu être lue. Réessayez plus tard."
+    },
+    "kinds": {
+      "5k": "5 km",
+      "10k": "10 km",
+      "half": "Semi",
+      "marathon": "Marathon",
+      "trail": "Trail"
+    },
+    "phases": {
+      "general": "préparation générale",
+      "lead": "allongement de la sortie longue",
+      "specific": "préparation spécifique",
+      "taper": "affûtage",
+      "race": "semaine de course",
+      "raceDay": "jour de course",
+      "recovery": "récupération",
+      "after": "retour au cycle habituel"
+    }
   }
 }

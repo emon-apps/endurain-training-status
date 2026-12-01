@@ -967,8 +967,8 @@ export interface paths {
          * @description Send the run planned for today to the user's Garmin Connect calendar, so the watch can guide it.
          *
          *     A background job sends it; poll ``GET /jobs/{job_id}`` for the outcome. Answered 204 when the same run is
-         *     already on the calendar, 400 on a rest or pause day, 409 when Garmin Connect is not linked or a send is
-         *     pending. A run that changed since it was sent replaces the workout sent earlier for today.
+         *     already on the calendar, 400 on a rest or pause day and on the day of the goal race, 409 when Garmin Connect is
+         *     not linked or a send is pending. A run that changed since it was sent replaces the workout sent earlier for today.
          */
         post: operations["garminconnect_send_todays_workout"];
         delete?: never;
@@ -4191,6 +4191,33 @@ export interface paths {
          * @description Rate how tired the athlete felt on a day, or clear the rating with null.
          */
         put: operations["set_fatigue_rating"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/goal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Goal
+         * @description The race the athlete aims at, with its ETag. Every field null and version 0 until first saved.
+         */
+        get: operations["read_goal"];
+        /**
+         * Set Goal
+         * @description Replace the race the athlete aims at, or remove it with every field null.
+         *
+         *     A road race runs its official distance with a null climb; a trail gives its climb, 0 when flat. The day is today
+         *     or later.
+         */
+        put: operations["set_goal"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8099,6 +8126,35 @@ export interface components {
          */
         GeocodingService: "nominatim" | "photon" | "geocode";
         /**
+         * Goal
+         * @description The race to aim at, or every field null to remove the goal.
+         *
+         *     A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
+         *     or later.
+         */
+        Goal: {
+            /**
+             * Ascent M
+             * @description Positive climb of a trail, in metres; null for a road race
+             */
+            ascent_m: number | null;
+            /**
+             * Day
+             * @description Day of the race
+             */
+            day: string | null;
+            /**
+             * Distance M
+             * @description Distance of the race, in metres
+             */
+            distance_m: number | null;
+            /**
+             * Kind
+             * @description Kind of race
+             */
+            kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+        };
+        /**
          * GoalActivityType
          * @description Supported activity types for user goals.
          *
@@ -8112,6 +8168,42 @@ export interface components {
          * @enum {string}
          */
         GoalActivityType: "run" | "bike" | "swim" | "walk" | "strength" | "cardio";
+        /**
+         * GoalRead
+         * @description The goal race as stored, with its version.
+         *
+         *     The stored day may have passed since it was saved, so the read schema does not re-check the request's rules.
+         *
+         *     Attributes:
+         *         version: 0 until the goal is first saved; also sent as the ETag.
+         */
+        GoalRead: {
+            /**
+             * Ascent M
+             * @description Positive climb of a trail, in metres; null for a road race
+             */
+            ascent_m: number | null;
+            /**
+             * Day
+             * @description Day of the race
+             */
+            day: string | null;
+            /**
+             * Distance M
+             * @description Distance of the race, in metres
+             */
+            distance_m: number | null;
+            /**
+             * Kind
+             * @description Kind of race
+             */
+            kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            /**
+             * Version
+             * @description 0 until the goal is first saved; also sent as the ETag
+             */
+            readonly version: number;
+        };
         /**
          * GoalType
          * @description Types of measurable user goals.
@@ -39825,6 +39917,220 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_goal: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Goal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,142 @@
+"""The routes of the goal race: read with its ETag, replaced under If-Match, refused when it is not a race."""
+
+from datetime import date, timedelta
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import core.database as core_database
+import core.exceptions as core_exceptions
+import modules.auth.dependencies as auth_deps
+import modules.training_status.router as ts_router
+import modules.training_status.schema as ts_schema
+from tests._helpers.auth import MOCK_USER_ID
+
+_EMPTY = {"day": None, "kind": None, "distance_m": None, "ascent_m": None}
+
+
+def _client() -> TestClient:
+    app = FastAPI()
+    core_exceptions.register_exception_handlers(app)
+    app.include_router(ts_router.router, prefix="/training_status")
+    app.dependency_overrides[auth_deps.get_current_user_id] = lambda: MOCK_USER_ID
+    app.dependency_overrides[auth_deps.check_scopes] = lambda: None
+    app.dependency_overrides[core_database.get_db] = lambda: MagicMock()
+    return TestClient(app)
+
+
+def _body(**changes: Any) -> dict[str, Any]:
+    body = {"day": (date.today() + timedelta(days=60)).isoformat(), "kind": "half", "distance_m": 21097.5}
+    return {"ascent_m": None, **body, **changes}
+
+
+def _put(body: dict[str, Any]) -> tuple[int, MagicMock]:
+    saved = ts_schema.GoalRead(**_EMPTY, version=1)
+    with patch.object(ts_router.ts_service, "set_goal", return_value=saved) as save:
+        response = _client().put("/training_status/goal", json=body, headers={"If-Match": '"0"'})
+    return response.status_code, save
+
+
+def test_the_goal_is_read_with_its_etag():
+    with patch.object(ts_router.ts_service, "read_goal", return_value=ts_schema.GoalRead(**_EMPTY, version=0)):
+        response = _client().get("/training_status/goal")
+
+    assert response.status_code == 200
+    assert response.headers["ETag"] == '"0"'
+    assert response.json() == {**_EMPTY, "version": 0}
+
+
+def test_a_saved_goal_is_read_with_its_version_as_etag():
+    stored = ts_schema.GoalRead(day=date.today(), kind="5k", distance_m=5000.0, ascent_m=None, version=4)
+    with patch.object(ts_router.ts_service, "read_goal", return_value=stored):
+        response = _client().get("/training_status/goal")
+
+    assert response.status_code == 200
+    assert response.headers["ETag"] == '"4"'
+    assert response.json()["version"] == 4
+
+
+def test_saving_the_goal_needs_if_match_and_answers_the_new_etag():
+    client = _client()
+    body = _body()
+    saved = ts_schema.GoalRead(day=date.today(), kind="10k", distance_m=10000.0, ascent_m=None, version=3)
+    with patch.object(ts_router.ts_service, "set_goal", return_value=saved) as save:
+        missing = client.put("/training_status/goal", json=body)
+        response = client.put("/training_status/goal", json=body, headers={"If-Match": '"2"'})
+
+    assert missing.status_code == 428
+    assert response.status_code == 200
+    assert response.headers["ETag"] == '"3"'
+    assert save.call_count == 1
+    assert save.call_args.args[0] == MOCK_USER_ID
+    assert save.call_args.args[1] == ts_schema.Goal(
+        day=date.fromisoformat(body["day"]), kind="half", distance_m=21097.5, ascent_m=None
+    )
+    assert save.call_args.kwargs["if_match"] == '"2"'
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(lambda: _EMPTY, id="every-field-null-removes-it"),
+        pytest.param(lambda: _body(), id="half"),
+        pytest.param(lambda: _body(kind="5k", distance_m=5000), id="5k"),
+        pytest.param(lambda: _body(kind="10k", distance_m=10000), id="10k"),
+        pytest.param(lambda: _body(kind="marathon", distance_m=42195), id="marathon"),
+        pytest.param(lambda: _body(kind="trail", distance_m=32000, ascent_m=1500), id="trail"),
+        pytest.param(lambda: _body(kind="trail", distance_m=15000, ascent_m=0), id="flat-trail"),
+        pytest.param(lambda: _body(day=date.today().isoformat()), id="race-today"),
+    ],
+)
+def test_a_race_or_no_goal_is_accepted(body):
+    code, save = _put(body())
+
+    assert code == 200
+    save.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(lambda: _body(day=None), id="no-day"),
+        pytest.param(lambda: _body(kind=None), id="no-kind"),
+        pytest.param(lambda: _body(distance_m=None), id="no-distance"),
+        pytest.param(lambda: {**_EMPTY, "kind": "half"}, id="only-a-kind"),
+        pytest.param(lambda: {**_EMPTY, "ascent_m": 300}, id="only-a-climb"),
+        pytest.param(lambda: _body(day=(date.today() - timedelta(days=1)).isoformat()), id="race-yesterday"),
+        pytest.param(lambda: _body(kind="trail", distance_m=32000), id="trail-without-climb"),
+        pytest.param(lambda: _body(kind="trail", distance_m=0, ascent_m=500), id="trail-without-distance"),
+        pytest.param(lambda: _body(kind="trail", distance_m=32000, ascent_m=-1), id="trail-negative-climb"),
+        pytest.param(lambda: _body(ascent_m=200), id="road-race-with-climb"),
+        pytest.param(lambda: _body(ascent_m=0), id="road-race-with-flat-climb"),
+        pytest.param(lambda: _body(distance_m=15000), id="half-of-15-km"),
+        pytest.param(lambda: _body(kind="10k", distance_m=10500), id="10k-of-10-5-km"),
+        pytest.param(lambda: _body(kind="5k", distance_m=4999), id="5k-1-m-short"),
+        pytest.param(lambda: _body(kind="10k", distance_m=10001), id="10k-1-m-long"),
+        pytest.param(lambda: _body(distance_m=21096.5), id="half-1-m-short"),
+        pytest.param(lambda: _body(kind="marathon", distance_m=42196), id="marathon-1-m-long"),
+        pytest.param(lambda: _body(kind="ultra"), id="unknown-kind"),
+        pytest.param(lambda: _body(id="a1000000-0000-4000-8000-000000000031"), id="server-owned-id"),
+        pytest.param(lambda: _body(user_id=str(MOCK_USER_ID)), id="server-owned-user-id"),
+        pytest.param(lambda: _body(version=1), id="server-owned-version"),
+        pytest.param(lambda: _body(created_at="2026-11-30T10:00:00Z"), id="server-owned-created-at"),
+        pytest.param(lambda: _body(updated_at="2026-11-30T10:00:00Z"), id="server-owned-updated-at"),
+    ],
+)
+def test_a_body_that_is_not_a_race_is_refused(body):
+    code, save = _put(body())
+
+    assert code == 422
+    save.assert_not_called()
+
+
+@pytest.mark.parametrize("missing", ["day", "kind", "distance_m", "ascent_m"])
+def test_a_goal_without_one_of_its_fields_is_refused(missing):
+    body = {field: value for field, value in _body().items() if field != missing}
+    code, save = _put(body)
+
+    assert code == 422
+    save.assert_not_called()

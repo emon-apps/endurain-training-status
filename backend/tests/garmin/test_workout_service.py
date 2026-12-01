@@ -20,12 +20,14 @@ import modules.garmin.sync_state_store as garmin_sync_state_store
 import modules.garmin.workout_service as garmin_workout_service
 import modules.garmin.workout_utils as garmin_workout_utils
 import modules.training_status.contracts as ts_contracts
+import modules.training_status.integration_service as ts_integration
 from tests._helpers import garmin as garmin_helpers
 from tests._helpers.auth import MOCK_USER_ID
 
 DAY = date(2026, 11, 27)
 Kind = garmin_constants.SyncKind
 Status = garmin_constants.SyncStatus
+TODAYS_RUN = ts_integration.todays_run
 
 
 def easy(minutes: int = 35) -> ts_contracts.PlannedRun:
@@ -165,6 +167,19 @@ def test_nothing_to_send_on_a_rest_day(request_env, sent, states):
     request_env.run.return_value = None
 
     with pytest.raises(core_exceptions.InvalidInputError):
+        garmin_workout_service.request_send(MOCK_USER_ID, states, garmin_helpers.rate_limits(), MagicMock())
+    request_env.pool.submit.assert_not_called()
+
+
+def test_nothing_to_send_on_race_day(request_env, sent, states):
+    race = {"day": DAY.isoformat(), "kind": "race", "minutes": 0, "session": None, "distance_km": 10.0}
+    status = {"suggestion": {"day": DAY.isoformat(), "days": [race]}}
+    request_env.run.side_effect = TODAYS_RUN
+
+    with (
+        patch.object(ts_integration.ts_service, "get_status", return_value=status),
+        pytest.raises(core_exceptions.InvalidInputError),
+    ):
         garmin_workout_service.request_send(MOCK_USER_ID, states, garmin_helpers.rate_limits(), MagicMock())
     request_env.pool.submit.assert_not_called()
 

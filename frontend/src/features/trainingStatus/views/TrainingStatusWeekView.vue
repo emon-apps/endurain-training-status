@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, Check } from '@lucide/vue'
+import { ArrowLeft, Check, Flag } from '@lucide/vue'
 
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
@@ -34,6 +35,7 @@ const STRIPE: Record<DayTone, string> = {
   easy: 'bg-brand',
   quality: 'bg-effort',
   long: 'bg-info',
+  race: 'bg-goal',
   none: 'bg-muted',
 }
 
@@ -148,8 +150,8 @@ function row(d: WeekDay, s: Suggestion) {
 
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-body">{{ range(data.suggestion) }}</span>
-          <Badge v-if="text.block(data.suggestion.week)" variant="secondary">
-            {{ text.block(data.suggestion.week) }}
+          <Badge v-if="text.block(data.suggestion.week, data.suggestion.goal)" variant="secondary">
+            {{ text.block(data.suggestion.week, data.suggestion.goal) }}
           </Badge>
           <Badge
             v-if="data.suggestion.week.mode && data.suggestion.week.mode !== 'normal'"
@@ -157,6 +159,16 @@ function row(d: WeekDay, s: Suggestion) {
           >
             {{ t(`trainingStatus.week.modes.${data.suggestion.week.mode}`) }}
           </Badge>
+        </div>
+
+        <div v-if="text.goalLine(data.suggestion.goal)" class="flex flex-col gap-0.5">
+          <span class="flex items-center gap-2 text-item-title">
+            <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
+            {{ text.goalLine(data.suggestion.goal) }}
+          </span>
+          <span v-if="text.predicted(data.suggestion.goal)" class="text-body tabular-nums">
+            {{ text.predicted(data.suggestion.goal) }}
+          </span>
         </div>
 
         <Card class="flex flex-col gap-4">
@@ -201,6 +213,13 @@ function row(d: WeekDay, s: Suggestion) {
             <li class="flex items-center gap-1.5">
               <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
               {{ t('trainingStatus.week.legend.long') }}
+            </li>
+            <li
+              v-if="weekDays(data.suggestion).some((d) => dayTone(d) === 'race')"
+              class="flex items-center gap-1.5"
+            >
+              <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
+              {{ t('trainingStatus.week.legend.race') }}
             </li>
             <li class="flex items-center gap-1.5">
               <span class="size-3 rounded-sm bg-muted-foreground/40" aria-hidden="true" />
@@ -301,6 +320,8 @@ function row(d: WeekDay, s: Suggestion) {
           </ol>
           <p class="text-hint">{{ t('trainingStatus.week.replan') }}</p>
         </section>
+
+        <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
 
         <SessionDaysCard />
       </template>

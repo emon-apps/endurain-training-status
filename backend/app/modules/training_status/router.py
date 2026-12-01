@@ -185,6 +185,46 @@ def set_strength_settings(
     return settings
 
 
+@router.get(
+    "/goal",
+    response_model=ts_schema.GoalRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_goal(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.GoalRead:
+    """The race the athlete aims at, with its ETag. Every field null and version 0 until first saved."""
+    goal = ts_service.read_goal(token_user_id, db)
+    core_etag.set_etag(response, goal.version)
+    return goal
+
+
+@router.put(
+    "/goal",
+    response_model=ts_schema.GoalRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_goal(
+    request: Request,
+    response: Response,
+    payload: ts_schema.Goal,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.GoalRead:
+    """Replace the race the athlete aims at, or remove it with every field null.
+
+    A road race runs its official distance with a null climb; a trail gives its climb, 0 when flat. The day is today
+    or later.
+    """
+    goal = ts_service.set_goal(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, goal.version)
+    return goal
+
+
 @router.post(
     "/moves",
     status_code=status.HTTP_201_CREATED,

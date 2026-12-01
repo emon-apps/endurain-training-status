@@ -94,10 +94,11 @@ export function isDayRun(d: WeekDay): boolean {
   return d.done != null && d.done.km > 0
 }
 
-export type DayTone = 'easy' | 'quality' | 'long' | 'none'
+export type DayTone = 'easy' | 'quality' | 'long' | 'race' | 'none'
 
-/** Colour family of a day, from what it holds. */
+/** Colour family of a day, from what it holds; the race day keeps its own once run. */
 export function dayTone(d: WeekDay): DayTone {
+  if (d.plan?.kind === 'race') return 'race'
   if (d.done) return isDayRun(d) ? (d.done.hard ? 'quality' : 'easy') : 'none'
   const kind = d.plan?.kind
   return kind === 'quality' || kind === 'long' || kind === 'easy' ? kind : 'none'

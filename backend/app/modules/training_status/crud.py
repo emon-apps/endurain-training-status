@@ -223,6 +223,62 @@ def save_strength_settings(
     return _strength_settings_read(row)
 
 
+def _goal_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusGoal | None:
+    return db.execute(
+        select(ts_models.TrainingStatusGoal).where(ts_models.TrainingStatusGoal.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def _goal_read(row: ts_models.TrainingStatusGoal | None) -> ts_schema.GoalRead:
+    if row is None:
+        return ts_schema.GoalRead(day=None, kind=None, distance_m=None, ascent_m=None, version=0)
+    return ts_schema.GoalRead.model_validate(row, from_attributes=True)
+
+
+def get_goal(user_id: uuid.UUID, db: Session) -> ts_schema.GoalRead:
+    """Return the goal race of a user, all empty at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The goal.
+    """
+    return _goal_read(_goal_row(user_id, db))
+
+
+def save_goal(user_id: uuid.UUID, goal: ts_schema.Goal, if_match: str, db: Session) -> ts_schema.GoalRead:
+    """Stage the goal race, replacing the one the client read; every field null removes it.
+
+    Args:
+        user_id: The athlete.
+        goal: The new goal.
+        if_match: The version the client read, 0 before the first save.
+        db: Database session.
+
+    Returns:
+        The saved goal.
+
+    Raises:
+        PreconditionFailedError: The goal changed since the client read it.
+    """
+    row = _goal_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "goal race")
+    if row is None:
+        row = ts_models.TrainingStatusGoal(user_id=user_id)
+        db.add(row)
+    row.day, row.kind, row.distance_m, row.ascent_m = goal.day, goal.kind, goal.distance_m, goal.ascent_m
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The goal race was modified by someone else; re-read it and retry"
+        ) from err
+    return _goal_read(row)
+
+
 def _move_read(row: ts_models.TrainingStatusMove) -> ts_schema.Move:
     return ts_schema.Move.model_validate(row)
 

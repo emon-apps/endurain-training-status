@@ -4,18 +4,20 @@ import { useI18n } from 'vue-i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
-import type { SessionDays, SessionRole } from '@/features/trainingStatus/types'
+import type { RaceGoalFields, SessionDays, SessionRole } from '@/features/trainingStatus/types'
 
 import {
   cancelMove,
   endPause,
   fetchFatigueRating,
+  fetchGoal,
   fetchSessionDays,
   fetchSettings,
   fetchActivityDetail,
   fetchTrainingStatus,
   saveEffortFlag,
   saveFatigueRating,
+  saveGoal,
   saveRaceFlag,
   saveSessionDays,
   saveSettings,
@@ -202,5 +204,39 @@ export function useCancelMoveMutation() {
   return useMutation({
     mutationFn: (moveId: string) => cancelMove(moveId),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
+  })
+}
+
+export function useGoalQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.goal(),
+    queryFn: ({ signal }) => fetchGoal(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Saves or removes the race at the version read. The answer carries the new version, and every other query
+ * of the module is read again: the race moves the whole plan. A 412 means another device changed the race
+ * first, and it is read again.
+ */
+export function useGoalMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { goal: RaceGoalFields; version: number }) =>
+      saveGoal(input.goal, input.version),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.goal(), saved)
+      // Not the race just answered, for the reason given in `useSettingsMutation`.
+      void client.invalidateQueries({
+        queryKey: queryKeys.trainingStatus.all(),
+        predicate: (query) => query.queryKey[1] !== 'goal',
+      })
+    },
+    onError: (error) => {
+      if (isStaleWrite(error))
+        void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.goal() })
+    },
   })
 }

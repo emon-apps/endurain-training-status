@@ -219,8 +219,14 @@ export interface ReferenceEffort extends ActivitySummary {
 export type SuggestionSignal =
   'hrv_below' | 'resting_hr_elevated' | 'sleep_below_usual' | 'possible_illness' | 'unusual_night'
 
-export type SuggestionKind = 'rest' | 'easy' | 'quality' | 'long' | 'pause'
-export type SessionType = 'threshold' | 'vo2max' | 'hills'
+export type SuggestionKind = SuggestedDay['kind']
+export type SessionType = SuggestedSession['type']
+/** The block a week's cycle runs through; a race's sessions are named apart. */
+export type BlockType = 'threshold' | 'vo2max' | 'hills'
+/** Kind of race aimed at. */
+export type GoalKind = Schemas['SuggestionGoal']['kind']
+/** Where the week stands on the way to the race. */
+export type GoalPhase = Schemas['SuggestionGoal']['phase']
 
 /** Why a day is what it is; only the fields its code needs are sent. */
 export interface SuggestionReason {
@@ -251,18 +257,33 @@ export interface SuggestionReason {
     | 'rating_less_work'
     | 'rating_longer'
     | 'rating_shorter'
+    | 'after_race'
+    | 'race'
+    | 'goal_main'
+    | 'goal_upkeep'
+    | 'taper_rest'
   signals?: SuggestionSignal[] | null
   day?: string | null
   easy_days?: number | null
   days_off?: number | null
-  block?: SessionType | null
+  block?: BlockType | null
   recent_km?: number | null
   cap_km?: number | null
   share?: number | null
+  kind?: GoalKind | null
+  phase?: GoalPhase | null
 }
 
 export interface SuggestedSession {
-  type: SessionType
+  type:
+    | 'threshold'
+    | 'vo2max'
+    | 'hills'
+    | 'pace_5k'
+    | 'pace_10k'
+    | 'pace_half'
+    | 'pace_marathon'
+    | 'uphill_long'
   main: boolean
   reps: number
   rep_seconds: number
@@ -280,11 +301,13 @@ export interface SuggestedDay {
   day: string
   /** A run was recorded on this day, which can only be today. */
   is_done: boolean
-  kind: SuggestionKind
+  kind: 'rest' | 'easy' | 'quality' | 'long' | 'pause' | 'race'
+  /** On a race day, the time the plan counts for the race, not a prediction to show. */
   minutes: number
   load: number
   optional: boolean
   session: SuggestedSession | null
+  /** Distance of a long run or of the race. */
   distance_km: number | null
   /** Estimated at the athlete's easy pace; null during a pause. */
   km: number | null
@@ -306,13 +329,16 @@ export interface SuggestionWeek {
   done_days: SuggestionDoneDay[]
   target?: number | null
   target_why?: {
-    code: 'light_signals' | 'light_full_weeks' | 'usual' | 'gradual_return'
+    code: 'light_signals' | 'light_full_weeks' | 'usual' | 'gradual_return' | 'taper'
     signals?: SuggestionSignal[] | null
     usual?: number | null
     raised?: number | null
     best_recent?: number | null
+    /** Mean share of the usual load over the taper days of the week. */
+    share?: number | null
+    was?: 'light_signals' | 'usual' | null
   } | null
-  block?: SessionType | null
+  block?: BlockType | null
   block_week?: number | null
   done?: number | null
   projected?: number | null
@@ -333,6 +359,8 @@ export interface Suggestion {
   paces: { threshold: number; vo2max_slow: number; vo2max_fast: number; easy: number }
   /** Sessions moved this week, at most one per role. */
   moves: Move[]
+  /** The race aimed at; absent without one, and once it changes nothing any more. */
+  goal?: SuggestionGoal | null
 }
 
 export interface TrainingStatus {
@@ -496,3 +524,9 @@ export type RaceFlagResult = Schemas['RaceFlagResult']
 export type EffortFlagResult = Schemas['EffortFlagResult']
 /** How tired the athlete felt on a day, with its version: no rating at version 0 while never rated. */
 export type FatigueRating = Schemas['FatigueRatingRead']
+/** The race aimed at and where the week stands on the way to it; no time for a trail nor once it is past. */
+export type SuggestionGoal = Schemas['SuggestionGoal']
+/** The race the athlete aims at as stored, with its version: every field null at version 0 without one. */
+export type RaceGoal = Schemas['GoalRead']
+/** The race to aim at as sent, every field null to remove it. */
+export type RaceGoalFields = Schemas['Goal']

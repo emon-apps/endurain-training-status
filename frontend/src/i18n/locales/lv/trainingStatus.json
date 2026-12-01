@@ -416,7 +416,7 @@
     "explainDefault": "Easy and sustained: share of the load of your endurance sports below and above your first threshold (VT1), the heart rate up to which you can hold a conversation. That threshold is not measured: it defaults to {hr} bpm, and the range shows what {margin} bpm less or more would give. Until then the card judges nothing.",
     "explainEntered": "Easy and sustained: share of the load of your endurance sports below and above your first threshold (VT1) ({hr} bpm, entered by you).",
     "explainFast": "Fast: time run faster than your 30-minute pace ({pace} /km), slope taken into account, in stretches of at least {seconds} seconds. Each minute counts more the faster it is: in full from {fullPace} /km, for half midway, next to nothing just under {pace}. A tempo run a little too fast therefore weighs little. Without this weighting: {plain}. Heart rate reacts too slowly to see it. The yardstick is your average over the last twelve months: a habit, not a target.",
-    "disclaimer": "This card describes what you did. What you should do depends on your goal, which it does not know.",
+    "disclaimer": "This card describes what you did. It does not judge it against a race or any other aim.",
     "easy": {
       "label": "Your first threshold (VT1)",
       "hint": "The heart rate up to which you can hold a conversation while running.",
@@ -503,14 +503,20 @@
       "rating_more_work": "A little more work: your last sessions felt easier than usual for what you ran.",
       "rating_less_work": "A little less work: your last sessions felt harder than usual for what you ran.",
       "rating_longer": "A little longer: your last easy runs felt easier than usual for what you ran.",
-      "rating_shorter": "A little shorter: your last easy runs felt harder than usual for what you ran."
+      "rating_shorter": "A little shorter: your last easy runs felt harder than usual for what you ran.",
+      "after_race": "{days} easy days after the race of {day}.",
+      "race": "Your race: {race}.",
+      "goal_main": "Main session of this phase: {phase}.",
+      "goal_upkeep": "Upkeep session during this phase: {phase}.",
+      "taper_rest": "Rest: the race is close, the running gets lighter."
     },
     "week": {
       "why": {
         "light_signals": "Lighter week: {signals} on Monday.",
         "light_full_weeks": "Lighter week after three full ones.",
         "usual": "Your usual week ({usual}).",
-        "gradual_return": "Gradual return: at most 30 % above the better of your last two weeks ({best})."
+        "gradual_return": "Gradual return: at most 30 % above the better of your last two weeks ({best}).",
+        "taper": "Lighter before the race: about {share} of your usual week ({usual}) over these days."
       },
       "block": "{block} block, week {week} of 4",
       "blocks": {
@@ -538,7 +544,13 @@
       "long": "Easy long run",
       "rest": "Rest, or very easy",
       "pause": "On a break",
-      "quality": "Session"
+      "quality": "Session",
+      "race": "Race day",
+      "pace_5k": "5 km pace: {reps} × {rep}",
+      "pace_10k": "10 km pace: {reps} × {rep}",
+      "pace_half": "Half marathon pace: {reps} × {rep}",
+      "pace_marathon": "Marathon pace: {reps} × {rep}",
+      "uphill_long": "Long hills: {reps} × {rep}"
     },
     "openSession": "See the session",
     "openWeek": "See the week",
@@ -561,7 +573,8 @@
       "easy": "Easy run",
       "quality": "Session",
       "long": "Long run",
-      "planned": "Light: planned"
+      "planned": "Light: planned",
+      "race": "Race"
     },
     "loadTitle": "Load of the week",
     "target": "target {target}",
@@ -618,5 +631,52 @@
     "none": "No preference",
     "stale": "Changed on another device: here is the latest version, pick again.",
     "error": "Not saved. Try again."
+  },
+  "raceGoal": {
+    "title": "Your race",
+    "hint": "The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, the plan follows your usual cycle.",
+    "set": "Set a race",
+    "change": "Change",
+    "remove": "Remove the race",
+    "save": "Save",
+    "cancel": "Cancel",
+    "day": "Date",
+    "kind": "Distance",
+    "pick": "Choose…",
+    "official": "Official distance: {km}",
+    "distance": "Length",
+    "ascent": "Climb",
+    "line": "{race} on {day}",
+    "countdown": "{days} day to go | {days} days to go | {days} days to go",
+    "predicted": "Predicted time on the day: {time} (between {low} and {high})",
+    "predictedNote": "Counts the progress expected by then, with no guarantee.",
+    "past": "Your race of {day} is behind you: the plan is back to your usual cycle. You can set another one.",
+    "stale": "This race was changed on another device: here it is as it stands now.",
+    "errors": {
+      "day": "Choose today or a later day.",
+      "kind": "Choose a distance.",
+      "distance": "Enter the length in km.",
+      "ascent": "Enter the climb in metres, 0 if flat.",
+      "invalid": "The race was not saved: check the date and the distance.",
+      "failed": "The race could not be saved. Try again.",
+      "read": "The race could not be read. Try again later."
+    },
+    "kinds": {
+      "5k": "5 km",
+      "10k": "10 km",
+      "half": "Half marathon",
+      "marathon": "Marathon",
+      "trail": "Trail"
+    },
+    "phases": {
+      "general": "general preparation",
+      "lead": "longer long runs",
+      "specific": "specific preparation",
+      "taper": "taper",
+      "race": "race week",
+      "raceDay": "race day",
+      "recovery": "recovery",
+      "after": "back to the usual cycle"
+    }
   }
 }

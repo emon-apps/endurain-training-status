@@ -13,12 +13,14 @@ const DONE: Record<DayTone, string> = {
   easy: 'bg-brand',
   quality: 'bg-effort',
   long: 'bg-info',
+  race: 'bg-goal',
   none: 'bg-muted',
 }
 const PLANNED: Record<DayTone, string> = {
   easy: 'bg-brand/40',
   quality: 'bg-effort/40',
   long: 'bg-info/40',
+  race: 'bg-goal/40',
   none: 'bg-muted',
 }
 

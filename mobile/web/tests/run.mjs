@@ -272,9 +272,10 @@ try {
       if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves')
       await sleep(300)
     }
-    const card = page.getByText('Mes jours de séance')
+    // the race card above it has a select of its own
+    const card = page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' })
     await card.scrollIntoViewIfNeeded()
-    await page.locator('select').first().selectOption('1')
+    await card.locator('select').first().selectOption('1')
     const saved = Date.now()
     for (;;) {
       const put = (await mockLog()).find((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
@@ -286,7 +287,7 @@ try {
       await sleep(300)
     }
     // a second change right after: it must be made against the version the first one returned
-    await page.locator('select').nth(1).selectOption('3')
+    await card.locator('select').nth(1).selectOption('3')
     const second = Date.now()
     for (;;) {
       const puts = (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
@@ -299,6 +300,112 @@ try {
     if (await text('Pas enregistré').count()) throw new Error('the second save failed')
     await noSideScroll('week with plan')
     await page.screenshot({ path: `${SHOTS}05h-week-plan.png`, fullPage: true })
+  })
+
+  // ---- the race aimed at: a versioned record the plan reads ----------------------------
+  const goalWrites = async (since) =>
+    (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/goal' && e.at >= since)
+  // a half 45 days after the status's day sits in its specific weeks, whatever the weekday
+  const goalDay = (() => {
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
+    if (!day) return null
+    const race = new Date(`${day}T12:00:00Z`)
+    race.setUTCDate(race.getUTCDate() + 45)
+    return race.toISOString().slice(0, 10)
+  })()
+  const goalLine = /Semi du .+ · J-45 · préparation spécifique/
+
+  await check('race goal: the simulated server keeps it versioned and checked like the real one', async () => {
+    const url = `${BASE}/api/v1/training_status/goal`
+    const auth = { Authorization: 'Bearer at-check', 'Content-Type': 'application/json' }
+    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null }
+    const read = await fetch(url, { headers: auth })
+    const { version } = await read.json()
+    const answers = []
+    const put = async (label, ifMatch, goal) => {
+      const headers = ifMatch === undefined ? auth : { ...auth, 'If-Match': ifMatch }
+      const answer = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(goal) })
+      answers.push(`${label} -> ${answer.status}`)
+    }
+    await put('no If-Match', undefined, half)
+    await put('*', '*', half)
+    await put('stale', `"${version + 1}"`, half)
+    await put('extra key', `"${version}"`, { ...half, version })
+    await put('climb on a half', `"${version}"`, { ...half, ascent_m: 200 })
+    const wanted = ['no If-Match -> 428', '* -> 400', 'stale -> 412', 'extra key -> 422', 'climb on a half -> 422']
+    if (read.headers.get('etag') !== `"${version}"` || answers.join(', ') !== wanted.join(', ')) {
+      throw new Error(`GET ETag ${read.headers.get('etag')} for version ${version}; PUT ${answers.join(', ')}`)
+    }
+  })
+
+  await check('race goal: a half set from "Fixer une course" shows on the Today card and the week', async () => {
+    if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    const set = page.getByRole('link', { name: 'Fixer une course' })
+    await set.waitFor({ timeout: 10_000 })
+    await set.click()
+    await page.waitForURL(/#\/training-status\/week/, { timeout: 10_000 })
+    const card = page.locator('#race')
+    const change = card.getByRole('button', { name: 'Modifier' })
+    // sends the form with this kind and returns the answer, after checking the one PUT that went out
+    const save = async (kind, metres, ifMatch) => {
+      await card.locator('#training-status-race-kind').selectOption(kind)
+      const started = Date.now()
+      const answered = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/goal'),
+        { timeout: 8000 },
+      )
+      await card.locator('button[type=submit]').click()
+      const response = await answered
+      await sleep(300)
+      const writes = await goalWrites(started)
+      const sent = JSON.parse(writes[0]?.body || '{}')
+      if (
+        writes.length !== 1 ||
+        response.status() !== 200 ||
+        writes[0].headers?.['if-match'] !== ifMatch ||
+        sent.day !== goalDay ||
+        sent.kind !== kind ||
+        sent.distance_m !== metres
+      ) {
+        const seen = writes.map((e) => `${e.body} If-Match ${e.headers?.['if-match'] ?? 'none'} -> ${e.status}`)
+        throw new Error(`expected one PUT of a ${kind} on ${goalDay} at If-Match ${ifMatch} answered 200, saw ${seen.join('; ') || 'none'}`)
+      }
+      return response
+    }
+    const day = card.locator('#training-status-race-day')
+    await day.waitFor({ timeout: 10_000 })
+    await day.fill(goalDay)
+    const first = await save('10k', 10000, '"0"')
+    if (first.headers()['etag'] !== '"1"') throw new Error(`the saved race came back with ETag ${first.headers()['etag'] ?? 'none'}`)
+    // changed again at once: the second write names the version the first returned
+    await change.click({ timeout: 8000 })
+    const second = await save('half', 21097.5, '"1"')
+    if (second.headers()['etag'] !== '"2"') throw new Error(`the changed race came back with ETag ${second.headers()['etag'] ?? 'none'}`)
+    try {
+      await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
+    } catch {
+      throw new Error(`the week does not show a line like ${goalLine}`)
+    }
+    await change.waitFor({ timeout: 8000 })
+    await noSideScroll('week with a race')
+    await page.screenshot({ path: `${SHOTS}05j-week-goal-light.png`, fullPage: true })
+
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    const line = page.getByRole('link', { name: goalLine })
+    try {
+      await line.waitFor({ timeout: 10_000 })
+    } catch {
+      throw new Error(`the Today card does not show a line like ${goalLine}`)
+    }
+    const predicted = /Chrono prédit le jour J : .+ \(entre .+ et .+\)/
+    if (!(await line.getByText(predicted).count())) {
+      throw new Error(`the Today card shows no predicted time with its range: "${(await line.innerText()).replace(/\s+/g, ' ')}"`)
+    }
+    if (await set.count()) throw new Error('the Today card still offers "Fixer une course" with a race set')
+    await noSideScroll('today with a race')
+    await shot('05k-today-goal-light')
   })
 
   // ---- the flags of a run: race and effort share the version of the run --------------
@@ -789,6 +896,61 @@ try {
     }
   })
 
+  await check('offline: changing the race needs the server, nothing is queued nor sent on return', async () => {
+    const started = Date.now()
+    try {
+      // A write online does not store its answer in the phone's cache, and the epoch that makes the next read
+      // ask the server again is lost when the app restarts: offline, the card would then show the race as read
+      // before the save. Known defect, not wanted; the week is read once online so that this check tests the
+      // refusal alone.
+      const card = page.locator('#race')
+      const change = card.getByRole('button', { name: 'Modifier' })
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await change.waitFor({ timeout: 10_000 })
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      try {
+        await change.click({ timeout: 8000 })
+      } catch {
+        const shown = (await card.innerText().catch(() => 'no race card')).replace(/\s+/g, ' ').slice(0, 200)
+        throw new Error(`offline the race card offers no enabled "Modifier": ${shown}`)
+      }
+      await card.locator('#training-status-race-kind').selectOption('10k')
+      await card.locator('button[type=submit]').click()
+      const refusal = text('nécessite le serveur')
+      const tapped = Date.now()
+      while (!(await refusal.count()) && !(await pending.count()) && Date.now() - tapped < 10_000) await sleep(200)
+      const refused = (await refusal.count()) > 0
+      const queued = (await pending.count()) > 0
+      await shot('10d-goal-offline-refused')
+      // the refused entry must not have replaced the saved race on the phone
+      const cancel = card.getByRole('button', { name: 'Annuler' })
+      if (await cancel.count()) await cancel.click()
+      const looked = Date.now()
+      let shown = ''
+      let kept = false
+      while (!kept && Date.now() - looked < 5000) {
+        shown = (await card.innerText()).replace(/\s+/g, ' ')
+        kept = shown.includes('Semi du') && !shown.includes('10 km du')
+        if (!kept) await sleep(200)
+      }
+      await setMode('ok')
+      await page.getByTestId('sync-button').click()
+      await (queued ? pending.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {}) : sleep(3000))
+      const writes = await goalWrites(started)
+      if (!refused || queued || !kept || writes.length) {
+        throw new Error(
+          `offline: "needs the server" ${refused ? 'shown' : 'not shown'}, ${queued ? 'queued' : 'not queued'}, ` +
+            `card ${kept ? 'keeps the saved half' : `shows "${shown.slice(0, 160)}"`}; ` +
+            `back online: ${writes.length} PUT /training_status/goal (${writes.map((e) => `${e.body} -> ${e.status}`).join('; ') || 'none'})`,
+        )
+      }
+    } finally {
+      await settle()
+    }
+  })
+
   // ---- dark theme and narrow screen -------------------------------------------
   await check('dark theme follows the system', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -814,6 +976,19 @@ try {
     await page.getByTestId('app-panel').scrollIntoViewIfNeeded()
     await shot('14-menu-offline-dark')
     await setMode('ok')
+  })
+
+  await check('dark theme: the race on the Today card and the week', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await page.reload()
+    await page.getByRole('link', { name: goalLine }).waitFor({ timeout: 10_000 })
+    await sleep(800)
+    await shot('12b-today-goal-dark')
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
+    await page.locator('#race').scrollIntoViewIfNeeded()
+    await sleep(300)
+    await shot('12c-week-goal-dark')
   })
 
   await check('no sideways scroll at 360 px', async () => {

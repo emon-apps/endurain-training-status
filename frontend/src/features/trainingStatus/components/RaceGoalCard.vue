@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type { RaceGoalFields, SuggestionGoal } from '@/features/trainingStatus/types'
+
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import {
+  useGoalMutation,
+  useGoalQuery,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import {
+  GOAL_KINDS,
+  NO_GOAL,
+  ROAD_METRES,
+  currentGoal,
+  goalBody,
+  goalDraft,
+  serverGoalErrors,
+  trailKm,
+  type GoalDraft,
+  type GoalErrors,
+  type GoalField,
+} from '@/features/trainingStatus/utils/goal'
+import { formatDay, formatKm, formatNumber, withUnit } from '@/features/trainingStatus/utils/format'
+import { isStaleWrite, rowVersion } from '@/services/ifMatch'
+
+/** `today` is the day of the plan and `shown` the race as the plan reads it, to tell whether it is still aimed at. */
+const props = defineProps<{ today: string; shown?: SuggestionGoal | null }>()
+
+const { t, locale } = useI18n()
+const text = useSuggestionText()
+const query = useGoalQuery()
+const save = useGoalMutation()
+
+const goal = computed(() => currentGoal(query.data.value, props.today, props.shown))
+const past = computed(() => {
+  const read = query.data.value
+  return read?.day && read.kind && !goal.value ? read.day : null
+})
+
+const draft = ref<GoalDraft>(goalDraft(null))
+const editing = ref(false)
+const checked = ref<GoalErrors>({})
+watch(
+  goal,
+  (read) => {
+    draft.value = goalDraft(read)
+    editing.value = false
+    checked.value = {}
+  },
+  { immediate: true },
+)
+
+const open = computed(() => editing.value || !goal.value)
+// Not while the race is read again after a 412: a send would go out at the version just refused.
+const busy = computed(() => !query.data.value || query.isFetching.value || save.isPending.value)
+
+const summary = computed(() => {
+  const read = goal.value
+  if (!read?.kind || !read.day) return null
+  const line = t('trainingStatus.raceGoal.line', {
+    race: text.race(read.kind),
+    day: formatDay(read.day, locale.value, true),
+  })
+  if (read.kind !== 'trail' || read.distance_m == null) return line
+  return `${line} · ${withUnit(trailKm(read.distance_m / 1000), 'km')} · ${withUnit(formatNumber(read.ascent_m ?? 0), 'm')}`
+})
+
+const named = computed(() => serverGoalErrors(save.error.value))
+const errors = computed<GoalErrors>(() => ({ ...named.value, ...checked.value }))
+
+const message = computed(() => {
+  const error = save.error.value
+  if (!error) return null
+  if (isStaleWrite(error)) return t('trainingStatus.raceGoal.stale')
+  if (named.value) {
+    return Object.keys(named.value).length ? null : t('trainingStatus.raceGoal.errors.invalid')
+  }
+  return t('trainingStatus.raceGoal.errors.failed')
+})
+
+function send(fields: RaceGoalFields): void {
+  const read = query.data.value
+  if (read) save.mutate({ goal: fields, version: rowVersion(read.version) })
+}
+
+function submit(): void {
+  const result = goalBody(draft.value, props.today)
+  if ('errors' in result) {
+    checked.value = result.errors
+    return
+  }
+  checked.value = {}
+  send(result.body)
+}
+
+function cancel(): void {
+  draft.value = goalDraft(goal.value)
+  editing.value = false
+  checked.value = {}
+  save.reset()
+}
+
+function fieldError(field: GoalField): string | null {
+  return errors.value[field] ? t(`trainingStatus.raceGoal.errors.${field}`) : null
+}
+
+const official = computed(() => {
+  const kind = draft.value.kind
+  if (!kind || kind === 'trail') return null
+  const metres = ROAD_METRES[kind]
+  return withUnit(formatKm(metres, metres % 1000 ? 1 : 0), 'km')
+})
+</script>
+
+<template>
+  <Card id="race" class="flex scroll-mt-4 flex-col gap-3">
+    <div class="flex flex-col gap-1">
+      <span class="text-item-title">{{ t('trainingStatus.raceGoal.title') }}</span>
+      <p class="text-body">{{ t('trainingStatus.raceGoal.hint') }}</p>
+    </div>
+
+    <template v-if="goal && !open">
+      <p class="text-body text-foreground">{{ summary }}</p>
+      <div class="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" :disabled="busy" @click="editing = true">
+          {{ t('trainingStatus.raceGoal.change') }}
+        </Button>
+        <Button size="sm" variant="ghost" :disabled="busy" @click="send(NO_GOAL)">
+          {{ t('trainingStatus.raceGoal.remove') }}
+        </Button>
+      </div>
+    </template>
+
+    <form v-else class="flex flex-col gap-3" novalidate @submit.prevent="submit">
+      <p v-if="past" class="text-body">
+        {{ t('trainingStatus.raceGoal.past', { day: formatDay(past, locale, true) }) }}
+      </p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="flex flex-col gap-1.5">
+          <label for="training-status-race-day" class="text-caption font-medium text-foreground">
+            {{ t('trainingStatus.raceGoal.day') }}
+          </label>
+          <Input
+            id="training-status-race-day"
+            v-model="draft.day"
+            type="date"
+            :min="today"
+            :aria-invalid="Boolean(fieldError('day'))"
+          />
+          <p v-if="fieldError('day')" class="text-field-error" aria-live="polite">
+            {{ fieldError('day') }}
+          </p>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <label for="training-status-race-kind" class="text-caption font-medium text-foreground">
+            {{ t('trainingStatus.raceGoal.kind') }}
+          </label>
+          <Select
+            id="training-status-race-kind"
+            v-model="draft.kind"
+            :aria-invalid="Boolean(fieldError('kind'))"
+          >
+            <option value="" disabled>{{ t('trainingStatus.raceGoal.pick') }}</option>
+            <option v-for="kind in GOAL_KINDS" :key="kind" :value="kind">
+              {{ text.race(kind) }}
+            </option>
+          </Select>
+          <p v-if="fieldError('kind')" class="text-field-error" aria-live="polite">
+            {{ fieldError('kind') }}
+          </p>
+          <p v-else-if="official" class="text-hint">
+            {{ t('trainingStatus.raceGoal.official', { km: official }) }}
+          </p>
+        </div>
+        <template v-if="draft.kind === 'trail'">
+          <div class="flex flex-col gap-1.5">
+            <label for="training-status-race-km" class="text-caption font-medium text-foreground">
+              {{ t('trainingStatus.raceGoal.distance') }}
+            </label>
+            <div class="flex items-center gap-2">
+              <Input
+                id="training-status-race-km"
+                v-model="draft.km"
+                type="text"
+                inputmode="decimal"
+                class="w-28"
+                :aria-invalid="Boolean(fieldError('distance'))"
+              />
+              <span class="text-hint">km</span>
+            </div>
+            <p v-if="fieldError('distance')" class="text-field-error" aria-live="polite">
+              {{ fieldError('distance') }}
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label
+              for="training-status-race-ascent"
+              class="text-caption font-medium text-foreground"
+            >
+              {{ t('trainingStatus.raceGoal.ascent') }}
+            </label>
+            <div class="flex items-center gap-2">
+              <Input
+                id="training-status-race-ascent"
+                v-model="draft.ascent"
+                type="text"
+                inputmode="numeric"
+                class="w-28"
+                :aria-invalid="Boolean(fieldError('ascent'))"
+              />
+              <span class="text-hint">m</span>
+            </div>
+            <p v-if="fieldError('ascent')" class="text-field-error" aria-live="polite">
+              {{ fieldError('ascent') }}
+            </p>
+          </div>
+        </template>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" :disabled="busy">
+          {{ goal ? t('trainingStatus.raceGoal.save') : t('trainingStatus.raceGoal.set') }}
+        </Button>
+        <Button v-if="goal" type="button" size="sm" variant="ghost" @click="cancel">
+          {{ t('trainingStatus.raceGoal.cancel') }}
+        </Button>
+      </div>
+    </form>
+
+    <p v-if="query.isError.value" class="text-body text-destructive" role="alert">
+      {{ t('trainingStatus.raceGoal.errors.read') }}
+    </p>
+    <p v-if="message" class="text-body text-destructive" role="alert">{{ message }}</p>
+  </Card>
+</template>

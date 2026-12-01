@@ -548,6 +548,12 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     }
     moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
     lifting = ts_crud.get_strength_settings(user_id, db)
+    stored = ts_crud.get_goal(user_id, db)
+    goal = None
+    # A past day is still handed over: `suggest.countdown` keeps the race in phase `after`, its taper weeks out of the
+    # usual load, until it drops the goal itself.
+    if stored.day is not None and stored.kind is not None and stored.distance_m is not None:
+        goal = suggest.Goal(stored.day, stored.distance_m, stored.kind, stored.ascent_m or 0.0)
     body, summaries, context = compute_status(
         activities,
         health,
@@ -559,6 +565,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         paused=paused,
         preferred=preferred,
         moves={m.role: m.day for m in moves},
+        goal=goal,
         strength_equipment=lifting.equipment,
         strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
     )
@@ -725,6 +732,42 @@ def set_strength_settings(
         db.commit()
     invalidate(user_id)
     logger.debug("Strength settings saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def read_goal(user_id: uuid.UUID, db: Session) -> ts_schema.GoalRead:
+    """Return the race the athlete aims at.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The goal, empty at version 0 until first saved.
+    """
+    return ts_crud.get_goal(user_id, db)
+
+
+def set_goal(user_id: uuid.UUID, goal: ts_schema.Goal, db: Session, *, if_match: str) -> ts_schema.GoalRead:
+    """Replace the goal race the client read; every field null removes it.
+
+    Args:
+        user_id: The athlete.
+        goal: The new goal.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved goal.
+
+    Raises:
+        PreconditionFailedError: The goal changed since the client read it.
+    """
+    with core_etag.refuse_stale_write(db, "goal race", lambda: True, "The goal race was not found"):
+        saved = ts_crud.save_goal(user_id, goal, if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("Goal race saved", extra=core_logger.context(user_id=user_id))
     return saved
 
 
@@ -1404,6 +1447,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         ts_crud.get_session_days(user_id, db).version,
         ts_crud.get_strength_settings(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
+        ts_crud.get_goal(user_id, db).version,
     )
     key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:

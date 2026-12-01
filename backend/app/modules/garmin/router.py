@@ -176,8 +176,8 @@ def garminconnect_send_todays_workout(
     """Send the run planned for today to the user's Garmin Connect calendar, so the watch can guide it.
 
     A background job sends it; poll ``GET /jobs/{job_id}`` for the outcome. Answered 204 when the same run is
-    already on the calendar, 400 on a rest or pause day, 409 when Garmin Connect is not linked or a send is
-    pending. A run that changed since it was sent replaces the workout sent earlier for today.
+    already on the calendar, 400 on a rest or pause day and on the day of the goal race, 409 when Garmin Connect is
+    not linked or a send is pending. A run that changed since it was sent replaces the workout sent earlier for today.
     """
     sent = garmin_workout_service.request_send(token_user_id, sync_states, rate_limits, db)
     if sent is None:

@@ -29,10 +29,11 @@ declare module 'vue-router' {
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  // Restore the saved position on back/forward, otherwise scroll to top so a
-  // new view never opens halfway down the page.
-  scrollBehavior(_to, _from, savedPosition) {
-    return savedPosition ?? { top: 0 }
+  // Restore the saved position on back/forward, then the element a link names
+  // by its hash, otherwise scroll to top so a new view never opens halfway down
+  // the page.
+  scrollBehavior(to, _from, savedPosition) {
+    return savedPosition ?? (to.hash ? { el: to.hash } : { top: 0 })
   },
   routes: [
     {

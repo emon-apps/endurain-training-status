@@ -1,0 +1,145 @@
+import type {
+  GoalKind,
+  RaceGoal,
+  RaceGoalFields,
+  RaceKey,
+  SuggestedDay,
+  SuggestionGoal,
+} from '@/features/trainingStatus/types'
+
+import { formatNumber, formatPredicted } from '@/features/trainingStatus/utils/format'
+import { isProblem } from '@/services/problems'
+
+/** Official length of each road race, in metres: the server refuses any other for a road race. */
+export const ROAD_METRES: Record<RaceKey, number> = {
+  '5k': 5000,
+  '10k': 10000,
+  half: 21097.5,
+  marathon: 42195,
+}
+
+export const GOAL_KINDS: GoalKind[] = ['5k', '10k', 'half', 'marathon', 'trail']
+
+/** The race form as typed: a trail's kilometres and climb are text until sent. */
+export interface GoalDraft {
+  day: string
+  kind: GoalKind | ''
+  km: string
+  ascent: string
+}
+
+export type GoalField = 'day' | 'kind' | 'distance' | 'ascent'
+
+export type GoalErrors = Partial<Record<GoalField, true>>
+
+/** Every field null: the server removes the race. */
+export const NO_GOAL: RaceGoalFields = { day: null, kind: null, distance_m: null, ascent_m: null }
+
+/**
+ * The stored race while it is still aimed at: until its day, then through the easy days after it, as long as the
+ * plan (`shown`) has not gone back to the usual cycle. The server keeps a past race; it is then no longer aimed at.
+ */
+export function currentGoal(
+  read: RaceGoal | undefined,
+  today: string,
+  shown: SuggestionGoal | null | undefined,
+): RaceGoal | null {
+  if (!read?.day || !read.kind) return null
+  const after = !shown || shown.phase === 'after'
+  return read.day >= today || !after ? read : null
+}
+
+/** A trail's length keeps its decimal, written the way the interface language writes it. */
+export function trailKm(km: number): string {
+  return formatNumber(km, Number.isInteger(km) ? 0 : 1)
+}
+
+/** The form filled from the race aimed at, or empty. */
+export function goalDraft(goal: RaceGoal | null): GoalDraft {
+  if (!goal?.kind) return { day: '', kind: '', km: '', ascent: '' }
+  const trail = goal.kind === 'trail'
+  return {
+    day: goal.day ?? '',
+    kind: goal.kind,
+    km: trail && goal.distance_m != null ? draftKm(goal.distance_m / 1000) : '',
+    ascent: trail && goal.ascent_m != null ? String(goal.ascent_m) : '',
+  }
+}
+
+/** Kilometres as the form shows them, to the metre, in the interface language: `number` reads them back. */
+function draftKm(km: number): string {
+  const decimals = Math.min(3, String(km).split('.')[1]?.length ?? 0)
+  return formatNumber(km, decimals)
+}
+
+function number(text: string): number | null {
+  // A comma or a point for the decimals, and a grouping space, whatever the language the athlete types in.
+  const value = Number(text.replace(/\s/g, '').replace(',', '.'))
+  return text.trim() && Number.isFinite(value) ? value : null
+}
+
+/**
+ * The body the server takes, or the fields to fix first. A road race goes out at its official distance and
+ * without climb; a trail needs its kilometres and its climb, 0 when flat.
+ */
+export function goalBody(
+  draft: GoalDraft,
+  today: string,
+): { body: RaceGoalFields } | { errors: GoalErrors } {
+  const errors: GoalErrors = {}
+  if (!draft.day || draft.day < today) errors.day = true
+  if (!draft.kind) errors.kind = true
+  let distance: number | null = null
+  let ascent: number | null = null
+  if (draft.kind === 'trail') {
+    const km = number(draft.km)
+    distance = km != null && km > 0 ? km * 1000 : null
+    ascent = number(draft.ascent)
+    if (distance == null) errors.distance = true
+    if (ascent == null || ascent < 0) errors.ascent = true
+  } else if (draft.kind) {
+    distance = ROAD_METRES[draft.kind]
+  }
+  if (Object.keys(errors).length || !draft.kind) return { errors }
+  return { body: { day: draft.day, kind: draft.kind, distance_m: distance, ascent_m: ascent } }
+}
+
+const SERVER_FIELDS: Record<string, GoalField> = {
+  day: 'day',
+  kind: 'kind',
+  distance_m: 'distance',
+  ascent_m: 'ascent',
+}
+
+/**
+ * The fields a 422 names. The rules that join two fields (a trail's climb, a road race's distance, a past day)
+ * are checked on the whole body and name none: those come back empty, and the form says so in one line.
+ */
+export function serverGoalErrors(error: unknown): GoalErrors | null {
+  if (!isProblem(error, 'validation-failed')) return null
+  const named: GoalErrors = {}
+  for (const failure of error.errors) {
+    const [scope, name] = failure.field.split('.')
+    const field = scope === 'body' && name ? SERVER_FIELDS[name] : undefined
+    if (field) named[field] = true
+  }
+  return named
+}
+
+/** The predicted time of the race day and its range; null for a trail, whose time is not predicted. */
+export function goalTimes(
+  goal: SuggestionGoal,
+): { time: string; low: string; high: string } | null {
+  const { kind, expected_seconds: expected, low_seconds: low, high_seconds: high } = goal
+  if (kind === 'trail' || expected == null || low == null || high == null) return null
+  return {
+    time: formatPredicted(expected, kind),
+    low: formatPredicted(low, kind),
+    high: formatPredicted(high, kind),
+  }
+}
+
+/** Whether today's run can be sent to the watch: the server has nothing to send on a rest or race day. */
+export function canSendToWatch(day: SuggestedDay): boolean {
+  return !day.is_done && day.kind !== 'pause' && day.kind !== 'rest' && day.kind !== 'race'
+}

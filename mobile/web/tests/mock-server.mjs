@@ -58,7 +58,11 @@ const fixtureStatus = FIXTURE && existsSync(FIXTURE) ? JSON.parse(readFileSync(F
 // The versioned records the fake API keeps, by the name /__mock/advance takes. The setting starts as the
 // fixture's status reports it; a stored value means a row, so version 1.
 const givenEasyHr = fixtureStatus?.balance?.easy_hr_given ?? null
-const versioned = { settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 } }
+// No race is aimed at until one is written: every field null at version 0, as the server reads a missing row.
+const versioned = {
+  settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 },
+  goal: { day: null, kind: null, distance_m: null, ascent_m: null, version: 0 },
+}
 
 // Every run summary of a status, wherever the status lists it.
 const runSummaries = (status) => [
@@ -230,10 +234,14 @@ const serverSettings = {
   allowed_redirect_uris: [],
 }
 
-// A write to a versioned record names the version it read, as the server requires.
-function versionedWrite(key, headers, body) {
+// A write to a versioned record names the version it read, as the server requires. `validate` stands for the
+// request schema: the server checks the header first, then the body, and the version last.
+function versionedWrite(key, headers, body, validate = () => null) {
   const stored = record(key)
   if (headers['if-match'] === undefined) return problem(428, 'precondition-required', 'If-Match is required')
+  if (headers['if-match'] === '*') return problem(400, 'invalid-input', 'If-Match must name the ETag you read, not the wildcard')
+  const refused = validate(JSON.parse(body || '{}'))
+  if (refused) return refused
   // after the header, as the server's dependency answers first; before the version, which must not tell
   if (!stored) return problem(404, 'not-found', 'Activity analysis not found')
   if (headers['if-match'] !== `"${stored.version}"`) return problem(412, 'precondition-failed', 'stale')
@@ -246,10 +254,66 @@ function versionedWrite(key, headers, body) {
   return { status: 200, value: versioned[key] }
 }
 
+// The rules of the server's `Goal` schema; every field null removes the race.
+const ROAD_METRES = { '5k': 5000, '10k': 10000, half: 21097.5, marathon: 42195 }
+const GOAL_FIELDS = ['day', 'kind', 'distance_m', 'ascent_m']
+function goalRefused(goal) {
+  const invalid = (field, message, type) => ({
+    status: 422,
+    value: {
+      type: 'urn:endurain:error:validation-failed',
+      title: 'Unprocessable Content',
+      status: 422,
+      detail: 'The request could not be validated.',
+      errors: [{ field, message, type }],
+    },
+  })
+  const extra = Object.keys(goal).find((field) => !GOAL_FIELDS.includes(field))
+  if (extra) return invalid(`body.${extra}`, 'Extra inputs are not permitted', 'extra_forbidden')
+  const { day, kind, distance_m: distance, ascent_m: ascent } = goal
+  if (GOAL_FIELDS.every((field) => goal[field] == null)) return null
+  if (kind != null && kind !== 'trail' && !(kind in ROAD_METRES)) return invalid('body.kind', 'Input should be a race kind', 'literal_error')
+  const race = (message) => invalid('body', `Value error, ${message}`, 'value_error')
+  if (day == null || kind == null || distance == null) return race('A goal needs its day, kind and distance, or every field null to remove it')
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  if (day < today) return race('The race day is in the past')
+  if (kind === 'trail') return ascent == null ? race('A trail needs its climb, 0 when flat') : null
+  if (ascent != null) return race('Only a trail has a climb')
+  if (distance !== ROAD_METRES[kind]) return race(`A ${kind} is ${ROAD_METRES[kind]} metres`)
+  return null
+}
+
+// Plausible predicted times of a road race, in seconds, with a range around each.
+const PREDICTED_SECONDS = { '5k': 1260, '10k': 2640, half: 5880, marathon: 12300 }
+
+// The stored race as the suggestion names it, counted from the status's own day. The mock does not plan: a race
+// ahead is served in its specific weeks, which is where the checks set it, and a past one as back to the cycle.
+function suggestionGoal(today) {
+  const { day, kind } = versioned.goal
+  if (!day || !kind) return null
+  const daysLeft = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
+  const phase = daysLeft >= 0 ? 'specific' : 'after'
+  // no time for a trail, nor once the race is past
+  const expected = kind !== 'trail' && phase !== 'after' ? PREDICTED_SECONDS[kind] : null
+  return {
+    kind,
+    day,
+    days_left: daysLeft,
+    phase,
+    expected_seconds: expected,
+    low_seconds: expected === null ? null : expected - 150,
+    high_seconds: expected === null ? null : expected + 180,
+  }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
-    if (status.suggestion) status.suggestion.moves = moves
+    if (status.suggestion) {
+      status.suggestion.moves = moves
+      status.suggestion.goal = suggestionGoal(status.suggestion.day)
+    }
     // each run shows its flags as last written, with their version; a run kept out is listed as such
     for (const summary of runSummaries(status)) Object.assign(summary, record(`activity/${summary.activity_id}`))
     if (status.predictions) {
@@ -381,6 +445,10 @@ function api(method, path, body, headers) {
   if (path.split('?')[0].startsWith('/training_status/fatigue')) return problem(404, 'not-found', 'Not Found')
   if (route === 'GET /training_status/settings') return json(versioned.settings)
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
+  if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {
+    const answer = method === 'GET' ? json(versioned.goal) : versionedWrite('goal', headers, body, goalRefused)
+    return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
+  }
   if (route === 'GET /training_status/activities') return runSearch(new URLSearchParams(path.split('?')[1] ?? ''))
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
   if ((m = route.match(/^PUT \/training_status\/activities\/([0-9a-f-]{36})\/(race|effort)$/))) {
@@ -522,10 +590,11 @@ function handle(req, res) {
       const path = url.pathname.slice('/api/v1'.length) + url.search
       const entry = { method: req.method, path, body: req.method === 'GET' ? '' : body, headers: req.headers, at: Date.now() }
       log.push(entry)
-      const { status, value } = api(req.method, path, body, req.headers)
+      const { status, value, headers } = api(req.method, path, body, req.headers)
       entry.status = status
       res.writeHead(status, {
         'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json',
+        ...headers,
         ...SECURITY_HEADERS,
         ...corsHeaders(req),
       })

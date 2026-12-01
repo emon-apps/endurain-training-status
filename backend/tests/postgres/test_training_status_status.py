@@ -1,14 +1,18 @@
 """The status of a user against real PostgreSQL: what it reads, when the cached one is served, and the activity pages.
 
 ``compute_status`` is replaced by a recorder, so that each read of the status is checked by what it hands over:
-the profile, the analysed activities, the nights, the fatigue ratings, the settings and the plan. Each input of
-the cache key has a case where changing it alone, without dropping the cache, builds the status again.
+the profile, the analysed activities, the nights, the fatigue ratings, the settings, the plan and the goal race.
+Each input of the cache key has a case where changing it alone, without dropping the cache, builds the status
+again. Where the goal must shape the suggestion itself, the real ``compute_status`` runs over a synthetic history
+that stands in for ``load_inputs``.
 """
 
+import dataclasses
 import logging
 import math
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -26,6 +30,7 @@ import modules.activities.activity_streams.constants as stream_constants
 import modules.activities.activity_streams.models as stream_models
 import modules.health.health_sleep.models as sleep_models
 import modules.training_status.crud as ts_crud
+import modules.training_status.integration_service as ts_integration
 import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
@@ -33,6 +38,7 @@ import modules.users.users.models as users_models
 from modules.training_status import analysis, laps, suggest
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
+from tests.training_status import histories
 
 _USER = uuid.UUID(int=41)
 _OTHER = uuid.UUID(int=42)
@@ -77,6 +83,7 @@ class _Recorder:
         paused=frozenset(),
         preferred=None,
         moves=None,
+        goal=None,
         *,
         strength_equipment=(),
         strength_days=None,
@@ -93,6 +100,7 @@ class _Recorder:
                 paused=paused,
                 preferred=preferred,
                 moves=moves,
+                goal=goal,
                 strength_equipment=strength_equipment,
                 strength_days=strength_days,
             )
@@ -104,6 +112,9 @@ class _Recorder:
             "levels": {a.day.toordinal(): math.log(_HOUR_SPEED) for a in activities},
         }
         return {"status": {"code": "maintaining"}, "suggestion": {}}, summaries, context
+
+
+_COMPUTE = ts_service.compute_status
 
 
 @pytest.fixture(autouse=True)
@@ -187,9 +198,13 @@ def _night(days_ago: int) -> tuple[int, int, int]:
     return 26000 + 10 * days_ago, 45 + days_ago % 4, 55 + days_ago % 6
 
 
+def _scene_goal() -> ts_schema.Goal:
+    return ts_schema.Goal(day=_day(-30), kind="10k", distance_m=10000.0, ascent_m=None)
+
+
 @pytest.fixture
 def scene(pg_factory) -> SimpleNamespace:
-    """An athlete with three analysed runs, nights, fatigue ratings, settings, a pause and a plan; and a neighbour."""
+    """An athlete with three analysed runs, nights, ratings, settings, a pause, a plan and a goal; and a neighbour."""
     ensure_user(pg_factory, _USER)
     ensure_user(pg_factory, _OTHER)
     with pg_factory() as db:
@@ -232,6 +247,7 @@ def scene(pg_factory) -> SimpleNamespace:
     with pg_factory() as db:
         pause = ts_crud.create_pause(_USER, _day(2), db)
         ts_crud.save_session_days(_USER, ts_schema.SessionDays(vo2max=2, threshold=None, hills=4), '"0"', db)
+        ts_crud.save_goal(_USER, _scene_goal(), '"0"', db)
         move = ts_crud.replace_move(_USER, suggest.monday(date.today()), "long", date.today(), db)
         db.commit()
     return SimpleNamespace(tempo=tempo, race=race, easy=easy, theirs=theirs, pause=pause, move=move)
@@ -507,6 +523,10 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the strength settings": lambda db, scene: ts_crud.save_strength_settings(
         _USER, ts_schema.StrengthSettings(equipment=["bands"], day_a=None, day_b=None), '"0"', db
     ),
+    # the same day, so that only the version tells the two goals apart
+    "the goal": lambda db, scene: ts_crud.save_goal(
+        _USER, ts_schema.Goal(day=_day(-30), kind="half", distance_m=21097.5, ascent_m=None), '"1"', db
+    ),
 }
 
 
@@ -522,6 +542,104 @@ def test_a_changed_input_builds_the_cached_status_again(pg_factory, scene, chang
     again = _status(pg_factory)
     assert again is not first
     assert _status(pg_factory) is again
+
+
+@pytest.mark.parametrize(
+    ("kind", "metres", "climb", "handed_climb"),
+    [("trail", 42000.0, 2100.0, 2100.0), ("half", 21097.5, None, 0.0)],
+)
+def test_the_status_hands_the_stored_goal_to_the_engine(pg_factory, scene, recorder, kind, metres, climb, handed_climb):
+    _build(pg_factory)
+    with pg_factory() as db:
+        goal = ts_schema.Goal(day=_day(-40), kind=kind, distance_m=metres, ascent_m=climb)
+        ts_service.set_goal(_USER, goal, db, if_match='"1"')
+    _build(pg_factory)
+
+    assert [call.goal for call in recorder.calls] == [
+        suggest.Goal(_day(-30), 10000.0, "10k"),
+        suggest.Goal(_day(-40), metres, kind, handed_climb),
+    ]
+
+
+def test_a_goal_whose_day_has_passed_is_still_handed_to_the_engine(pg_factory, scene, recorder):
+    # six weeks on, the engine still keeps the race's taper weeks out of the usual load
+    with pg_factory() as db:
+        db.execute(update(ts_models.TrainingStatusGoal).values(day=_day(42)))
+        db.commit()
+    _build(pg_factory)
+
+    assert recorder.calls[0].goal == suggest.Goal(_day(42), 10000.0, "10k")
+
+
+@contextmanager
+def _real_engine(pg_factory, history: list[Any]) -> Iterator[None]:
+    """The real engine over a synthetic history moved to end yesterday, for an athlete with nothing else set."""
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        db.get_one(users_models.Users, _USER).max_heart_rate = 190
+        db.commit()
+    today = date.today()
+    shift = today - histories.END
+    runs = [dataclasses.replace(a, day=a.day + shift) for a in history]
+    runs = [a for a in runs if a.day < today]
+    inputs = (runs, histories.health(today), {a.activity_id: 1 for a in runs})
+    with (
+        patch.object(ts_service, "compute_status", _COMPUTE),
+        patch.object(ts_service, "load_inputs", lambda user_id, db: inputs),
+    ):
+        yield
+
+
+@pytest.fixture
+def engine(pg_factory):
+    """Steady running with a 10 km race."""
+    with _real_engine(pg_factory, histories.constant(race_days_ago=100)):
+        yield
+
+
+def _today(suggestion: dict[str, Any]) -> dict[str, Any]:
+    return next(d for d in suggestion["days"] if str(d["day"]) == date.today().isoformat())
+
+
+def test_a_saved_goal_shapes_the_suggestion_the_same_day(pg_factory, engine):
+    before = _status(pg_factory)["suggestion"]
+    assert before["days"] and "goal" not in before
+
+    marathon = ts_schema.Goal(day=_day(-45), kind="marathon", distance_m=42195.0, ascent_m=None)
+    with pg_factory() as db:
+        ts_service.set_goal(_USER, marathon, db, if_match='"0"')
+    after = _status(pg_factory)["suggestion"]
+
+    assert (after["goal"]["kind"], after["goal"]["day"], after["goal"]["phase"]) == (
+        "marathon",
+        _day(-45).isoformat(),
+        "specific",
+    )
+    low, expected, high = (after["goal"][f"{bound}_seconds"] for bound in ("low", "expected", "high"))
+    assert None not in (low, expected, high)
+    assert low <= expected <= high
+
+
+def test_a_newcomer_with_a_trail_goal_still_gets_a_status(pg_factory):
+    with _real_engine(pg_factory, histories.newcomer()):
+        trail = ts_schema.Goal(day=_day(-50), kind="trail", distance_m=30000.0, ascent_m=1500.0)
+        with pg_factory() as db:
+            ts_service.set_goal(_USER, trail, db, if_match='"0"')
+        goal = _status(pg_factory)["suggestion"]["goal"]
+
+    assert (goal["kind"], goal["day"], goal["expected_seconds"]) == ("trail", _day(-50).isoformat(), None)
+
+
+def test_nothing_is_sent_to_the_watch_on_race_day(pg_factory, engine):
+    assert _today(_status(pg_factory)["suggestion"])["kind"] != "race"
+    with pg_factory() as db:
+        ts_service.set_goal(
+            _USER, ts_schema.Goal(day=date.today(), kind="10k", distance_m=10000.0, ascent_m=None), db, if_match='"0"'
+        )
+
+    assert _today(_status(pg_factory)["suggestion"])["kind"] == "race"
+    with pg_factory() as db:
+        assert ts_integration.todays_run(_USER, db) is None
 
 
 # Each changes a value the athlete set, leaving every count the key reads as it was.

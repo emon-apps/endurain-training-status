@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { Check } from '@lucide/vue'
+import { Check, Flag } from '@lucide/vue'
 
 import type { Pause, Suggestion } from '@/features/trainingStatus/types'
 
@@ -45,7 +45,9 @@ function confirmPause() {
 }
 
 const today = computed(() => props.suggestion.days[0])
-const block = computed(() => text.block(props.suggestion.week))
+const block = computed(() => text.block(props.suggestion.week, props.suggestion.goal))
+const goalLine = computed(() => text.goalLine(props.suggestion.goal))
+const predicted = computed(() => text.predicted(props.suggestion.goal))
 
 const done = computed(() => text.done(props.suggestion))
 
@@ -53,12 +55,14 @@ const DOT: Record<DayTone, string> = {
   easy: 'bg-brand border-brand',
   quality: 'bg-effort border-effort',
   long: 'bg-info border-info',
+  race: 'bg-goal border-goal',
   none: 'bg-muted border-muted',
 }
 const RING: Record<DayTone, string> = {
   easy: 'border-brand',
   quality: 'border-effort',
   long: 'border-info',
+  race: 'border-goal',
   none: 'border-border',
 }
 
@@ -97,6 +101,18 @@ const weekKm = computed(() => {
       </span>
       <Badge v-if="block" variant="secondary">{{ block }}</Badge>
     </div>
+
+    <RouterLink
+      v-if="goalLine"
+      :to="{ name: 'training-status-week', hash: '#race' }"
+      class="flex flex-col gap-0.5 hover:underline"
+    >
+      <span class="flex items-center gap-2 text-body text-foreground">
+        <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
+        {{ goalLine }}
+      </span>
+      <span v-if="predicted" class="text-body tabular-nums">{{ predicted }}</span>
+    </RouterLink>
 
     <div v-if="done" class="flex flex-col gap-1">
       <span class="flex items-start gap-2 text-card-heading">
@@ -158,11 +174,19 @@ const weekKm = computed(() => {
           </span>
         </li>
       </ol>
-      <Button as-child variant="outline">
-        <RouterLink :to="{ name: 'training-status-week' }">
-          {{ t('trainingStatus.today.openWeek') }}
-        </RouterLink>
-      </Button>
+      <div class="flex flex-wrap gap-2">
+        <Button as-child variant="outline" class="flex-1">
+          <RouterLink :to="{ name: 'training-status-week' }">
+            {{ t('trainingStatus.today.openWeek') }}
+          </RouterLink>
+        </Button>
+        <Button v-if="!goalLine" as-child variant="ghost">
+          <RouterLink :to="{ name: 'training-status-week', hash: '#race' }">
+            <Flag class="size-4" aria-hidden="true" />
+            {{ t('trainingStatus.raceGoal.set') }}
+          </RouterLink>
+        </Button>
+      </div>
     </div>
 
     <div v-if="pause" class="flex flex-wrap items-center gap-2">

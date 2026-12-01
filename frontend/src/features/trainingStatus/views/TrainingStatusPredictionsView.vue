@@ -16,6 +16,7 @@ import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import {
   useEffortFlagMutation,
   useRaceFlagMutation,
@@ -36,6 +37,7 @@ import {
 import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
+const text = useSuggestionText()
 const raceFlag = useRaceFlagMutation()
 const effortFlag = useEffortFlagMutation()
 // the two flags of a run share its version: neither goes out while the other is being saved and read again
@@ -164,6 +166,17 @@ function averagePace(activity: ActivitySummary): string {
   >
     <template #default="{ data }">
       <VerdictCard v-bind="verdict(data)" />
+
+      <Card v-if="text.goalLine(data.suggestion?.goal)" class="flex flex-col gap-1">
+        <span class="flex items-center gap-2 text-item-title">
+          <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
+          {{ text.goalLine(data.suggestion?.goal) }}
+        </span>
+        <template v-if="text.predicted(data.suggestion?.goal)">
+          <span class="text-body tabular-nums">{{ text.predicted(data.suggestion?.goal) }}</span>
+          <span class="text-hint">{{ t('trainingStatus.raceGoal.predictedNote') }}</span>
+        </template>
+      </Card>
 
       <div class="grid grid-cols-2 gap-3">
         <Card v-for="race in RACES" :key="race" class="flex min-w-0 flex-col gap-1">

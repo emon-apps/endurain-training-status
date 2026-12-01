@@ -212,6 +212,35 @@ class TrainingStatusStrengthSettings(Base):
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
+class TrainingStatusGoal(Base):
+    """The race the athlete aims at; every race field null once the goal is removed."""
+
+    __tablename__ = "training_status_goals"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the goal belongs",
+    )
+    day: Mapped[date_type | None] = mapped_column(nullable=True, comment="Day of the race")
+    kind: Mapped[str | None] = mapped_column(String(10), nullable=True, comment="5k, 10k, half, marathon or trail")
+    distance_m: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Distance in meters")
+    ascent_m: Mapped[float | None] = mapped_column(
+        Float, nullable=True, comment="Positive climb of a trail in meters, null for a road race"
+    )
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
 class TrainingStatusMove(Base):
     """A session the athlete moved to another day of one week."""
 

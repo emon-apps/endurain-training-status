@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { apiFetch } from '@/services/http'
+import { flushPromises, mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { ref } from 'vue'
+
+import type { RaceGoal, SuggestionGoal } from '@/features/trainingStatus/types'
+
+import i18n from '@/i18n'
+import { HttpError, apiFetch } from '@/services/http'
+import { queryKeys } from '@/services/queryKeys'
+import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
+import { currentGoal, goalBody } from '@/features/trainingStatus/utils/goal'
 import {
   cancelMove,
   fetchFatigueRating,
@@ -9,14 +19,22 @@ import {
   moveSession,
   saveEffortFlag,
   saveFatigueRating,
+  saveGoal,
   saveRaceFlag,
   saveSessionDays,
   saveSettings,
 } from '@/features/trainingStatus/services/trainingStatus'
 
-vi.mock('@/services/http', () => ({
+// Only the network seam is replaced; the real `HttpError` stays so `instanceof` checks hold.
+vi.mock('@/services/http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/http')>()),
   apiFetch: vi.fn<typeof apiFetch>(),
 }))
+vi.mock('pinia', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('pinia')>()),
+  storeToRefs: () => ({ isAuthenticated: ref(true) }),
+}))
+vi.mock('@/features/auth/stores/auth', () => ({ useAuthStore: () => ({}) }))
 
 describe('the week plan the athlete arranges', () => {
   beforeEach(() => {
@@ -110,5 +128,229 @@ describe('the week plan the athlete arranges', () => {
     const status = await fetchTrainingStatus()
 
     expect(status.suggestion?.moves).toEqual([])
+  })
+})
+
+const TODAY = '2026-11-30'
+const READ: RaceGoal = {
+  day: '2026-12-20',
+  kind: 'half',
+  distance_m: 21097.5,
+  ascent_m: null,
+  version: 3,
+}
+
+/** The race card on a plan read on `today`, with the race `READ` stored, already loaded. */
+async function raceCard(
+  queryClient = new QueryClient(),
+  today = TODAY,
+  shown: SuggestionGoal | null = null,
+) {
+  const wrapper = mount(RaceGoalCard, {
+    props: { today, shown },
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient }]] },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+/** Opens the stored race for a change, moves it to `day` and sends it. */
+async function moveRace(wrapper: Awaited<ReturnType<typeof raceCard>>, day: string) {
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === i18n.global.t('trainingStatus.raceGoal.change'))!
+    .trigger('click')
+  await wrapper.find('#training-status-race-day').setValue(day)
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  await flushPromises()
+}
+
+const goalReads = () =>
+  vi
+    .mocked(apiFetch)
+    .mock.calls.filter(([path, init]) => path === '/training_status/goal' && !init?.method)
+
+describe('the race the athlete aims at', () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  it('sends a road race at its official distance with no climb, and a trail as typed', () => {
+    expect(goalBody({ day: '2026-12-20', kind: 'half', km: '30', ascent: '400' }, TODAY)).toEqual({
+      body: { day: '2026-12-20', kind: 'half', distance_m: 21097.5, ascent_m: null },
+    })
+    expect(goalBody({ day: '2026-12-20', kind: 'marathon', km: '', ascent: '' }, TODAY)).toEqual({
+      body: { day: '2026-12-20', kind: 'marathon', distance_m: 42195, ascent_m: null },
+    })
+    expect(goalBody({ day: TODAY, kind: 'trail', km: '42,5', ascent: '0' }, TODAY)).toEqual({
+      body: { day: TODAY, kind: 'trail', distance_m: 42500, ascent_m: 0 },
+    })
+  })
+
+  it('names the fields to fix before sending: a past day, a trail without its length or climb', () => {
+    expect(goalBody({ day: '2026-11-29', kind: '5k', km: '', ascent: '' }, TODAY)).toEqual({
+      errors: { day: true },
+    })
+    expect(goalBody({ day: '2026-12-20', kind: 'trail', km: '', ascent: '' }, TODAY)).toEqual({
+      errors: { distance: true, ascent: true },
+    })
+    expect(goalBody({ day: '', kind: '', km: '', ascent: '' }, TODAY)).toEqual({
+      errors: { day: true, kind: true },
+    })
+  })
+
+  it('saves the race against the version it read, which stays out of the body', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(undefined)
+    await saveGoal({ day: null, kind: null, distance_m: null, ascent_m: null }, 5)
+
+    expect(apiFetch).toHaveBeenCalledWith('/training_status/goal', {
+      method: 'PUT',
+      headers: { 'If-Match': '"5"' },
+      body: JSON.stringify({ day: null, kind: null, distance_m: null, ascent_m: null }),
+    })
+  })
+
+  it('sends the change with the ETag of the race it read', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? { ...READ, day: '2026-12-27', version: 4 } : READ),
+    )
+    const wrapper = await raceCard()
+
+    await moveRace(wrapper, '2026-12-27')
+
+    expect(apiFetch).toHaveBeenCalledWith('/training_status/goal', {
+      method: 'PUT',
+      headers: { 'If-Match': '"3"' },
+      body: JSON.stringify({
+        day: '2026-12-27',
+        kind: 'half',
+        distance_m: 21097.5,
+        ascent_m: null,
+      }),
+    })
+  })
+
+  it('reads the race again on a 412 and says it changed elsewhere', async () => {
+    const elsewhere = { ...READ, day: '2027-01-10', version: 4 }
+    vi.mocked(apiFetch).mockImplementation((_path, init) => {
+      if (init?.method) return Promise.reject(new HttpError(412, 'Precondition Failed'))
+      return Promise.resolve(goalReads().length > 1 ? elsewhere : READ)
+    })
+    const wrapper = await raceCard()
+
+    await moveRace(wrapper, '2026-12-27')
+
+    expect(goalReads()).toHaveLength(2)
+    expect(wrapper.text()).toContain(i18n.global.t('trainingStatus.raceGoal.stale'))
+    expect(wrapper.text()).toContain('Jan 10, 2027')
+  })
+
+  it('reads every query of the module again once the race is saved', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? { ...READ, day: '2026-12-27', version: 4 } : READ),
+    )
+    const queryClient = new QueryClient()
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
+    const wrapper = await raceCard(queryClient)
+
+    await moveRace(wrapper, '2026-12-27')
+
+    expect(invalidateQueries).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: queryKeys.trainingStatus.all() }),
+    )
+  })
+
+  it('names a refusal that points at no field in one line', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) => {
+      if (!init?.method) return Promise.resolve(READ)
+      return Promise.reject(
+        new HttpError(
+          422,
+          'Unprocessable Content',
+          null,
+          'urn:endurain:error:validation-failed',
+          null,
+          [
+            {
+              field: 'body',
+              message: 'Value error, The race day is in the past',
+              type: 'value_error',
+            },
+          ],
+        ),
+      )
+    })
+    const wrapper = await raceCard()
+
+    await moveRace(wrapper, '2026-12-27')
+
+    expect(wrapper.text()).toContain(i18n.global.t('trainingStatus.raceGoal.errors.invalid'))
+  })
+})
+
+/** `READ` as the plan shows it on `day`. */
+function shownOn(day: string, phase: SuggestionGoal['phase']): SuggestionGoal {
+  return {
+    kind: 'half',
+    day: READ.day!,
+    days_left: Math.round((Date.parse(READ.day!) - Date.parse(day)) / 86_400_000),
+    phase,
+    expected_seconds: null,
+    low_seconds: null,
+    high_seconds: null,
+  }
+}
+
+describe('a race as long as the plan aims at it', () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  it('is still aimed at on its own day, even before the plan has read it', () => {
+    expect(currentGoal(READ, READ.day!, null)).toBe(READ)
+    expect(currentGoal(READ, READ.day!, shownOn(READ.day!, 'race'))).toBe(READ)
+  })
+
+  it('stays aimed at through the easy days after it, and is behind once the cycle is back', () => {
+    expect(currentGoal(READ, '2026-12-22', shownOn('2026-12-22', 'recovery'))).toBe(READ)
+    expect(currentGoal(READ, '2027-01-05', shownOn('2027-01-05', 'after'))).toBeNull()
+    expect(currentGoal(READ, '2027-03-01', null)).toBeNull()
+  })
+
+  it('does not say the cycle is back while the plan is in the easy days after the race', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(READ)
+    const recovering = await raceCard(
+      new QueryClient(),
+      '2026-12-22',
+      shownOn('2026-12-22', 'recovery'),
+    )
+    expect(recovering.text()).not.toContain('back to your usual cycle')
+    expect(recovering.text()).toContain(i18n.global.t('trainingStatus.raceGoal.change'))
+
+    const back = await raceCard(new QueryClient(), '2027-01-05', shownOn('2027-01-05', 'after'))
+    expect(back.text()).toContain('back to your usual cycle')
+  })
+
+  it('marks the status stale once the race is saved, and does not read the race again', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? { ...READ, day: '2026-12-27', version: 4 } : READ),
+    )
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(queryKeys.trainingStatus.status(), {})
+    const wrapper = await raceCard(queryClient)
+
+    await moveRace(wrapper, '2026-12-27')
+
+    expect(queryClient.getQueryState(queryKeys.trainingStatus.status())?.isInvalidated).toBe(true)
+    expect(goalReads()).toHaveLength(1)
+  })
+
+  it('says so when the race cannot be read', async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new HttpError(500, 'Internal Server Error'))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = await raceCard(queryClient)
+
+    expect(wrapper.text()).toContain(i18n.global.t('trainingStatus.raceGoal.errors.read'))
   })
 })

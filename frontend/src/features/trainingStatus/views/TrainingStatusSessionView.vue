@@ -12,6 +12,7 @@ import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
+import { canSendToWatch } from '@/features/trainingStatus/utils/goal'
 import {
   formatDay,
   formatMinutes,
@@ -33,7 +34,7 @@ function ticks(s: SuggestedSession): string[] {
 function steps(s: SuggestedSession) {
   const work = text.pace(s) ?? t('trainingStatus.session.uphill')
   const between =
-    s.type === 'hills'
+    s.type === 'hills' || s.type === 'uphill_long'
       ? t('trainingStatus.today.recoveryDown')
       : t('trainingStatus.today.recovery', { duration: formatSeconds(s.recovery_seconds ?? 0) })
   const repsSeconds = s.reps * s.rep_seconds + (s.reps - 1) * (s.recovery_seconds ?? 0)
@@ -102,7 +103,7 @@ function distance(day: SuggestedDay): string {
         </p>
 
         <div
-          v-if="data.suggestion.days[0].kind !== 'pause' && data.suggestion.days[0].kind !== 'rest'"
+          v-if="!['pause', 'rest', 'race'].includes(data.suggestion.days[0].kind)"
           class="grid grid-cols-3 gap-3"
         >
           <StatTile
@@ -120,12 +121,7 @@ function distance(day: SuggestedDay): string {
         </div>
 
         <SendToWatch
-          v-if="
-            currentUser?.isGarminConnectLinked &&
-            !data.suggestion.days[0].is_done &&
-            data.suggestion.days[0].kind !== 'pause' &&
-            data.suggestion.days[0].kind !== 'rest'
-          "
+          v-if="currentUser?.isGarminConnectLinked && canSendToWatch(data.suggestion.days[0])"
         />
 
         <template v-if="data.suggestion.days[0].session">

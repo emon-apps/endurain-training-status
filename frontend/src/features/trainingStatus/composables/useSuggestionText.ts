@@ -1,19 +1,24 @@
 import { useI18n } from 'vue-i18n'
 
 import type {
+  GoalKind,
+  GoalPhase,
   Suggestion,
   SuggestedDay,
   SuggestedSession,
   SuggestionReason,
+  SuggestionGoal,
   SuggestionSignal,
   SuggestionWeek,
 } from '@/features/trainingStatus/types'
 
+import { goalTimes, trailKm } from '@/features/trainingStatus/utils/goal'
 import {
   formatDay,
   formatMinutes,
   formatNumber,
   formatPaceKm,
+  formatPercent,
   formatSeconds,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
@@ -48,7 +53,9 @@ export function useSuggestionText() {
     if (s.type === 'threshold' && s.pace_slow) {
       return t('trainingStatus.session.at', { pace: formatPaceKm(s.pace_slow) })
     }
-    if (s.type === 'vo2max' && s.pace_slow && s.pace_fast) {
+    if ((s.type === 'vo2max' || s.type.startsWith('pace_')) && s.pace_slow && s.pace_fast) {
+      if (s.pace_slow === s.pace_fast)
+        return t('trainingStatus.session.at', { pace: formatPaceKm(s.pace_slow) })
       return t('trainingStatus.session.between', {
         slow: formatPaceKm(s.pace_slow),
         fast: formatPaceKm(s.pace_fast),
@@ -67,6 +74,8 @@ export function useSuggestionText() {
   /** Duration and estimated distance of a day. */
   function figures(day: SuggestedDay): string {
     if (day.kind === 'rest' || day.kind === 'pause') return ''
+    // A race day's minutes are what the plan counts, not a time to show: a trail's is not predicted.
+    if (day.kind === 'race') return raceFigures(day)
     const minutes = formatMinutes(day.minutes)
     if (day.kind === 'long' && day.distance_km) return `${km(day.distance_km)} · ≈\u00a0${minutes}`
     return day.km ? `${minutes} · ≈\u00a0${km(day.km)}` : minutes
@@ -81,10 +90,61 @@ export function useSuggestionText() {
       block: r.block ? t(`trainingStatus.today.week.blocks.${r.block}`) : '',
       recent: r.recent_km ? km(r.recent_km) : '',
       cap: r.cap_km ? km(r.cap_km) : '',
+      race: r.kind ? race(r.kind) : '',
+      phase: r.phase ? t(`trainingStatus.raceGoal.phases.${r.phase}`) : '',
     })
   }
 
-  function block(w: SuggestionWeek): string | null {
+  function race(kind: GoalKind): string {
+    return t(`trainingStatus.raceGoal.kinds.${kind}`)
+  }
+
+  /** A road race by its kind; a trail by its length too, which no kind names. */
+  function raceFigures(day: SuggestedDay): string {
+    const kind = day.reasons.find((r) => r.code === 'race')?.kind
+    if (kind !== 'trail') return kind ? race(kind) : ''
+    const length = day.distance_km ? withUnit(trailKm(day.distance_km), 'km') : ''
+    return [race(kind), length].filter(Boolean).join(' · ')
+  }
+
+  /** The phase in words; the race week says so on the day itself. */
+  function phase(goal: SuggestionGoal): string {
+    const key: GoalPhase | 'raceDay' = goal.days_left === 0 ? 'raceDay' : goal.phase
+    return t(`trainingStatus.raceGoal.phases.${key}`)
+  }
+
+  /** The race by its kind and day, the days left and the phase; null once the cycle is back. */
+  function goalLine(goal: SuggestionGoal | null | undefined): string | null {
+    if (!goal || goal.phase === 'after') return null
+    const parts = [
+      t('trainingStatus.raceGoal.line', {
+        race: race(goal.kind),
+        day: formatDay(goal.day, locale.value),
+      }),
+    ]
+    if (goal.days_left > 0)
+      parts.push(
+        t(
+          'trainingStatus.raceGoal.countdown',
+          { days: formatNumber(goal.days_left) },
+          goal.days_left,
+        ),
+      )
+    parts.push(phase(goal))
+    return parts.join(' · ')
+  }
+
+  /** The time predicted for the race day, always with its range; null for a trail and once it is past. */
+  function predicted(goal: SuggestionGoal | null | undefined): string | null {
+    const times = goal ? goalTimes(goal) : null
+    return times ? t('trainingStatus.raceGoal.predicted', times) : null
+  }
+
+  // The race's own sessions run in these phases, instead of the cycle's blocks.
+  const RACE_WEEKS: GoalPhase[] = ['specific', 'taper', 'race', 'recovery']
+
+  function block(w: SuggestionWeek, goal?: SuggestionGoal | null): string | null {
+    if (goal && RACE_WEEKS.includes(goal.phase)) return capital(phase(goal))
     if (!w.block || !w.block_week) return null
     return t('trainingStatus.today.week.block', {
       block: t(`trainingStatus.today.week.blocks.${w.block}`),
@@ -99,6 +159,7 @@ export function useSuggestionText() {
       signals: signals(why.signals),
       usual: formatNumber(why.usual ?? 0),
       best: formatNumber(why.best_recent ?? 0),
+      share: formatPercent(why.share ?? 0),
     })
   }
 
@@ -112,5 +173,23 @@ export function useSuggestionText() {
     })
   }
 
-  return { km, duration, sessionTitle, pace, title, figures, reason, block, targetWhy, done }
+  function capital(text: string): string {
+    return text.charAt(0).toLocaleUpperCase(locale.value) + text.slice(1)
+  }
+
+  return {
+    km,
+    duration,
+    sessionTitle,
+    pace,
+    title,
+    figures,
+    reason,
+    race,
+    goalLine,
+    predicted,
+    block,
+    targetWhy,
+    done,
+  }
 }
