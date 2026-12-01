@@ -1,7 +1,6 @@
 """The fatigue rating of a day is versioned against real PostgreSQL."""
 
 import threading
-import time
 import uuid
 from collections.abc import Generator
 from datetime import date, timedelta
@@ -20,7 +19,7 @@ import modules.training_status.models as ts_models
 import modules.training_status.router as ts_router
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
-from tests._helpers.db import ensure_user
+from tests._helpers.db import ensure_user, wait_until_blocked_by
 
 _USER = uuid.UUID(int=15)
 _OTHER = uuid.UUID(int=16)
@@ -190,19 +189,6 @@ def test_the_rating_of_someone_else_is_neither_read_nor_touched(pg_factory):
         assert [(r.date, r.rating) for r in ts_crud.get_fatigue_ratings(_OTHER, db)] == [(_DAY, 5)]
 
 
-def _wait_until_blocked_by(factory, pid: int) -> None:
-    blocked = text("SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))")
-    deadline = time.monotonic() + 10
-    # One session per look: pg_stat_activity is a snapshot held until the end of the transaction.
-    while True:
-        with factory() as db:
-            if db.execute(blocked, {"pid": pid}).scalar_one():
-                return
-        if time.monotonic() > deadline:
-            raise AssertionError("the second save never waited on the first one's row")
-        time.sleep(0.05)
-
-
 def test_the_second_of_two_concurrent_first_ratings_of_a_day_is_refused(pg_factory):
     """Both read no row at version 0; the unique day index refuses the second insert, which answers 412."""
     ensure_user(pg_factory, _USER)
@@ -219,7 +205,7 @@ def test_the_second_of_two_concurrent_first_ratings_of_a_day_is_refused(pg_facto
         pid = first.execute(text("SELECT pg_backend_pid()")).scalar_one()
         thread = threading.Thread(target=second)
         thread.start()
-        _wait_until_blocked_by(pg_factory, pid)
+        wait_until_blocked_by(pg_factory, pid)
         first.commit()
     thread.join(timeout=20)
 

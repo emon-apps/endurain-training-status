@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from . import predict
+from . import predict, strength
 from .status import Activity, StatusComputation, day_order
 
 # Coaching conventions unless a line names its source; the cut-offs were set on a replay of one athlete's
@@ -234,7 +234,7 @@ class View:
     pace_vo2max: tuple[float, float] | None = None  # slow and fast ends, s/km
     paused: frozenset[date] = frozenset()
     preferred: dict[str, int] = field(default_factory=dict)  # session type: weekday the athlete prefers
-    moves: dict[str, date] = field(default_factory=dict)  # main, upkeep or long: day it was moved to this week
+    moves: dict[str, date] = field(default_factory=dict)  # session role: day it was moved to this week
     goal: Goal | None = None
     races: dict[str, dict[str, float]] = field(default_factory=dict)  # predicted seconds, low and high, by name
     gamma: float = predict.GAMMA_PRIOR[0]
@@ -472,6 +472,9 @@ def gather(
     first: dict[date, datetime | None] = {}
     for a in sorted(activities, key=day_order):
         if a.day >= before or (before - a.day).days > days:
+            continue
+        # Strength is not running load: it would raise the week aimed at and mark a hard day no run made.
+        if a.sport == "strength":
             continue
         part = parts[a.activity_id]
         d = out.setdefault(a.day, Day(a.day))
@@ -1354,12 +1357,17 @@ def build(
     moves: dict[str, date] | None = None,
     goal: Goal | None = None,
     races: dict[str, dict[str, float]] | None = None,
+    *,
+    strength_equipment: Collection[str] = (),
+    strength_days: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
     It is drawn from what was recorded before that day, so that it does not change once the athlete has
     run; what was run today is given beside it. comp: the status computation, read for the recovery
     markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads.
+    strength_equipment and strength_days: what the athlete has for strength work, and the weekday picked
+    for session a or b. The strength sessions are given beside the days, which hold runs only.
     """
 
     def signals(day: date) -> list[str]:
@@ -1389,6 +1397,21 @@ def build(
         gamma,
     )
     suggestions, week = plan(view)
+    start = monday(today)
+    lifting = strength.week(
+        activities,
+        today,
+        block(start)[0],
+        (start - CYCLE_START).days // 7,
+        week.get("mode", "normal"),
+        today in view.paused,
+        bool(view.signals or view.held),
+        {d: s.kind for d, s in suggestions.items()},
+        strength_equipment,
+        strength_days or {},
+        view.moves,
+        HISTORY_DAYS,
+    )
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     week["start"] = week["start"].isoformat()
     week["done_days"] = done_days(view)
@@ -1398,6 +1421,7 @@ def build(
         "held": held,
         "week": week,
         "days": [describe(s, ran, goal) for s in suggestions.values()],
+        "strength": lifting,
         "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
         if ran
         else None,

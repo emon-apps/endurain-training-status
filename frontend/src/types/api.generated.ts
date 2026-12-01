@@ -4211,8 +4211,9 @@ export interface paths {
          * Create Move
          * @description Move a session of this week to a day from today to Sunday, in place of an earlier move of it.
          *
-         *     The other days are planned around it. A day that must stay easy (signs of fatigue, recovery) keeps the
-         *     session off; the day then says so.
+         *     A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
+         *     (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
+         *     `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move.
          */
         post: operations["create_move"];
         delete?: never;
@@ -4325,6 +4326,32 @@ export interface paths {
          * @description Save what the athlete tells the module about themselves: the heart rate up to which talking stays easy.
          */
         put: operations["set_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/training_status/strength-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Strength Settings
+         * @description The equipment the athlete has for strength work and the weekday picked for each session, with its ETag.
+         *
+         *     Version 0 until first saved.
+         */
+        get: operations["read_strength_settings"];
+        /**
+         * Set Strength Settings
+         * @description Replace the strength settings. The sessions use the equipment and go on the picked days when they can.
+         */
+        put: operations["set_strength_settings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12047,14 +12074,14 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "main" | "upkeep" | "long";
+            role: "main" | "upkeep" | "long" | "strength_a" | "strength_b";
         };
         /**
          * MoveCreate
-         * @description A session of this week to run on another day.
+         * @description A session of this week to do on another day.
          *
          *     Attributes:
-         *         role: The block's session, the upkeep session or the long run.
+         *         role: The block's session, the upkeep session, the long run, or strength session A or B.
          *         day: A day from today to Sunday of this week.
          */
         MoveCreate: {
@@ -12066,10 +12093,10 @@ export interface components {
             day: string;
             /**
              * Role
-             * @description The block's session, the upkeep session or the long run
+             * @description The block's session, the upkeep session, the long run, or strength session A or B
              * @enum {string}
              */
-            role: "main" | "upkeep" | "long";
+            role: "main" | "upkeep" | "long" | "strength_a" | "strength_b";
         };
         /**
          * NewDeviceSignInNotificationOptions
@@ -14519,6 +14546,233 @@ export interface components {
             user_id: string;
         };
         /**
+         * StrengthBlock
+         * @description A part of a strength session, in the order it is done.
+         *
+         *     Attributes:
+         *         kind: The part of the session.
+         *         exercises: Its exercises, in order.
+         */
+        StrengthBlock: {
+            /** Exercises */
+            exercises: components["schemas"]["StrengthExercise"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "warmup" | "plyometric" | "strength" | "calf" | "ankle" | "core";
+        };
+        /**
+         * StrengthExercise
+         * @description One exercise of a strength session, as a step of a watch workout reads it.
+         *
+         *     Attributes:
+         *         code: The exercise, one of the Garmin Connect catalogue.
+         *         load: What carries the load.
+         *         sets: Number of sets.
+         *         reps: Repetitions of a set; null for an exercise held for a time.
+         *         seconds: Duration of a set; null for an exercise counted in repetitions.
+         *         is_per_side: The set is done on each side, or each leg, in turn.
+         *         reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
+         *         hold_seconds: Seconds held at the top of each repetition; null when not held.
+         *         rest_seconds: Rest after each set.
+         */
+        StrengthExercise: {
+            /**
+             * Code
+             * @description The exercise, one of the Garmin Connect catalogue
+             * @enum {string}
+             */
+            code: "leg_swings" | "air_squat" | "hip_raise" | "lateral_band_walk" | "jump_rope" | "jump_squat" | "lateral_leap_and_hop" | "jump_lunge" | "bulgarian_split_squat" | "split_squat" | "step_up" | "reverse_lunge" | "walking_lunge" | "deadlift" | "single_leg_deadlift" | "single_leg_hip_raise" | "single_leg_calf_raise" | "runners_lunge_to_balance" | "t_rotation_balance" | "side_plank" | "side_plank_feet_on_bench" | "dead_bug" | "hanging_knee_raise" | "swiss_ball_rollout" | "quadruped_leg_lift";
+            /**
+             * Hold Seconds
+             * @description Seconds held at the top of each repetition; null when not held
+             */
+            hold_seconds: number | null;
+            /**
+             * Is Per Side
+             * @description The set is done on each side, or each leg, in turn
+             */
+            is_per_side: boolean;
+            /**
+             * Load
+             * @description What carries the load
+             * @enum {string}
+             */
+            load: "bodyweight" | "bands" | "dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell";
+            /**
+             * Reps
+             * @description Repetitions of a set; null for an exercise held for a time
+             */
+            reps: number | null;
+            /**
+             * Reserve
+             * @description Repetitions left before failure at the end of a set of the strength block; null elsewhere
+             */
+            reserve: number | null;
+            /**
+             * Rest Seconds
+             * @description Rest after each set, in seconds
+             */
+            rest_seconds: number;
+            /**
+             * Seconds
+             * @description Duration of a set, in seconds; null for an exercise counted in repetitions
+             */
+            seconds: number | null;
+            /**
+             * Sets
+             * @description Number of sets
+             */
+            sets: number;
+        };
+        /**
+         * StrengthReason
+         * @description Why a strength session is given on its day or holds what it holds.
+         *
+         *     Attributes:
+         *         code: The reason.
+         *         left: Sessions of the lead-in or of the return still to come, this one included; null for other reasons.
+         */
+        StrengthReason: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "moved" | "preferred" | "after_quality" | "eve_of_quality" | "lead_in" | "return" | "light_week" | "no_heavy_load";
+            /**
+             * Left
+             * @description Sessions of the lead-in or of the return still to come, this one included; null for other reasons
+             */
+            left: number | null;
+        };
+        /**
+         * StrengthSession
+         * @description One of the two strength sessions of the week.
+         *
+         *     Attributes:
+         *         slot: Session a (knee dominant) or b (hip dominant).
+         *         day: The day it was done, or the day it is given.
+         *         is_done: It was recorded this week; its day is then the day it was done.
+         *         minutes: Expected duration, in minutes.
+         *         stage: The lead-in or the heavy stage.
+         *         is_heavy: The main exercise has a heavy load.
+         *         is_light: The week is a lighter one, with fewer sets and jumps.
+         *         blocks: Its parts, in the order they are done.
+         *         reasons: Why it is given on its day and holds what it holds.
+         */
+        StrengthSession: {
+            /** Blocks */
+            blocks: components["schemas"]["StrengthBlock"][];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Is Done
+             * @description It was recorded this week; its day is then the day it was done
+             */
+            is_done: boolean;
+            /**
+             * Is Heavy
+             * @description The main exercise has a heavy load
+             */
+            is_heavy: boolean;
+            /**
+             * Is Light
+             * @description The week is a lighter one, with fewer sets and jumps
+             */
+            is_light: boolean;
+            /**
+             * Minutes
+             * @description Expected duration, in minutes
+             */
+            minutes: number;
+            /** Reasons */
+            reasons: components["schemas"]["StrengthReason"][];
+            /**
+             * Slot
+             * @description Session a (knee dominant) or b (hip dominant)
+             * @enum {string}
+             */
+            slot: "a" | "b";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "lead_in" | "heavy";
+        };
+        /**
+         * StrengthSettings
+         * @description What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
+         *
+         *     Attributes:
+         *         equipment: The equipment at hand, each once and sorted; empty for body weight alone.
+         *         day_a: Weekday picked for session A, null for none.
+         *         day_b: Weekday picked for session B, null for none.
+         */
+        StrengthSettings: {
+            /**
+             * Day A
+             * @description Weekday picked for session A, null for none
+             */
+            day_a: number | null;
+            /**
+             * Day B
+             * @description Weekday picked for session B, null for none
+             */
+            day_b: number | null;
+            /**
+             * Equipment
+             * @description The equipment at hand, each once and sorted; empty for body weight alone
+             */
+            equipment: ("bands" | "dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
+        };
+        /**
+         * StrengthSettingsRead
+         * @description The strength settings as stored, with their version.
+         *
+         *     Attributes:
+         *         version: 0 until the settings are first saved; also sent as the ETag.
+         */
+        StrengthSettingsRead: {
+            /**
+             * Day A
+             * @description Weekday picked for session A, null for none
+             */
+            day_a: number | null;
+            /**
+             * Day B
+             * @description Weekday picked for session B, null for none
+             */
+            day_b: number | null;
+            /**
+             * Equipment
+             * @description The equipment at hand, each once and sorted; empty for body weight alone
+             */
+            equipment: ("bands" | "dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
+            /**
+             * Version
+             * @description 0 until the settings are first saved; also sent as the ETag
+             */
+            readonly version: number;
+        };
+        /**
+         * StrengthWeek
+         * @description The strength sessions of this week, done or to come.
+         *
+         *     Attributes:
+         *         sessions: Zero to two sessions, in the order of the week; none during a pause.
+         */
+        StrengthWeek: {
+            /**
+             * Sessions
+             * @description Zero to two sessions, in the order of the week; none during a pause
+             */
+            sessions: components["schemas"]["StrengthSession"][];
+        };
+        /**
          * SuggestedDay
          * @description What to run on one day.
          *
@@ -14633,6 +14887,7 @@ export interface components {
          *         held: Yesterday's night signals, when this morning is clear.
          *         week: Figures of the week.
          *         days: What to run on each day from today to Sunday.
+         *         strength: The strength sessions of the week, never among the days.
          *         done_today: What was recorded today; null when nothing.
          *         paces: Target paces.
          *         moves: Sessions moved this week, at most one per role.
@@ -14662,6 +14917,8 @@ export interface components {
             paces: components["schemas"]["SuggestionPaces"];
             /** Signals */
             signals: ("hrv_below" | "resting_hr_elevated" | "sleep_below_usual" | "possible_illness" | "unusual_night")[];
+            /** @description The strength sessions of the week, never among the days */
+            strength: components["schemas"]["StrengthWeek"];
             week: components["schemas"]["SuggestionWeek"];
         };
         /**
@@ -40366,6 +40623,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_strength_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrengthSettingsRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_strength_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrengthSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrengthSettingsRead"];
                 };
             };
             /** @description The request is refused, for example `If-Match: *`. */

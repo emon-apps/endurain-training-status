@@ -5,7 +5,7 @@ import os
 import threading
 import uuid
 import zlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -547,6 +547,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         if day is not None
     }
     moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
+    lifting = ts_crud.get_strength_settings(user_id, db)
     body, summaries, context = compute_status(
         activities,
         health,
@@ -558,6 +559,8 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         paused=paused,
         preferred=preferred,
         moves={m.role: m.day for m in moves},
+        strength_equipment=lifting.equipment,
+        strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search and the activity page read them without the build lock
@@ -684,6 +687,44 @@ def set_session_days(
         db.commit()
     invalidate(user_id)
     logger.debug("Preferred session days saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def read_strength_settings(user_id: uuid.UUID, db: Session) -> ts_schema.StrengthSettingsRead:
+    """Return what the athlete has for strength work and the weekday picked for each session.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The strength settings, no equipment and no day at version 0 until first saved.
+    """
+    return ts_crud.get_strength_settings(user_id, db)
+
+
+def set_strength_settings(
+    user_id: uuid.UUID, settings: ts_schema.StrengthSettings, db: Session, *, if_match: str
+) -> ts_schema.StrengthSettingsRead:
+    """Replace the strength settings the client read.
+
+    Args:
+        user_id: The athlete.
+        settings: The new strength settings.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved settings.
+
+    Raises:
+        PreconditionFailedError: The settings changed since the client read them.
+    """
+    with core_etag.refuse_stale_write(db, "strength settings", lambda: True, "The strength settings were not found"):
+        saved = ts_crud.save_strength_settings(user_id, settings, if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("Strength settings saved", extra=core_logger.context(user_id=user_id))
     return saved
 
 
@@ -889,6 +930,9 @@ def compute_status(
     preferred: dict[str, int] | None = None,
     moves: dict[str, date] | None = None,
     goal: suggest.Goal | None = None,
+    *,
+    strength_equipment: Collection[str] = (),
+    strength_days: dict[str, int] | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -905,6 +949,8 @@ def compute_status(
         preferred: Weekday of each kind of session the athlete prefers.
         moves: Day each session was moved to this week.
         goal: The race aimed at, which moves the suggested weeks toward its date.
+        strength_equipment: What the athlete has for strength work.
+        strength_days: Weekday the athlete picked for strength session a or b.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1263,6 +1309,8 @@ def compute_status(
         moves,
         goal,
         races,
+        strength_equipment=strength_equipment,
+        strength_days=strength_days,
     )
     return body, summaries, context
 
@@ -1354,6 +1402,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     pauses = tuple((p.first_day, p.last_day) for p in ts_crud.get_pauses(user_id, db))
     plan = (
         ts_crud.get_session_days(user_id, db).version,
+        ts_crud.get_strength_settings(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
     )
     key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)

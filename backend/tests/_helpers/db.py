@@ -1,6 +1,7 @@
 import os
 import re
 import sqlite3
+import time
 import uuid
 from collections.abc import Sequence
 from typing import Any
@@ -254,3 +255,17 @@ def ensure_user(factory: sessionmaker[Session], user_id: uuid.UUID) -> None:
                 )
             )
             db.commit()
+
+
+def wait_until_blocked_by(factory: sessionmaker[Session], pid: int) -> None:
+    """Wait until a PostgreSQL session is blocked by the backend ``pid``, or fail after ten seconds."""
+    blocked = text("SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))")
+    deadline = time.monotonic() + 10
+    # One session per look: pg_stat_activity is a snapshot held until the end of the transaction.
+    while True:
+        with factory() as db:
+            if db.execute(blocked, {"pid": pid}).scalar_one():
+                return
+        if time.monotonic() > deadline:
+            raise AssertionError("the second save never waited on the first one's row")
+        time.sleep(0.05)

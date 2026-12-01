@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date as datetime_date
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 
 class FatigueLevel(BaseModel):
@@ -1177,7 +1177,7 @@ class SuggestionGoal(BaseModel):
     )
 
 
-SessionRole = Literal["main", "upkeep", "long"]
+SessionRole = Literal["main", "upkeep", "long", "strength_a", "strength_b"]
 
 
 class SessionDays(BaseModel):
@@ -1208,17 +1208,65 @@ class SessionDaysRead(SessionDays):
     version: int = Field(ge=0, description="0 until the days are first saved; also sent as the ETag")
 
 
-class MoveCreate(BaseModel):
-    """A session of this week to run on another day.
+EquipmentItem = Literal[
+    "bands", "dumbbells", "heavy_dumbbells", "kettlebell", "barbell", "pull_up_bar", "bench", "gym_ball", "jump_rope"
+]
+
+
+class StrengthSettings(BaseModel):
+    """What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
 
     Attributes:
-        role: The block's session, the upkeep session or the long run.
+        equipment: The equipment at hand, each once and sorted; empty for body weight alone.
+        day_a: Weekday picked for session A, null for none.
+        day_b: Weekday picked for session B, null for none.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    equipment: list[EquipmentItem] = Field(
+        description="The equipment at hand, each once and sorted; empty for body weight alone"
+    )
+    day_a: int | None = Field(ge=0, le=6, description="Weekday picked for session A, null for none")
+    day_b: int | None = Field(ge=0, le=6, description="Weekday picked for session B, null for none")
+
+    @field_validator("equipment")
+    @classmethod
+    def _each_once_and_sorted(cls, equipment: list[EquipmentItem]) -> list[EquipmentItem]:
+        return sorted(set(equipment))
+
+    @model_validator(mode="after")
+    def _two_sessions_on_two_days(self) -> Self:
+        if self.day_a is not None and self.day_a == self.day_b:
+            raise ValueError("Sessions A and B cannot be picked for the same weekday")
+        return self
+
+
+class StrengthSettingsRead(StrengthSettings):
+    """The strength settings as stored, with their version.
+
+    Attributes:
+        version: 0 until the settings are first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the settings are first saved; also sent as the ETag")
+
+
+class MoveCreate(BaseModel):
+    """A session of this week to do on another day.
+
+    Attributes:
+        role: The block's session, the upkeep session, the long run, or strength session A or B.
         day: A day from today to Sunday of this week.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    role: SessionRole = Field(description="The block's session, the upkeep session or the long run")
+    role: SessionRole = Field(
+        description="The block's session, the upkeep session, the long run, or strength session A or B"
+    )
     day: datetime_date = Field(description="A day from today to Sunday of this week")
 
 
@@ -1238,6 +1286,132 @@ class Move(BaseModel):
     day: datetime_date
 
 
+StrengthExerciseCode = Literal[
+    "leg_swings",
+    "air_squat",
+    "hip_raise",
+    "lateral_band_walk",
+    "jump_rope",
+    "jump_squat",
+    "lateral_leap_and_hop",
+    "jump_lunge",
+    "bulgarian_split_squat",
+    "split_squat",
+    "step_up",
+    "reverse_lunge",
+    "walking_lunge",
+    "deadlift",
+    "single_leg_deadlift",
+    "single_leg_hip_raise",
+    "single_leg_calf_raise",
+    "runners_lunge_to_balance",
+    "t_rotation_balance",
+    "side_plank",
+    "side_plank_feet_on_bench",
+    "dead_bug",
+    "hanging_knee_raise",
+    "swiss_ball_rollout",
+    "quadruped_leg_lift",
+]
+StrengthLoad = Literal["bodyweight", "bands", "dumbbells", "heavy_dumbbells", "kettlebell", "barbell"]
+
+
+class StrengthExercise(BaseModel):
+    """One exercise of a strength session, as a step of a watch workout reads it.
+
+    Attributes:
+        code: The exercise, one of the Garmin Connect catalogue.
+        load: What carries the load.
+        sets: Number of sets.
+        reps: Repetitions of a set; null for an exercise held for a time.
+        seconds: Duration of a set; null for an exercise counted in repetitions.
+        is_per_side: The set is done on each side, or each leg, in turn.
+        reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
+        hold_seconds: Seconds held at the top of each repetition; null when not held.
+        rest_seconds: Rest after each set.
+    """
+
+    code: StrengthExerciseCode = Field(description="The exercise, one of the Garmin Connect catalogue")
+    load: StrengthLoad = Field(description="What carries the load")
+    sets: int = Field(description="Number of sets")
+    reps: int | None = Field(description="Repetitions of a set; null for an exercise held for a time")
+    seconds: int | None = Field(
+        description="Duration of a set, in seconds; null for an exercise counted in repetitions"
+    )
+    is_per_side: bool = Field(description="The set is done on each side, or each leg, in turn")
+    reserve: int | None = Field(
+        description="Repetitions left before failure at the end of a set of the strength block; null elsewhere"
+    )
+    hold_seconds: int | None = Field(description="Seconds held at the top of each repetition; null when not held")
+    rest_seconds: int = Field(description="Rest after each set, in seconds")
+
+
+class StrengthBlock(BaseModel):
+    """A part of a strength session, in the order it is done.
+
+    Attributes:
+        kind: The part of the session.
+        exercises: Its exercises, in order.
+    """
+
+    kind: Literal["warmup", "plyometric", "strength", "calf", "ankle", "core"]
+    exercises: list[StrengthExercise]
+
+
+class StrengthReason(BaseModel):
+    """Why a strength session is given on its day or holds what it holds.
+
+    Attributes:
+        code: The reason.
+        left: Sessions of the lead-in or of the return still to come, this one included; null for other reasons.
+    """
+
+    code: Literal[
+        "moved", "preferred", "after_quality", "eve_of_quality", "lead_in", "return", "light_week", "no_heavy_load"
+    ]
+    left: int | None = Field(
+        description="Sessions of the lead-in or of the return still to come, this one included; null for other reasons"
+    )
+
+
+class StrengthSession(BaseModel):
+    """One of the two strength sessions of the week.
+
+    Attributes:
+        slot: Session a (knee dominant) or b (hip dominant).
+        day: The day it was done, or the day it is given.
+        is_done: It was recorded this week; its day is then the day it was done.
+        minutes: Expected duration, in minutes.
+        stage: The lead-in or the heavy stage.
+        is_heavy: The main exercise has a heavy load.
+        is_light: The week is a lighter one, with fewer sets and jumps.
+        blocks: Its parts, in the order they are done.
+        reasons: Why it is given on its day and holds what it holds.
+    """
+
+    slot: Literal["a", "b"] = Field(description="Session a (knee dominant) or b (hip dominant)")
+    day: datetime_date
+    is_done: bool = Field(description="It was recorded this week; its day is then the day it was done")
+    minutes: int = Field(description="Expected duration, in minutes")
+    stage: Literal["lead_in", "heavy"]
+    is_heavy: bool = Field(description="The main exercise has a heavy load")
+    is_light: bool = Field(description="The week is a lighter one, with fewer sets and jumps")
+    blocks: list[StrengthBlock]
+    reasons: list[StrengthReason]
+
+
+class StrengthWeek(BaseModel):
+    """The strength sessions of this week, done or to come.
+
+    Attributes:
+        sessions: Zero to two sessions, in the order of the week; none during a pause.
+    """
+
+    sessions: list[StrengthSession] = Field(
+        description="Zero to two sessions, in the order of the week; none during a pause"
+    )
+
+
 class Suggestion(BaseModel):
     """What to run today and until Sunday, from what was recorded before today.
 
@@ -1247,6 +1421,7 @@ class Suggestion(BaseModel):
         held: Yesterday's night signals, when this morning is clear.
         week: Figures of the week.
         days: What to run on each day from today to Sunday.
+        strength: The strength sessions of the week, never among the days.
         done_today: What was recorded today; null when nothing.
         paces: Target paces.
         moves: Sessions moved this week, at most one per role.
@@ -1258,6 +1433,7 @@ class Suggestion(BaseModel):
     held: list[SuggestionSignal] = Field(description="Yesterday's night signals, when this morning is clear")
     week: SuggestionWeek
     days: list[SuggestedDay]
+    strength: StrengthWeek = Field(description="The strength sessions of the week, never among the days")
     done_today: SuggestionDone | None
     paces: SuggestionPaces
     moves: list[Move] = Field(default_factory=list, description="Sessions moved this week, at most one per role")

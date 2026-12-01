@@ -39,6 +39,7 @@ CALCULATION = (
     "quality.py",
     "signal.py",
     "status.py",
+    "strength.py",
     "suggest.py",
     "terrain.py",
     "track.py",

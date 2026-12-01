@@ -8,10 +8,10 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from modules.training_status import analysis, load, schema, service, status, suggest
+from modules.training_status import analysis, load, schema, service, status, strength, suggest
 
 from . import frozen, histories
-from .helpers import track
+from .helpers import activity, track
 
 HEAD = {
     "generated_at": "2026-06-01T08:00:00+00:00",
@@ -123,6 +123,29 @@ def test_every_status_the_engine_can_give_is_in_the_schema():
 
 def test_every_load_method_is_in_the_schema():
     assert set(load.UNCERTAINTY) == set(get_args(schema.LoadMethod))
+
+
+def test_every_exercise_and_load_is_in_the_schema():
+    assert {code for code, _ in strength.GARMIN} == set(get_args(schema.StrengthExerciseCode))
+    assert {source for _, source in strength.GARMIN} == set(get_args(schema.StrengthLoad))
+
+
+@pytest.mark.parametrize("equipment", [(), strength.EQUIPMENT, ("dumbbells", "bench"), ("kettlebell", "gym_ball")])
+@pytest.mark.parametrize("mode", ["normal", "light"])
+def test_every_strength_week_fits_the_schema(equipment, mode):
+    monday = date(2026, 11, 30)
+    tuesday = monday + timedelta(days=1)
+    kinds = dict(zip((tuesday + timedelta(days=i) for i in range(6)), ("easy", "quality") * 3, strict=True))
+    # none yet, a return after five weeks off, the heavy stage with one session done this week
+    for done in ([], [*range(40, 80, 4)], [*range(4, 44, 4), 0]):
+        lifted = [activity(tuesday - timedelta(days=k), 100 + k, 40.0, sport="strength") for k in done]
+        for block in suggest.BLOCKS:
+            for moves, preferred in (({}, {}), ({"strength_b": tuesday + timedelta(days=5)}, {"a": 4})):
+                week = strength.week(
+                    lifted, tuesday, block, 0, mode, False, False, kinds, equipment, preferred, moves, 400
+                )
+                assert week["sessions"]
+                sent(schema.StrengthWeek, week)
 
 
 @frozen.needs_fixtures

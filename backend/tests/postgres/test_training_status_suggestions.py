@@ -477,6 +477,9 @@ _RECORDED = """
       "reasons": []
     }
   ],
+  "strength": {
+    "sessions": []
+  },
   "done_today": null,
   "paces": {
     "threshold": 257.73195876288656,

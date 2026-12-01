@@ -87,3 +87,20 @@ def test_a_move_is_created_then_cancelled():
     assert create.call_args.args[1] == ts_schema.MoveCreate(role="long", day=date(2026, 11, 28))
     assert cancelled.status_code == 204
     cancel.assert_called_once_with(MOCK_USER_ID, _MOVE, cancel.call_args.args[2])
+
+
+def test_a_strength_session_move_is_created_then_cancelled():
+    client = _client()
+    move = ts_schema.Move(id=_MOVE, role="strength_a", day=date(2026, 12, 3))
+    with (
+        patch.object(ts_router.ts_service, "create_move", return_value=move) as create,
+        patch.object(ts_router.ts_service, "cancel_move") as cancel,
+    ):
+        created = client.post("/training_status/moves", json={"role": "strength_a", "day": "2026-12-03"})
+        cancelled = client.post(f"/training_status/moves/{_MOVE}/cancel")
+
+    assert created.status_code == 201
+    assert created.json() == {"id": str(_MOVE), "role": "strength_a", "day": "2026-12-03"}
+    assert create.call_args.args[1] == ts_schema.MoveCreate(role="strength_a", day=date(2026, 12, 3))
+    assert cancelled.status_code == 204
+    cancel.assert_called_once_with(MOCK_USER_ID, _MOVE, cancel.call_args.args[2])

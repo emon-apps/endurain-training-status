@@ -74,3 +74,24 @@ def test_a_cancelled_move_is_gone_and_an_unknown_one_is_not_found(pg_factory):
         assert ts_service.ts_crud.get_moves(_USER, suggest.monday(date.today()), db) == []
     with pg_factory() as db, pytest.raises(core_exceptions.NotFoundError):
         ts_service.cancel_move(_USER, move.id, db)
+
+
+def test_each_strength_session_moves_on_its_own_and_its_move_is_cancelled(pg_factory):
+    ensure_user(pg_factory, _USER)
+    today = date.today()
+    sunday = suggest.monday(today) + timedelta(days=6)
+    with pg_factory() as db:
+        a = ts_service.create_move(_USER, ts_schema.MoveCreate(role="strength_a", day=today), db)
+    with pg_factory() as db:
+        ts_service.create_move(_USER, ts_schema.MoveCreate(role="strength_b", day=sunday), db)
+    with pg_factory() as db:
+        assert sorted((m.role, m.day) for m in ts_service.ts_crud.get_moves(_USER, suggest.monday(today), db)) == [
+            ("strength_a", today),
+            ("strength_b", sunday),
+        ]
+
+    with pg_factory() as db:
+        ts_service.cancel_move(_USER, a.id, db)
+    with pg_factory() as db:
+        moves = ts_service.ts_crud.get_moves(_USER, suggest.monday(today), db)
+    assert [(m.role, m.day) for m in moves] == [("strength_b", sunday)]

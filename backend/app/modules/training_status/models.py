@@ -1,4 +1,4 @@
-"""Tables of the training status: analysed activities, settings, fatigue, pauses, week plan and daily suggestions."""
+"""Tables of the training status: activities, settings, fatigue, pauses, week plan, daily suggestions and strength."""
 
 import uuid
 from datetime import date as date_type
@@ -184,6 +184,34 @@ class TrainingStatusSessionDays(Base):
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
+class TrainingStatusStrengthSettings(Base):
+    """What the athlete has for strength work and the weekday they picked for each of the two sessions."""
+
+    __tablename__ = "training_status_strength_settings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the strength settings belong",
+    )
+    equipment: Mapped[list[str]] = mapped_column(
+        JSON, nullable=False, comment="Codes of the equipment at hand, sorted; empty for body weight alone"
+    )
+    day_a: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    day_b: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
 class TrainingStatusMove(Base):
     """A session the athlete moved to another day of one week."""
 
@@ -200,7 +228,9 @@ class TrainingStatusMove(Base):
         comment="User ID that the move belongs",
     )
     week_start: Mapped[date_type] = mapped_column(nullable=False, comment="Monday of the week the move applies to")
-    role: Mapped[str] = mapped_column(String(10), nullable=False, comment="main, upkeep or long")
+    role: Mapped[str] = mapped_column(
+        String(10), nullable=False, comment="main, upkeep, long, strength_a or strength_b"
+    )
     day: Mapped[date_type] = mapped_column(nullable=False, comment="Day the session is moved to")
 
 

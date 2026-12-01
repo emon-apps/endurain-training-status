@@ -77,6 +77,9 @@ class _Recorder:
         paused=frozenset(),
         preferred=None,
         moves=None,
+        *,
+        strength_equipment=(),
+        strength_days=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -90,6 +93,8 @@ class _Recorder:
                 paused=paused,
                 preferred=preferred,
                 moves=moves,
+                strength_equipment=strength_equipment,
+                strength_days=strength_days,
             )
         )
         summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}
@@ -373,6 +378,55 @@ def test_the_status_reads_the_pause_and_the_plan(pg_factory, scene, recorder):
     assert out["suggestion"]["moves"] == [scene.move.model_dump(mode="json")]
 
 
+def test_the_status_hands_a_moved_strength_session_to_the_week(pg_factory, scene, recorder):
+    sunday = suggest.monday(date.today()) + timedelta(days=6)
+    with pg_factory() as db:
+        ts_service.create_move(_USER, ts_schema.MoveCreate(role="strength_a", day=sunday), db)
+
+    _build(pg_factory)
+
+    (call,) = recorder.calls
+    assert call.moves == {"long": date.today(), "strength_a": sunday}
+
+
+def test_the_status_reads_the_strength_settings_of_the_athlete_alone(pg_factory, scene, recorder):
+    with pg_factory() as db:
+        ts_crud.save_strength_settings(
+            _USER, ts_schema.StrengthSettings(equipment=["dumbbells", "bench"], day_a=None, day_b=3), '"0"', db
+        )
+        ts_crud.save_strength_settings(
+            _OTHER, ts_schema.StrengthSettings(equipment=["barbell"], day_a=1, day_b=5), '"0"', db
+        )
+        db.commit()
+
+    _build(pg_factory)
+
+    (call,) = recorder.calls
+    assert list(call.strength_equipment) == ["bench", "dumbbells"]
+    assert call.strength_days == {"b": 3}
+
+
+def test_a_status_without_strength_settings_is_built_with_no_equipment_and_no_day(pg_factory, scene, recorder):
+    _build(pg_factory)
+
+    (call,) = recorder.calls
+    assert list(call.strength_equipment) == []
+    assert not call.strength_days
+
+
+def test_the_next_status_carries_the_strength_settings_saved_without_the_invalidation(pg_factory, scene, recorder):
+    _status(pg_factory)
+
+    with patch.object(ts_service, "invalidate"), pg_factory() as db:
+        ts_service.set_strength_settings(
+            _USER, ts_schema.StrengthSettings(equipment=["kettlebell"], day_a=2, day_b=None), db, if_match='"0"'
+        )
+    _status(pg_factory)
+
+    assert [list(call.strength_equipment) for call in recorder.calls] == [[], ["kettlebell"]]
+    assert recorder.calls[-1].strength_days == {"a": 2}
+
+
 def test_the_status_keeps_what_the_activity_pages_need(pg_factory, scene):
     _build(pg_factory)
 
@@ -449,6 +503,9 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     ),
     "a moved session": lambda db, scene: ts_crud.replace_move(
         _USER, suggest.monday(date.today()), "main", date.today(), db
+    ),
+    "the strength settings": lambda db, scene: ts_crud.save_strength_settings(
+        _USER, ts_schema.StrengthSettings(equipment=["bands"], day_a=None, day_b=None), '"0"', db
     ),
 }
 

@@ -8,6 +8,8 @@ import pytest
 from modules.training_status import suggest
 from modules.training_status.suggest import Day, View
 
+from .helpers import activity
+
 MONDAY = date(2026, 11, 30)
 EASY = {0: 35.0, 2: 45.0, 3: 30.0}  # weekday: minutes
 SESSIONS = (1, 4)
@@ -537,3 +539,123 @@ def test_the_easy_days_a_big_day_or_a_lighter_week_ask_for_are_left_as_they_are(
             d = MONDAY + timedelta(days=i)
             if harder[d].kind == "easy":
                 assert harder[d].minutes == usual[d].minutes
+
+
+def outings(*sports: tuple[int, date, str, float]) -> tuple[list, dict]:
+    """Activities of a sport on a day, each with a load and a sustained part high enough for a session."""
+    out = [activity(day, activity_id, minutes, sport=sport) for activity_id, day, sport, minutes in sports]
+    parts = {a.activity_id: {"load": a.minutes * 1.5, "high": 40.0 if a.sport != "running" else 0.0} for a in out}
+    return out, {key: {**part, "fast_seconds": 0.0} for key, part in parts.items()}
+
+
+def test_a_strength_session_on_a_day_without_a_run_leaves_the_days_as_they_were():
+    tuesday = MONDAY + timedelta(days=1)
+    alone, alone_parts = outings((1, MONDAY, "running", 40.0))
+    both, parts = outings((1, MONDAY, "running", 40.0), (2, tuesday, "strength", 40.0))
+    before = MONDAY + timedelta(days=2)
+    assert suggest.gather(both, parts, before) == suggest.gather(alone, alone_parts, before)
+
+
+def test_a_crossfit_session_does_not_weigh_either():
+    tuesday = MONDAY + timedelta(days=1)
+    alone, alone_parts = outings((1, MONDAY, "running", 40.0))
+    crossfit = activity(tuesday, 2, 40.0, sport="strength", sub_sport="crossfit")
+    parts = {**alone_parts, 2: {"load": 60.0, "high": 40.0, "fast_seconds": 0.0}}
+    before = MONDAY + timedelta(days=2)
+    assert suggest.gather([*alone, crossfit], parts, before) == suggest.gather(alone, alone_parts, before)
+
+
+def test_a_strength_session_on_the_day_of_an_easy_run_adds_nothing_to_it():
+    alone, alone_parts = outings((1, MONDAY, "running", 40.0))
+    both, parts = outings((1, MONDAY, "running", 40.0), (2, MONDAY, "strength", 40.0))
+    before = MONDAY + timedelta(days=1)
+    run, day = suggest.gather(alone, alone_parts, before)[MONDAY], suggest.gather(both, parts, before)[MONDAY]
+    assert (day.load, day.high, day.hard) == (run.load, run.high, run.hard) == (60.0, 0.0, False)
+
+
+def test_a_ride_still_weighs_on_its_day():
+    ride, parts = outings((1, MONDAY, "cycling", 40.0))
+    day = suggest.gather(ride, parts, MONDAY + timedelta(days=1))[MONDAY]
+    assert (day.load, day.high, day.hard, day.ran) == (60.0, 40.0, True, False)
+
+
+def test_nothing_is_done_today_on_a_day_of_strength_only():
+    runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
+    activities, parts = outings(*runs, (0, MONDAY, "strength", 40.0))
+    comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    assert out["done_today"] is None
+
+
+def built(lifted: bool = True, paused: frozenset[date] = frozenset()) -> dict:
+    """The suggestion of MONDAY after four months of runs, with or without a strength session that morning."""
+    runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
+    activities, parts = outings(*runs, *([(0, MONDAY, "strength", 40.0)] if lifted else []))
+    comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused)
+
+
+def test_a_strength_session_done_this_monday_is_the_first_of_the_week_and_stays_out_of_the_days():
+    out = built()
+    first = out["strength"]["sessions"][0]
+    assert (first["is_done"], first["day"]) == (True, MONDAY.isoformat())
+    assert out["days"] == built(lifted=False)["days"]
+
+
+def test_no_strength_session_is_given_on_a_day_of_pause():
+    assert built()["strength"]["sessions"]
+    assert built(paused=frozenset({MONDAY}))["strength"]["sessions"] == []
+
+
+QUIET = dict.fromkeys(("hrv", "resting_hr", "sleep"))
+ILL = {"hrv": None, "resting_hr": {"elevated": False, "acute": True}, "sleep": None}
+LOW_HRV = {"hrv": {"below": True}, "resting_hr": None, "sleep": None}
+
+
+def suggested(today: date, signs: dict[date, dict] | None = None, lifts: tuple[date, ...] = ()) -> dict:
+    """The suggestion of a day after four months of runs, with the recovery markers of some mornings."""
+    runs = [(i, today - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
+    activities, parts = outings(*runs, *((1000 + k, d, "strength", 40.0) for k, d in enumerate(lifts)))
+    marks = signs or {}
+    comp = SimpleNamespace(markers=lambda d: marks.get(d, QUIET), resting={}, hrv_values={})
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, today)
+
+
+def to_come(out: dict) -> list[str]:
+    return [s["day"] for s in out["strength"]["sessions"] if not s["is_done"]]
+
+
+def test_signals_this_morning_keep_the_strength_session_off_today():
+    saturday = MONDAY + timedelta(days=5)
+    tuesday = MONDAY + timedelta(days=1)
+    assert to_come(suggested(saturday, lifts=(tuesday,))) == [saturday.isoformat()]
+    assert to_come(suggested(saturday, {saturday: ILL}, (tuesday,))) == [(saturday + timedelta(days=1)).isoformat()]
+
+
+def test_session_a_comes_first_in_an_even_week_from_the_cycle_start_and_b_in_an_odd_one():
+    assert (MONDAY - suggest.CYCLE_START).days // 7 % 2 == 0
+    assert [s["slot"] for s in suggested(MONDAY)["strength"]["sessions"]] == ["a", "b"]
+    assert [s["slot"] for s in suggested(MONDAY + timedelta(days=7))["strength"]["sessions"]] == ["b", "a"]
+
+
+def test_a_lighter_running_week_lightens_the_strength_sessions():
+    tuesday = MONDAY + timedelta(days=1)
+    out = suggested(tuesday, {MONDAY: LOW_HRV})
+    assert out["week"]["mode"] == "light" and out["held"] == [] and out["signals"] == []
+    sessions = out["strength"]["sessions"]
+    assert sessions and all(s["is_light"] for s in sessions)
+
+
+def test_the_strength_sessions_follow_the_quality_days_of_the_running_week():
+    out = suggested(MONDAY)
+    quality = {d["day"] for d in out["days"] if d["kind"] == "quality"}
+    assert out["days"][1]["kind"] == "quality", "a session tomorrow: today is its eve"
+    assert set(to_come(out)) == quality
+    assert MONDAY.isoformat() not in to_come(out)
+
+
+def test_a_moved_strength_session_leaves_the_run_plan_as_it_is():
+    wednesday, thursday = MONDAY + timedelta(days=2), MONDAY + timedelta(days=3)
+    for runs in ({}, {"main": wednesday}):
+        for strength in ({"strength_a": wednesday}, {"strength_b": thursday}):
+            assert suggest.plan(view(MONDAY, moves={**runs, **strength})) == suggest.plan(view(MONDAY, moves=runs))

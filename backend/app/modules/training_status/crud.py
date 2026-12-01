@@ -161,6 +161,68 @@ def save_session_days(
     return _session_days_read(row)
 
 
+def _strength_settings_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusStrengthSettings | None:
+    return db.execute(
+        select(ts_models.TrainingStatusStrengthSettings).where(
+            ts_models.TrainingStatusStrengthSettings.user_id == user_id
+        )
+    ).scalar_one_or_none()
+
+
+def _strength_settings_read(row: ts_models.TrainingStatusStrengthSettings | None) -> ts_schema.StrengthSettingsRead:
+    if row is None:
+        return ts_schema.StrengthSettingsRead(equipment=[], day_a=None, day_b=None, version=0)
+    return ts_schema.StrengthSettingsRead.model_validate(
+        {"equipment": row.equipment, "day_a": row.day_a, "day_b": row.day_b, "version": row.version}
+    )
+
+
+def get_strength_settings(user_id: uuid.UUID, db: Session) -> ts_schema.StrengthSettingsRead:
+    """Return the strength settings of a user, no equipment and no day at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The strength settings.
+    """
+    return _strength_settings_read(_strength_settings_row(user_id, db))
+
+
+def save_strength_settings(
+    user_id: uuid.UUID, settings: ts_schema.StrengthSettings, if_match: str, db: Session
+) -> ts_schema.StrengthSettingsRead:
+    """Stage the strength settings, replacing the ones the client read.
+
+    Args:
+        user_id: The athlete.
+        settings: The new strength settings.
+        if_match: The version the client read, 0 before the first save.
+        db: Database session.
+
+    Returns:
+        The saved settings.
+
+    Raises:
+        PreconditionFailedError: The settings changed since the client read them.
+    """
+    row = _strength_settings_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "strength settings")
+    if row is None:
+        row = ts_models.TrainingStatusStrengthSettings(user_id=user_id)
+        db.add(row)
+    row.equipment, row.day_a, row.day_b = list[str](settings.equipment), settings.day_a, settings.day_b
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The strength settings were modified by someone else; re-read them and retry"
+        ) from err
+    return _strength_settings_read(row)
+
+
 def _move_read(row: ts_models.TrainingStatusMove) -> ts_schema.Move:
     return ts_schema.Move.model_validate(row)
 

@@ -146,6 +146,45 @@ def set_session_days(
     return days
 
 
+@router.get(
+    "/strength-settings",
+    response_model=ts_schema.StrengthSettingsRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_strength_settings(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.StrengthSettingsRead:
+    """The equipment the athlete has for strength work and the weekday picked for each session, with its ETag.
+
+    Version 0 until first saved.
+    """
+    settings = ts_service.read_strength_settings(token_user_id, db)
+    core_etag.set_etag(response, settings.version)
+    return settings
+
+
+@router.put(
+    "/strength-settings",
+    response_model=ts_schema.StrengthSettingsRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_strength_settings(
+    request: Request,
+    response: Response,
+    payload: ts_schema.StrengthSettings,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.StrengthSettingsRead:
+    """Replace the strength settings. The sessions use the equipment and go on the picked days when they can."""
+    settings = ts_service.set_strength_settings(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, settings.version)
+    return settings
+
+
 @router.post(
     "/moves",
     status_code=status.HTTP_201_CREATED,
@@ -161,8 +200,9 @@ def create_move(
 ) -> ts_schema.Move:
     """Move a session of this week to a day from today to Sunday, in place of an earlier move of it.
 
-    The other days are planned around it. A day that must stay easy (signs of fatigue, recovery) keeps the
-    session off; the day then says so.
+    A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
+    (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
+    `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move.
     """
     return ts_service.create_move(token_user_id, payload, db)
 

@@ -1,0 +1,596 @@
+"""The strength sessions of the week: what counts, the level, the content, the duration and the day given."""
+
+from collections.abc import Iterator
+from datetime import date, timedelta
+from typing import Any
+
+from garminconnect.exercises import EXERCISES
+
+from modules.training_status import service, strength, suggest
+
+from . import histories
+from .helpers import activity
+
+MONDAY = date(2026, 11, 30)  # an even week from the cycle start
+EVEN = (MONDAY - suggest.CYCLE_START).days // 7
+USUAL = ("easy", "quality", "easy", "easy", "quality", "easy", "long")  # Monday to Sunday
+BLOCKS = ("threshold", "vo2max", "hills")
+ALL_EQUIPMENT = [
+    [code for i, code in enumerate(strength.EQUIPMENT) if bits >> i & 1] for bits in range(2 ** len(strength.EQUIPMENT))
+]
+
+
+def lift(day: date, activity_id: int = 1, minutes: float = 40.0, **fields):
+    return activity(day, activity_id, minutes, sport="strength", **fields)
+
+
+def history(n: int, end: date) -> list:
+    """n sessions four days apart up to `end`: never more than two in a week, never a long gap."""
+    return [lift(end - timedelta(days=4 * k), 100 + k) for k in range(n)]
+
+
+def heavy_history() -> list:
+    return history(10, MONDAY - timedelta(days=1))
+
+
+def kinds(today: date, week: tuple[str, ...] = USUAL) -> dict[date, str]:
+    start = today - timedelta(days=today.weekday())
+    return {start + timedelta(days=i): k for i, k in enumerate(week) if start + timedelta(days=i) >= today}
+
+
+def plan(today: date, activities: list | None = None, **more) -> list[dict[str, Any]]:
+    start = today - timedelta(days=today.weekday())
+    args: dict[str, Any] = {
+        "block": "threshold",
+        "cycle_week": (start - suggest.CYCLE_START).days // 7,
+        "mode": "normal",
+        "paused": False,
+        "held": False,
+        "kinds": kinds(today),
+        "equipment": (),
+        "preferred": {},
+        "moves": {},
+        "history_days": suggest.HISTORY_DAYS,
+    }
+    args.update(more)
+    return strength.week(activities or [], today, **args)["sessions"]
+
+
+def by_slot(sessions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {s["slot"]: s for s in sessions}
+
+
+def codes(session: dict[str, Any]) -> list[str]:
+    return [r["code"] for r in session["reasons"]]
+
+
+def placement(session: dict[str, Any]) -> list[str]:
+    return [c for c in codes(session) if c in ("after_quality", "eve_of_quality")]
+
+
+def on(today: date, *week: str) -> dict[date, str]:
+    """The kinds of the days from `today` on, one per argument."""
+    return {today + timedelta(days=i): k for i, k in enumerate(week)}
+
+
+def days_of(sessions: list[dict[str, Any]]) -> dict[str, str]:
+    return {s["slot"]: s["day"] for s in sessions}
+
+
+def exercises(session: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    return next(b["exercises"] for b in session["blocks"] if b["kind"] == kind)
+
+
+def combinations(lights: tuple[bool, ...] = (False, True)) -> Iterator[tuple[list[str], dict[str, Any]]]:
+    for equipment in ALL_EQUIPMENT:
+        for value in range(strength.STRENGTH_TOP + 1):
+            for block in BLOCKS:
+                for slot in strength.SLOTS:
+                    for light in lights:
+                        yield equipment, strength.content(slot, value, equipment, block, light)
+
+
+# 6.1 The session counted
+
+
+def test_a_session_counts_from_twenty_minutes():
+    assert strength.counted([lift(MONDAY, minutes=19.9)], MONDAY, 300) == []
+    assert strength.counted([lift(MONDAY, minutes=20.0)], MONDAY, 300) == [MONDAY]
+
+
+def test_crossfit_does_not_count():
+    assert strength.counted([lift(MONDAY, sub_sport="crossfit")], MONDAY, 300) == []
+
+
+def test_two_sessions_on_one_day_are_one():
+    assert strength.counted([lift(MONDAY, 1), lift(MONDAY, 2, 30.0)], MONDAY + timedelta(days=1), 300) == [MONDAY]
+
+
+def test_the_third_session_of_a_week_does_not_count():
+    days = [MONDAY, MONDAY + timedelta(days=2), MONDAY + timedelta(days=4)]
+    sessions = [lift(d, i) for i, d in enumerate(days)]
+    assert strength.counted(sessions, MONDAY + timedelta(days=6), 300) == days[:2]
+    later = MONDAY + timedelta(days=7)
+    assert strength.level(strength.counted(sessions, later, 300), later) == (2, False)
+
+
+def test_a_session_out_of_the_window_or_after_today_does_not_count():
+    assert strength.counted([lift(MONDAY - timedelta(days=301))], MONDAY, 300) == []
+    assert strength.counted([lift(MONDAY - timedelta(days=300))], MONDAY, 300) == [MONDAY - timedelta(days=300)]
+    assert strength.counted([lift(MONDAY + timedelta(days=1))], MONDAY, 300) == []
+
+
+def test_a_session_done_on_thursday_is_the_first_of_the_week_though_offered_on_tuesday():
+    tuesday, thursday, friday = (MONDAY + timedelta(days=i) for i in (1, 3, 4))
+    assert by_slot(plan(MONDAY))["a"]["day"] == tuesday.isoformat()
+    first, second = plan(friday, [lift(thursday)])
+    assert (first["slot"], first["is_done"], first["day"]) == ("a", True, thursday.isoformat())
+    assert (second["slot"], second["is_done"]) == ("b", False)
+
+
+# 6.2 The level
+
+
+def test_the_level_after_some_sessions():
+    end = MONDAY - timedelta(days=1)
+    for n, expected in ((0, 0), (5, 5), (6, 6), (13, 13), (14, 14), (20, 14)):
+        assert strength.level([a.day for a in history(n, end)][::-1], MONDAY) == (expected, False), n
+
+
+def test_more_than_four_weeks_off_brings_the_level_down_to_four():
+    for gap, expected in ((29, (4, True)), (28, (14, False))):
+        last = MONDAY - timedelta(days=gap)
+        sessions = sorted(a.day for a in history(14, last))
+        assert strength.level(sessions, MONDAY) == expected, gap
+
+
+def test_a_gap_between_two_sessions_brings_the_level_down_too():
+    last = MONDAY - timedelta(days=31)
+    sessions = [*sorted(a.day for a in history(14, last)), MONDAY - timedelta(days=2)]
+    assert strength.level(sessions, MONDAY) == (5, True)
+
+
+def test_a_return_says_how_many_sessions_are_left():
+    sessions = history(14, MONDAY - timedelta(days=29))
+    first, second = plan(MONDAY, sessions)
+    assert first["reasons"][-1] == {"code": "return", "left": 2}
+    assert second["reasons"][-1] == {"code": "return", "left": 1}
+    assert plan(MONDAY)[0]["reasons"][-1] == {"code": "lead_in", "left": 6}
+
+
+def test_the_second_session_of_the_week_does_not_depend_on_the_first_being_done():
+    sessions = history(4, MONDAY - timedelta(days=1))
+    wednesday = MONDAY + timedelta(days=2)
+    undone = by_slot(plan(wednesday, sessions))["b"]
+    done = by_slot(plan(wednesday, [*sessions, lift(MONDAY, 1)]))["b"]
+    assert done["stage"] == undone["stage"] == "lead_in"
+    assert done["blocks"] == undone["blocks"]
+    assert done["reasons"][-1] == undone["reasons"][-1] == {"code": "lead_in", "left": 1}
+
+
+# 6.3 and 6.4 The equipment and the catalogue
+
+
+def test_every_piece_of_equipment_changes_an_exercise():
+    for code in strength.EQUIPMENT:
+        for value in (0, 8):
+            changed = [
+                slot
+                for slot in strength.SLOTS
+                if strength.content(slot, value, [code], "threshold", False)["blocks"]
+                != strength.content(slot, value, [], "threshold", False)["blocks"]
+            ]
+            assert changed, (code, value)
+
+
+def main_and_secondary(slot: str, equipment: list[str]) -> list[tuple[str, str]]:
+    session = strength.content(slot, 8, equipment, "threshold", False)
+    return [(e["code"], e["load"]) for e in exercises(session, "strength")]
+
+
+def test_the_load_comes_from_the_first_piece_in_the_written_order():
+    for equipment in (["barbell", "heavy_dumbbells", "kettlebell"], ["kettlebell", "heavy_dumbbells", "barbell"]):
+        assert main_and_secondary("a", equipment) == [
+            ("split_squat", "heavy_dumbbells"),
+            ("single_leg_deadlift", "heavy_dumbbells"),
+        ]
+        assert main_and_secondary("b", equipment) == [("deadlift", "barbell"), ("reverse_lunge", "heavy_dumbbells")]
+    assert main_and_secondary("a", ["kettlebell", "dumbbells", "bench"]) == [
+        ("bulgarian_split_squat", "dumbbells"),
+        ("single_leg_deadlift", "dumbbells"),
+    ]
+    assert main_and_secondary("a", ["barbell", "bench"])[0] == ("split_squat", "barbell")
+    assert main_and_secondary("b", ["kettlebell", "bench"]) == [("deadlift", "kettlebell"), ("step_up", "kettlebell")]
+    assert main_and_secondary("a", []) == [("split_squat", "bodyweight"), ("single_leg_hip_raise", "bodyweight")]
+    assert main_and_secondary("b", []) == [("single_leg_hip_raise", "bodyweight"), ("walking_lunge", "bodyweight")]
+    calf = exercises(strength.content("a", 8, ["kettlebell", "dumbbells", "barbell"], "threshold", False), "calf")
+    assert calf[0]["load"] == "dumbbells"
+    calf = exercises(strength.content("a", 8, ["barbell", "kettlebell"], "threshold", False), "calf")
+    assert calf[0]["load"] == "kettlebell"
+
+
+def test_only_a_barbell_or_heavy_dumbbells_make_a_session_heavy():
+    for equipment in ALL_EQUIPMENT:
+        for slot in strength.SLOTS:
+            heavy = strength.content(slot, 8, equipment, "threshold", False)["is_heavy"]
+            assert heavy == bool({"barbell", "heavy_dumbbells"} & set(equipment)), (slot, equipment)
+
+
+def test_every_garmin_pair_is_in_the_catalogue():
+    catalogue = {(e["category"], e["exercise"]) for e in EXERCISES}
+    assert set(strength.GARMIN.values()) - catalogue == set()
+    assert set(strength.GARMIN_ON_BENCH.values()) - catalogue == set()
+    missing = {
+        (e["code"], e["load"])
+        for equipment, session in combinations((False,))
+        for b in session["blocks"]
+        for e in b["exercises"]
+        if strength.garmin_pair(e, equipment) not in catalogue
+    }
+    assert missing == set()
+
+
+def test_the_hip_raise_on_a_bench_is_the_catalogue_exercise_with_the_foot_on_it():
+    item = exercises(strength.content("a", 8, ["bench"], "threshold", False), "strength")[1]
+    assert strength.garmin_pair(item, ["bench"]) == ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH")
+    assert strength.garmin_pair(item, []) == ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE")
+
+
+# 6.5 The session
+
+
+def dose(value: int, equipment: list[str], light: bool = False, slot: str = "a") -> dict[str, Any]:
+    session = strength.content(slot, value, equipment, "threshold", light)
+    main, secondary = exercises(session, "strength")
+    (calf,) = exercises(session, "calf")
+    return {
+        "main": (main["sets"], main["reps"], main["reserve"], main["rest_seconds"]),
+        "secondary": (secondary["sets"], secondary["reps"], secondary["reserve"], secondary["rest_seconds"]),
+        "calf": (calf["sets"], calf["reps"], calf["hold_seconds"], calf["rest_seconds"]),
+        "contacts": sum(e["sets"] * e["reps"] for e in exercises(session, "plyometric")),
+        "stage": session["stage"],
+    }
+
+
+def test_the_dose_of_each_level():
+    loaded = ["barbell", "dumbbells"]
+    rows = {
+        (0, 1): ((2, 12, 4, 90), (2, 12, 4, 90), (2, 12, 3, 45), 30, 40, "lead_in"),
+        (2, 3): ((3, 10, 3, 90), (2, 10, 3, 90), (2, 10, 3, 45), 40, 60, "lead_in"),
+        (4, 5): ((3, 8, 3, 120), (2, 8, 3, 90), (2, 8, 3, 45), 50, 80, "lead_in"),
+        (6, 13): ((3, 6, 2, 150), (3, 6, 2, 90), (3, 8, 3, 45), 50, 80, "heavy"),
+        (14, 14): ((4, 5, 2, 150), (3, 6, 2, 90), (3, 6, 3, 45), 50, 80, "heavy"),
+    }
+    for levels, (main, secondary, calf, heavy_contacts, light_contacts, stage) in rows.items():
+        for value in levels:
+            assert dose(value, loaded) == {
+                "main": main,
+                "secondary": secondary,
+                "calf": calf,
+                "contacts": heavy_contacts,
+                "stage": stage,
+            }, value
+            assert dose(value, ["dumbbells"])["contacts"] == light_contacts, value
+
+
+def test_without_a_heavy_load_the_heavy_stage_lifts_more_reps_and_jumps_more():
+    for value in (6, 14):
+        got = dose(value, ["dumbbells"])
+        assert got["main"] == (3, 10, 2, 90)
+        assert got["secondary"] == (2, 10, 2, 90)
+        assert got["contacts"] == 80
+    assert dose(4, ["dumbbells"])["main"] == (3, 8, 3, 120), "the lead-in keeps its dose"
+
+
+def test_a_calf_raise_without_a_load_is_two_sets_of_fifteen_at_every_level():
+    for value in range(strength.STRENGTH_TOP + 1):
+        assert dose(value, ["barbell"])["calf"] == (2, 15, 3, 45)
+
+
+def test_a_lighter_week_takes_a_set_off_both_sessions_and_says_why():
+    normal = by_slot(plan(MONDAY, heavy_history(), equipment=["barbell"]))
+    light = by_slot(plan(MONDAY, heavy_history(), equipment=["barbell"], mode="light"))
+    for slot in strength.SLOTS:
+        assert light[slot]["is_light"] and not normal[slot]["is_light"]
+        assert (exercises(normal[slot], "strength")[0]["sets"], exercises(light[slot], "strength")[0]["sets"]) == (3, 2)
+        assert {"code": "light_week", "left": None} in light[slot]["reasons"]
+        assert "light_week" not in codes(normal[slot])
+
+
+def test_the_heavy_stage_without_a_heavy_load_says_so():
+    for equipment, said in (
+        (["dumbbells"], True),
+        ([], True),
+        (["dumbbells", "heavy_dumbbells"], False),
+        (["barbell"], False),
+    ):
+        for session in plan(MONDAY, heavy_history(), equipment=equipment):
+            assert ({"code": "no_heavy_load", "left": None} in session["reasons"]) == said, equipment
+    assert all("no_heavy_load" not in codes(s) for s in plan(MONDAY, equipment=["dumbbells"])), "lead-in"
+
+
+def test_a_lighter_week_takes_a_set_off_and_cuts_the_jumps():
+    loaded = ["barbell", "dumbbells"]
+    assert dose(8, loaded, light=True) == {
+        "main": (2, 6, 2, 150),
+        "secondary": (2, 6, 2, 90),
+        "calf": (2, 8, 3, 45),
+        "contacts": 30,
+        "stage": "heavy",
+    }
+    assert dose(14, loaded, light=True)["main"] == (3, 5, 2, 150)
+    assert dose(0, loaded, light=True)["main"] == (2, 12, 4, 90), "never under two sets"
+    assert dose(0, loaded, light=True)["contacts"] == 20
+    assert dose(8, ["dumbbells"], light=True)["contacts"] == 50
+    assert strength.content("a", 8, loaded, "threshold", True)["is_light"]
+
+
+def test_the_jumps_follow_the_lead_in_then_the_block():
+    def jumps(value: int, block: str) -> list[str]:
+        return [e["code"] for e in exercises(strength.content("a", value, [], block, False), "plyometric")]
+
+    assert jumps(1, "hills") == ["jump_squat"]
+    assert jumps(5, "hills") == ["jump_squat", "lateral_leap_and_hop"]
+    assert jumps(6, "threshold") == ["jump_squat", "lateral_leap_and_hop"]
+    assert jumps(6, "vo2max") == ["jump_squat", "jump_lunge"]
+    assert jumps(6, "hills") == ["jump_lunge", "lateral_leap_and_hop"]
+
+
+def test_the_session_a_of_the_top_level_with_a_barbell_only_lasts_45_minutes():
+    assert strength.content("a", 14, ["barbell"], "threshold", False)["minutes"] == 45
+
+
+def test_every_session_lasts_30_to_45_minutes():
+    outside = [
+        (equipment, session["minutes"]) for equipment, session in combinations() if not 30 <= session["minutes"] <= 45
+    ]
+    assert outside == []
+
+
+def test_an_exercise_has_reps_or_a_duration_never_both_nor_none():
+    both_or_none = {
+        e["code"]
+        for _, session in combinations()
+        for b in session["blocks"]
+        for e in b["exercises"]
+        if (e["reps"] is None) == (e["seconds"] is None)
+    }
+    assert both_or_none == set()
+
+
+# 6.6 The order of the week and the day given
+
+
+def test_the_order_of_the_sessions_turns_from_week_to_week():
+    assert [s["slot"] for s in plan(MONDAY)] == ["a", "b"]
+    assert [s["slot"] for s in plan(MONDAY, cycle_week=EVEN + 1)] == ["b", "a"]
+    assert [s["slot"] for s in plan(MONDAY + timedelta(days=7))] == ["b", "a"]
+
+
+def test_a_move_to_the_eve_of_a_quality_run_is_kept():
+    a = by_slot(plan(MONDAY, heavy_history(), moves={"strength_a": MONDAY}))["a"]
+    assert a["day"] == MONDAY.isoformat()
+    assert a["reasons"][0] == {"code": "moved", "left": None}
+
+
+def test_a_move_outside_the_days_left_is_not_read():
+    a = by_slot(plan(MONDAY, heavy_history(), moves={"strength_a": MONDAY + timedelta(days=7)}))["a"]
+    assert a["day"] == (MONDAY + timedelta(days=1)).isoformat()
+
+
+def test_a_preferred_day_is_kept_and_a_past_one_leaves_the_default():
+    thursday = MONDAY + timedelta(days=3)
+    a = by_slot(plan(MONDAY, heavy_history(), preferred={"a": 3}))["a"]
+    assert (a["day"], a["reasons"][0]["code"]) == (thursday.isoformat(), "preferred")
+    wednesday = MONDAY + timedelta(days=2)
+    a = by_slot(plan(wednesday, heavy_history(), preferred={"a": 0}))["a"]
+    assert a["day"] == wednesday.isoformat()
+    assert "preferred" not in [r["code"] for r in a["reasons"]]
+
+
+def test_with_quality_runs_on_tuesday_and_friday_a_goes_after_one_and_b_after_the_other():
+    for activities in ([], heavy_history()):
+        sessions = by_slot(plan(MONDAY, activities))
+        assert sessions["a"]["day"] == (MONDAY + timedelta(days=1)).isoformat()
+        assert sessions["b"]["day"] == (MONDAY + timedelta(days=4)).isoformat()
+        assert sessions["a"]["reasons"][0] == {"code": "after_quality", "left": None}
+
+
+def test_a_session_not_done_slides_to_today_and_the_other_stays():
+    wednesday = MONDAY + timedelta(days=2)
+    sessions = by_slot(plan(wednesday, heavy_history()))
+    assert sessions["a"]["day"] == wednesday.isoformat()
+    assert sessions["b"]["day"] == (MONDAY + timedelta(days=4)).isoformat()
+    assert not sessions["a"]["is_done"]
+
+
+def test_the_lead_in_keeps_away_from_the_days_before_a_quality_run_or_the_long_run():
+    days = {date.fromisoformat(s["day"]).weekday() for s in plan(MONDAY)}
+    assert days.isdisjoint({0, 2, 3, 5})
+    days = {date.fromisoformat(s["day"]).weekday() for s in plan(MONDAY + timedelta(days=2))}
+    assert days.isdisjoint({2, 3, 5})
+
+
+def test_a_day_held_back_this_morning_does_not_take_a_session_while_another_is_free():
+    tuesday = MONDAY + timedelta(days=1)
+    days = [s["day"] for s in plan(tuesday, heavy_history(), held=True)]
+    assert tuesday.isoformat() not in days
+    assert tuesday.isoformat() in [s["day"] for s in plan(tuesday, heavy_history())]
+
+
+def test_a_pause_day_is_not_given_a_session():
+    week = ("easy", "pause", "easy", "easy", "pause", "easy", "long")
+    days = {date.fromisoformat(s["day"]).weekday() for s in plan(MONDAY, heavy_history(), kinds=kinds(MONDAY, week))}
+    assert days.isdisjoint({1, 4})
+
+
+def test_on_sunday_two_sessions_left_show_as_one():
+    sunday = MONDAY + timedelta(days=6)
+    sessions = plan(sunday, heavy_history())
+    assert [(s["slot"], s["day"]) for s in sessions] == [("a", sunday.isoformat())]
+
+
+def test_a_pause_empties_the_week():
+    assert plan(MONDAY, heavy_history(), paused=True) == []
+
+
+def test_the_same_morning_gives_the_same_week():
+    args = {"moves": {"strength_b": MONDAY + timedelta(days=5)}, "equipment": ["bands", "dumbbells"]}
+    assert plan(MONDAY, heavy_history(), **args) == plan(MONDAY, heavy_history(), **args)
+
+
+def test_the_eve_of_a_quality_run_is_given_when_no_other_day_is_left_and_says_so():
+    thursday = MONDAY + timedelta(days=3)
+    sessions = by_slot(plan(thursday, heavy_history(), kinds=on(thursday, "easy", "quality", "pause", "pause")))
+    assert sessions["a"]["day"] == thursday.isoformat()
+    assert sessions["a"]["reasons"][0] == {"code": "eve_of_quality", "left": None}
+    assert sessions["b"]["day"] == (thursday + timedelta(days=1)).isoformat()
+    assert sessions["b"]["reasons"][0] == {"code": "after_quality", "left": None}
+
+
+def test_a_day_avoided_for_another_reason_than_a_quality_run_the_next_day_gives_no_placement_reason():
+    saturday = MONDAY + timedelta(days=5)
+    (held,) = plan(saturday, heavy_history(), kinds=on(saturday, "easy", "pause"), held=True)
+    assert (held["day"], placement(held)) == (saturday.isoformat(), [])
+    eve_of_long = by_slot(plan(saturday, kinds=on(saturday, "easy", "long")))
+    assert (eve_of_long["a"]["day"], placement(eve_of_long["a"])) == (saturday.isoformat(), [])
+    assert (eve_of_long["b"]["day"], placement(eve_of_long["b"])) == ((saturday + timedelta(days=1)).isoformat(), [])
+    friday = MONDAY + timedelta(days=4)
+    two_days_before = by_slot(plan(friday, kinds=on(friday, "easy", "easy", "quality")))
+    assert (two_days_before["a"]["day"], placement(two_days_before["a"])) == (friday.isoformat(), [])
+    assert placement(two_days_before["b"]) == ["after_quality"]
+
+
+def test_two_days_of_the_same_rank_go_to_the_one_away_from_the_other_sessions():
+    sessions = plan(MONDAY, heavy_history(), kinds=on(MONDAY, *["easy"] * 7))
+    assert days_of(sessions) == {
+        "a": (MONDAY + timedelta(days=1)).isoformat(),
+        "b": (MONDAY + timedelta(days=3)).isoformat(),
+    }
+    assert [placement(s) for s in sessions] == [[], []]
+
+
+def test_a_preferred_day_that_is_today_is_kept():
+    wednesday = MONDAY + timedelta(days=2)
+    sessions = by_slot(plan(wednesday, heavy_history(), preferred={"b": 2}))
+    assert (sessions["b"]["day"], sessions["b"]["reasons"][0]["code"]) == (wednesday.isoformat(), "preferred")
+    assert sessions["a"]["day"] == (MONDAY + timedelta(days=4)).isoformat()
+
+
+def test_a_rest_day_is_placed_as_an_easy_day():
+    done = [*heavy_history(), lift(MONDAY, 1)]
+    wednesday = MONDAY + timedelta(days=2)
+    friday = (MONDAY + timedelta(days=4)).isoformat()
+    for today_kind in ("rest", "easy"):
+        (b,) = plan(wednesday, done, kinds=on(wednesday, today_kind, "easy", "quality", "easy", "long"))[1:]
+        assert b["day"] == friday, today_kind
+    saturday = MONDAY + timedelta(days=5)
+    (b,) = plan(saturday, done, kinds=on(saturday, "long", "rest"))[1:]
+    assert b["day"] == (saturday + timedelta(days=1)).isoformat()
+
+
+def test_a_race_day_is_never_given_and_its_eve_is_avoided():
+    thursday = MONDAY + timedelta(days=3)
+    week = on(thursday, "easy", "easy", "easy", "race")
+    for activities in ([], heavy_history()):
+        sessions = plan(thursday, activities, kinds=week)
+        assert days_of(sessions) == {"a": thursday.isoformat(), "b": (thursday + timedelta(days=1)).isoformat()}
+    saturday = MONDAY + timedelta(days=5)
+    (only,) = plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"))
+    assert (only["day"], placement(only)) == (saturday.isoformat(), [])
+    sunday = saturday + timedelta(days=1)
+    kept = by_slot(plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"), preferred={"b": 6}))
+    assert (kept["b"]["day"], kept["b"]["reasons"][0]["code"]) == (sunday.isoformat(), "preferred")
+    moved = by_slot(plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"), moves={"strength_a": sunday}))
+    assert (moved["a"]["day"], moved["a"]["reasons"][0]["code"]) == (sunday.isoformat(), "moved")
+
+
+def test_a_preferred_day_that_already_holds_a_session_done_leaves_the_next_one_to_the_default():
+    thursday = MONDAY + timedelta(days=3)
+    done = [*heavy_history(), lift(thursday, 1)]
+    sessions = by_slot(plan(thursday, done, preferred={"b": 3}))
+    assert (sessions["a"]["is_done"], sessions["a"]["day"]) == (True, thursday.isoformat())
+    assert sessions["b"]["day"] == (thursday + timedelta(days=1)).isoformat()
+    assert "preferred" not in codes(sessions["b"])
+    moved = by_slot(plan(thursday, done, preferred={"b": 3}, moves={"strength_b": thursday}))
+    assert (moved["b"]["day"], moved["b"]["reasons"][0]["code"]) == (thursday.isoformat(), "moved")
+
+
+def test_a_preferred_day_free_of_any_session_done_is_kept_once_another_session_is_done():
+    tuesday, wednesday, friday = (MONDAY + timedelta(days=i) for i in (1, 2, 4))
+    done = [*heavy_history(), lift(tuesday, 1)]
+    sessions = by_slot(plan(wednesday, done, kinds=on(wednesday, *["easy"] * 5), preferred={"b": 4}))
+    assert (sessions["a"]["is_done"], sessions["a"]["day"]) == (True, tuesday.isoformat())
+    assert (sessions["b"]["day"], sessions["b"]["reasons"][0]["code"]) == (friday.isoformat(), "preferred")
+
+
+def test_the_status_hands_the_equipment_and_the_preferred_days_to_the_week():
+    monday = histories.END
+    runs = histories.until(histories.constant(race_days_ago=100), monday)
+    body, _, _ = service.compute_status(
+        runs,
+        histories.health(monday),
+        190.0,
+        "profile",
+        "male",
+        monday,
+        strength_equipment=["barbell"],
+        strength_days={"b": 3},
+    )
+    sessions = by_slot(body["suggestion"]["strength"]["sessions"])
+    assert (sessions["b"]["day"], codes(sessions["b"])[0]) == ((monday + timedelta(days=3)).isoformat(), "preferred")
+    assert exercises(sessions["b"], "strength")[0]["load"] == "barbell"
+
+
+def suggestion(**plan) -> dict[str, Any]:
+    """The suggestion of the steady athlete on the Monday of `histories.END`, with a plan of the week."""
+    monday = histories.END
+    runs = histories.until(histories.constant(race_days_ago=100), monday)
+    body, _, _ = service.compute_status(runs, histories.health(monday), 190.0, "profile", "male", monday, **plan)
+    return body["suggestion"]
+
+
+def run_days(out: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {d["day"]: d for d in out["days"]}
+
+
+def test_the_status_keeps_a_strength_session_moved_to_the_eve_of_a_quality_run():
+    usual = suggestion()
+    quality = [date.fromisoformat(d["day"]) for d in usual["days"] if d["kind"] == "quality"]
+    eve = next(d - timedelta(days=1) for d in quality if d > histories.END)
+    assert by_slot(usual["strength"]["sessions"])["a"]["day"] != eve.isoformat()
+
+    moved = suggestion(moves={"strength_a": eve})
+
+    a = by_slot(moved["strength"]["sessions"])["a"]
+    assert (a["day"], a["reasons"][0]) == (eve.isoformat(), {"code": "moved", "left": None})
+    assert moved["days"] == usual["days"]
+
+
+def test_the_status_keeps_a_strength_session_moved_to_a_day_the_run_plan_holds():
+    wednesday = histories.END + timedelta(days=2)
+    run_moved = suggestion(moves={"main": wednesday})
+    held = run_days(run_moved)[wednesday.isoformat()]
+    assert held["kind"] == "quality" and "moved" in codes(held)
+
+    both = suggestion(moves={"main": wednesday, "strength_a": wednesday})
+
+    a = by_slot(both["strength"]["sessions"])["a"]
+    assert (a["day"], a["reasons"][0]["code"]) == (wednesday.isoformat(), "moved")
+    assert both["days"] == run_moved["days"]
+
+
+def test_the_status_keeps_a_strength_session_moved_to_the_preferred_day_of_a_run_session():
+    thursday = histories.END + timedelta(days=3)
+    main_type = next(
+        d["session"]["type"] for d in suggestion()["days"] if d["kind"] == "quality" and d["session"]["main"]
+    )
+    preferred = suggestion(preferred={main_type: 3})
+    held = run_days(preferred)[thursday.isoformat()]
+    assert held["kind"] == "quality" and "preferred_day" in codes(held)
+
+    both = suggestion(preferred={main_type: 3}, moves={"strength_a": thursday})
+
+    a = by_slot(both["strength"]["sessions"])["a"]
+    assert (a["day"], a["reasons"][0]["code"]) == (thursday.isoformat(), "moved")
+    assert both["days"] == preferred["days"]
