@@ -1,4 +1,4 @@
-"""Tables of the training status: analysed activities, settings, fatigue ratings, pauses and the week plan."""
+"""Tables of the training status: analysed activities, settings, fatigue, pauses, week plan and daily suggestions."""
 
 import uuid
 from datetime import date as date_type
@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.database import Base
@@ -201,3 +202,24 @@ class TrainingStatusMove(Base):
     week_start: Mapped[date_type] = mapped_column(nullable=False, comment="Monday of the week the move applies to")
     role: Mapped[str] = mapped_column(String(10), nullable=False, comment="main, upkeep or long")
     day: Mapped[date_type] = mapped_column(nullable=False, comment="Day the session is moved to")
+
+
+class TrainingStatusSuggestion(Base):
+    """The suggestion of one day, as ``GET /training_status`` returned it."""
+
+    __tablename__ = "training_status_suggestions"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_training_status_suggestions_user_day"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID that the suggestion belongs",
+    )
+    day: Mapped[date_type] = mapped_column(nullable=False, index=True, comment="Local date the suggestion is for")
+    # JSONB because ``json`` has no equality operator in PostgreSQL, and an upsert rewrites the row only when the
+    # suggestion differs from the stored one.
+    suggestion: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=False, comment="Suggestion of the day"
+    )

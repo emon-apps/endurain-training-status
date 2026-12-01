@@ -5,7 +5,7 @@ import os
 import threading
 import uuid
 import zlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1267,22 +1267,65 @@ def compute_status(
     return body, summaries, context
 
 
-def refresh_all() -> None:
-    """Analyse new activities and prepare the status of every user, so the page is ready when opened."""
+def _each_athlete(work: Callable[[uuid.UUID], None], failure: str) -> None:
+    """Do a piece of work for every user with activities, one page of users at a time.
+
+    Args:
+        work: The work for one user.
+        failure: Warning logged with the user and the error when the user's data fails the work.
+    """
     after_id: uuid.UUID | None = None
     while True:
         with SessionLocal() as db:
             user_ids = activity_integration.list_user_ids_with_activities(after_id, USER_PAGE, db)
         for user_id in user_ids:
             try:
-                analyse_pending(user_id)
-                with SessionLocal() as db:
-                    get_status(user_id, db)
+                work(user_id)
             except DATA_ERRORS as err:
-                logger.warning("Training status: status of user %s not prepared: %s", user_id, err, exc_info=err)
+                logger.warning(failure, user_id, err, exc_info=err)
         if len(user_ids) < USER_PAGE:
             return
         after_id = user_ids[-1]
+
+
+def _prepare(user_id: uuid.UUID) -> None:
+    analyse_pending(user_id)
+    with SessionLocal() as db:
+        get_status(user_id, db)
+
+
+def refresh_all() -> None:
+    """Analyse new activities and prepare the status of every user, so the page is ready when opened."""
+    _each_athlete(_prepare, "Training status: status of user %s not prepared: %s")
+
+
+def record_suggestion(user_id: uuid.UUID, db: Session) -> None:
+    """Keep the suggestion of the day of a user, as the page shows it, until a run is recorded that day.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+    """
+    suggestion = get_status(user_id, db).get("suggestion")
+    if suggestion is None:
+        return
+    # Not `done_today`: any sport sets it, and a morning ride would keep the suggestion from before the day's run.
+    if suggestion["days"][0]["is_done"]:
+        return
+    shown = ts_schema.Suggestion.model_validate(suggestion)
+    ts_crud.save_suggestion(user_id, shown.day, shown.model_dump(mode="json", by_alias=True, exclude_unset=True), db)
+    db.commit()
+    logger.debug("Suggestion of the day recorded", extra=core_logger.context(user_id=user_id))
+
+
+def _record(user_id: uuid.UUID) -> None:
+    with SessionLocal() as db:
+        record_suggestion(user_id, db)
+
+
+def record_suggestions() -> None:
+    """Keep the suggestion of the day of every user."""
+    _each_athlete(_record, "Training status: suggestion of user %s not recorded: %s")
 
 
 def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:

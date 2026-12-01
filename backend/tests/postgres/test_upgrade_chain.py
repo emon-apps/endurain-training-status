@@ -44,6 +44,7 @@ _TABLES_CREATED_AFTER_THE_SEED = {
     "training_status_moves",
     "activity_tracks",
     "activity_track_locks",
+    "training_status_suggestions",
 }
 _TABLES_EMPTIED_BY_THE_CHAIN = {
     "health_record_deletions",

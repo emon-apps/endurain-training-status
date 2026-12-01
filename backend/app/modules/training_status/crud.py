@@ -7,6 +7,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import and_, delete, func, not_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -209,6 +210,25 @@ def replace_move(
     db.add(row)
     db.flush()
     return _move_read(row)
+
+
+def save_suggestion(user_id: uuid.UUID, day: date, suggestion: dict[str, Any], db: Session) -> None:
+    """Stage the suggestion of a day, in place of the one kept for that day.
+
+    Args:
+        user_id: The athlete.
+        day: The day the suggestion is for.
+        suggestion: The suggestion, as the route sends it.
+        db: Database session.
+    """
+    stmt = insert(ts_models.TrainingStatusSuggestion).values(user_id=user_id, day=day, suggestion=suggestion)
+    db.execute(
+        stmt.on_conflict_do_update(
+            constraint="uq_training_status_suggestions_user_day",
+            set_={"suggestion": stmt.excluded.suggestion},
+            where=ts_models.TrainingStatusSuggestion.suggestion.is_distinct_from(stmt.excluded.suggestion),
+        )
+    )
 
 
 def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
