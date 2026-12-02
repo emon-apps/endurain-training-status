@@ -547,6 +547,7 @@
     },
     "replan": "Le plan se recalcule chaque matin d'après ce que vous avez fait. Une séance non faite glisse ou disparaît : rien à rattraper.",
     "move": "Déplacer à…",
+    "moveNamed": "Déplacer {name} à…",
     "moveBack": "Remettre à sa place",
     "moved": "Déplacée",
     "moveError": "Le déplacement n'a pas été enregistré."
@@ -632,6 +633,148 @@
       "raceDay": "jour de course",
       "recovery": "récupération",
       "after": "retour au cycle habituel"
+    }
+  },
+  "strengthSettings": {
+    "title": "Mon renfo",
+    "hint": "Les jours de vos deux séances de renfo et le matériel dont vous disposez.",
+    "days": {
+      "day_a": "Séance A",
+      "day_b": "Séance B"
+    },
+    "none": "Au mieux",
+    "equipmentTitle": "Matériel",
+    "equipment": {
+      "bands": "Élastiques",
+      "dumbbells": "Haltères",
+      "heavy_dumbbells": "Haltères lourds (2 × 25 kg ou plus)",
+      "kettlebell": "Kettlebell",
+      "barbell": "Barre et disques",
+      "pull_up_bar": "Barre de traction",
+      "bench": "Step, banc ou chaise solide",
+      "gym_ball": "Ballon de gym",
+      "jump_rope": "Corde à sauter"
+    },
+    "bodyweight": "Sans rien de coché, les séances se font au poids du corps.",
+    "stale": "Modifié depuis un autre appareil : voici la dernière version, modifiez à nouveau.",
+    "error": "Pas enregistré. Réessayez."
+  },
+  "strength": {
+    "titles": {
+      "a": "Renfo A",
+      "b": "Renfo B"
+    },
+    "dose": {
+      "reps": "{sets} × {reps}",
+      "repsPerSide": "{sets} × {reps} par côté",
+      "seconds": "{sets} × {seconds}",
+      "secondsPerSide": "{sets} × {seconds} par côté"
+    },
+    "reserve": "gardez {n} répétition en réserve | gardez {n} répétitions en réserve",
+    "hold": "tenez {seconds} en haut",
+    "rest": "repos {duration}",
+    "reasons": {
+      "moved": "Déplacée par vous.",
+      "preferred": "Votre jour habituel.",
+      "after_quality": "Après votre séance dure : les jambes auront du temps avant la prochaine.",
+      "eve_of_quality": "La veille d'une séance dure : pas d'autre jour libre cette semaine. Vous pouvez la déplacer.",
+      "lead_in": "Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séance d'apprentissage, celle-ci comprise. | Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séances d'apprentissage, celle-ci comprise.",
+      "return": "Reprise après une coupure : encore {left} séance légère, celle-ci comprise, puis la progression reprend. | Reprise après une coupure : encore {left} séances légères, celle-ci comprise, puis la progression reprend.",
+      "light_week": "Semaine allégée : moins de séries et de sauts.",
+      "no_heavy_load": "Sans barre ni haltères lourds, la séance s'appuie sur les sauts. L'effet est réel, plus modeste qu'avec du lourd."
+    },
+    "state": {
+      "done": "Fait",
+      "moved": "Déplacé",
+      "light": "Allégé"
+    },
+    "today": {
+      "tonight": "Ce soir : {title}, {duration}",
+      "done": "Renfo fait"
+    },
+    "stage": {
+      "lead_in": "Séance d'apprentissage.",
+      "heavy": "Séance lourde.",
+      "normal": "Séance normale.",
+      "return": "Séance de reprise."
+    },
+    "blocks": {
+      "warmup": "Échauffement",
+      "plyometric": "Sauts",
+      "strength": "Force",
+      "calf": "Mollets",
+      "ankle": "Équilibre",
+      "core": "Gainage"
+    },
+    "loads": {
+      "bands": "avec élastique",
+      "dumbbells": "avec haltères",
+      "heavy_dumbbells": "avec haltères lourds",
+      "kettlebell": "avec kettlebell",
+      "barbell": "avec barre"
+    },
+    "label": "{name} {load}",
+    "exercises": {
+      "leg_swings": "Balancements de jambe",
+      "air_squat": "Squat",
+      "hip_raise": "Pont fessier",
+      "lateral_band_walk": "Marche latérale",
+      "jump_rope": "Corde à sauter",
+      "jump_squat": "Squat sauté",
+      "lateral_leap_and_hop": "Bond latéral",
+      "jump_lunge": "Fente sautée",
+      "bulgarian_split_squat": "Fente bulgare",
+      "split_squat": "Fente statique",
+      "step_up": "Montée sur step",
+      "reverse_lunge": "Fente arrière",
+      "walking_lunge": "Fente marchée",
+      "deadlift": "Soulevé de terre",
+      "single_leg_deadlift": "Soulevé de terre sur une jambe",
+      "single_leg_hip_raise": "Pont fessier sur une jambe",
+      "single_leg_calf_raise": "Mollets sur une jambe",
+      "runners_lunge_to_balance": "Fente du coureur en équilibre",
+      "t_rotation_balance": "Équilibre en T avec rotation",
+      "side_plank": "Planche latérale",
+      "side_plank_feet_on_bench": "Planche latérale pieds surélevés",
+      "dead_bug": "Dead bug",
+      "hanging_knee_raise": "Relevé de genoux suspendu",
+      "swiss_ball_rollout": "Roulé sur ballon",
+      "quadruped_leg_lift": "Extension de jambe à quatre pattes"
+    },
+    "cues": {
+      "leg_swings": "Balancez depuis la hanche, buste droit.",
+      "air_squat": "Talons au sol, genoux dans l'axe des pieds.",
+      "hip_raise": "Talons au sol, serrez les fessiers.",
+      "lateral_band_walk": "Genoux vers l'extérieur, élastique tendu.",
+      "jump_rope": "Petits sauts rapides sur l'avant du pied.",
+      "jump_squat": "Réception souple, genoux dans l'axe des pieds.",
+      "lateral_leap_and_hop": "Réception sur un pied, puis immobile.",
+      "jump_lunge": "Changez de jambe en l'air, réception souple.",
+      "bulgarian_split_squat": "Pied arrière surélevé, buste droit.",
+      "split_squat": "Genou avant au-dessus du pied, buste droit.",
+      "step_up": "Poussez seulement sur le pied du dessus.",
+      "reverse_lunge": "Reculez d'un pas, genou avant au-dessus du pied.",
+      "walking_lunge": "Grands pas, buste droit.",
+      "deadlift": "Dos plat, la charge près des jambes.",
+      "single_leg_deadlift": "Dos plat, bassin horizontal.",
+      "single_leg_hip_raise": "Bassin horizontal, poussez dans le talon.",
+      "single_leg_calf_raise": "Amplitude complète, descente lente.",
+      "runners_lunge_to_balance": "Montez le genou et tenez l'équilibre.",
+      "t_rotation_balance": "Tournez le buste, bassin immobile.",
+      "side_plank": "Corps aligné, hanches hautes.",
+      "side_plank_feet_on_bench": "Pieds surélevés, corps aligné.",
+      "dead_bug": "Bas du dos plaqué au sol.",
+      "hanging_knee_raise": "Genoux vers la poitrine, sans balancer.",
+      "swiss_ball_rollout": "Dos plat, roulez sans perdre le contrôle.",
+      "quadruped_leg_lift": "Dos plat, bassin immobile."
+    },
+    "page": {
+      "title": "Séance de renfo",
+      "subtitle": "Le déroulé de la séance, bloc par bloc.",
+      "tonight": "Ce soir",
+      "done": "Séance faite",
+      "none": "Pas de séance de renfo à venir cette semaine",
+      "today": "Aujourd'hui"
     }
   }
 }

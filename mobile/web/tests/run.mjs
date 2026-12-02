@@ -108,6 +108,38 @@ async function serverImagesShown(label, pattern, atLeast) {
   await page.evaluate(() => window.scrollTo(0, 0))
 }
 
+// the strength sessions of the week, their settings card, and the PUTs of those settings
+const strengthRows = () => page.locator('a[href*="#/training-status/strength/"]')
+const strengthRow = (slot) => page.locator(`a[href$="#/training-status/strength/${slot}"]`)
+const strengthBlocks = () => page.locator('[data-test="block"]')
+const renfoCard = () => page.locator('[data-slot="card"]', { hasText: 'Mon renfo' })
+const mockRecord = (key) => fetch(`${BASE}/__mock/record?key=${key}`).then((r) => r.json())
+const strengthPuts = async (since) =>
+  (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/strength-settings' && e.at >= since)
+const putLine = (writes) =>
+  writes.map((e) => `PUT ${e.body} If-Match ${e.headers?.['if-match'] ?? 'none'} -> ${e.status}`).join('; ') || 'none'
+
+async function twoStrengthRows(label) {
+  try {
+    await strengthRows().first().waitFor({ timeout: 10_000 })
+  } catch {
+    throw new Error(`${label}: no strength row in the week`)
+  }
+  const count = await strengthRows().count()
+  if (count !== 2) throw new Error(`${label}: ${count} strength rows in the week, not 2`)
+}
+
+async function strengthPageShown(label) {
+  try {
+    await strengthBlocks().first().waitFor({ timeout: 10_000 })
+  } catch {
+    const main = (await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)
+    throw new Error(`${label}: no block on ${page.url()} (page: "${main}")`)
+  }
+  const blocks = await strengthBlocks().count()
+  if (blocks !== 5) throw new Error(`${label}: ${blocks} blocks, not the 5 of session B`)
+}
+
 async function noSideScroll(label) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   const viewport = page.viewportSize().width
@@ -251,6 +283,37 @@ try {
     await send.click()
     await text('déjà sur votre montre').waitFor({ timeout: 10_000 })
     await shot('05f-session-already')
+  })
+
+  // before the week page is opened online: the card can only come from the prefetch
+  await check('offline: "Mon renfo" opens from the prefetch, its page never opened online', async () => {
+    // offline before the prefetch is done, it would not run again for 30 min
+    const started = Date.now()
+    for (;;) {
+      const warmed = (await mockLog()).some(
+        (e) => e.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams',
+      )
+      if (warmed && (await page.getByTestId('prefetch-progress').count()) === 0) break
+      if (Date.now() - started > 60_000) throw new Error('the prefetch did not finish')
+      await sleep(500)
+    }
+    const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status/strength-settings').length
+    await setMode('refuse')
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await twoStrengthRows('offline week')
+      try {
+        await renfoCard().getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
+      } catch {
+        throw new Error(`no "Mon renfo" card offline (GET /training_status/strength-settings seen ${asked} time(s) online)`)
+      }
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
   })
 
   await check('week page: a session moves and the preferred days are saved', async () => {
@@ -406,6 +469,124 @@ try {
     if (await set.count()) throw new Error('the Today card still offers "Fixer une course" with a race set')
     await noSideScroll('today with a race')
     await shot('05k-today-goal-light')
+  })
+
+  await check('week page: two strength rows, and a strength session moved shows "Déplacé"', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await twoStrengthRows('week')
+    await noSideScroll('week with strength')
+    await strengthRow('b').scrollIntoViewIfNeeded()
+    await shot('05j-week-strength')
+    const started = Date.now()
+    await page.getByRole('button', { name: /Déplacer Renfo B/ }).click()
+    await page.getByRole('menuitem').last().click()
+    let post
+    for (;;) {
+      post = (await mockLog()).find((e) => e.method === 'POST' && e.path === '/training_status/moves' && e.at >= started)
+      if (post) break
+      if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves for Renfo B')
+      await sleep(300)
+    }
+    if (JSON.parse(post.body).role !== 'strength_b' || post.status !== 201) {
+      throw new Error(`unexpected move ${post.body} -> ${post.status}`)
+    }
+    try {
+      await strengthRow('b').getByText('Déplacé', { exact: true }).waitFor({ timeout: 8000 })
+    } catch {
+      throw new Error(`no "Déplacé" on Renfo B after its move (row: "${(await strengthRow('b').innerText()).replace(/\s+/g, ' ')}")`)
+    }
+    await strengthRow('b').scrollIntoViewIfNeeded()
+    await shot('05j2-week-strength-moved')
+  })
+
+  // the address typed or kept, not a click: the only check of the production router's route
+  await check('strength page opens by its URL with its blocks, and offers no watch send', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+    await strengthPageShown('strength page')
+    await text('Soulevé de terre sur une jambe avec haltères').waitFor({ timeout: 2000 })
+    const watch = await page.getByRole('button', { name: /montre/i }).count()
+    if (watch) throw new Error(`${watch} watch button(s) on the strength page`)
+    await noSideScroll('strength page')
+    await shot('05k-strength-page')
+    await page.screenshot({ path: `${SHOTS}05k2-strength-page-full.png`, fullPage: true })
+  })
+
+  await check('"Mon renfo": an equipment then a day are saved, each at the version it found', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    const card = renfoCard()
+    await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 10_000 })
+    await card.scrollIntoViewIfNeeded()
+    const { version } = await mockRecord('strength-settings')
+    const started = Date.now()
+    const answer = () =>
+      page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/strength-settings'),
+        { timeout: 8000 },
+      )
+    const first = answer()
+    await card.getByText('Élastiques', { exact: true }).click()
+    const firstBody = await (await first).json()
+    const second = answer()
+    await card.locator('select').first().selectOption('1')
+    await second
+    await sleep(500)
+    const puts = await strengthPuts(started)
+    if (
+      puts.length !== 2 ||
+      puts[0].headers?.['if-match'] !== `"${version}"` ||
+      puts[1].headers?.['if-match'] !== `"${firstBody.version}"` ||
+      puts.some((e) => e.status !== 200)
+    ) {
+      throw new Error(`expected two PUT answered 200 at If-Match "${version}" then "${firstBody.version}", saw ${putLine(puts)}`)
+    }
+    const [one, two] = puts.map((e) => JSON.parse(e.body))
+    if (!one.equipment.includes('bands') || !two.equipment.includes('bands') || two.day_a !== 1) {
+      throw new Error(`the bodies do not carry the bands then Tuesday: ${putLine(puts)}`)
+    }
+    const alert = await card.getByRole('alert').count()
+    if (alert) throw new Error(`the card shows "${await card.getByRole('alert').innerText()}"`)
+    await card.screenshot({ path: `${SHOTS}05l-strength-settings.png` })
+  })
+
+  await check('"Mon renfo": a switch after another device saved is refused, says so and shows what it saved', async () => {
+    const card = renfoCard()
+    const kettlebell = card.getByRole('switch', { name: 'Kettlebell', exact: true })
+    if (!(await kettlebell.isChecked())) {
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/strength-settings'),
+        { timeout: 8000 },
+      )
+      await card.getByText('Kettlebell', { exact: true }).click()
+      if ((await saved).status() !== 200) throw new Error('the kettlebell could not be switched on first')
+      await sleep(500)
+    }
+    await fetch(`${BASE}/__mock/advance?key=strength-settings`, {
+      method: 'POST',
+      body: JSON.stringify({ equipment: ['bands'] }),
+    })
+    const started = Date.now()
+    await card.getByText('Kettlebell', { exact: true }).click()
+    const alert = card.getByRole('alert')
+    try {
+      await alert.getByText('Modifié depuis un autre appareil', { exact: false }).waitFor({ timeout: 8000 })
+    } catch {
+      const shown = (await alert.count()) ? `"${await alert.innerText()}"` : 'no message'
+      throw new Error(`no conflict message after another device saved: ${shown}, ${putLine(await strengthPuts(started))}`)
+    }
+    const puts = await strengthPuts(started)
+    if (puts.length !== 1 || puts[0].status !== 412) throw new Error(`expected one PUT refused 412, saw ${putLine(puts)}`)
+    if (await kettlebell.isDisabled()) throw new Error('the switches stayed disabled after the conflict')
+    const on = []
+    for (const box of await card.getByRole('switch').all()) {
+      if (await box.isChecked()) on.push(await box.getAttribute('aria-label') ?? await box.evaluate((e) => e.labels?.[0]?.textContent?.trim()))
+    }
+    if (on.join() !== 'Élastiques') throw new Error(`after the conflict the card has ${on.join(', ') || 'nothing'} on, not the bands alone`)
+    const inView = await alert.evaluate((e) => {
+      const r = e.getBoundingClientRect()
+      return r.top >= 0 && r.bottom <= window.innerHeight
+    })
+    console.log(`    conflict message within the ${page.viewportSize().height}px screen: ${inView}`)
+    await card.screenshot({ path: `${SHOTS}05l3-strength-settings-conflict.png` })
   })
 
   // ---- the flags of a run: race and effort share the version of the run --------------
@@ -951,6 +1132,48 @@ try {
     }
   })
 
+  await check('offline: the week and a strength page open from the cache, a switch of "Mon renfo" needs the server', async () => {
+    try {
+      await setMode('refuse')
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await twoStrengthRows('offline week')
+      await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+      await strengthPageShown('offline strength page')
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      const card = renfoCard()
+      await card.getByText('Kettlebell', { exact: true }).waitFor({ timeout: 8000 })
+      await card.scrollIntoViewIfNeeded()
+      const box = card.getByRole('switch', { name: 'Kettlebell', exact: true })
+      const was = await box.isChecked()
+      const needs = text('nécessite le serveur')
+      // a message still shown from before would pass for this one
+      await needs.waitFor({ state: 'detached', timeout: 10_000 })
+      const started = Date.now()
+      await card.getByText('Kettlebell', { exact: true }).click()
+      try {
+        await needs.waitFor({ timeout: 8000 })
+      } catch {
+        const waiting = (await pending.count()) ? await pending.innerText() : 'nothing'
+        throw new Error(`no "needs the server" message after a switch offline (waiting: ${waiting})`)
+      }
+      await sleep(500)
+      if (await pending.count()) throw new Error(`the switch left a write waiting: "${await pending.innerText()}"`)
+      if ((await box.isChecked()) !== was) throw new Error(`the switch stayed ${was ? 'off' : 'on'} as tapped, not as the server has it`)
+      if (await box.isDisabled()) throw new Error('the switch stayed disabled after the refusal')
+      await card.screenshot({ path: `${SHOTS}09b-strength-settings-offline.png` })
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+      await sleep(1000)
+      const puts = await strengthPuts(started)
+      if (puts.length) throw new Error(`the refused switch reached the server later: ${putLine(puts)}`)
+    } finally {
+      await settle()
+    }
+  })
+
   // ---- dark theme and narrow screen -------------------------------------------
   await check('dark theme follows the system', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -1000,6 +1223,24 @@ try {
       await noSideScroll(route)
     }
     await shot('15-menu-360-dark')
+  })
+
+  await check('strength at 360 px: week, strength page and "Mon renfo" without sideways scroll', async () => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await twoStrengthRows('week 360')
+    await noSideScroll('week 360')
+    await strengthRow('b').scrollIntoViewIfNeeded()
+    await shot('16-week-strength-360')
+    const card = renfoCard()
+    await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
+    const inner = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
+    if (inner.scroll > inner.client) throw new Error(`"Mon renfo" is ${inner.scroll}px wide inside ${inner.client}px`)
+    await card.screenshot({ path: `${SHOTS}17-strength-settings-360.png` })
+    await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+    await strengthPageShown('strength page 360')
+    await noSideScroll('strength page 360')
+    await page.screenshot({ path: `${SHOTS}18-strength-page-360-full.png`, fullPage: true })
   })
 } finally {
   await browser.close()

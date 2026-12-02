@@ -4,7 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
-import type { RaceGoalFields, SessionDays, SessionRole } from '@/features/trainingStatus/types'
+import type {
+  RaceGoalFields,
+  SessionDays,
+  SessionRole,
+  StrengthSettings,
+} from '@/features/trainingStatus/types'
 
 import {
   cancelMove,
@@ -13,6 +18,7 @@ import {
   fetchGoal,
   fetchSessionDays,
   fetchSettings,
+  fetchStrengthSettings,
   fetchActivityDetail,
   fetchTrainingStatus,
   saveEffortFlag,
@@ -21,6 +27,7 @@ import {
   saveRaceFlag,
   saveSessionDays,
   saveSettings,
+  saveStrengthSettings,
   moveSession,
   searchRuns,
   startPause,
@@ -188,6 +195,32 @@ export function useSessionDaysMutation() {
       void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() })
     },
     onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.sessionDays() }),
+  })
+}
+
+export function useStrengthSettingsQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.strengthSettings(),
+    queryFn: ({ signal }) => fetchStrengthSettings(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Saves the strength settings. The answer carries the new version, so the next change is made against it;
+ * a 412 means another device saved first, and the settings are read again.
+ */
+export function useStrengthSettingsMutation() {
+  const client = useQueryClient()
+  const key = queryKeys.trainingStatus.strengthSettings()
+  return useMutation({
+    mutationFn: (settings: StrengthSettings) => saveStrengthSettings(settings),
+    onSuccess: (saved) => {
+      client.setQueryData(key, saved)
+      void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() })
+    },
+    onError: () => client.invalidateQueries({ queryKey: key }),
   })
 }
 

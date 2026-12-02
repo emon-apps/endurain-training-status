@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CalendarDays } from '@lucide/vue'
 
-import type { SessionRole, SuggestedDay, Suggestion } from '@/features/trainingStatus/types'
+import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -18,9 +18,16 @@ import {
   useCancelMoveMutation,
   useMoveSessionMutation,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { moveOf, moveTargets } from '@/features/trainingStatus/utils/suggestion'
+import { formatWeekday } from '@/features/trainingStatus/utils/format'
 import { useToasts } from '@/composables/useToasts'
 
-const props = defineProps<{ suggestion: Suggestion; plan: SuggestedDay; role: SessionRole }>()
+const props = defineProps<{
+  suggestion: Suggestion
+  day: string
+  role: SessionRole
+  name?: string
+}>()
 
 const { t, locale } = useI18n()
 const toasts = useToasts()
@@ -28,20 +35,14 @@ const move = useMoveSessionMutation()
 const cancel = useCancelMoveMutation()
 const failed = () => toasts.error(t('trainingStatus.week.moveError'))
 
-const moved = computed(() =>
-  props.suggestion.moves.find((m) => m.role === props.role && m.day === props.plan.day),
+const moved = computed(() => moveOf(props.suggestion, props.role, props.day))
+const targets = computed(() => moveTargets(props.suggestion, props.role, props.day))
+// A strength session shares its row's day with a run: its button says which one it moves.
+const title = computed(() =>
+  props.name
+    ? t('trainingStatus.week.moveNamed', { name: props.name })
+    : t('trainingStatus.week.move'),
 )
-const targets = computed(() =>
-  props.suggestion.days.filter((d) => d.day !== props.plan.day && !d.is_done).map((d) => d.day),
-)
-/** "Vendredi 27", the way a day is picked in a week. */
-function label(day: string): string {
-  const text = new Date(`${day}T12:00:00`).toLocaleDateString(locale.value, {
-    weekday: 'long',
-    day: 'numeric',
-  })
-  return text.charAt(0).toLocaleUpperCase(locale.value) + text.slice(1)
-}
 
 const busy = computed(() => move.isPending.value || cancel.isPending.value)
 </script>
@@ -49,24 +50,18 @@ const busy = computed(() => move.isPending.value || cancel.isPending.value)
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
-      <Button
-        variant="ghost"
-        size="icon"
-        :disabled="busy"
-        :aria-label="t('trainingStatus.week.move')"
-        :title="t('trainingStatus.week.move')"
-      >
+      <Button variant="ghost" size="icon" :disabled="busy" :aria-label="title" :title="title">
         <CalendarDays class="size-5" aria-hidden="true" />
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      <DropdownMenuLabel>{{ t('trainingStatus.week.move') }}</DropdownMenuLabel>
+      <DropdownMenuLabel>{{ title }}</DropdownMenuLabel>
       <DropdownMenuItem
         v-for="day in targets"
         :key="day"
         @select="move.mutate({ role, day }, { onError: failed })"
       >
-        {{ label(day) }}
+        {{ formatWeekday(day, locale) }}
       </DropdownMenuItem>
       <template v-if="moved">
         <DropdownMenuSeparator />

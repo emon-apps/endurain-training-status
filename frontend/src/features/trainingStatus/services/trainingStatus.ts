@@ -12,6 +12,7 @@ import type {
   SessionDays,
   SessionRole,
   Settings,
+  StrengthSettings,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 import type { Schemas } from '@/types'
@@ -22,8 +23,11 @@ import { ifMatchHeaders } from '@/services/ifMatch'
 
 export async function fetchTrainingStatus(signal?: AbortSignal): Promise<TrainingStatus> {
   const status = await apiFetch<TrainingStatus>('/training_status', { signal })
-  // A body served before moves existed (an older server, the app's offline copy) has none.
-  if (status.suggestion && !status.suggestion.moves) status.suggestion.moves = []
+  // An older body has no moves or no strength: an older server's, or the app's offline copy.
+  if (status.suggestion) {
+    status.suggestion.moves ??= []
+    status.suggestion.strength ??= { sessions: [] }
+  }
   return status
 }
 
@@ -122,6 +126,20 @@ export function fetchSessionDays(signal?: AbortSignal): Promise<SessionDays> {
 export function saveSessionDays(days: SessionDays): Promise<SessionDays> {
   const { version, ...body } = days
   return apiFetch<SessionDays>('/training_status/session-days', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchStrengthSettings(signal?: AbortSignal): Promise<StrengthSettings> {
+  return apiFetch<StrengthSettings>('/training_status/strength-settings', { signal })
+}
+
+/** Replaces the strength settings the caller read; a stale copy is refused with 412. */
+export function saveStrengthSettings(settings: StrengthSettings): Promise<StrengthSettings> {
+  const { version, ...body } = settings
+  return apiFetch<StrengthSettings>('/training_status/strength-settings', {
     method: 'PUT',
     headers: ifMatchHeaders(version),
     body: JSON.stringify(body),

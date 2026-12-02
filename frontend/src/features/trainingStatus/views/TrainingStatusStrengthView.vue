@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute } from 'vue-router'
+import { ArrowLeft, Check } from '@lucide/vue'
+
+import type { StrengthExercise } from '@/features/trainingStatus/types'
+
+import { Card } from '@/components/ui/card'
+import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
+import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
+import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
+import { formatMinutes, formatWeekday } from '@/features/trainingStatus/utils/format'
+import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
+
+const { t, locale } = useI18n()
+const text = useStrengthText()
+const route = useRoute()
+
+const query = useTrainingStatusQuery()
+
+// A slot that is not one of the week's, typed by hand or kept from last week, reads as no session.
+const session = computed(() =>
+  query.data.value?.suggestion?.strength.sessions.find((s) => s.slot === route.params.slot),
+)
+const when = computed(() => {
+  const s = session.value
+  if (!s) return null
+  if (s.day !== query.data.value?.suggestion?.day) return formatWeekday(s.day, locale.value)
+  return t(
+    s.is_done ? 'trainingStatus.strength.page.today' : 'trainingStatus.strength.page.tonight',
+  )
+})
+const placement = computed(() => (session.value ? strengthPlacement(session.value) : undefined))
+
+function details(e: StrengthExercise): string[] {
+  return [text.reserve(e), text.hold(e), text.rest(e)].filter(
+    (line): line is string => line !== null,
+  )
+}
+</script>
+
+<template>
+  <StatusGate
+    :title="t('trainingStatus.strength.page.title')"
+    :subtitle="t('trainingStatus.strength.page.subtitle')"
+  >
+    <template #default>
+      <RouterLink
+        :to="{ name: 'training-status-week' }"
+        class="flex items-center gap-1.5 self-start text-hint hover:underline"
+      >
+        <ArrowLeft class="size-4" aria-hidden="true" />
+        {{ t('trainingStatus.today.openWeek') }}
+      </RouterLink>
+
+      <template v-if="session">
+        <header class="flex flex-col gap-1">
+          <span class="text-caption tabular-nums" data-test="when">
+            {{ when }} · {{ formatMinutes(session.minutes) }}
+          </span>
+          <h3 class="text-card-heading">{{ text.title(session) }}</h3>
+          <p class="text-body text-foreground" data-test="verdict">
+            {{ text.verdict(strengthVerdict(session)) }}
+          </p>
+        </header>
+
+        <p
+          v-if="session.is_done"
+          class="flex items-center gap-2 rounded-card bg-card p-3.5 text-item-title"
+          role="status"
+        >
+          <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
+          {{ t('trainingStatus.strength.page.done') }}
+        </p>
+
+        <p v-if="session.reasons.some((r) => r.code === 'no_heavy_load')" class="text-body">
+          {{ t('trainingStatus.strength.reasons.no_heavy_load') }}
+        </p>
+
+        <Card
+          v-for="(b, i) in session.blocks"
+          :key="i"
+          class="flex flex-col gap-3"
+          data-test="block"
+        >
+          <h4 class="text-item-title">{{ text.block(b) }}</h4>
+          <ul class="flex flex-col gap-3">
+            <li
+              v-for="(e, j) in b.exercises"
+              :key="j"
+              class="flex flex-col gap-0.5"
+              data-test="exercise"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <span
+                  v-if="text.label(e)"
+                  class="min-w-0 text-body text-foreground"
+                  data-test="label"
+                >
+                  {{ text.label(e) }}
+                </span>
+                <span
+                  class="ms-auto shrink-0 text-body text-foreground tabular-nums"
+                  data-test="dose"
+                >
+                  {{ text.dose(e) }}
+                </span>
+              </div>
+              <span v-for="line in details(e)" :key="line" class="text-hint" data-test="detail">
+                {{ line }}
+              </span>
+              <span v-if="text.cue(e)" class="text-hint" data-test="cue">{{ text.cue(e) }}</span>
+            </li>
+          </ul>
+        </Card>
+
+        <p v-if="placement" class="text-body" data-test="placement">
+          {{ text.reason(placement) }}
+        </p>
+      </template>
+      <Card v-else class="flex flex-col gap-3">
+        <p class="text-body text-foreground">{{ t('trainingStatus.strength.page.none') }}</p>
+      </Card>
+    </template>
+  </StatusGate>
+</template>

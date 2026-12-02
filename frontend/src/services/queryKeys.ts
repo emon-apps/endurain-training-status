@@ -49,6 +49,7 @@ export const queryKeys = {
     status: () => ['trainingStatus', 'status'] as const,
     laps: (id: string) => ['trainingStatus', 'laps', id] as const,
     sessionDays: () => ['trainingStatus', 'sessionDays'] as const,
+    strengthSettings: () => ['trainingStatus', 'strengthSettings'] as const,
     settings: () => ['trainingStatus', 'settings'] as const,
     goal: () => ['trainingStatus', 'goal'] as const,
   },

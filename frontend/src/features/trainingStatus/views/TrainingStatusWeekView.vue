@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { ArrowLeft, Check, Flag } from '@lucide/vue'
+import { ArrowLeft, Flag } from '@lucide/vue'
 
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
@@ -10,17 +10,21 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
+import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
+import StrengthSettingsCard from '@/features/trainingStatus/components/StrengthSettingsCard.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import {
   type DayTone,
   type WeekDay,
   dayTone,
   isDayRun,
+  strengthOn,
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
@@ -102,7 +106,6 @@ function row(d: WeekDay, s: Suggestion) {
     today: d.today,
     session: Boolean(d.today && d.plan?.session),
     role,
-    plan: d.plan,
   }
   if (d.done) {
     const ran = isDayRun(d)
@@ -114,8 +117,6 @@ function row(d: WeekDay, s: Suggestion) {
         : t('trainingStatus.week.nothing'),
       meta: ran ? `${formatMinutes(d.done.minutes)} · ${text.km(d.done.km)}` : '',
       tag: ran ? t('trainingStatus.week.done') : null,
-      tagLook:
-        'bg-brand-light text-brand-mid dark:bg-brand-dark-surface dark:text-brand-dark-foreground',
     }
   }
   const plan = d.plan!
@@ -131,7 +132,6 @@ function row(d: WeekDay, s: Suggestion) {
         : plan.optional
           ? t('trainingStatus.week.optional')
           : null,
-    tagLook: d.today ? 'bg-effort/15 text-foreground' : 'bg-muted text-muted-foreground',
   }
 }
 </script>
@@ -274,47 +274,37 @@ function row(d: WeekDay, s: Suggestion) {
             <li
               v-for="r in weekDays(data.suggestion).map((d) => row(d, data.suggestion!))"
               :key="r.day"
-              class="flex items-center gap-1 rounded-card border bg-card pe-1"
+              class="flex flex-col rounded-card border bg-card"
               :class="r.today ? 'border-effort' : 'border-transparent'"
             >
-              <component
-                :is="r.session ? RouterLink : 'div'"
-                v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"
-                class="flex min-w-0 flex-1 items-center gap-3 p-3"
-              >
-                <div class="flex w-10 shrink-0 flex-col items-center">
-                  <span class="text-hint capitalize">{{ r.dow }}</span>
-                  <span class="text-section-heading tabular-nums">{{ r.num }}</span>
-                </div>
-                <span
-                  class="w-1.5 self-stretch rounded-full"
-                  :class="r.stripe"
-                  aria-hidden="true"
-                />
-                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="text-item-title">{{ r.title }}</span>
-                  <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
-                </div>
-                <span
-                  v-if="r.tag"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-hint font-medium"
-                  :class="r.tagLook"
+              <div class="flex items-center gap-1 pe-1">
+                <component
+                  :is="r.session ? RouterLink : 'div'"
+                  v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"
+                  class="flex min-w-0 flex-1 items-center gap-3 p-3"
                 >
+                  <div class="flex w-10 shrink-0 flex-col items-center">
+                    <span class="text-hint capitalize">{{ r.dow }}</span>
+                    <span class="text-section-heading tabular-nums">{{ r.num }}</span>
+                  </div>
                   <span
-                    v-if="r.ran"
-                    class="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                    class="w-1.5 self-stretch rounded-full"
+                    :class="r.stripe"
                     aria-hidden="true"
-                  >
-                    <Check class="size-3" aria-hidden="true" />
-                  </span>
-                  {{ r.tag }}
-                </span>
-              </component>
-              <MoveMenu
-                v-if="r.role && r.plan"
+                  />
+                  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span class="text-item-title">{{ r.title }}</span>
+                    <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
+                  </div>
+                  <DayTag v-if="r.tag" :label="r.tag" :done="r.ran" :today="r.today" />
+                </component>
+                <MoveMenu v-if="r.role" :suggestion="data.suggestion" :day="r.day" :role="r.role" />
+              </div>
+              <StrengthRow
+                v-for="session in strengthOn(data.suggestion, r.day)"
+                :key="session.slot"
+                :session="session"
                 :suggestion="data.suggestion"
-                :plan="r.plan"
-                :role="r.role"
               />
             </li>
           </ol>
@@ -324,6 +314,7 @@ function row(d: WeekDay, s: Suggestion) {
         <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
 
         <SessionDaysCard />
+        <StrengthSettingsCard />
       </template>
     </template>
   </StatusGate>

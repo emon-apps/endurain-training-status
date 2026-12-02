@@ -62,6 +62,7 @@ const givenEasyHr = fixtureStatus?.balance?.easy_hr_given ?? null
 const versioned = {
   settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 },
   goal: { day: null, kind: null, distance_m: null, ascent_m: null, version: 0 },
+  'strength-settings': { equipment: [], day_a: null, day_b: null, version: 0 },
 }
 
 // Every run summary of a status, wherever the status lists it.
@@ -84,6 +85,8 @@ function record(key) {
   return versioned[key]
 }
 let moves = []
+let moveCount = 0
+const MOVE_ROLES = ['main', 'upkeep', 'long', 'strength_a', 'strength_b']
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -307,6 +310,77 @@ function suggestionGoal(today) {
   }
 }
 
+const exercise = (code, sets, fields) => ({
+  code,
+  sets,
+  reps: null,
+  seconds: null,
+  hold_seconds: null,
+  reserve: null,
+  is_per_side: false,
+  load: 'bodyweight',
+  rest_seconds: 0,
+  ...fields,
+})
+
+// Session A knee dominant, B hip dominant, with dumbbells but no heavy load
+const STRENGTH_BLOCKS = {
+  a: [
+    { kind: 'warmup', exercises: [exercise('leg_swings', 1, { reps: 10, is_per_side: true }), exercise('air_squat', 1, { reps: 10 })] },
+    { kind: 'plyometric', exercises: [exercise('jump_squat', 3, { reps: 6, rest_seconds: 60 })] },
+    {
+      kind: 'strength',
+      exercises: [
+        exercise('bulgarian_split_squat', 3, { reps: 8, is_per_side: true, load: 'dumbbells', reserve: 2, rest_seconds: 90 }),
+        exercise('step_up', 2, { reps: 10, is_per_side: true, load: 'dumbbells', reserve: 3, rest_seconds: 60 }),
+      ],
+    },
+    { kind: 'calf', exercises: [exercise('single_leg_calf_raise', 3, { reps: 12, is_per_side: true, rest_seconds: 45 })] },
+    { kind: 'core', exercises: [exercise('side_plank', 2, { seconds: 30, is_per_side: true, rest_seconds: 30 })] },
+  ],
+  b: [
+    { kind: 'warmup', exercises: [exercise('hip_raise', 1, { reps: 12, hold_seconds: 2 }), exercise('lateral_band_walk', 1, { reps: 10, is_per_side: true, load: 'bands' })] },
+    { kind: 'plyometric', exercises: [exercise('lateral_leap_and_hop', 3, { reps: 5, is_per_side: true, rest_seconds: 60 })] },
+    {
+      kind: 'strength',
+      exercises: [
+        exercise('single_leg_deadlift', 3, { reps: 8, is_per_side: true, load: 'dumbbells', reserve: 2, rest_seconds: 90 }),
+        exercise('single_leg_hip_raise', 2, { reps: 10, is_per_side: true, hold_seconds: 1, reserve: 3, rest_seconds: 60 }),
+      ],
+    },
+    { kind: 'ankle', exercises: [exercise('t_rotation_balance', 2, { reps: 6, is_per_side: true, rest_seconds: 30 })] },
+    { kind: 'core', exercises: [exercise('dead_bug', 2, { reps: 10, is_per_side: true, rest_seconds: 30 })] },
+  ],
+}
+
+// The fixture's own week, not today's date: A done on a day already behind, B still to come. A session moved
+// sits on the day it was moved to, as the server places it; the other runs of the week are not replanned.
+function simulatedStrength(suggestion) {
+  const done = suggestion.week.done_days
+  const doneDay = (done[1] ?? done[0])?.day
+  const ahead = suggestion.days[1] ?? suggestion.days[0]
+  const session = (slot, day, isDone, reason) => {
+    const move = moves.find((m) => m.role === `strength_${slot}`)
+    return {
+      slot,
+      day: move?.day ?? day,
+      is_done: isDone,
+      is_heavy: false,
+      is_light: false,
+      minutes: slot === 'a' ? 35 : 30,
+      stage: 'heavy',
+      reasons: [{ code: move ? 'moved' : reason, left: null }],
+      blocks: STRENGTH_BLOCKS[slot],
+    }
+  }
+  return {
+    sessions: [
+      doneDay ? session('a', doneDay, true, 'preferred') : session('a', suggestion.days[0].day, false, 'preferred'),
+      session('b', ahead.day, false, 'after_quality'),
+    ],
+  }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
@@ -314,6 +388,7 @@ function trainingStatus() {
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
     }
+    if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
     for (const summary of runSummaries(status)) Object.assign(summary, record(`activity/${summary.activity_id}`))
     if (status.predictions) {
@@ -464,8 +539,11 @@ function api(method, path, body, headers) {
     sessionDays = { ...JSON.parse(body), version: sessionDays.version + 1 }
     return json(sessionDays)
   }
+  if (route === 'GET /training_status/strength-settings') return json(versioned['strength-settings'])
+  if (route === 'PUT /training_status/strength-settings') return versionedWrite('strength-settings', headers, body)
   if (route === 'POST /training_status/moves') {
-    const move = { id: uuid(9), ...JSON.parse(body) }
+    const move = { id: uuid(9000 + ++moveCount), ...JSON.parse(body) }
+    if (!MOVE_ROLES.includes(move.role)) return problem(422, 'validation', `unknown role ${move.role}`)
     moves = [...moves.filter((m) => m.role !== move.role), move]
     return json(move, 201)
   }

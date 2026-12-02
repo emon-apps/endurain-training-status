@@ -86,6 +86,15 @@ export function formatDay(day: string, locale: string, withYear = false): string
   })
 }
 
+/** "Vendredi 27", the way a day of the week is named. */
+export function formatWeekday(day: string, locale: string): string {
+  const text = new Date(`${day}T12:00:00`).toLocaleDateString(locale, {
+    weekday: 'long',
+    day: 'numeric',
+  })
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
+}
+
 export function daysSince(day: string): number {
   return Math.round((Date.now() - new Date(`${day}T12:00:00`).getTime()) / 86_400_000)
 }

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { Check, Flag } from '@lucide/vue'
+import { Check, Dumbbell, Flag } from '@lucide/vue'
 
 import type { Pause, Suggestion } from '@/features/trainingStatus/types'
 
@@ -13,12 +13,14 @@ import {
   useEndPauseMutation,
   useStartPauseMutation,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import {
   type DayTone,
   dayTone,
+  strengthOn,
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
@@ -28,6 +30,7 @@ const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
+const strength = useStrengthText()
 
 const startPause = useStartPauseMutation()
 const endPause = useEndPauseMutation()
@@ -45,6 +48,7 @@ function confirmPause() {
 }
 
 const today = computed(() => props.suggestion.days[0])
+const strengthToday = computed(() => strengthOn(props.suggestion, props.suggestion.day))
 const block = computed(() => text.block(props.suggestion.week, props.suggestion.goal))
 const goalLine = computed(() => text.goalLine(props.suggestion.goal))
 const predicted = computed(() => text.predicted(props.suggestion.goal))
@@ -153,6 +157,17 @@ const weekKm = computed(() => {
         </li>
       </ul>
     </MoreInfo>
+
+    <RouterLink
+      v-for="session in strengthToday"
+      :key="session.slot"
+      :to="{ name: 'training-status-strength', params: { slot: session.slot } }"
+      class="flex items-center gap-2 text-body text-foreground hover:underline"
+      data-test="strength-tonight"
+    >
+      <Dumbbell class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {{ strength.today(session) }}
+    </RouterLink>
 
     <div class="flex flex-col gap-3 border-t border-border pt-4">
       <div class="flex items-baseline justify-between gap-2">

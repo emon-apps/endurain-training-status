@@ -10,24 +10,17 @@ import {
   useSessionDaysMutation,
   useSessionDaysQuery,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { useWeekdays } from '@/features/trainingStatus/composables/useWeekdays'
 import { isStaleWrite } from '@/services/ifMatch'
 
 type Kind = 'vo2max' | 'threshold' | 'hills'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const { capital, weekdays } = useWeekdays()
 const query = useSessionDaysQuery()
 const save = useSessionDaysMutation()
 
 const KINDS: Kind[] = ['vo2max', 'threshold', 'hills']
-
-const capital = (text: string) => text.charAt(0).toLocaleUpperCase(locale.value) + text.slice(1)
-
-/** Monday to Sunday in the reader's language; 2026-11-30 is a Monday. */
-const weekdays = computed(() =>
-  Array.from({ length: 7 }, (_, i) =>
-    capital(new Date(2026, 10, 30 + i).toLocaleDateString(locale.value, { weekday: 'long' })),
-  ),
-)
 
 function value(days: SessionDays, kind: Kind): string {
   const day = days[kind]

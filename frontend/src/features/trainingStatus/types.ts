@@ -386,6 +386,7 @@ export interface Suggestion {
   moves: Move[]
   /** The race aimed at; absent without one, and once it changes nothing any more. */
   goal?: SuggestionGoal | null
+  strength: StrengthWeek
 }
 
 export interface TrainingStatus {
@@ -555,3 +556,11 @@ export type SuggestionGoal = Schemas['SuggestionGoal']
 export type RaceGoal = Schemas['GoalRead']
 /** The race to aim at as sent, every field null to remove it. */
 export type RaceGoalFields = Schemas['Goal']
+/** The strength sessions of this week, done or to come; kept out of `days`, even on a day with a run. */
+export type StrengthWeek = Schemas['StrengthWeek']
+export type StrengthSession = Schemas['StrengthSession']
+export type StrengthBlock = Schemas['StrengthBlock']
+export type StrengthExercise = Schemas['StrengthExercise']
+export type StrengthReason = Schemas['StrengthReason']
+/** The equipment at hand and the weekday picked for each session, 0 for Monday, with its version. */
+export type StrengthSettings = Schemas['StrengthSettingsRead']

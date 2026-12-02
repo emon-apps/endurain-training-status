@@ -1,4 +1,8 @@
 import type {
+  Move,
+  SessionRole,
+  StrengthReason,
+  StrengthSession,
   SuggestedDay,
   SuggestedSession,
   Suggestion,
@@ -127,4 +131,66 @@ export function weekTotals(suggestion: Suggestion): WeekTotals {
     projectedKm: swap(w.projected_km, today?.optional ? 0 : (today?.km ?? 0), ran?.km ?? 0),
     projectedLoad: swap(w.projected, today?.load ?? 0, ran?.load ?? 0),
   }
+}
+
+/** The move that put a session on this day, if it was moved there. */
+export function moveOf(suggestion: Suggestion, role: SessionRole, day: string): Move | undefined {
+  return suggestion.moves.find((m) => m.role === role && m.day === day)
+}
+
+/**
+ * Days a session can be moved to, from today to Sunday, its own day left out. A run never goes to a day
+ * already run; strength, done in the evening after the run, can.
+ */
+export function moveTargets(suggestion: Suggestion, role: SessionRole, from: string): string[] {
+  const strength = role === 'strength_a' || role === 'strength_b'
+  return suggestion.days.filter((d) => d.day !== from && (strength || !d.is_done)).map((d) => d.day)
+}
+
+export function strengthRole(s: StrengthSession): SessionRole {
+  return `strength_${s.slot}`
+}
+
+/** Strength sessions that fall on a day, beside its run rather than as a day of their own. */
+export function strengthOn(suggestion: Suggestion, day: string): StrengthSession[] {
+  return suggestion.strength.sessions.filter((s) => s.day === day)
+}
+
+export type StrengthState = 'done' | 'moved' | 'light' | null
+
+/** The one state a strength session shows, done first, then moved, then lighter. */
+export function strengthState(s: StrengthSession, suggestion: Suggestion): StrengthState {
+  if (s.is_done) return 'done'
+  if (moveOf(suggestion, strengthRole(s), s.day)) return 'moved'
+  return s.is_light ? 'light' : null
+}
+
+/** What a strength session holds, as one line: a reason carrying its count, or the kind of session. */
+export type StrengthVerdict = StrengthReason | 'lead_in' | 'return' | 'light' | 'heavy' | 'normal'
+
+/**
+ * The lead-in and return counts are those from before a done session was recorded, so a done session
+ * only says which kind it was.
+ */
+export function strengthVerdict(s: StrengthSession): StrengthVerdict {
+  const counted = s.reasons.find(
+    (r): r is StrengthReason & { code: 'lead_in' | 'return' } =>
+      r.code === 'lead_in' || r.code === 'return',
+  )
+  if (counted) return s.is_done ? counted.code : counted
+  if (s.stage === 'lead_in') return 'lead_in'
+  if (s.is_light) return 'light'
+  return s.is_heavy ? 'heavy' : 'normal'
+}
+
+const PLACEMENT: StrengthReason['code'][] = [
+  'moved',
+  'preferred',
+  'after_quality',
+  'eve_of_quality',
+]
+
+/** Why the session falls on its day, if the server says. */
+export function strengthPlacement(s: StrengthSession): StrengthReason | undefined {
+  return s.reasons.find((r) => PLACEMENT.includes(r.code))
 }

@@ -547,6 +547,7 @@
     },
     "replan": "The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.",
     "move": "Move to…",
+    "moveNamed": "Move {name} to…",
     "moveBack": "Put back",
     "moved": "Moved",
     "moveError": "The move was not saved."
@@ -632,6 +633,148 @@
       "raceDay": "race day",
       "recovery": "recovery",
       "after": "back to the usual cycle"
+    }
+  },
+  "strengthSettings": {
+    "title": "My strength training",
+    "hint": "The days of your two strength sessions and the equipment you have.",
+    "days": {
+      "day_a": "Session A",
+      "day_b": "Session B"
+    },
+    "none": "Best fit",
+    "equipmentTitle": "Equipment",
+    "equipment": {
+      "bands": "Resistance bands",
+      "dumbbells": "Dumbbells",
+      "heavy_dumbbells": "Heavy dumbbells (2 × 25 kg or more)",
+      "kettlebell": "Kettlebell",
+      "barbell": "Barbell and plates",
+      "pull_up_bar": "Pull-up bar",
+      "bench": "Step, bench or sturdy chair",
+      "gym_ball": "Gym ball",
+      "jump_rope": "Jump rope"
+    },
+    "bodyweight": "With nothing ticked, the sessions use body weight alone.",
+    "stale": "Changed on another device: here is the latest version, change it again.",
+    "error": "Not saved. Try again."
+  },
+  "strength": {
+    "titles": {
+      "a": "Strength A",
+      "b": "Strength B"
+    },
+    "dose": {
+      "reps": "{sets} × {reps}",
+      "repsPerSide": "{sets} × {reps} per side",
+      "seconds": "{sets} × {seconds}",
+      "secondsPerSide": "{sets} × {seconds} per side"
+    },
+    "reserve": "keep {n} rep in reserve | keep {n} reps in reserve | keep {n} reps in reserve | keep {n} reps in reserve",
+    "hold": "hold {seconds} at the top",
+    "rest": "rest {duration}",
+    "reasons": {
+      "moved": "You moved it here.",
+      "preferred": "Your usual day.",
+      "after_quality": "After your hard session: your legs will have time before the next one.",
+      "eve_of_quality": "The day before a hard session: no other free day this week. You can move it.",
+      "lead_in": "Learning session: light loads, learning the movements. {left} learning session left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included.",
+      "return": "Back after a break: {left} light session left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes.",
+      "light_week": "Lighter week: fewer sets and jumps.",
+      "no_heavy_load": "Without a barbell or heavy dumbbells, the session relies on jumps. The effect is real, more modest than with heavy loads."
+    },
+    "state": {
+      "done": "Done",
+      "moved": "Moved",
+      "light": "Lighter"
+    },
+    "today": {
+      "tonight": "Tonight: {title}, {duration}",
+      "done": "Strength done"
+    },
+    "stage": {
+      "lead_in": "Learning session.",
+      "heavy": "Heavy session.",
+      "normal": "Regular session.",
+      "return": "Return session."
+    },
+    "blocks": {
+      "warmup": "Warm-up",
+      "plyometric": "Jumps",
+      "strength": "Strength",
+      "calf": "Calves",
+      "ankle": "Balance",
+      "core": "Core"
+    },
+    "loads": {
+      "bands": "with a band",
+      "dumbbells": "with dumbbells",
+      "heavy_dumbbells": "with heavy dumbbells",
+      "kettlebell": "with a kettlebell",
+      "barbell": "with a barbell"
+    },
+    "label": "{name} {load}",
+    "exercises": {
+      "leg_swings": "Leg swings",
+      "air_squat": "Air squat",
+      "hip_raise": "Hip raise",
+      "lateral_band_walk": "Lateral walk",
+      "jump_rope": "Jump rope",
+      "jump_squat": "Jump squat",
+      "lateral_leap_and_hop": "Lateral bound",
+      "jump_lunge": "Jump lunge",
+      "bulgarian_split_squat": "Bulgarian split squat",
+      "split_squat": "Split squat",
+      "step_up": "Step-up",
+      "reverse_lunge": "Reverse lunge",
+      "walking_lunge": "Walking lunge",
+      "deadlift": "Deadlift",
+      "single_leg_deadlift": "Single-leg deadlift",
+      "single_leg_hip_raise": "Single-leg hip raise",
+      "single_leg_calf_raise": "Single-leg calf raise",
+      "runners_lunge_to_balance": "Runner's lunge to balance",
+      "t_rotation_balance": "T balance with rotation",
+      "side_plank": "Side plank",
+      "side_plank_feet_on_bench": "Side plank, feet raised",
+      "dead_bug": "Dead bug",
+      "hanging_knee_raise": "Hanging knee raise",
+      "swiss_ball_rollout": "Gym ball rollout",
+      "quadruped_leg_lift": "Quadruped leg lift"
+    },
+    "cues": {
+      "leg_swings": "Swing from the hip, chest up.",
+      "air_squat": "Heels down, knees over the toes.",
+      "hip_raise": "Heels down, squeeze the glutes.",
+      "lateral_band_walk": "Knees out, band taut.",
+      "jump_rope": "Quick, light hops on the forefoot.",
+      "jump_squat": "Land softly, knees over the toes.",
+      "lateral_leap_and_hop": "Land on one foot and hold still.",
+      "jump_lunge": "Switch legs in the air, land softly.",
+      "bulgarian_split_squat": "Back foot raised, chest up.",
+      "split_squat": "Front knee over the foot, chest up.",
+      "step_up": "Push through the top foot only.",
+      "reverse_lunge": "Step back, front knee over the foot.",
+      "walking_lunge": "Long steps, chest up.",
+      "deadlift": "Back flat, load close to the legs.",
+      "single_leg_deadlift": "Back flat, hips level.",
+      "single_leg_hip_raise": "Hips level, push through the heel.",
+      "single_leg_calf_raise": "Full range, slow on the way down.",
+      "runners_lunge_to_balance": "Drive the knee up and hold the balance.",
+      "t_rotation_balance": "Turn the chest, hips still.",
+      "side_plank": "Body in a line, hips up.",
+      "side_plank_feet_on_bench": "Feet raised, body in a line.",
+      "dead_bug": "Lower back pressed to the floor.",
+      "hanging_knee_raise": "Knees to the chest, no swinging.",
+      "swiss_ball_rollout": "Back flat, roll out under control.",
+      "quadruped_leg_lift": "Back flat, hips still."
+    },
+    "page": {
+      "title": "Strength session",
+      "subtitle": "The session, block by block.",
+      "tonight": "Tonight",
+      "done": "Session done",
+      "none": "No strength session to come this week",
+      "today": "Today"
     }
   }
 }

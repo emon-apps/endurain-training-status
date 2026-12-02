@@ -21,6 +21,16 @@ const props = defineProps<{
 
 /** Two-way bound on/off state. */
 const model = defineModel<boolean>({ required: true })
+
+/**
+ * The box is set back to the model at once: a parent that keeps its value, as when a save is refused,
+ * renders nothing new, and the box would otherwise stay as clicked.
+ */
+function toggle(event: Event) {
+  const box = event.target as HTMLInputElement
+  model.value = box.checked
+  box.checked = model.value
+}
 </script>
 
 <template>
@@ -34,12 +44,13 @@ const model = defineModel<boolean>({ required: true })
     "
   >
     <input
-      v-model="model"
+      :checked="model"
       type="checkbox"
       role="switch"
       class="peer sr-only"
       :disabled="disabled"
       :aria-label="ariaLabel"
+      @change="toggle"
     />
     <span
       class="relative inline-flex h-6 w-11 shrink-0 rounded-full bg-muted-foreground/30 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform after:content-[''] peer-checked:bg-brand peer-checked:after:translate-x-5 peer-focus-visible:ring-3 peer-focus-visible:ring-ring/30 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card"
