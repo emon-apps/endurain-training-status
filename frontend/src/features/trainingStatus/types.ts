@@ -45,7 +45,25 @@ export interface StatusLabel {
   short_ratio?: number
   level_change?: number | null
   /** Figures of the day that gave the status. It differs from today while a new status is being confirmed. */
-  basis?: { day: string; long_change: number; short_ratio: number }
+  basis?: StatusBasis
+}
+
+/** The figures after `short_ratio` come only with the status that decides on them. */
+export interface StatusBasis {
+  day: string
+  long_change: number
+  short_ratio: number
+  break_days?: number | null
+  break_last_day?: string | null
+  idle_days?: number | null
+  very_low?: boolean | null
+  /** The night before the day, then the day; null for a night not measured. */
+  resting_hr_nights?: (number | null)[] | null
+  resting_hr_limit?: number | null
+  hrv?: Marker | null
+  resting_hr?: Marker | null
+  sleep?: Marker | null
+  fatigue?: FatigueMarker | null
 }
 
 export interface LoadDay {
@@ -163,6 +181,13 @@ export interface Marker {
   short?: boolean
   short_hours?: number
   below_usual?: boolean
+}
+
+export interface FatigueMarker {
+  recent: number
+  today: number | null
+  days: number
+  high: boolean
 }
 
 export type RecoveryMarker = 'hrv' | 'resting_hr' | 'sleep' | 'fatigue'
@@ -458,7 +483,7 @@ export interface TrainingStatus {
     hrv: Marker | null
     resting_hr: Marker | null
     sleep: Marker | null
-    fatigue: { recent: number; today: number | null; days: number; high: boolean } | null
+    fatigue: FatigueMarker | null
     unusual: RecoveryMarker[]
     tracked: number
     series: {

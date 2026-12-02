@@ -37,13 +37,11 @@
     },
     "detraining": {
       "label": "Perte de forme",
-      "description": "Presque pas d'entraînement ces dernières semaines.",
-      "action": "Reprenez par des footings faciles."
+      "description": "Presque pas d'entraînement ces dernières semaines."
     },
     "returning": {
       "label": "Reprise",
-      "description": "Vous reprenez après une coupure.",
-      "action": "Remontez progressivement."
+      "description": "Vous reprenez après une coupure."
     },
     "strain_signals": {
       "label": "Fatigue à surveiller",
@@ -60,13 +58,11 @@
     },
     "building": {
       "label": "Charge en hausse",
-      "description": "Vous vous entraînez plus qu'il y a un mois.",
-      "action": "Une compétition ou une séance à fond dira si vous progressez."
+      "description": "Vous vous entraînez plus qu'il y a un mois."
     },
     "easing": {
       "label": "Charge en baisse",
-      "description": "Vous vous entraînez moins depuis un mois.",
-      "action": "Si ce n'est pas voulu, remontez progressivement."
+      "description": "Vous vous entraînez moins depuis un mois."
     },
     "maintaining": {
       "label": "Stable",
@@ -77,41 +73,50 @@
       "description": "Vous avez déclaré une pause : les jours sans courir ne comptent pas comme une perte de forme."
     }
   },
-  "reasons": {
-    "short_history": "Moins de six semaines d'historique, ou trop peu d'activités récentes.",
-    "no_activity": "Aucune activité analysée pour l'instant.",
-    "resting_hr_acute": "Pouls au repos très au-dessus de votre habitude deux nuits de suite.",
-    "load_very_low": "Moins de {share} de votre charge habituelle depuis {lowDays} jours, ou aucune activité depuis {days} jours.",
-    "after_break": "Une coupure de {days} jours ou plus ces huit dernières semaines, et la charge remonte.",
-    "load_above_usual": "Charge des 7 derniers jours supérieure de {percent} à celle de vos 4 semaines précédentes.",
-    "resting_hr_elevated": "Pouls au repos sur 7 nuits plus haut que d'habitude.",
-    "fatigue_reported": "Vous avez noté une fatigue élevée ces derniers jours.",
-    "sleep_below_usual": "Au moins {minutes} minutes de sommeil en moins par nuit cette semaine.",
-    "load_below_usual": "Charge des 7 derniers jours inférieure de {percent} à celle de vos 4 semaines précédentes.",
-    "load_rising": "Charge habituelle en hausse de {percent} en 4 semaines.",
-    "performance_rising": "Un chrono de référence récent montre que vous avez progressé en 6 semaines.",
-    "load_falling": "Charge habituelle en baisse de {percent} en 4 semaines.",
-    "load_stable": "Charge habituelle quasi identique à celle d'il y a 4 semaines.",
-    "analysis_running": "Vos activités sont en cours d'analyse.",
-    "status_held": "Les tout derniers jours disent autre chose : le verdict ne change que si cela tient {days} jours.",
-    "hrv_below_range": "VFC sur 7 nuits sous votre plage habituelle.",
-    "hrv_above_range": "VFC sur 7 nuits au-dessus de votre plage habituelle.",
-    "pause_declared": "Pause déclarée."
-  },
   "overview": {
     "title": "Vue d'ensemble",
     "subtitle": "Où en est votre entraînement aujourd'hui",
     "why": "Pourquoi ?",
     "cautionAction": "Un signe de fatigue est apparu : gardez les prochains jours faciles.",
-    "disclaimer": "Un repère tiré de vos données, pas un diagnostic. Un surentraînement ne se constate que par une baisse de performance mesurée, une fois les autres causes écartées.",
     "weekLoad": "Charge, 7 derniers jours",
     "weekLoadHint": "jusqu'à hier, par rapport à vos 4 semaines précédentes",
     "longLoad": "Tendance sur 4 semaines",
     "longLoadHint": "évolution de votre charge habituelle",
     "recovery": "Récupération",
-    "hrMaxWarning": "Votre ceinture a relevé {observed} bpm, plus que les {configured} bpm de votre profil. Si la mesure est juste, relevez votre FC max : toute la charge en dépend.",
+    "hrMaxWarning": "FC max dépassée : {observed} bpm relevés, {configured} bpm dans votre profil.",
     "details": "Détails",
     "loadChart": "Charge, 4 derniers mois"
+  },
+  "why": {
+    "bars": "Charge par semaine",
+    "weeksAgo": "S-{n}",
+    "lastDays": "7 j",
+    "week": "7 derniers jours : {value}",
+    "trend": "Tendance sur 4 semaines : {value}",
+    "below": "{status} en deçà de {value}",
+    "above": "{status} au-delà de {value}",
+    "strainAbove": "{status} au-delà de {value} avec un signe de fatigue",
+    "heldOn": "Verdict du {day} : 7 jours {week}, tendance {trend}",
+    "heldDay": "Verdict du {day}",
+    "holds": "Il change si les chiffres du jour tiennent {days} jours",
+    "alertOn": "Alerte du {day} : 7 jours {week}, tendance {trend}",
+    "alertDay": "Alerte du {day}",
+    "level": "Niveau : {value} en 6 semaines",
+    "referenceAge": "Jours depuis le dernier chrono de référence : {days}",
+    "hrv": "VFC, 7 nuits : {value}",
+    "restingHr": "Pouls au repos, 7 nuits : {value}",
+    "sleep": "Sommeil, 7 nuits : {value}",
+    "fatigue": "Fatigue notée, moyenne récente : {value}",
+    "fatigueToday": "Aujourd'hui : {value}",
+    "break": "Coupure de {days} jours, jusqu'au {day}",
+    "idle": "Aucune activité depuis {days} jours",
+    "veryLow": "Moins de {share} de votre charge habituelle depuis {days} jours",
+    "alertNights": "Pouls au repos, nuits de l'alerte : {first} et {second}",
+    "alertNight": "Pouls au repos, nuit de l'alerte : {value}",
+    "alertNoNight": "Pouls au repos, nuits de l'alerte : non mesuré",
+    "alertAbove": "Alerte au-delà de {value}",
+    "pauseFrom": "Pause déclarée depuis le {day}",
+    "pauseUntil": "Jusqu'au {day}"
   },
   "races": {
     "5k": "5 km",

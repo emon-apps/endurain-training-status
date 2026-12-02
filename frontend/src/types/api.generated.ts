@@ -14266,21 +14266,51 @@ export interface components {
          * StatusBasis
          * @description Figures of the day that gave the status shown.
          *
+         *     The other figures are served only with the status that decides on them.
+         *
          *     Attributes:
          *         day: That day.
          *         long_change: Change of the long-term load over four weeks.
          *         short_ratio: Last week's load over the usual week.
+         *         break_days: Days without activity of the latest break, with `returning`.
+         *         break_last_day: Last day of that break, with `returning`.
+         *         idle_days: Days without activity up to that day, with `detraining` when they decided it.
+         *         very_low: True with `detraining` when a very low load over two weeks decided it.
+         *         resting_hr_nights: Resting heart rate of the night before that day and of that day, with
+         *             `possible_illness`; null for a night not measured.
+         *         resting_hr_limit: Resting heart rate above which a night counts as raised that day, with
+         *             `possible_illness`.
+         *         hrv: HRV marker of that day, with `strain_signals`.
+         *         resting_hr: Resting heart rate marker of that day, with `strain_signals` and `possible_illness`.
+         *         sleep: Sleep marker of that day, with `strain_signals`.
+         *         fatigue: Fatigue marker of that day, with `strain_signals`.
          */
         StatusBasis: {
+            /** Break Days */
+            break_days?: number | null;
+            /** Break Last Day */
+            break_last_day?: string | null;
             /**
              * Day
              * Format: date
              */
             day: string;
+            fatigue?: components["schemas"]["FatigueMarker"] | null;
+            hrv?: components["schemas"]["HrvMarker"] | null;
+            /** Idle Days */
+            idle_days?: number | null;
             /** Long Change */
             long_change: number;
+            resting_hr?: components["schemas"]["RestingMarker"] | null;
+            /** Resting Hr Limit */
+            resting_hr_limit?: number | null;
+            /** Resting Hr Nights */
+            resting_hr_nights?: (number | null)[] | null;
             /** Short Ratio */
             short_ratio: number;
+            sleep?: components["schemas"]["SleepMarker"] | null;
+            /** Very Low */
+            very_low?: boolean | null;
         };
         /**
          * StatusLabel

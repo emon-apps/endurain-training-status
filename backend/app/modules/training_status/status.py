@@ -1075,7 +1075,7 @@ class StatusComputation:
         # With the last activity before these eight weeks, so that a longer break is seen too.
         window = bisect_left(self.activity_days, day - timedelta(days=56))
         recent = sorted(set(self.activity_days[max(0, window - 1) : last]))
-        had_break = any((b - a).days >= BREAK_DAYS for a, b in pairwise(recent))
+        breaks = [(a, b) for a, b in pairwise(recent) if (b - a).days >= BREAK_DAYS]
         # Back at it: the week is above the four before it, which hold the break.
         week, usual = self.week_load(daily, i)
         resumed = week > (usual or 0.0)
@@ -1095,16 +1095,34 @@ class StatusComputation:
         recovery = self.markers(day)
         strain = strain_reasons(recovery)
 
+        # Figures the status decided on, served with it.
+        figures: dict[str, Any] = {}
         if recovery["resting_hr"] and recovery["resting_hr"]["acute"]:
             code, reasons = "possible_illness", ["resting_hr_acute"]
+            limit = self.resting_limit(day, self.illness()[1])
+            figures = {
+                "resting_hr_nights": [self.resting.get(day - timedelta(days=k)) for k in (1, 0)],
+                "resting_hr_limit": None if limit is None else limit[2],
+                "resting_hr": recovery["resting_hr"],
+            }
         elif day in self.paused:
             code, reasons = "paused", ["pause_declared"]
         elif (idle_days >= IDLE_DAYS or very_low) and not after_pause:
             code, reasons = "detraining", ["load_very_low"]
-        elif had_break and (resumed or long_change > 0):
+            if idle_days >= IDLE_DAYS:
+                figures["idle_days"] = idle_days
+            if very_low:
+                figures["very_low"] = True
+        elif breaks and (resumed or long_change > 0):
             code, reasons = "returning", ["after_break"]
+            start, end = breaks[-1]
+            figures = {
+                "break_days": (end - start).days - 1,
+                "break_last_day": (end - timedelta(days=1)).isoformat(),
+            }
         elif short_ratio > LOAD_HIGH and (len(strain) >= 2 or "fatigue_reported" in strain):
             code, reasons = "strain_signals", ["load_above_usual", *strain]
+            figures = {key: recovery[key] for key in ("hrv", "resting_hr", "sleep", "fatigue")}
         elif short_ratio < LOAD_LOW:
             code, reasons = "recovery", ["load_below_usual"]
         elif long_change > TREND_UP:
@@ -1124,6 +1142,7 @@ class StatusComputation:
             "long_change": float(long_change),
             "short_ratio": float(short_ratio),
             "level_change": None if level_change is None else float(level_change),
+            "figures": figures,
         }
 
     def label(self, series: dict[str, np.ndarray], levels: list[predict.DayLevel]) -> dict[str, Any]:
@@ -1200,5 +1219,6 @@ class StatusComputation:
                 "day": basis["day"].isoformat(),
                 "long_change": basis["long_change"],
                 "short_ratio": basis["short_ratio"],
+                **basis["figures"],
             },
         }

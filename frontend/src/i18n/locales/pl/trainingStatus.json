@@ -37,13 +37,11 @@
     },
     "detraining": {
       "label": "Losing fitness",
-      "description": "Hardly any training in recent weeks.",
-      "action": "Restart with easy runs."
+      "description": "Hardly any training in recent weeks."
     },
     "returning": {
       "label": "Returning",
-      "description": "You are coming back after a break.",
-      "action": "Build up gradually."
+      "description": "You are coming back after a break."
     },
     "strain_signals": {
       "label": "Watch your fatigue",
@@ -60,13 +58,11 @@
     },
     "building": {
       "label": "Load rising",
-      "description": "You are training more than a month ago.",
-      "action": "A race or an all-out session will tell whether you are improving."
+      "description": "You are training more than a month ago."
     },
     "easing": {
       "label": "Load falling",
-      "description": "You have been training less for a month.",
-      "action": "If that is not intended, build back up gradually."
+      "description": "You have been training less for a month."
     },
     "maintaining": {
       "label": "Steady",
@@ -77,41 +73,50 @@
       "description": "You declared a break: days without running do not count as a loss of form."
     }
   },
-  "reasons": {
-    "short_history": "Less than six weeks of history, or too few recent activities.",
-    "no_activity": "No activity has been analysed yet.",
-    "resting_hr_acute": "Resting pulse far above your usual two nights in a row.",
-    "load_very_low": "Less than {share} of your usual load for {lowDays} days, or no activity for {days} days.",
-    "after_break": "A break of {days} days or more in the last eight weeks, and load is coming back up.",
-    "load_above_usual": "Load of the last 7 days {percent} above that of your previous 4 weeks.",
-    "resting_hr_elevated": "7-night resting pulse higher than usual.",
-    "fatigue_reported": "You rated your fatigue as high in the last few days.",
-    "sleep_below_usual": "At least {minutes} minutes less sleep per night this week.",
-    "load_below_usual": "Load of the last 7 days {percent} below that of your previous 4 weeks.",
-    "load_rising": "Usual load up {percent} in 4 weeks.",
-    "performance_rising": "A recent reference time shows you have improved over 6 weeks.",
-    "load_falling": "Usual load down {percent} in 4 weeks.",
-    "load_stable": "Usual load about the same as 4 weeks ago.",
-    "analysis_running": "Your activities are still being analysed.",
-    "status_held": "The very last days say otherwise: the status only changes if that holds for {days} days.",
-    "hrv_below_range": "7-night HRV below your usual range.",
-    "hrv_above_range": "7-night HRV above your usual range.",
-    "pause_declared": "Break declared."
-  },
   "overview": {
     "title": "Overview",
     "subtitle": "Where your training stands today",
     "why": "Why?",
     "cautionAction": "One sign of fatigue has appeared: keep the next few days easy.",
-    "disclaimer": "A landmark drawn from your data, not a diagnosis. Overtraining can only be established from a measured drop in performance once other causes are ruled out.",
     "weekLoad": "Load, last 7 days",
     "weekLoadHint": "up to yesterday, against your previous 4 weeks",
     "longLoad": "4-week trend",
     "longLoadHint": "change in your usual load",
     "recovery": "Recovery",
-    "hrMaxWarning": "Your chest strap recorded {observed} bpm, above the {configured} bpm in your profile. If the reading is right, raise your max heart rate: all load figures depend on it.",
+    "hrMaxWarning": "Max heart rate exceeded: {observed} bpm recorded, {configured} bpm in your profile.",
     "details": "Details",
     "loadChart": "Load, last 4 months"
+  },
+  "why": {
+    "bars": "Load per week",
+    "weeksAgo": "W-{n}",
+    "lastDays": "7 d",
+    "week": "Last 7 days: {value}",
+    "trend": "4-week trend: {value}",
+    "below": "{status} below {value}",
+    "above": "{status} above {value}",
+    "strainAbove": "{status} above {value} with a sign of fatigue",
+    "heldOn": "Status of {day}: 7 days {week}, trend {trend}",
+    "heldDay": "Status of {day}",
+    "holds": "It changes if today's figures hold for {days} days",
+    "alertOn": "Alert of {day}: 7 days {week}, trend {trend}",
+    "alertDay": "Alert of {day}",
+    "level": "Level: {value} over 6 weeks",
+    "referenceAge": "Days since the last reference time: {days}",
+    "hrv": "HRV, 7 nights: {value}",
+    "restingHr": "Resting pulse, 7 nights: {value}",
+    "sleep": "Sleep, 7 nights: {value}",
+    "fatigue": "Rated fatigue, recent average: {value}",
+    "fatigueToday": "Today: {value}",
+    "break": "Break of {days} days, up to {day}",
+    "idle": "No activity for {days} days",
+    "veryLow": "Under {share} of your usual load for {days} days",
+    "alertNights": "Resting pulse, nights of the alert: {first} and {second}",
+    "alertNight": "Resting pulse, night of the alert: {value}",
+    "alertNoNight": "Resting pulse, nights of the alert: not measured",
+    "alertAbove": "Alert above {value}",
+    "pauseFrom": "Break declared since {day}",
+    "pauseUntil": "Until {day}"
   },
   "races": {
     "5k": "5 km",

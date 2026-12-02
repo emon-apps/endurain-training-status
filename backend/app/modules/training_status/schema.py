@@ -167,18 +167,118 @@ class StatusRules(BaseModel):
     fatigue_high: int
 
 
+class HrvMarker(BaseModel):
+    """Heart rate variability of the last week against its usual range.
+
+    Attributes:
+        recent: Mean logarithm of the last nights' HRV.
+        low: Lower end of the usual range; null while the history is shorter.
+        high: Upper end of the usual range; null while the history is shorter.
+        below: Whether it is below the usual range.
+        above: Whether it is above the usual range.
+        nights: Nights measured.
+    """
+
+    recent: float
+    low: float | None
+    high: float | None
+    below: bool
+    above: bool
+    nights: int
+
+
+class RestingMarker(BaseModel):
+    """Resting heart rate of the last week against the usual.
+
+    Attributes:
+        recent: Mean of the last nights.
+        baseline: Usual resting heart rate.
+        sd: Its spread.
+        nights: Nights measured.
+        acute: Whether a possible illness alert holds.
+        elevated: Whether it is above the usual.
+    """
+
+    recent: float
+    baseline: float
+    sd: float
+    nights: int
+    acute: bool
+    elevated: bool
+
+
+class SleepMarker(BaseModel):
+    """Sleep of the last week against the usual.
+
+    Attributes:
+        recent: Mean sleep of the last nights, in seconds.
+        baseline: Usual sleep, in seconds.
+        nights: Nights measured.
+        short: Whether it is below the short-sleep limit.
+        below_usual: Whether it is well below the usual.
+        short_hours: The short-sleep limit, in hours.
+    """
+
+    recent: float
+    baseline: float
+    nights: int
+    short: bool
+    below_usual: bool
+    short_hours: float
+
+
+class FatigueMarker(BaseModel):
+    """Fatigue the athlete reported lately.
+
+    Attributes:
+        recent: Mean rating of the last days.
+        today: Today's rating; null when not rated.
+        days: Days rated.
+        high: Whether fatigue counts as high.
+    """
+
+    recent: float
+    today: int | None
+    days: int
+    high: bool
+
+
 class StatusBasis(BaseModel):
     """Figures of the day that gave the status shown.
+
+    The other figures are served only with the status that decides on them.
 
     Attributes:
         day: That day.
         long_change: Change of the long-term load over four weeks.
         short_ratio: Last week's load over the usual week.
+        break_days: Days without activity of the latest break, with `returning`.
+        break_last_day: Last day of that break, with `returning`.
+        idle_days: Days without activity up to that day, with `detraining` when they decided it.
+        very_low: True with `detraining` when a very low load over two weeks decided it.
+        resting_hr_nights: Resting heart rate of the night before that day and of that day, with
+            `possible_illness`; null for a night not measured.
+        resting_hr_limit: Resting heart rate above which a night counts as raised that day, with
+            `possible_illness`.
+        hrv: HRV marker of that day, with `strain_signals`.
+        resting_hr: Resting heart rate marker of that day, with `strain_signals` and `possible_illness`.
+        sleep: Sleep marker of that day, with `strain_signals`.
+        fatigue: Fatigue marker of that day, with `strain_signals`.
     """
 
     day: datetime_date
     long_change: float
     short_ratio: float
+    break_days: int | None = None
+    break_last_day: datetime_date | None = None
+    idle_days: int | None = None
+    very_low: bool | None = None
+    resting_hr_nights: list[float | None] | None = None
+    resting_hr_limit: float | None = None
+    hrv: HrvMarker | None = None
+    resting_hr: RestingMarker | None = None
+    sleep: SleepMarker | None = None
+    fatigue: FatigueMarker | None = None
 
 
 class StatusLabel(BaseModel):
@@ -772,82 +872,6 @@ class Intensity(BaseModel):
     thresholds: IntensityThresholds
     four_weeks: IntensityWindow
     twelve_weeks: IntensityWindow
-
-
-class HrvMarker(BaseModel):
-    """Heart rate variability of the last week against its usual range.
-
-    Attributes:
-        recent: Mean logarithm of the last nights' HRV.
-        low: Lower end of the usual range; null while the history is shorter.
-        high: Upper end of the usual range; null while the history is shorter.
-        below: Whether it is below the usual range.
-        above: Whether it is above the usual range.
-        nights: Nights measured.
-    """
-
-    recent: float
-    low: float | None
-    high: float | None
-    below: bool
-    above: bool
-    nights: int
-
-
-class RestingMarker(BaseModel):
-    """Resting heart rate of the last week against the usual.
-
-    Attributes:
-        recent: Mean of the last nights.
-        baseline: Usual resting heart rate.
-        sd: Its spread.
-        nights: Nights measured.
-        acute: Whether a possible illness alert holds.
-        elevated: Whether it is above the usual.
-    """
-
-    recent: float
-    baseline: float
-    sd: float
-    nights: int
-    acute: bool
-    elevated: bool
-
-
-class SleepMarker(BaseModel):
-    """Sleep of the last week against the usual.
-
-    Attributes:
-        recent: Mean sleep of the last nights, in seconds.
-        baseline: Usual sleep, in seconds.
-        nights: Nights measured.
-        short: Whether it is below the short-sleep limit.
-        below_usual: Whether it is well below the usual.
-        short_hours: The short-sleep limit, in hours.
-    """
-
-    recent: float
-    baseline: float
-    nights: int
-    short: bool
-    below_usual: bool
-    short_hours: float
-
-
-class FatigueMarker(BaseModel):
-    """Fatigue the athlete reported lately.
-
-    Attributes:
-        recent: Mean rating of the last days.
-        today: Today's rating; null when not rated.
-        days: Days rated.
-        high: Whether fatigue counts as high.
-    """
-
-    recent: float
-    today: int | None
-    days: int
-    high: bool
 
 
 class SeriesPoint(BaseModel):

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+
 import { describe, expect, it, vi } from 'vitest'
 
 import { mount } from '@vue/test-utils'
@@ -7,6 +8,7 @@ import { defineComponent, ref } from 'vue'
 
 import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue?raw'
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
+import whySource from '@/features/trainingStatus/utils/why.ts?raw'
 
 import type {
   Balance,
@@ -17,6 +19,7 @@ import type {
   Suggestion,
   SuggestionGoal,
   SuggestionWeek,
+  TrainingStatus,
 } from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
@@ -61,7 +64,8 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
     mutate: () => {},
   }),
 }))
-import { reasonParams, statusTone } from '@/features/trainingStatus/utils/verdicts'
+import { statusTone } from '@/features/trainingStatus/utils/verdicts'
+import { type StatusWhy, statusWhy } from '@/features/trainingStatus/utils/why'
 
 function status(fields: Partial<StatusLabel>): StatusLabel {
   return {
@@ -80,32 +84,6 @@ describe('training status display helpers', () => {
     expect(statusTone(status({ code: 'maintaining' }))).toBe('neutral')
     expect(statusTone(status({ tone: 'watch', caution: true }))).toBe('warn')
     expect(statusTone(status({ code: 'possible_illness', tone: 'alert' }))).toBe('alert')
-  })
-
-  it('quotes in a reason only the figures the engine sent', () => {
-    const rules = {
-      load_high: 0.25,
-      load_low: 0.25,
-      load_very_low: 0.3,
-      very_low_days: 14,
-      trend_up: 0.05,
-      trend_down: 0.1,
-      idle_days: 14,
-      break_days: 10,
-      hold_days: 3,
-      sleep_deficit_minutes: 30,
-      fatigue_high: 4,
-    }
-    const basis = { day: '2026-10-04', long_change: -0.12, short_ratio: 1.41 }
-    const label = status({ rules, basis })
-    expect(reasonParams(label, 'sleep_below_usual')).toEqual({ minutes: 30 })
-    expect(reasonParams(label, 'after_break')).toEqual({ days: 10 })
-    expect(reasonParams(label, 'status_held')).toEqual({ days: 3 })
-    expect(String(reasonParams(label, 'load_falling').percent)).toContain('12')
-    expect(String(reasonParams(label, 'load_above_usual').percent)).toContain('41')
-    expect(reasonParams(label, 'hrv_outside_range')).toEqual({})
-    expect(reasonParams(status({ rules }), 'load_rising')).toEqual({})
-    expect(reasonParams(status({}), 'load_rising')).toEqual({})
   })
 
   it('labels the data faults it is given, without filtering them again', () => {
@@ -156,8 +134,12 @@ function literals(source: string): string[] {
 
 describe('training status screens hold no rule of their own', () => {
   it('judges nothing by a figure in the verdict helpers', () => {
-    // 1 only turns a ratio into a change
-    expect(literals(verdictsSource)).toEqual(['1'])
+    expect(literals(verdictsSource)).toEqual([])
+  })
+
+  it('judges nothing by a figure in the figures behind the status', () => {
+    // 1 only turns a ratio into a change, gives one decimal, or stands for a top of zero
+    expect(literals(whySource)).toEqual(['1'])
   })
 
   it('keeps to drawing figures in the balance gauges', () => {
@@ -713,5 +695,397 @@ describe('the training status screens carry no how-it-works text', () => {
   it('needs every fold-out to say what it holds', () => {
     const english = JSON.parse(readFileSync(join(LOCALES, 'en', 'trainingStatus.json'), 'utf8'))
     expect(english).not.toHaveProperty('more')
+  })
+})
+
+const N = '\u00a0'
+const RULES = {
+  load_high: 0.55,
+  load_low: 0.35,
+  load_very_low: 0.3,
+  very_low_days: 14,
+  trend_up: 0.05,
+  trend_down: 0.1,
+  idle_days: 14,
+  break_days: 10,
+  hold_days: 3,
+  sleep_deficit_minutes: 45,
+  fatigue_high: 4,
+}
+const WEEK = `Last 7 days: +12${N}% | Light week below -35${N}% | Watch your fatigue above +55${N}% with a sign of fatigue`
+const TREND = `4-week trend: +3${N}% | Load rising above +5${N}% | Load falling below -10${N}%`
+const ILLNESS_USUAL = `Usually: 50${N}bpm | Alert above 58${N}bpm`
+const HOLDS = "It changes if today's figures hold for 3 days"
+
+/** A response as the engine sends it: today's figures equal those of the day that gave the status. */
+function response(
+  fields: Partial<StatusLabel>,
+  more: Partial<TrainingStatus> = {},
+): TrainingStatus {
+  return {
+    status: status({
+      code: 'maintaining',
+      reasons: ['load_stable'],
+      rules: RULES,
+      short_ratio: 1.12,
+      long_change: 0.03,
+      level_change: null,
+      basis: { day: '2026-11-26', short_ratio: 1.12, long_change: 0.03 },
+      ...fields,
+    }),
+    load: { week: 377, previous_weeks: [490, 316, 515, 529], previous_mean: 462.6 },
+    ...more,
+  } as TrainingStatus
+}
+
+const CATALOG = join(process.cwd(), 'src/i18n/locales/en/trainingStatus.json')
+const MESSAGES: unknown = JSON.parse(readFileSync(CATALOG, 'utf8'))
+
+// The English message with each parameter put in by name: a misnamed one shows as undefined.
+function fakeT(key: string, named: Record<string, unknown> = {}): string {
+  let message = MESSAGES
+  for (const part of key.split('.').slice(1)) {
+    message = (message as Record<string, unknown>)[part]
+  }
+  if (typeof message !== 'string') throw new Error(`no English message for ${key}`)
+  return message.replace(/\{(\w+)\}/g, (_, name: string) => String(named[name]))
+}
+
+function why(data: TrainingStatus): StatusWhy | null {
+  return statusWhy(data, fakeT, 'en')
+}
+
+function lines(data: TrainingStatus): string[] {
+  return why(data)!.lines.map((line) => [line.text, ...line.details].join(' | '))
+}
+
+describe('the figures behind the status', () => {
+  it('sets the last seven days beside each of the four weeks before, oldest on the left', () => {
+    const data = response({})
+    expect(why(data)!.bars).toEqual([
+      { label: 'W-4', value: '529', height: 1, recent: false },
+      { label: 'W-3', value: '515', height: 515 / 529, recent: false },
+      { label: 'W-2', value: '316', height: 316 / 529, recent: false },
+      { label: 'W-1', value: '490', height: 490 / 529, recent: false },
+      { label: '7 d', value: '377', height: 377 / 529, recent: true },
+    ])
+    expect(data.load!.previous_weeks).toEqual([490, 316, 515, 529])
+  })
+
+  it('gives a steady load with the thresholds that would change it', () => {
+    expect(lines(response({}))).toEqual([WEEK, TREND])
+  })
+
+  it('gives no level to a status that does not rest on it', () => {
+    const data = response(
+      { level_change: 0.2 },
+      { predictions: { reference_age_days: 12 } as TrainingStatus['predictions'] },
+    )
+    expect(lines(data)).toEqual([WEEK, TREND])
+  })
+
+  it('gives a falling usual load', () => {
+    const data = response({ code: 'easing', reasons: ['load_falling'], long_change: -0.14 })
+    expect(lines(data)[1]).toContain(`4-week trend: -14${N}%`)
+    expect(why(data)!.bars).toHaveLength(5)
+  })
+
+  it('gives a light week', () => {
+    const data = response({ code: 'recovery', reasons: ['load_below_usual'], short_ratio: 0.62 })
+    expect(lines(data)[0]).toContain(`Last 7 days: -38${N}%`)
+    expect(lines(data)).toHaveLength(2)
+  })
+
+  it('adds the level and the age of the reference time to a rising load', () => {
+    const data = response(
+      { code: 'building', reasons: ['load_rising'], level_change: 0.2 },
+      { predictions: { reference_age_days: 12 } as TrainingStatus['predictions'] },
+    )
+    expect(lines(data)).toEqual([
+      WEEK,
+      TREND,
+      `Level: +22${N}% over 6 weeks`,
+      'Days since the last reference time: 12',
+    ])
+  })
+
+  it('leaves out the level while the history is too short to give it', () => {
+    const data = response(
+      { code: 'productive', reasons: ['load_rising', 'performance_rising'] },
+      { predictions: { reference_age_days: 5 } as TrainingStatus['predictions'] },
+    )
+    expect(lines(data)).toEqual([WEEK, TREND, 'Days since the last reference time: 5'])
+  })
+
+  it('gives each recovery marker behind strain signals as it was on the day of the alert', () => {
+    const data = response(
+      {
+        code: 'strain_signals',
+        tone: 'watch',
+        reasons: [
+          'load_above_usual',
+          'hrv_below_range',
+          'resting_hr_elevated',
+          'fatigue_reported',
+          'sleep_below_usual',
+        ],
+        basis: {
+          day: '2026-11-26',
+          short_ratio: 1.12,
+          long_change: 0.03,
+          hrv: { recent: Math.log(42), nights: 7, low: Math.log(45), high: Math.log(70) },
+          resting_hr: { recent: 56, baseline: 50, nights: 7 },
+          sleep: { recent: 6 * 3600, baseline: 7.5 * 3600, nights: 7 },
+          fatigue: { recent: 4.2, today: 5, days: 3, high: true },
+        },
+      },
+      {
+        recovery: {
+          hrv: { recent: Math.log(60), nights: 7 },
+          resting_hr: { recent: 48, baseline: 50, nights: 7 },
+        } as TrainingStatus['recovery'],
+      },
+    )
+    expect(lines(data)).toEqual([
+      WEEK,
+      TREND,
+      `HRV, 7 nights: 42${N}ms | Your usual range: 45 to 70 ms`,
+      `Resting pulse, 7 nights: 56${N}bpm | Usually: 50${N}bpm`,
+      `Sleep, 7 nights: 6${N}h${N}00 | Usually: 7${N}h${N}30`,
+      'Rated fatigue, recent average: 4.2',
+    ])
+  })
+
+  it('gives a high HRV behind strain signals', () => {
+    const data = response({
+      code: 'strain_signals',
+      reasons: ['load_above_usual', 'hrv_above_range', 'fatigue_reported'],
+      basis: {
+        day: '2026-11-26',
+        short_ratio: 1.12,
+        long_change: 0.03,
+        hrv: { recent: Math.log(80), nights: 7, low: Math.log(45), high: Math.log(70) },
+      },
+    })
+    expect(lines(data)).toEqual([
+      WEEK,
+      TREND,
+      `HRV, 7 nights: 80${N}ms | Your usual range: 45 to 70 ms`,
+    ])
+  })
+
+  it('gives the break before the load of a return', () => {
+    const data = response({
+      code: 'returning',
+      reasons: ['after_break'],
+      basis: {
+        day: '2026-11-26',
+        short_ratio: 1.12,
+        long_change: 0.03,
+        break_days: 12,
+        break_last_day: '2026-11-10',
+      },
+    })
+    expect(lines(data)).toEqual(['Break of 12 days, up to Nov 10', WEEK, TREND])
+  })
+
+  it('gives each cause of a loss of form, without the load bars', () => {
+    const data = response({
+      code: 'detraining',
+      reasons: ['load_very_low'],
+      basis: {
+        day: '2026-11-26',
+        short_ratio: 0.1,
+        long_change: -0.4,
+        idle_days: 16,
+        very_low: true,
+      },
+    })
+    expect(lines(data)).toEqual([
+      'No activity for 16 days',
+      `Under 30${N}% of your usual load for 14 days`,
+    ])
+    expect(why(data)!.bars).toEqual([])
+  })
+
+  it('gives the resting pulse of the nights of an illness alert, with the usual and the limit', () => {
+    const basis = {
+      day: '2026-11-26',
+      short_ratio: 1.12,
+      long_change: 0.03,
+      resting_hr_nights: [61, 64],
+      resting_hr_limit: 58.4,
+      resting_hr: { recent: 54, baseline: 50, nights: 7 },
+    }
+    const data = response({
+      code: 'possible_illness',
+      tone: 'alert',
+      reasons: ['resting_hr_acute'],
+      basis,
+    })
+    expect(lines(data)).toEqual([
+      `Resting pulse, nights of the alert: 61 and 64${N}bpm | ${ILLNESS_USUAL}`,
+    ])
+    expect(why(data)!.bars).toEqual([])
+    const oneNight = { ...basis, resting_hr_nights: [null, 64] }
+    expect(lines(response({ code: 'possible_illness', basis: oneNight }))).toEqual([
+      `Resting pulse, night of the alert: 64${N}bpm | ${ILLNESS_USUAL}`,
+    ])
+    const noNight = { ...basis, resting_hr_nights: [null, null] }
+    expect(lines(response({ code: 'possible_illness', basis: noNight }))).toEqual([
+      `Resting pulse, nights of the alert: not measured | ${ILLNESS_USUAL}`,
+    ])
+  })
+
+  it('gives the dates of a declared pause', () => {
+    const pause = { id: 'p', first_day: '2026-11-20', last_day: '2026-12-05' }
+    const data = response({ code: 'paused', reasons: ['pause_declared'] }, { pause })
+    expect(lines(data)).toEqual(['Break declared since Nov 20 | Until Dec 5'])
+    expect(lines(response({ code: 'paused' }, { pause: { ...pause, last_day: null } }))).toEqual([
+      'Break declared since Nov 20',
+    ])
+  })
+
+  it('opens nothing while the data is too thin for a status', () => {
+    expect(why(response({ code: 'insufficient_data', reasons: ['short_history'] }))).toBeNull()
+  })
+
+  it('gives the figures of the day that gave a held status, and how long the new ones must last', () => {
+    const data = response({
+      code: 'recovery',
+      reasons: ['load_below_usual', 'status_held'],
+      short_ratio: 0.82,
+      long_change: -0.02,
+      basis: { day: '2026-11-26', short_ratio: 0.62, long_change: -0.06 },
+    })
+    const held = `Status of Nov 26: 7 days -38${N}%, trend -6${N}% | ${HOLDS}`
+    const all = lines(data)
+    expect(all[0]).toContain(`Last 7 days: -18${N}%`)
+    expect(all[1]).toContain(`4-week trend: -2${N}%`)
+    expect(all[2]).toBe(held)
+    expect(all).toHaveLength(3)
+  })
+
+  it('gives only the day of a held loss of form, its own lines holding the figures', () => {
+    const data = response({
+      code: 'detraining',
+      reasons: ['load_very_low', 'status_held'],
+      basis: { day: '2026-11-26', short_ratio: 0, long_change: -0.4, idle_days: 16 },
+    })
+    expect(lines(data)).toEqual([`Status of Nov 26 | ${HOLDS}`, 'No activity for 16 days'])
+  })
+
+  it('gives the day of a held alert with no time for it to clear', () => {
+    const data = response({
+      code: 'strain_signals',
+      reasons: ['load_above_usual', 'fatigue_reported', 'status_held'],
+      basis: { day: '2026-11-26', short_ratio: 1.6, long_change: 0.04 },
+    })
+    expect(lines(data)).toContain(`Alert of Nov 26: 7 days +60${N}%, trend +4${N}%`)
+    expect(lines(data).join()).not.toContain('changes')
+  })
+
+  it('gives only the day of a held illness alert, with no time and no load', () => {
+    const data = response({
+      code: 'possible_illness',
+      reasons: ['resting_hr_acute', 'status_held'],
+      basis: {
+        day: '2026-11-26',
+        short_ratio: 1.12,
+        long_change: 0.03,
+        resting_hr_nights: [61, 64],
+      },
+    })
+    expect(lines(data)).toEqual([
+      'Alert of Nov 26',
+      `Resting pulse, nights of the alert: 61 and 64${N}bpm`,
+    ])
+  })
+
+  it('drops each line whose figures a response from before them lacks', () => {
+    const old = { day: '2026-11-26', short_ratio: 1.12, long_change: 0.03 }
+    const returning = response({ code: 'returning', reasons: ['after_break'], basis: old })
+    expect(lines(returning)).toEqual([WEEK, TREND])
+    const detraining = response({ code: 'detraining', reasons: ['load_very_low'], basis: old })
+    expect(why(detraining)).toBeNull()
+    const illness = response({
+      code: 'possible_illness',
+      reasons: ['resting_hr_acute'],
+      basis: old,
+    })
+    expect(why(illness)).toBeNull()
+    const bare = response(
+      {
+        code: 'building',
+        rules: undefined,
+        basis: undefined,
+        reasons: ['load_rising', 'status_held'],
+      },
+      { load: undefined },
+    )
+    expect(lines(bare)).toEqual([`4-week trend: +3${N}%`])
+    expect(why(bare)!.bars).toEqual([])
+  })
+
+  it('gives no change of the last seven days without four weeks of load before them', () => {
+    const data = response(
+      { code: 'returning', reasons: ['after_break'], short_ratio: 0 },
+      {
+        load: {
+          week: 120,
+          previous_weeks: [0, 0, 0, 0],
+          previous_mean: 0,
+        } as TrainingStatus['load'],
+      },
+    )
+    expect(lines(data)).toEqual([TREND])
+    expect(why(data)!.bars.map((bar) => bar.value)).toEqual(['0', '0', '0', '0', '120'])
+  })
+
+  it('adds the markers of today that call for caution', () => {
+    const data = response(
+      { caution: true, tone: 'watch', reasons: ['load_stable', 'sleep_below_usual'] },
+      {
+        recovery: {
+          hrv: { recent: Math.log(60), nights: 7, low: Math.log(45), high: Math.log(70) },
+          sleep: { recent: 6.5 * 3600, baseline: 7.5 * 3600, nights: 7 },
+          fatigue: { recent: 4.2, today: 5, days: 3, high: true },
+        } as TrainingStatus['recovery'],
+      },
+    )
+    expect(lines(data)).toEqual([
+      WEEK,
+      TREND,
+      `Sleep, 7 nights: 6${N}h${N}30 | Usually: 7${N}h${N}30`,
+    ])
+    const tired = response(
+      { caution: true, tone: 'watch', reasons: ['load_stable', 'fatigue_reported'] },
+      { recovery: data.recovery },
+    )
+    expect(lines(tired)[2]).toBe('Rated fatigue, recent average: 4.2 | Today: 5')
+  })
+})
+
+const LOCALES = join(process.cwd(), 'src/i18n/locales')
+// A status keeps an advice line only when it is an alert.
+const ALERT_CODES = ['possible_illness', 'strain_signals']
+
+describe.each(readdirSync(LOCALES))('the %s training status catalog', (locale) => {
+  const path = join(LOCALES, locale, 'trainingStatus.json')
+  const catalog = JSON.parse(readFileSync(path, 'utf8')) as {
+    status: Record<string, { action?: string }>
+    overview: { hrMaxWarning: string }
+  }
+
+  it('gives an advice line to the alert statuses only', () => {
+    const advised = Object.entries(catalog.status)
+      .filter(([, status]) => 'action' in status)
+      .map(([code]) => code)
+    expect(advised.sort()).toEqual(ALERT_CODES)
+  })
+
+  it('states the max heart rate warning with the two readings and nothing to do', () => {
+    expect(catalog.overview.hrMaxWarning.match(/\{\w+\}/g)).toEqual(['{observed}', '{configured}'])
+    expect(catalog.overview.hrMaxWarning).not.toMatch(/raise|relevez/i)
   })
 })

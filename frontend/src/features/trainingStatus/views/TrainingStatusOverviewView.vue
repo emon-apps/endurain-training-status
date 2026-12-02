@@ -8,23 +8,18 @@ import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingSt
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
+import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
 import {
   daysSince,
   formatPredicted,
   formatSigned,
   toTime,
 } from '@/features/trainingStatus/utils/format'
-import {
-  STATUS_LOOK,
-  TONE_CLASS,
-  reasonParams,
-  statusTone,
-} from '@/features/trainingStatus/utils/verdicts'
+import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 const { t, te } = useI18n()
 
@@ -121,17 +116,7 @@ function action(status: StatusLabel): string | null {
             </p>
           </div>
         </div>
-        <MoreInfo :label="t('trainingStatus.overview.why')">
-          <ul class="flex flex-col gap-1">
-            <li v-for="reason in data.status.reasons" :key="reason" class="flex gap-2">
-              <span aria-hidden="true">·</span>
-              <span>{{
-                t(`trainingStatus.reasons.${reason}`, reasonParams(data.status, reason))
-              }}</span>
-            </li>
-          </ul>
-          <p>{{ t('trainingStatus.overview.disclaimer') }}</p>
-        </MoreInfo>
+        <WhyFigures :data="data" />
       </Card>
 
       <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" :pause="data.pause" />
