@@ -49,7 +49,12 @@ import {
   weekDays,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
-import { canSendToWatch, goalTimes, serverGoalErrors } from '@/features/trainingStatus/utils/goal'
+import {
+  canSendToWatch,
+  goalTimes,
+  isRunDay,
+  serverGoalErrors,
+} from '@/features/trainingStatus/utils/goal'
 import { HttpError } from '@/services/http'
 
 vi.mock('@/features/auth/composables/useCurrentUser', () => ({
@@ -367,6 +372,15 @@ describe('the race day', () => {
     expect(canSendToWatch(planned('2026-12-20', { kind: 'long', is_done: true }))).toBe(false)
   })
 
+  it('counts easy, quality and long days as runs, done or not, and nothing else', () => {
+    for (const kind of ['easy', 'quality', 'long'] as const) {
+      expect(isRunDay(planned('2026-12-20', { kind }))).toBe(true)
+      expect(isRunDay(planned('2026-12-20', { kind, is_done: true }))).toBe(true)
+    }
+    for (const kind of ['rest', 'pause', 'race'] as const)
+      expect(isRunDay(planned('2026-12-20', { kind }))).toBe(false)
+  })
+
   it('gives the predicted time of a road race with its range, and none for a trail', () => {
     expect(goalTimes(HALF)).toEqual({
       time: '1\u00a0h\u00a032',
@@ -472,14 +486,14 @@ describe('a long run with blocks', () => {
       expect(sessionPhases(s).reduce((sum, p) => sum + p.seconds, 0)).toBe(s.seconds)
   })
 
-  function card(day: SuggestedDay) {
+  function card(day: SuggestedDay, doneToday: Suggestion['done_today'] = null) {
     const suggestion = {
       day: day.day,
       signals: [],
       held: [],
       week: { start: '2026-11-30', done_days: [] },
       days: [day],
-      done_today: null,
+      done_today: doneToday,
       paces: { threshold: 250, vo2max_slow: 214, vo2max_fast: 205, easy: 330 },
       moves: [],
       strength: { sessions: [] },
@@ -503,7 +517,29 @@ describe('a long run with blocks', () => {
     expect(text).toContain('Long run')
     expect(text).toContain('Why?')
     expect(text).toContain('Lighter week: the long run stays all easy.')
+    expect(text).toContain('See the session')
+  })
+
+  it('opens the session of an easy run from the card, its reasons still folded', () => {
+    const text = card(planned('2026-12-03', { reasons: [{ code: 'after_session' }] })).text()
+    expect(text).toContain('Easy run')
+    expect(text).toContain('See the session')
+    expect(text).toContain('Why?')
+    expect(text).toContain('The day after a session.')
+  })
+
+  it('keeps the session of an easy run on the card once it is done', () => {
+    const ran = { load: 70, minutes: 60, km: 11, hard: false }
+    const text = card(planned('2026-12-03', { is_done: true }), ran).text()
+    expect(text).toContain(`Done today: ${formatMinutes(60)}`)
+    expect(text).toContain('See the session')
+  })
+
+  it('offers no session on a rest day', () => {
+    const rest = planned('2026-12-03', { kind: 'rest', reasons: [{ code: 'after_long' }] })
+    const text = card(rest).text()
     expect(text).not.toContain('See the session')
+    expect(text).toContain('Why?')
   })
 })
 

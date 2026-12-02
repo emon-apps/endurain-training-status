@@ -412,6 +412,22 @@ function longRun(day, withBlocks) {
   }
 }
 
+// A 40 min easy run, which has no blocks to lay out.
+function easyRun(day) {
+  return {
+    day,
+    is_done: false,
+    kind: 'easy',
+    minutes: 40,
+    load: 45,
+    optional: false,
+    session: null,
+    distance_km: null,
+    km: 7,
+    reasons: [{ code: 'after_session' }],
+  }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
@@ -419,7 +435,8 @@ function trainingStatus() {
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
       if (todayRun !== 'fixture') {
-        status.suggestion.days[0] = longRun(status.suggestion.day, todayRun === 'long-blocks')
+        status.suggestion.days[0] =
+          todayRun === 'easy' ? easyRun(status.suggestion.day) : longRun(status.suggestion.day, todayRun === 'long-blocks')
         // a run recorded today would show the day as done and hide its pace
         status.suggestion.done_today = null
       }

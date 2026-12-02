@@ -449,8 +449,8 @@ try {
     try {
       const card = await todayCard('long-plain')
       await headingIs(card.locator('.text-card-heading'), 'Sortie longue', 'the card title')
-      if (await card.getByRole('link', { name: 'Voir la séance' }).count()) {
-        throw new Error('the card offers "Voir la séance" for a long run without blocks')
+      if (!(await card.getByRole('link', { name: 'Voir la séance' }).count())) {
+        throw new Error('the card offers no "Voir la séance" for a long run without blocks')
       }
       if (!(await card.getByText('Pourquoi ?').count())) throw new Error('the card does not fold its reasons under "Pourquoi ?"')
       await shot('05d3-today-long-plain')
@@ -462,6 +462,44 @@ try {
       const card = await todayCard('fixture')
       const started = Date.now()
       while (spaced(await card.locator('.text-card-heading').first().innerText()) === 'Sortie longue') {
+        if (Date.now() - started > 15_000) throw new Error("the fixture's day did not come back on the card")
+        await sleep(300)
+      }
+    }
+  })
+
+  await check('today card: an easy run opens its session, which is sent to the watch', async () => {
+    try {
+      const card = await todayCard('easy')
+      await headingIs(card.locator('.text-card-heading'), 'Footing facile', 'the card title')
+      if (!(await card.getByText('Pourquoi ?').count())) throw new Error('the card does not fold its reasons under "Pourquoi ?"')
+      await noSideScroll('today easy run')
+      await shot('05d4-today-easy')
+      const open = card.getByRole('link', { name: 'Voir la séance' })
+      try {
+        await open.click({ timeout: 5000 })
+      } catch {
+        throw new Error('the card offers no "Voir la séance" for an easy run')
+      }
+      await page.waitForURL(/#\/training-status\/session/, { timeout: 10_000 })
+      await headingIs(page.locator('main h3'), 'Footing facile', 'the session page title')
+      await pageRendered('session page of an easy run')
+      await page.screenshot({ path: `${SHOTS}05d5-session-easy.png`, fullPage: true })
+      const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+      const started = Date.now()
+      try {
+        await send.click({ timeout: 5000 })
+      } catch {
+        throw new Error('the session page of an easy run offers no sending to the watch')
+      }
+      await text('Séance envoyée').waitFor({ timeout: 10_000 })
+      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/garmin/workouts/today' && e.at >= started)
+      if (posted.length !== 1) throw new Error(`${posted.length} POST /garmin/workouts/today after the tap, expected 1`)
+    } finally {
+      // the checks after this one read the fixture's own day
+      const card = await todayCard('fixture')
+      const started = Date.now()
+      while (spaced(await card.locator('.text-card-heading').first().innerText()) === 'Footing facile') {
         if (Date.now() - started > 15_000) throw new Error("the fixture's day did not come back on the card")
         await sleep(300)
       }

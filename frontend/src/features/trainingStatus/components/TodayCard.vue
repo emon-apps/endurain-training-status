@@ -25,6 +25,7 @@ import {
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatDay } from '@/features/trainingStatus/utils/format'
+import { isRunDay } from '@/features/trainingStatus/utils/goal'
 
 const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
@@ -136,20 +137,13 @@ const weekKm = computed(() => {
       </p>
     </div>
 
-    <template v-if="today.session">
-      <SessionProfile
-        v-if="!done"
-        :session="today.session"
-        :easy-pace="suggestion.paces.easy"
-        compact
-      />
-      <Button as-child :variant="done ? 'outline' : 'default'">
-        <RouterLink :to="{ name: 'training-status-session' }">
-          {{ t('trainingStatus.today.openSession') }}
-        </RouterLink>
-      </Button>
-    </template>
-    <MoreInfo v-else-if="today.reasons.length" :label="t('trainingStatus.today.why')">
+    <SessionProfile
+      v-if="today.session && !done"
+      :session="today.session"
+      :easy-pace="suggestion.paces.easy"
+      compact
+    />
+    <MoreInfo v-if="!today.session && today.reasons.length" :label="t('trainingStatus.today.why')">
       <ul class="flex flex-col gap-1">
         <li v-for="r in today.reasons" :key="r.code" class="flex gap-2">
           <span aria-hidden="true">·</span>
@@ -157,6 +151,11 @@ const weekKm = computed(() => {
         </li>
       </ul>
     </MoreInfo>
+    <Button v-if="isRunDay(today)" as-child :variant="done ? 'outline' : 'default'">
+      <RouterLink :to="{ name: 'training-status-session' }">
+        {{ t('trainingStatus.today.openSession') }}
+      </RouterLink>
+    </Button>
 
     <RouterLink
       v-for="session in strengthToday"

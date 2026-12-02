@@ -139,7 +139,12 @@ export function goalTimes(
   }
 }
 
+/** Whether the day is a run of the plan, as opposed to rest, a pause or the race itself. */
+export function isRunDay(day: SuggestedDay): boolean {
+  return day.kind === 'easy' || day.kind === 'quality' || day.kind === 'long'
+}
+
 /** Whether today's run can be sent to the watch: the server has nothing to send on a rest or race day. */
 export function canSendToWatch(day: SuggestedDay): boolean {
-  return !day.is_done && day.kind !== 'pause' && day.kind !== 'rest' && day.kind !== 'race'
+  return !day.is_done && isRunDay(day)
 }
