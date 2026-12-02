@@ -11,8 +11,6 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import MethodNote from '@/features/trainingStatus/components/MethodNote.vue'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
@@ -31,6 +29,7 @@ import {
   formatPaceKm,
   formatPredicted,
   formatRaceTime,
+  formatSigned,
   toTime,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
@@ -59,6 +58,11 @@ function verdict(data: TrainingStatus) {
     title: t(`trainingStatus.predictions.verdict.${fresh ? 'fresh' : 'stale'}`),
     lines: [t(`trainingStatus.predictions.verdictLine.${fresh ? 'fresh' : 'stale'}`, { days })],
   }
+}
+
+function accuracy(data: TrainingStatus) {
+  const { races, mean_error } = data.predictions!.accuracy
+  return { n: races, error: formatNumber(100 * (mean_error ?? 0), 0) }
 }
 
 /** Confirmed races first; what was only detected stays folded. */
@@ -201,11 +205,19 @@ function averagePace(activity: ActivitySummary): string {
         </Card>
       </div>
 
+      <p v-if="data.predictions!.accuracy.races >= 3" class="text-hint tabular-nums">
+        <template
+          v-if="2 * data.predictions!.accuracy.too_slow >= data.predictions!.accuracy.races"
+        >
+          {{ t('trainingStatus.predictions.accuracySlow', accuracy(data)) }}
+        </template>
+        <template v-else>
+          {{ t('trainingStatus.predictions.accuracyFast', accuracy(data)) }}
+        </template>
+      </p>
+
       <Card padding="none" class="overflow-hidden">
-        <div class="flex flex-col gap-1 px-4 pt-4">
-          <h3 class="text-card-heading">{{ t('trainingStatus.predictions.keyTitle') }}</h3>
-          <p class="text-hint">{{ t('trainingStatus.predictions.keyHint') }}</p>
-        </div>
+        <h3 class="px-4 pt-4 text-card-heading">{{ t('trainingStatus.predictions.keyTitle') }}</h3>
         <ul v-if="data.predictions!.key_sessions.length" class="mt-2 divide-y divide-border">
           <li
             v-for="session in data.predictions!.key_sessions"
@@ -239,31 +251,15 @@ function averagePace(activity: ActivitySummary): string {
         <p v-else class="px-4 pt-2 pb-4 text-hint">{{ t('trainingStatus.predictions.keyNone') }}</p>
       </Card>
 
-      <Card padding="sm" class="flex flex-col gap-2">
-        <MoreInfo :label="t('trainingStatus.predictions.basis')">
-          <p>
-            {{
-              t(
-                data.predictions!.gamma_personal
-                  ? 'trainingStatus.predictions.gammaPersonal'
-                  : 'trainingStatus.predictions.gammaDefault',
-              )
-            }}
-          </p>
-          <p>
-            {{
-              t(
-                data.predictions!.marathon.cost > 0.005
-                  ? 'trainingStatus.predictions.marathonUnready'
-                  : 'trainingStatus.predictions.marathonReady',
-                {
-                  own: formatRaceTime(data.predictions!.marathon.parts.own ?? 0),
-                  cost: Math.round(data.predictions!.marathon.cost * 100),
-                },
-              )
-            }}
-          </p>
-        </MoreInfo>
+      <Card v-if="data.predictions!.marathon.cost > 0.005" padding="sm">
+        <p class="text-body tabular-nums">
+          {{
+            t('trainingStatus.predictions.marathonUnready', {
+              own: formatRaceTime(data.predictions!.marathon.parts.own ?? 0),
+              cost: formatSigned(data.predictions!.marathon.cost),
+            })
+          }}
+        </p>
       </Card>
 
       <Card class="flex flex-col gap-3">
@@ -295,17 +291,12 @@ function averagePace(activity: ActivitySummary): string {
           invert
           :label="t('trainingStatus.predictions.historyTitle')"
         />
-        <p class="text-hint">{{ t('trainingStatus.predictions.historyHint') }}</p>
       </Card>
 
       <Card padding="none" class="overflow-hidden">
-        <div class="flex flex-col gap-1 px-4 pt-4">
-          <h3 class="text-card-heading">{{ t('trainingStatus.predictions.racesTitle') }}</h3>
-          <p class="text-hint">{{ t('trainingStatus.predictions.racesHint') }}</p>
-          <MoreInfo>
-            <p>{{ t('trainingStatus.predictions.racesMore') }}</p>
-          </MoreInfo>
-        </div>
+        <h3 class="px-4 pt-4 text-card-heading">
+          {{ t('trainingStatus.predictions.racesTitle') }}
+        </h3>
         <p
           v-if="dismissed"
           class="mx-4 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-input bg-muted px-3 py-2 text-hint"
@@ -507,26 +498,6 @@ function averagePace(activity: ActivitySummary): string {
           </li>
         </ul>
       </Card>
-
-      <MethodNote :title="t('trainingStatus.method.title')">
-        <p>{{ t('trainingStatus.method.predict1') }}</p>
-        <p>{{ t('trainingStatus.method.predict2') }}</p>
-        <p>{{ t('trainingStatus.method.predict3') }}</p>
-        <p>{{ t('trainingStatus.method.predict4') }}</p>
-        <p v-if="data.predictions!.accuracy.races >= 3">
-          {{
-            t(
-              2 * data.predictions!.accuracy.too_slow >= data.predictions!.accuracy.races
-                ? 'trainingStatus.method.predictAccuracySlow'
-                : 'trainingStatus.method.predictAccuracyFast',
-              {
-                n: data.predictions!.accuracy.races,
-                error: formatNumber(100 * (data.predictions!.accuracy.mean_error ?? 0), 0),
-              },
-            )
-          }}
-        </p>
-      </MethodNote>
     </template>
   </StatusGate>
 </template>

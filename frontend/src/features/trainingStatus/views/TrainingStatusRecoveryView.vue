@@ -7,8 +7,6 @@ import type { Marker, SeriesPoint, TrainingStatus } from '@/features/trainingSta
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
-import MethodNote from '@/features/trainingStatus/components/MethodNote.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
@@ -53,12 +51,11 @@ function rate(data: TrainingStatus, rating: number): void {
 }
 
 /** The advice is the one of the status, so that the two pages never disagree. */
-function advice(data: TrainingStatus): string {
+function advice(data: TrainingStatus): string[] {
   const { caution, tone, code } = data.status
-  if (caution) return t('trainingStatus.overview.cautionAction')
+  if (caution) return [t('trainingStatus.overview.cautionAction')]
   const key = `trainingStatus.status.${code}.action`
-  if (tone !== 'ok' && te(key)) return t(key)
-  return t('trainingStatus.recovery.noAdvice')
+  return tone !== 'ok' && te(key) ? [t(key)] : []
 }
 
 function verdict(data: TrainingStatus) {
@@ -69,7 +66,7 @@ function verdict(data: TrainingStatus) {
     return {
       tone: 'good' as const,
       title: t('trainingStatus.recovery.allNormal'),
-      lines: [t('trainingStatus.recovery.markersChecked', tracked), advice(data)],
+      lines: [t('trainingStatus.recovery.markersChecked', tracked), ...advice(data)],
     }
   const [first] = unusual
   const side = first === 'hrv' && hrv?.above ? 'hrvAbove' : first
@@ -83,7 +80,7 @@ function verdict(data: TrainingStatus) {
       ...(unusual.length > 1
         ? [unusual.map((key) => t(`trainingStatus.recovery.names.${key}`)).join(', ')]
         : []),
-      advice(data),
+      ...advice(data),
     ],
   }
 }
@@ -238,7 +235,6 @@ function hrvPlace(marker: Marker): string {
             :key="rating"
             :variant="todayRating(data) === rating ? 'default' : 'outline'"
             class="h-auto flex-col gap-0 px-1 py-1.5"
-            :title="t(`trainingStatus.fatigue.levels.${rating}.description`)"
             :disabled="fatigue.isPending.value"
             @click="rate(data, rating)"
           >
@@ -251,13 +247,6 @@ function hrvPlace(marker: Marker): string {
         <p v-if="todayRating(data)" class="text-hint">
           {{ t(`trainingStatus.fatigue.levels.${todayRating(data)}.description`) }}
         </p>
-        <MoreInfo :label="t('trainingStatus.fatigue.how')">
-          <p>{{ t('trainingStatus.fatigue.hint') }}</p>
-          <p v-for="rating in RATINGS" :key="rating">
-            {{ rating }} · {{ t(`trainingStatus.fatigue.levels.${rating}.label`) }} :
-            {{ t(`trainingStatus.fatigue.levels.${rating}.description`) }}
-          </p>
-        </MoreInfo>
       </Card>
 
       <Card v-if="data.recovery!.series.hrv.length > 3" class="flex flex-col gap-3">
@@ -275,9 +264,6 @@ function hrvPlace(marker: Marker): string {
           :format="(v: number) => withUnit(formatNumber(v), 'ms')"
           :label="t('trainingStatus.recovery.hrvChart')"
         />
-        <MoreInfo>
-          <p>{{ t('trainingStatus.recovery.hrvHint') }}</p>
-        </MoreInfo>
       </Card>
 
       <Card v-if="data.recovery!.series.resting_hr.length > 3" class="flex flex-col gap-3">
@@ -311,18 +297,6 @@ function hrvPlace(marker: Marker): string {
           :label="t('trainingStatus.recovery.sleepChart')"
         />
       </Card>
-
-      <MethodNote :title="t('trainingStatus.method.title')">
-        <p>{{ t('trainingStatus.method.recovery1') }}</p>
-        <p>{{ t('trainingStatus.method.recovery2') }}</p>
-        <p>
-          {{
-            t('trainingStatus.method.recovery3', {
-              rating: data.status.rules?.fatigue_high ?? '',
-            })
-          }}
-        </p>
-      </MethodNote>
     </template>
   </StatusGate>
 </template>

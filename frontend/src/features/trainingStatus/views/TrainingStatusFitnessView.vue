@@ -6,19 +6,11 @@ import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
-import MethodNote from '@/features/trainingStatus/components/MethodNote.vue'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
-import {
-  formatPace,
-  formatPaceKm,
-  formatPercent,
-  last,
-  toTime,
-} from '@/features/trainingStatus/utils/format'
+import { formatPace, formatPaceKm, last, toTime } from '@/features/trainingStatus/utils/format'
 
 const { t } = useI18n()
 
@@ -167,30 +159,22 @@ function latest(data: TrainingStatus) {
           invert
           :label="t('trainingStatus.fitness.thresholdsChart')"
         />
-        <MoreInfo>
-          <p>{{ t('trainingStatus.fitness.thresholdsChartHint') }}</p>
-        </MoreInfo>
       </Card>
 
-      <div class="flex flex-col gap-1 pt-2">
-        <h3 class="text-section-heading">{{ t('trainingStatus.fitness.trendTitle') }}</h3>
-        <p class="text-hint">{{ t('trainingStatus.fitness.trendIntro') }}</p>
-      </div>
+      <h3 class="pt-2 text-section-heading">{{ t('trainingStatus.fitness.trendTitle') }}</h3>
 
-      <div class="grid gap-3">
-        <StatTile
-          :label="t('trainingStatus.fitness.indexNow')"
-          :value="latest(data) ? formatPaceKm(latest(data)!.pace) : '–'"
-          :hint="
-            latest(data)
-              ? t('trainingStatus.fitness.runs', {
-                  hr: Math.round(data.fitness!.index_hr),
-                  runs: latest(data)!.runs,
-                })
-              : t('trainingStatus.fitness.noIndex')
-          "
-        />
-      </div>
+      <StatTile
+        :label="t('trainingStatus.fitness.indexNow')"
+        :value="latest(data) ? formatPaceKm(latest(data)!.pace) : '–'"
+        :hint="
+          latest(data)
+            ? t('trainingStatus.fitness.runs', {
+                hr: Math.round(data.fitness!.index_hr),
+                runs: latest(data)!.runs,
+              })
+            : t('trainingStatus.fitness.noIndex')
+        "
+      />
 
       <Card class="flex flex-col gap-3">
         <h3 class="text-card-heading">
@@ -209,31 +193,7 @@ function latest(data: TrainingStatus) {
           "
         />
         <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
-        <MoreInfo>
-          <p>{{ t('trainingStatus.fitness.chartHint') }}</p>
-          <p>
-            {{
-              t('trainingStatus.fitness.anchors', {
-                hr: Math.round(data.fitness!.index_hr),
-                share: formatPercent(data.fitness!.fraction),
-                rest: Math.round(data.athlete!.hr_rest),
-                max: Math.round(data.athlete!.hr_max),
-              })
-            }}
-            {{
-              data.athlete!.hr_rest_measured
-                ? t('trainingStatus.fitness.restMeasured')
-                : t('trainingStatus.fitness.restDefault')
-            }}
-          </p>
-        </MoreInfo>
       </Card>
-
-      <MethodNote :title="t('trainingStatus.method.title')">
-        <p>{{ t('trainingStatus.method.fitness0') }}</p>
-        <p>{{ t('trainingStatus.method.fitness1') }}</p>
-        <p>{{ t('trainingStatus.method.fitness2') }}</p>
-      </MethodNote>
     </template>
   </StatusGate>
 </template>

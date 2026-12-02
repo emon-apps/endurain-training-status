@@ -147,9 +147,8 @@
     "weeklyKm": "Course à pied",
     "weeklyKmHint": "par semaine, en moyenne sur 8 semaines",
     "chartTitle": "Charge jour par jour",
-    "chartHint": "Les deux courbes sont la moyenne de votre charge par jour, sur une semaine et sur six semaines. La bande montre l'incertitude sur la charge habituelle.",
-    "estimatedShare": "{share} de la charge des 4 dernières semaines est estimée d'après l'allure, faute de fréquence cardiaque fiable.",
-    "spike": "Sortie du {day} : {distance} km, soit {change} par rapport à votre plus longue sortie des {days} jours précédents. Un tel saut augmente le risque de blessure.",
+    "estimatedShare": "Charge estimée d'après l'allure, 4 dernières semaines : {share}",
+    "spike": "Sortie du {day} : {distance} km, {change} par rapport à votre plus longue sortie des {days} jours précédents.",
     "recent": "Dernières activités",
     "allActivities": "Toutes"
   },
@@ -166,24 +165,18 @@
     "title": "Prédictions de chronos",
     "subtitle": "Ce que vous pourriez courir aujourd'hui, sur parcours plat et par temps frais",
     "range": "{low} à {high}",
-    "basis": "Sur quoi cela repose",
+    "accuracySlow": "Écart moyen sur vos {n} compétitions : {error} %, le plus souvent trop lent",
+    "accuracyFast": "Écart moyen sur vos {n} compétitions : {error} %, le plus souvent trop rapide",
     "keyTitle": "Vos séances clés",
-    "keyHint": "Ce que prouvent vos meilleures séances des 8 dernières semaines. Votre niveau ne descend pas sous ce qu'elles montrent.",
     "keyEffort": "{duration} à {pace} /km",
     "keyWorth": "vaut au moins {time} sur 5 km",
     "keyNone": "Aucune séance soutenue de 12 minutes ou plus ces 8 dernières semaines.",
     "evidenceAge": "Dernier chrono de référence il y a {days} jours.",
-    "gammaPersonal": "Votre profil d'endurance (ce que vous perdez en allure quand la distance s'allonge) est estimé d'après vos compétitions confirmées sur parcours plat.",
-    "gammaDefault": "Votre profil d'endurance (ce que vous perdez en allure quand la distance s'allonge) est pour l'instant celui d'un coureur moyen. Il deviendra personnel avec deux compétitions confirmées, sur parcours plat et de durées nettement différentes.",
-    "marathonReady": "Marathon : votre entraînement soutient la distance (volume hebdomadaire et sorties longues récentes), la prédiction est donc celle de votre courbe d'endurance, {own}.",
-    "marathonUnready": "Marathon : votre courbe d'endurance donne {own} avec une préparation complète. Votre entraînement actuel ne la soutient qu'en partie (volume hebdomadaire, sorties longues de 20 km et plus dans les douze dernières semaines), ce qui ajoute environ {cost} %.",
+    "marathonUnready": "Marathon : {own} avec une préparation complète, {cost} avec votre entraînement actuel",
     "historyTitle": "Évolution de la prédiction",
     "distance": "Distance",
     "ran": "Chrono couru",
-    "historyHint": "La courbe est la prédiction et la bande la fourchette des chronos les plus probables, telles qu'elles étaient chaque jour. Les points sont vos compétitions confirmées sur cette distance : la fourchette s'y arrête au chrono couru, puis se rouvre.",
     "racesTitle": "Chronos pris en compte",
-    "racesHint": "Compétitions et sorties courues presque à fond. Confirmez vos compétitions : seules les confirmées servent à estimer votre profil d'endurance.",
-    "racesMore": "Une compétition confirmée compte pleinement et sert à estimer votre profil d'endurance. Une sortie seulement détectée compte un peu moins. Une sortie écartée redevient un simple entraînement. Vous pouvez marquer n'importe quelle sortie comme compétition depuis la page Données. Quand une séance d'entraînement fixe votre niveau, elle est affichée en premier : écartez-la si elle a été mal mesurée (tapis, GPS défaillant).",
     "confirmed": "Compétition",
     "detected": "Détectée",
     "confirm": "Marquer comme compétition",
@@ -218,20 +211,14 @@
     "indexNow": "Allure d'endurance fondamentale",
     "runs": "À {hr} bpm · d'après {runs} sorties sur 6 semaines",
     "noIndex": "Nécessite des footings réguliers avec une ceinture cardio.",
-    "anchors": "C'est l'allure que vous tenez à {hr} bpm après 30 minutes de course, pente prise en compte. {hr} bpm correspond à {share} de votre réserve cardiaque (entre {rest} et {max} bpm). Seuls les passages courus près de ce pouls comptent : les séances rapides n'entrent pas dans le calcul. Sur sentier, l'allure est plus lente que sur route au même pouls.",
-    "restMeasured": "FC de repos tirée de vos 28 dernières nuits.",
-    "restDefault": "FC de repos supposée, faute de données de nuit.",
     "chartTitle": "Allure d'endurance fondamentale, à {hr} bpm",
-    "chartHint": "Une allure plus rapide pour la même fréquence cardiaque traduit en général une meilleure forme, mais la chaleur, la fatigue et le terrain la déplacent aussi. Regardez la tendance sur plusieurs mois.",
     "threshold30": "Allure 30 min",
     "threshold60": "Allure 1 h",
     "thresholdHint": "La meilleure allure que vous tenez {minutes} minutes",
     "thresholdRange": "{low} à {high} /km",
     "thresholdHrValue": "vers {hr} bpm",
     "thresholdsChart": "Évolution de votre allure 1 h",
-    "thresholdsChartHint": "Elle vient de vos compétitions et de vos meilleurs efforts : elle progresse d'un coup après un bon chrono et se maintient tant que vous vous entraînez ; elle recule lentement après plusieurs semaines de charge nettement réduite. La bande est sa fourchette probable ; elle s'élargit loin d'un chrono. L'allure 30 min suit la même courbe, un peu plus rapide.",
     "trendTitle": "Entre deux chronos",
-    "trendIntro": "Vos footings à la ceinture montrent dans quel sens évolue votre forme, sans test.",
     "verdict": {
       "stable": "Niveau stable depuis {weeks} semaine | Niveau stable depuis {weeks} semaines",
       "rising": "Niveau en hausse sur {weeks} semaines",
@@ -265,7 +252,6 @@
     "belowUsual": "Moins que d'habitude",
     "short": "Moins de {hours} heures",
     "hrvChart": "VFC nocturne (variabilité cardiaque)",
-    "hrvHint": "La bande est votre plage habituelle, tirée de vos deux derniers mois. Seule une valeur en dessous compte comme un signe de fatigue.",
     "restingChart": "Pouls au repos",
     "sleepChart": "Durée de sommeil",
     "allNormal": "Tout est dans vos habitudes",
@@ -280,7 +266,6 @@
     "below": "Sous votre plage",
     "above": "Au-dessus de votre plage",
     "hrvNoRange": "Pas encore assez de nuits pour établir votre plage",
-    "noAdvice": "Rien ici ne demande de changer vos plans.",
     "off": {
       "hrv": "VFC sous votre plage",
       "hrvAbove": "VFC au-dessus de votre plage",
@@ -291,7 +276,6 @@
   },
   "fatigue": {
     "title": "Votre forme du jour ?",
-    "hint": "Facultatif. Notez avant l'entraînement, en pensant à vos jambes et à votre énergie plutôt qu'à votre humeur. Retouchez le même niveau pour l'effacer.",
     "levels": {
       "1": {
         "label": "Frais",
@@ -313,8 +297,7 @@
         "label": "Épuisé",
         "description": "Vidé dès le réveil, ou courbaturé au point de modifier votre façon de bouger."
       }
-    },
-    "how": "Comment noter"
+    }
   },
   "data": {
     "title": "Qualité des données",
@@ -328,7 +311,6 @@
     "estimated": "Charge estimée",
     "estimatedHint": "D'après l'allure ou votre charge habituelle",
     "recent": "Activités récentes",
-    "recentHint": "Charge, source de la mesure, et ce qui a été écarté.",
     "race": "Compétition",
     "methods": {
       "strap": "Ceinture cardio",
@@ -370,30 +352,6 @@
     "cross_country_skiing": "Ski de fond",
     "other": "Autre"
   },
-  "method": {
-    "title": "Comment c'est calculé",
-    "load1": "La charge d'une séance additionne ses secondes : chacune pèse d'autant plus que votre fréquence cardiaque est proche de votre maximum, et bien davantage à haute intensité (méthode dite TRIMP, de Banister). Elle ne demande que vos fréquences de repos et maximale, toutes deux mesurées, et aucune estimation de seuil.",
-    "load2": "Quand la fréquence cardiaque manque ou n'est pas fiable, la charge est estimée à partir de l'allure corrigée de la pente, via votre propre relation entre fréquence cardiaque et allure (marge retenue : {pace}), ou à défaut à partir de votre charge habituelle par minute dans ce sport ({typical}). Ces marges sont des ordres de grandeur, pas des mesures.",
-    "load3": "Les deux courbes sont des moyennes de votre charge par jour sur environ une et six semaines, où les jours récents pèsent plus que les anciens. Elles résument ce que vous avez fait ; ce ne sont pas des mesures de forme ou de fatigue. Le verdict compare vos sept derniers jours terminés à vos quatre semaines précédentes : c'est un repère par rapport à votre habitude, pas un indicateur de risque de blessure. La journée en cours ne compte qu'à partir du lendemain, et un nouveau verdict doit tenir {days} jours avant de remplacer l'ancien.",
-    "intensity": "Les zones suivent le modèle à trois zones. Une seconde compte comme dure si la fréquence cardiaque dépasse votre seuil ou si l'allure corrigée de la pente dépasse votre allure sur une heure, car la fréquence cardiaque réagit avec retard sur les fractions courtes. La limite basse ne peut pas être estimée de façon fiable à partir de la fréquence cardiaque et de l'allure seules : c'est une valeur par défaut. Vous pouvez la remplacer par votre premier seuil (SV1), dans la carte Équilibre.",
-    "predict1": "Les prédictions partent d'une règle vérifiée sur de grands ensembles de coureurs : plus un effort dure, plus l'allure tenable ralentit, et de façon régulière (la vitesse baisse comme le logarithme de la durée). Votre niveau est l'allure que vous pouvez tenir une heure ; le profil d'endurance fixe à quel point vous ralentissez quand la distance s'allonge.",
-    "predict2": "Votre niveau est suivi dans le temps. Une compétition confirmée au moins aussi bonne que votre niveau le fixe tout de suite : vous ne pouvez pas valoir moins que ce que vous avez couru. Ce jour-là la fourchette s'arrête au chrono couru, y compris pour les distances plus courtes à l'allure moyenne de la course, puis elle se rouvre en deux semaines, car une autre course aurait son bon ou son mauvais jour. Un effort d'entraînement ne compte que s'il montre que vous valez mieux que supposé ; sauf si votre fréquence cardiaque à la ceinture montre qu'il était à fond, il prouve seulement que vous valez au moins cela. Du côté rapide, la fourchette ne dépasse pas le niveau de votre dernier chrono de référence tant que vous vous entraînez moins qu'alors. Une compétition décevante pèse peu, car le relief, la chaleur ou la tactique peuvent l'expliquer. Tant que vous vous entraînez, le niveau ne baisse pas tout seul : sans élément nouveau la fourchette s'élargit, davantage du côté lent quand votre charge habituelle a nettement baissé. Le niveau ne baisse qu'après une dizaine de jours d'arrêt presque complet, ou lentement après environ six semaines de charge nettement réduite, jusqu'à ce qu'un effort proche de votre niveau montre que votre entraînement actuel le tient. Une compétition vallonnée ou un trail ne peut que relever votre niveau, jamais l'abaisser : le relief ralentit au-delà de ce que la correction de pente sait compter.",
-    "predict3": "Le marathon part de votre propre courbe, qui dit ce que vous pourriez courir avec la préparation qui va avec. Sans cette préparation la prédiction est ralentie, jusqu'à 6 %, et sa fourchette s'élargit. Rien n'est perdu avec au moins 40 km par semaine et deux sorties de 30 km dans les quatre dernières semaines ; les sorties longues comptent de moins en moins entre quatre et douze semaines, et une seule ne fait pas une préparation.",
-    "predict4": "Une prédiction est la plus sûre juste après un chrono de référence sur une distance proche. La fourchette s'élargit quand ce chrono vieillit et quand la distance s'en éloigne. La fourchette affichée est la plus probable : environ une course sur deux y tombe, une sur quatre est plus rapide et une sur quatre plus lente.",
-    "predictAccuracySlow": "Sur vos {n} compétitions confirmées, la prédiction de la veille s'écartait de votre chrono d'environ {error} % en moyenne, le plus souvent dans le sens trop lent.",
-    "predictAccuracyFast": "Sur vos {n} compétitions confirmées, la prédiction de la veille s'écartait de votre chrono d'environ {error} % en moyenne, le plus souvent dans le sens trop rapide.",
-    "fitness1": "Dans les sorties enregistrées avec une ceinture, on retient les portions de deux minutes à allure régulière, corrigées de la pente et de la dérive cardiaque au fil de la sortie. Le graphique montre l'allure que vous tiendriez à une part fixe de votre réserve cardiaque.",
-    "fitness2": "Cet indice suit votre forme entre deux efforts durs, mais il ne fixe pas les prédictions de chronos : sur vos données il dérive de plusieurs pour cent selon la saison et les conditions.",
-    "recovery1": "La variabilité cardiaque se lit en moyenne sur sept nuits, comparée à votre propre plage des deux mois précédents. Une nuit isolée dit peu de chose. Seule une valeur sous la plage compte comme un signe de fatigue ; une valeur au-dessus est indiquée, mais ne compte que si un autre marqueur est lui aussi inhabituel.",
-    "recovery2": "La fréquence cardiaque de repos est un bon marqueur de maladie et un mauvais marqueur de surcharge chronique. Pour le sommeil, seule la durée totale est utilisée : les montres la mesurent correctement mais sont peu fiables sur les phases, donc phases et scores de sommeil sont ignorés.",
-    "recovery3": "Votre propre ressenti est le marqueur le plus sensible d'après la recherche, devant n'importe quel capteur. Il est facultatif et rien ne casse sans lui. Une note de {rating} ou plus appelle des jours faciles ; quand votre charge est aussi nettement au-dessus de votre habitude, elle suffit à afficher « Fatigue à surveiller ».",
-    "data1": "Chaque activité est contrôlée seconde par seconde. La fréquence cardiaque est écartée quand elle sort des valeurs possibles, saute, se fige, ou monte beaucoup trop haut au départ d'une sortie avec une ceinture sèche. Un contrôle cherche aussi les moments où le capteur au poignet se cale sur votre cadence, mais il ne les repère pas tous. La vitesse est écartée sans position satellite, sur les sauts et les pics, et quand elle contredit votre foulée ; la correction de pente est ignorée là où l'altitude est invraisemblable.",
-    "data2": "Un passage défaillant est retiré ou reconstruit, pas noyé dans la moyenne : les trous de {seconds} secondes au plus sont interpolés ; au-delà, la charge de la séance est complétée en supposant la même intensité que sur le reste. Les meilleurs efforts ignorent toute fenêtre comptant plus de {percent} de vitesse inutilisable, ou courue en majorité sur une pente de plus de {grade}.",
-    "data3": "Les distances proches d'une distance officielle de compétition (à {percent} près) sont ramenées à cette distance, car les montres mesurent en général un peu long.",
-    "data4": "La charge d'une séance est tenue pour juste à {strap} près avec la ceinture cardio et à {optical} près avec le capteur au poignet. Ces marges sont des ordres de grandeur, pas des mesures ; elles donnent la bande autour des courbes de charge.",
-    "fitness0": "Votre allure 1 h est le niveau suivi par le modèle de prédiction, fixé par vos compétitions et vos meilleurs efforts. L'allure 30 min s'en déduit par votre profil d'endurance. Les fréquences cardiaques affichées sont des estimations tirées de celles de vos compétitions.",
-    "spike": "Sorties longues : dans une étude sur 5 205 coureurs, une sortie dépassant de plus de {percent} la plus longue des {days} jours précédents allait de pair avec davantage de blessures de surcharge."
-  },
   "balance": {
     "title": "Équilibre · 4 semaines",
     "low": "Facile",
@@ -409,14 +367,10 @@
       "much_sustained": "Beaucoup de soutenu"
     },
     "neutral": "Répartition des 4 dernières semaines",
-    "range": "entre {low} et {high}",
     "usual": "d'habitude {time}",
     "sessions": "Séances de course : {low} faciles · {high} soutenues · {anaerobic} rapides.",
-    "other": "Les autres activités (hors sports d'endurance) font {share} de votre charge totale. Elles ne sont pas réparties ici.",
-    "explainDefault": "Facile et soutenu : part de la charge de vos sports d'endurance sous et au-dessus de votre premier seuil (SV1), la fréquence cardiaque jusqu'à laquelle vous tenez une conversation. Ce seuil n'est pas mesuré : à défaut il vaut {hr} bpm, et la fourchette montre ce que donneraient {margin} bpm de moins ou de plus. Tant que c'est le cas, la carte ne juge rien.",
-    "explainEntered": "Facile et soutenu : part de la charge de vos sports d'endurance sous et au-dessus de votre premier seuil (SV1) ({hr} bpm, saisi par vous).",
-    "explainFast": "Rapide : le temps couru plus vite que votre allure 30 min ({pace} /km), pente prise en compte, par passages d'au moins {seconds} secondes. Chaque minute compte d'autant plus qu'elle est rapide : en plein à partir de {fullPace} /km, pour moitié à mi-chemin, presque rien juste sous {pace}. Un tempo un peu trop vif pèse donc peu. Sans cette pondération : {plain}. La fréquence cardiaque réagit trop lentement pour le voir. Le repère est votre moyenne des douze derniers mois : une habitude, pas une cible.",
-    "disclaimer": "Cette carte décrit ce que vous avez fait. Elle ne le juge ni au regard d'une course, ni d'aucun autre but.",
+    "other": "Autres activités : {share} de la charge",
+    "fastPace": "Allure 30 min : {pace} /km",
     "easy": {
       "label": "Votre premier seuil (SV1)",
       "hint": "Le premier seuil ventilatoire : la fréquence cardiaque jusqu'à laquelle vous pouvez tenir une conversation en courant.",
@@ -430,7 +384,6 @@
     }
   },
   "activity": {
-    "title": "Analyse de l'activité",
     "back": "Retour",
     "open": "Ouvrir l'activité",
     "analyse": "Analyse",
@@ -439,8 +392,6 @@
     "high": "Soutenu",
     "share": "{share} de la charge",
     "boutsTitle": "Passages rapides",
-    "boutsHint": "Chaque passage plus rapide que votre allure 30 min ({pace} /km), pente prise en compte.",
-    "boutsMore": "Un passage compte quand il est tenu au moins {seconds} secondes, ce qui écarte les sauts de GPS. Dans la ligne « Rapide » de la carte Équilibre, chaque passage pèse d'autant plus qu'il est rapide.",
     "noBouts": "Rien dans cette activité n'a été couru plus vite que votre allure 30 min.",
     "col": {
       "start": "À",
@@ -458,7 +409,6 @@
     "fast": "Rapide",
     "fastHint": "plus vite que {pace} /km"
   },
-  "more": "En savoir plus",
   "undo": "Annuler",
   "analysing": "Votre état d'entraînement s'affichera quand presque toutes vos activités seront analysées.",
   "today": {

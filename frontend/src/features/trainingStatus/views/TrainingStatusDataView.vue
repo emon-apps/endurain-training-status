@@ -8,7 +8,6 @@ import type { ActivitySummary, TrainingStatus } from '@/features/trainingStatus/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import MethodNote from '@/features/trainingStatus/components/MethodNote.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import {
@@ -73,10 +72,7 @@ function total(data: TrainingStatus): number {
       </div>
 
       <Card padding="none" class="overflow-hidden">
-        <div class="flex flex-col gap-1 px-4 pt-4">
-          <h3 class="text-card-heading">{{ t('trainingStatus.data.recent') }}</h3>
-          <p class="text-hint">{{ t('trainingStatus.data.recentHint') }}</p>
-        </div>
+        <h3 class="px-4 pt-4 text-card-heading">{{ t('trainingStatus.data.recent') }}</h3>
         <ul class="mt-2 divide-y divide-border">
           <li
             v-for="activity in (data.activities ?? []).slice(0, shown)"
@@ -143,34 +139,6 @@ function total(data: TrainingStatus): number {
           </Button>
         </div>
       </Card>
-
-      <MethodNote :title="t('trainingStatus.method.title')">
-        <p>{{ t('trainingStatus.method.data1') }}</p>
-        <p>
-          {{
-            t('trainingStatus.method.data2', {
-              seconds: data.quality!.short_gap_seconds,
-              percent: formatPercent(data.quality!.max_invalid_share),
-              grade: formatPercent(data.quality!.steep_grade),
-            })
-          }}
-        </p>
-        <p>
-          {{
-            t('trainingStatus.method.data4', {
-              strap: formatPercent(data.load!.uncertainty.strap),
-              optical: formatPercent(data.load!.uncertainty.optical),
-            })
-          }}
-        </p>
-        <p>
-          {{
-            t('trainingStatus.method.data3', {
-              percent: formatPercent(data.predictions!.standard_tolerance),
-            })
-          }}
-        </p>
-      </MethodNote>
     </template>
   </StatusGate>
 </template>

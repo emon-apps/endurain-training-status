@@ -160,7 +160,7 @@ Time is split into three heart rate zones, **Easy**, **Moderate** and **Hard**, 
 
 ### Long runs
 
-A run of the last 7 days more than **10 %** longer than the longest of the previous **30 days** counts as a jump in distance. In a study of runners, such a run went with more overuse injuries: such a jump raises injury risk.
+A run of the last 7 days more than **10 %** longer than the longest of the previous **30 days** counts as a jump in distance. In a study of 5,205 runners, such a run went with more overuse injuries: such a jump raises injury risk.
 
 ## Easy, sustained and fast
 
@@ -240,7 +240,7 @@ Predictions use a model in which sustainable speed falls with the logarithm of d
 - A disappointing race counts for little, since hills, heat or tactics can explain it.
 - A hilly race or a trail race can only raise your level, never lower it: hills slow you beyond what the gradient correction can account for.
 - As long as you keep training, the level does not fall by itself: with no new evidence the range widens, more on the slow side when your usual load has clearly dropped.
-- The level only falls after some days of near rest (the last seven days under 20 % of your usual week), or slowly after about **six weeks** at a clearly reduced load (your usual load under 70 % of the load your level rests on), until an effort close to your level shows that your current training holds it.
+- The level only falls after about ten days of near rest (the last seven days under 20 % of your usual week), or slowly after about **six weeks** at a clearly reduced load (your usual load under 70 % of the load your level rests on), until an effort close to your level shows that your current training holds it.
 
 **Your key sessions** show what your best sessions of the last **8 weeks** prove: your level does not go below what they show. Only sustained sessions of **12 minutes** or more count. A training session can set your level for now: it then counts as a hard session.
 
@@ -252,7 +252,7 @@ The times taken into account are races and runs done almost all-out.
 - A run that is only **detected** counts a little less.
 - A **dismissed** run (**Not a race**) goes back to being plain training.
 - Any run can be marked as a race (**Mark as a race**) from the **Data** page, and an older race can be found by its name or date with **Add a race**.
-- A training session that sets your level can be left out (**Leave it out**) if it was badly measured (treadmill, GPS fault), and counted again later.
+- A training session that sets your level is listed first. It can be left out (**Leave it out**) if it was badly measured (treadmill, GPS fault), and counted again later.
 
 ### The marathon
 
@@ -270,13 +270,13 @@ A prediction is most reliable just after a reference time over a similar distanc
 
 The **Prediction over time** chart shows the prediction and the range of likely times, as they stood on each day. The dots are your confirmed races over that distance: the range stops there at the time you ran, then opens again.
 
-Once you have confirmed races, the predictions are checked against them: by how much the prediction of the day before was off on average, and whether it was usually too slow or too fast.
+From **three** confirmed races, the page gives how far the prediction of the day before was from the time you ran, on average over those races, and whether it was usually too slow or too fast.
 
 ## Recovery
 
 The **Recovery** page shows your nights, to read alongside your load. Each marker is read as an average over the last seven nights and needs at least three of them.
 
-- **HRV (heart rate variability)**: the seven-night average is compared with your own range, drawn from the **60 nights** that end a week before (about two months), once at least 14 of them are recorded. A single night says little. Only a value below the range counts as a sign of fatigue; a value above it only counts when another marker is unusual too.
+- **HRV (heart rate variability)**: the seven-night average is compared with your own range, drawn from the **60 nights** that end a week before (about two months), once at least 14 of them are recorded. A single night says little. Only a value below the range counts as a sign of fatigue; a value above it only counts when another marker is unusual too. On the HRV chart, the band is that range.
 - **Resting pulse**: compared with your usual, drawn from the four weeks that end a week before. It is a good marker of illness and a poor marker of chronic overload.
 - **Sleep**: only total duration is used. Watches measure it acceptably but are unreliable for sleep stages, so stages and sleep scores are ignored. Sleep counts as below usual when the seven-night average is more than **45 minutes** under your usual night; it is flagged as short under **7 hours**.
 

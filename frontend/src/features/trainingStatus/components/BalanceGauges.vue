@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import type { Balance } from '@/features/trainingStatus/types'
 
 import EasyThresholdField from '@/features/trainingStatus/components/EasyThresholdField.vue'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import {
   formatMinutes,
   formatNumber,
@@ -102,38 +101,16 @@ const rows = computed(() => {
     </div>
 
     <template v-if="!compact">
-      <EasyThresholdField :balance="balance" />
-      <MoreInfo>
+      <div class="flex flex-col gap-1 text-hint tabular-nums">
         <p>{{ t('trainingStatus.balance.sessions', balance.sessions) }}</p>
+        <p v-if="balance.critical_pace">
+          {{ t('trainingStatus.balance.fastPace', { pace: formatPace(balance.critical_pace) }) }}
+        </p>
         <p v-if="balance.other_share > 0">
           {{ t('trainingStatus.balance.other', { share: formatPercent(balance.other_share) }) }}
         </p>
-        <p>
-          {{
-            t(
-              balance.easy_hr_entered
-                ? 'trainingStatus.balance.explainEntered'
-                : 'trainingStatus.balance.explainDefault',
-              { hr: Math.round(balance.easy_hr), margin: balance.easy_hr_margin },
-            )
-          }}
-        </p>
-        <p>
-          {{
-            t('trainingStatus.balance.explainFast', {
-              pace: balance.critical_pace ? formatPace(balance.critical_pace) : '–',
-              fullPace: balance.fast_full_pace ? formatPace(balance.fast_full_pace) : '–',
-              plain:
-                balance.parts.fast.plain_minutes === null
-                  ? '–'
-                  : formatMinutes(balance.parts.fast.plain_minutes),
-              seconds: balance.fast_min_seconds,
-            })
-          }}
-        </p>
-        <slot />
-        <p>{{ t('trainingStatus.balance.disclaimer') }}</p>
-      </MoreInfo>
+      </div>
+      <EasyThresholdField :balance="balance" />
     </template>
   </div>
 </template>

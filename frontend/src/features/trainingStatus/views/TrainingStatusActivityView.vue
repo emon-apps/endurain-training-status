@@ -9,7 +9,6 @@ import type { ActivityDetail } from '@/features/trainingStatus/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
@@ -165,25 +164,9 @@ function share(detail: ActivityDetail, value: number): string {
       </div>
 
       <Card padding="none" class="overflow-hidden">
-        <div class="flex flex-col gap-1 px-4 pt-4">
-          <h3 class="text-card-heading">{{ t('trainingStatus.activity.boutsTitle') }}</h3>
-          <p class="text-hint">
-            {{
-              t('trainingStatus.activity.boutsHint', {
-                pace: formatPace(query.data.value.critical_pace),
-              })
-            }}
-          </p>
-          <MoreInfo>
-            <p>
-              {{
-                t('trainingStatus.activity.boutsMore', {
-                  seconds: query.data.value.fast_min_seconds,
-                })
-              }}
-            </p>
-          </MoreInfo>
-        </div>
+        <h3 class="px-4 pt-4 text-card-heading">
+          {{ t('trainingStatus.activity.boutsTitle') }}
+        </h3>
         <p v-if="query.data.value.bouts.length === 0" class="px-4 py-4 text-body">
           {{ t('trainingStatus.activity.noBouts') }}
         </p>

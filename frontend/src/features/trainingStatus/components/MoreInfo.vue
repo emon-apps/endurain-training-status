@@ -1,10 +1,7 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import { ChevronRight } from '@lucide/vue'
 
-defineProps<{ label?: string }>()
-
-const { t } = useI18n()
+defineProps<{ label: string }>()
 </script>
 
 <template>
@@ -16,7 +13,7 @@ const { t } = useI18n()
         class="size-3.5 shrink-0 transition-transform group-open:rotate-90"
         aria-hidden="true"
       />
-      {{ label ?? t('trainingStatus.more') }}
+      {{ label }}
     </summary>
     <div class="mt-2 flex flex-col gap-2 text-hint leading-relaxed">
       <slot />

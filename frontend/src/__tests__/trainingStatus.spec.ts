@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import { mount } from '@vue/test-utils'
@@ -7,6 +9,7 @@ import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
 
 import type {
+  Balance,
   DataFlag,
   StatusLabel,
   SuggestedDay,
@@ -18,6 +21,8 @@ import type {
 
 import i18n from '@/i18n'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
+import TrainingStatusLoadView from '@/features/trainingStatus/views/TrainingStatusLoadView.vue'
 import TrainingStatusPredictionsView from '@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'
 import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
 
@@ -48,6 +53,13 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useRaceFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useEffortFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useRunSearchQuery: () => ({ data: ref([]) }),
+  useSettingsQuery: () => ({ data: ref({ easy_hr: null, version: 1 }) }),
+  useSettingsMutation: () => ({
+    isPending: ref(false),
+    isError: ref(false),
+    error: ref(null),
+    mutate: () => {},
+  }),
 }))
 import { reasonParams, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
@@ -453,7 +465,11 @@ describe('the session page', () => {
 describe('the predictions page', () => {
   const NOTE = 'Counts the progress expected by then, with no guarantee.'
 
-  function predictionsPage(goal: SuggestionGoal | null) {
+  function predictionsView(
+    goal: SuggestionGoal | null,
+    accuracy = { races: 0, too_slow: 0, mean_error: null as number | null },
+    marathon = { cost: 0, parts: {} as Record<string, number> },
+  ) {
     const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
     const data = {
       suggestion: { goal },
@@ -467,8 +483,8 @@ describe('the predictions page', () => {
         reference_fresh: false,
         ignored: [],
         gamma_personal: false,
-        marathon: { cost: 0, parts: {} },
-        accuracy: { races: 0, too_slow: 0, mean_error: null },
+        marathon,
+        accuracy,
       },
     }
     return mount(TrainingStatusPredictionsView, {
@@ -480,7 +496,17 @@ describe('the predictions page', () => {
           TimeChart: true,
         },
       },
-    }).text()
+    })
+  }
+
+  function predictionsPage(goal: SuggestionGoal | null) {
+    return predictionsView(goal).text()
+  }
+
+  function accuracyLine(races: number, tooSlow: number) {
+    const page = predictionsView(null, { races, too_slow: tooSlow, mean_error: 0.042 })
+    const line = page.findAll('p').find((p) => p.text().startsWith('Average error over your'))
+    return line && { text: line.text(), folded: line.element.closest('details') !== null }
   }
 
   it('says what the race-day time counts, and nothing without one', () => {
@@ -489,5 +515,203 @@ describe('the predictions page', () => {
     expect(page).toContain(NOTE)
     expect(predictionsPage({ ...HALF, kind: 'trail' })).not.toContain(NOTE)
     expect(predictionsPage(null)).not.toContain(NOTE)
+  })
+
+  it('shows how far its past predictions fell from three races or more', () => {
+    expect(accuracyLine(3, 2)).toEqual({
+      text: 'Average error over your 3 races: 4 %, usually too slow',
+      folded: false,
+    })
+    expect(accuracyLine(3, 1)?.text).toBe('Average error over your 3 races: 4 %, usually too fast')
+    expect(accuracyLine(4, 2)?.text).toBe('Average error over your 4 races: 4 %, usually too slow')
+    expect(accuracyLine(2, 2)).toBeUndefined()
+  })
+
+  it('gives the marathon time of the curve and what the training adds, only when it adds some', () => {
+    const page = predictionsView(null, undefined, { cost: 0.034, parts: { own: 11_400 } })
+    const line = page.findAll('p').find((p) => p.text().startsWith('Marathon'))
+    expect(line?.text()).toBe('Marathon: 3:10:00 with full preparation, +3\u00a0% as you train now')
+    expect(line?.element.closest('details')).toBeNull()
+    expect(predictionsView(null).text()).not.toContain('Marathon:')
+  })
+
+  it('folds nothing away', () => {
+    expect(predictionsView(null).findAllComponents({ name: 'MoreInfo' })).toHaveLength(0)
+  })
+})
+
+const BALANCE: Balance = {
+  days: 28,
+  total: 1000,
+  other_share: 0.12,
+  sessions: { low: 9, high: 3, anaerobic: 1 },
+  parts: {
+    low: { value: 800, share: 0.8, share_low: 0.75, share_high: 0.85 },
+    high: { value: 200, share: 0.2, share_low: 0.15, share_high: 0.25 },
+    fast: { minutes: 6, usual_minutes: 8, plain_minutes: 9, usual_weeks: 13 },
+  },
+  easy_hr: 142.4,
+  easy_hr_entered: false,
+  easy_hr_given: null,
+  easy_hr_margin: 5,
+  fast_min_seconds: 10,
+  critical_pace: 250,
+  fast_full_pace: 225,
+  verdict: null,
+}
+
+describe('the balance card', () => {
+  function gauges(balance: Balance) {
+    return mount(BalanceGauges, { props: { balance }, global: { plugins: [i18n] } })
+  }
+
+  it('shows its figures in plain lines, with nothing folded', () => {
+    const card = gauges(BALANCE)
+    const lines = card.findAll('p').map((p) => p.text())
+    expect(lines).toContain('Runs: 9 easy · 3 sustained · 1 fast.')
+    expect(lines).toContain('30-minute pace: 4:10 /km')
+    expect(lines).toContain('Other activities: 12\u00a0% of the load')
+    expect(lines).toContain('Not set: 142 bpm by default, hence the range.')
+    expect(card.find('details').exists()).toBe(false)
+  })
+
+  it('leaves out the lines with nothing to say', () => {
+    const text = gauges({ ...BALANCE, other_share: 0, critical_pace: null }).text()
+    expect(text).not.toContain('Other activities')
+    expect(text).not.toContain('30-minute pace')
+  })
+
+  it("says when the threshold is the athlete's own", () => {
+    expect(gauges({ ...BALANCE, easy_hr_entered: true }).text()).toContain(
+      'Entered by you: 142 bpm.',
+    )
+  })
+})
+
+describe('the load page', () => {
+  function loadPage(estimated: number) {
+    const window = { weeks: 4, seconds: [3600, 600, 300], share: [0.8, 0.13, 0.07], sessions: {} }
+    const data = {
+      status: { long_change: 0.02 },
+      load: {
+        days: [],
+        previous_weeks: [],
+        previous_mean: 0,
+        week: 300,
+        weekly_km: 40,
+        estimated_share_28d: estimated,
+        long_run_spikes: [
+          { activity_id: 'a', day: '2026-11-29', distance: 24_000, previous_longest: 20_000 },
+        ],
+        spike_rule: { ratio: 0.1, days: 30 },
+      },
+      balance: BALANCE,
+      intensity: {
+        thresholds: { lt1_hr: 141.6, lt2_hr: 168.2, lt2_personal: true },
+        four_weeks: window,
+        twelve_weeks: { ...window, weeks: 12 },
+      },
+      activities: [],
+    }
+    return mount(TrainingStatusLoadView, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          RouterLink: true,
+          TimeChart: true,
+        },
+      },
+    })
+  }
+
+  it('states a jump in distance as the fact measured', () => {
+    expect(loadPage(0).text()).toMatch(
+      /Run on .*: 24\.0 km, \+20\u00a0% against your longest run of the previous 30 days\.(?! Such)/,
+    )
+  })
+
+  it('shows the zones and their limits in the balance card, unfolded', () => {
+    const page = loadPage(0)
+    expect(page.find('details').exists()).toBe(false)
+    const lines = page.findAll('p').map((p) => p.text())
+    expect(lines).toContain(
+      'Easy up to 142 bpm, hard above 168 bpm. Upper limit estimated from your races.',
+    )
+    expect(page.text()).toContain('Time per heart rate zone, last 12 weeks')
+  })
+
+  it('tells the share of estimated load only when there is some', () => {
+    const line = 'Load estimated from pace, last 4 weeks: 7\u00a0%'
+    expect(
+      loadPage(0.07)
+        .findAll('p')
+        .map((p) => p.text()),
+    ).toContain(line)
+    expect(loadPage(0).text()).not.toContain('estimated from pace')
+  })
+})
+
+// Keys that must stay out of every catalogue; i18nKeys.spec fails on any call left behind.
+const FOLDED_AWAY = [
+  'load.chartHint',
+  'balance.explainDefault',
+  'balance.explainEntered',
+  'balance.explainFast',
+  'balance.disclaimer',
+  'balance.range',
+  'predictions.keyHint',
+  'predictions.historyHint',
+  'predictions.racesHint',
+  'predictions.racesMore',
+  'predictions.basis',
+  'predictions.gammaPersonal',
+  'predictions.gammaDefault',
+  'predictions.marathonReady',
+  'fitness.thresholdsChartHint',
+  'fitness.trendIntro',
+  'fitness.chartHint',
+  'fitness.anchors',
+  'fitness.restMeasured',
+  'fitness.restDefault',
+  'recovery.noAdvice',
+  'recovery.hrvHint',
+  'fatigue.how',
+  'fatigue.hint',
+  'data.recentHint',
+  'activity.boutsHint',
+  'activity.boutsMore',
+  'activity.title',
+]
+
+describe('the training status screens carry no how-it-works text', () => {
+  const LOCALES = join(process.cwd(), 'src/i18n/locales')
+
+  it('has no method note left to mount', () => {
+    expect(
+      existsSync(join(process.cwd(), 'src/features/trainingStatus/components/MethodNote.vue')),
+    ).toBe(false)
+  })
+
+  it.each(readdirSync(LOCALES))('keeps no method sentences in the %s catalogue', (locale) => {
+    const catalogue = JSON.parse(readFileSync(join(LOCALES, locale, 'trainingStatus.json'), 'utf8'))
+    expect(catalogue).not.toHaveProperty('method')
+    for (const key of FOLDED_AWAY) expect(catalogue).not.toHaveProperty(key)
+  })
+
+  it.each(['Load', 'Fitness', 'Predictions', 'Recovery', 'Activity'])(
+    'folds nothing away on the %s page',
+    (view) => {
+      const source = readFileSync(
+        join(process.cwd(), `src/features/trainingStatus/views/TrainingStatus${view}View.vue`),
+        'utf8',
+      )
+      expect(source).not.toContain('<MoreInfo')
+    },
+  )
+
+  it('needs every fold-out to say what it holds', () => {
+    const english = JSON.parse(readFileSync(join(LOCALES, 'en', 'trainingStatus.json'), 'utf8'))
+    expect(english).not.toHaveProperty('more')
   })
 })

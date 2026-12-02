@@ -9,8 +9,6 @@ import type { TrainingStatus } from '@/features/trainingStatus/types'
 import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
-import MethodNote from '@/features/trainingStatus/components/MethodNote.vue'
-import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import RangeBar from '@/features/trainingStatus/components/RangeBar.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
@@ -171,7 +169,8 @@ function zoneLabels(): [string, string, string] {
 
       <Card v-if="data.balance" class="flex flex-col gap-3">
         <h3 class="text-card-heading">{{ t('trainingStatus.balance.title') }}</h3>
-        <BalanceGauges :balance="data.balance">
+        <BalanceGauges :balance="data.balance" />
+        <div class="flex flex-col gap-2 border-t border-border pt-3 text-hint">
           <div
             v-for="window in [data.intensity!.four_weeks, data.intensity!.twelve_weeks]"
             :key="window.weeks"
@@ -200,7 +199,7 @@ function zoneLabels(): [string, string, string] {
                 : t('trainingStatus.intensity.default')
             }}
           </p>
-        </BalanceGauges>
+        </div>
       </Card>
 
       <Card class="flex flex-col gap-3">
@@ -222,16 +221,13 @@ function zoneLabels(): [string, string, string] {
           zero
           :label="t('trainingStatus.load.chartTitle')"
         />
-        <MoreInfo>
-          <p>{{ t('trainingStatus.load.chartHint') }}</p>
-          <p>
-            {{
-              t('trainingStatus.load.estimatedShare', {
-                share: formatPercent(data.load!.estimated_share_28d),
-              })
-            }}
-          </p>
-        </MoreInfo>
+        <p v-if="data.load!.estimated_share_28d > 0" class="text-hint tabular-nums">
+          {{
+            t('trainingStatus.load.estimatedShare', {
+              share: formatPercent(data.load!.estimated_share_28d),
+            })
+          }}
+        </p>
       </Card>
 
       <Card v-if="data.activities?.length" padding="none" class="overflow-hidden">
@@ -267,28 +263,6 @@ function zoneLabels(): [string, string, string] {
           </li>
         </ul>
       </Card>
-
-      <MethodNote :title="t('trainingStatus.method.title')">
-        <p>{{ t('trainingStatus.method.load1') }}</p>
-        <p>
-          {{
-            t('trainingStatus.method.load2', {
-              pace: formatPercent(data.load!.uncertainty.pace),
-              typical: formatPercent(data.load!.uncertainty.typical),
-            })
-          }}
-        </p>
-        <p>{{ t('trainingStatus.method.load3', { days: data.status.rules?.hold_days ?? '' }) }}</p>
-        <p>{{ t('trainingStatus.method.intensity') }}</p>
-        <p>
-          {{
-            t('trainingStatus.method.spike', {
-              percent: formatPercent(data.load!.spike_rule.ratio),
-              days: data.load!.spike_rule.days,
-            })
-          }}
-        </p>
-      </MethodNote>
     </template>
   </StatusGate>
 </template>
