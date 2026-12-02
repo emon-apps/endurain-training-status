@@ -234,11 +234,12 @@ Predictions use a model in which sustainable speed falls with the logarithm of d
 
 ### How your level is tracked
 
-- A confirmed race at least as good as your level sets it at once: you cannot be worth less than what you ran. That day the range stops at the time you ran, also for shorter distances at the average pace of the race, then opens again over **two weeks**, since another race would have its own good or bad day.
+- A confirmed race of **12 minutes** or more, at least as good as your level, brings the level up to it at once: you cannot be worth less than what you ran. That day the range stops at the time you ran, also for shorter distances at the average pace of the race, then opens again over **two weeks**, since another race would have its own good or bad day.
+- An all-out test of **6 to 12 minutes** on a flat course, marked as a race (**Mark as a race**) and run with no real stop, counts for what it proves: it can move the level either way, by less than a race would. A test broken by a stop, or on a hilly course, does not count.
 - A training effort only counts when it shows you are better than assumed. Unless your chest strap heart rate shows it was all-out, it only proves you are at least that good.
 - On the fast side, the range does not go beyond the level of your last reference time while you train less than you did then.
 - A disappointing race counts for little, since hills, heat or tactics can explain it.
-- A hilly race or a trail race can only raise your level, never lower it: hills slow you beyond what the gradient correction can account for.
+- A hilly race or a trail race of **12 minutes** or more never lowers your level: hills slow you beyond what the gradient correction can account for. It raises the level when its flat equivalent is above it. Below your level, it shows that your training holds the level, fully when it is close to it and not at all once it is **3 %** or more below. A shorter one is ignored.
 - As long as you keep training, the level does not fall by itself: with no new evidence the range widens, more on the slow side when your usual load has clearly dropped.
 - The level only falls after about ten days of near rest (the last seven days under 20 % of your usual week), or slowly after about **six weeks** at a clearly reduced load (your usual load under 70 % of the load your level rests on), until an effort close to your level shows that your current training holds it.
 
@@ -248,7 +249,8 @@ Predictions use a model in which sustainable speed falls with the logarithm of d
 
 The times taken into account are races and runs done almost all-out.
 
-- A **confirmed race** counts fully and feeds your endurance profile.
+- A **confirmed race** of **12 minutes** or more carries full weight; on a flat course it also feeds your endurance profile.
+- A **confirmed** all-out test of **6 to 12 minutes**, on a flat course and run with no real stop, carries less weight than a race and also feeds your endurance profile. Otherwise it is ignored.
 - A run that is only **detected** counts a little less.
 - A **dismissed** run (**Not a race**) goes back to being plain training.
 - Any run can be marked as a race (**Mark as a race**) from the **Data** page, and an older race can be found by its name or date with **Add a race**.

@@ -57,6 +57,9 @@ IDLE_DAYS = 14
 BREAK_DAYS = 10
 MIN_HISTORY_DAYS = 42
 SUBMAXIMAL_MARGIN = 5  # beats under the expected heart rate below which an effort was not all-out
+# Share of the time stopped from which a run was not run at one go: neither a hard session nor a short test.
+# Judgement.
+INTERRUPTED_SHARE = 0.03
 REFERENCE_MAX_AGE = 42  # days after which a reference effort no longer proves progress
 PROGRESS_DAYS = 42
 LEVEL_STEP = 0.005  # change of the level that counts as a move, judgement
@@ -510,7 +513,7 @@ class StatusComputation:
             a.hard = (
                 a.sport == "running"
                 and a.minutes >= 15
-                and a.stopped_share < 0.03
+                and a.stopped_share < INTERRUPTED_SHARE
                 and share_above(a.hr_seconds, threshold) > 0.8
             )
             a.race = a.is_race if a.is_race is not None else (a.hard and a.sub_sport != "trail")
@@ -603,6 +606,7 @@ class StatusComputation:
                         flat=a.sub_sport != "trail" and a.ascent <= predict.FLAT_CLIMB * a.distance,
                         activity_id=a.activity_id,
                         maximal={seconds} if all_out_race else set(),
+                        interrupted=a.stopped_share >= INTERRUPTED_SHARE,
                     )
                 )
             elif a.speed_score >= 0.8 and a.efforts:

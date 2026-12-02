@@ -55,3 +55,38 @@ def test_fast_bout_start_is_counted_on_the_timer():
     bouts = analysis.fast_bouts(t, 190.0, critical_speed=4.5)
     assert len(bouts) == 1
     assert 295 <= bouts[0]["start"] <= 305
+
+
+def confirmed_race(days_ago: int, activity_id: int, minutes: float, speed: float, stopped_share: float = 0.0):
+    return activity(
+        TODAY - timedelta(days=days_ago),
+        activity_id,
+        minutes=minutes,
+        distance=minutes * 60 * speed,
+        is_race=True,
+        stopped_share=stopped_share,
+    )
+
+
+def test_short_test_stopped_for_a_moment_leaves_the_level_alone():
+    def last_level(*extra):
+        return level_history(computation([*history_with_session(), *extra])).days[-1].level
+
+    without = last_level()
+    kept = last_level(confirmed_race(1, 998, 6.0, 5.0, stopped_share=0.029))
+    stopped = last_level(confirmed_race(1, 998, 6.0, 5.0, stopped_share=0.031))
+    assert without < kept
+    assert stopped == without
+
+
+def test_endurance_profile_reads_a_short_race_only_when_uninterrupted():
+    half = confirmed_race(60, 997, 90.0, 21097.5 / 5400.0)
+
+    def gamma(*extra):
+        return predict.estimate_gamma(computation([*steady_history(), half, *extra]).efforts())
+
+    alone = gamma()
+    assert gamma(confirmed_race(1, 998, 361 / 60, 5.0, stopped_share=0.031)) == alone
+    assert gamma(confirmed_race(1, 998, 361 / 60, 5.0, stopped_share=0.029))[0] != alone[0]
+    # a feeding stop does not take a long race out of the profile
+    assert gamma(confirmed_race(1, 998, 20.0, 4.5, stopped_share=0.2))[0] != alone[0]

@@ -14,7 +14,12 @@ from datetime import date
 import numpy as np
 
 REFERENCE_S = 3600.0  # the level is the speed held for one hour, definition
-MIN_EFFORT_S = 720  # judgement
+# Judgement: an effort under 12 min may not be all-out; only a confirmed, flat, unbroken test is read down to
+# `MIN_TEST_S`.
+MIN_EFFORT_S = 720
+# Shortest race the athlete confirmed that is read as a test: the law holds from about six minutes on average
+# (Emig and Peltonen 2020).
+MIN_TEST_S = 360
 GAMMA_PRIOR = (0.07, 0.025)  # mean: judgement; spread: replay of 2026-10
 RACE_DISTANCES = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0}
 STANDARD_TOLERANCE = 0.03  # Emig and Peltonen 2020
@@ -22,9 +27,15 @@ STANDARD_TOLERANCE = 0.03  # Emig and Peltonen 2020
 SIGMA_RACE = 0.02  # Hopkins 2001: 1.2 to 4.2 % from one race to the next
 SIGMA_RACE_HILLY = 0.02  # judgement
 SIGMA_RACE_BELOW = 0.05  # judgement
-SIGMA_EFFORT = 0.03  # judgement, report 02 section 1.2 D
+# Judgement at the top of solo time-trial retests: 1.5 % (Fisher 2017, 5 km), 2.0 and 3.3 % (Laursen 2007, 5 km and
+# 1500 m), 1.8 % (McGawley 2017, 4 min).
+SIGMA_EFFORT = 0.03
+SIGMA_TEST = 0.02  # 1 to 2 % between two all-out tests of 4 and 5 minutes, Dabonneville et al. 2003, McGawley 2017
 EFFORT_MARGIN = 0.005  # judgement
-DRIFT = 0.0035  # per sqrt(day), about 2 % per month. Judgement
+# 0.1 to 0.3 %/sqrt(day), computed from Hopkins 2005 (0.1, elites) and Hopkins and Hewson 2001 (0.2 to 0.3, club
+# runners); this value is in the upper half. A replay on seven flat races prefers 0.0010, at the edge of the grid tried
+# and on the width of the ranges alone. Judgement.
+DRIFT = 0.0035  # per sqrt(day)
 MODEL_SD = 0.025  # race-day variability not captured by the level. Judgement
 GAMMA_PAIR_DAYS = 400  # replay of 2026-10
 GAMMA_PAIR_NOISE = 0.028  # two races at 2 % each, judgement
@@ -162,6 +173,7 @@ class Effort:
     flat: bool = True
     activity_id: uuid.UUID | None = None
     maximal: set[float] = field(default_factory=set)  # durations whose heart rate shows an all-out effort
+    interrupted: bool = False  # stopped long enough that a short race was not run at one go
 
     def best(self, gamma: float) -> tuple[float, float, float] | None:
         """(level, duration, speed) of the point that says most about the athlete."""
@@ -179,6 +191,31 @@ class Effort:
         """
         best = self.best(gamma)
         return best[0] if best else None
+
+    def short_test(self, gamma: float) -> tuple[float, float, float] | None:
+        """(level, duration, speed) of a confirmed flat race run at one go, too short for `best`.
+
+        Args:
+            gamma: Endurance coefficient.
+
+        Returns:
+            The point, or None when the effort is not such a test.
+        """
+        if not (self.race and self.confirmed and self.flat) or self.interrupted:
+            return None
+        points = [(d, v) for d, v in self.points if MIN_TEST_S <= d < MIN_EFFORT_S and v > 0]
+        return max((implied_level(v, d, gamma), d, v) for d, v in points) if points else None
+
+    @property
+    def profiled(self) -> bool:
+        """Whether the endurance coefficient reads this effort: a confirmed flat race the level reads too.
+
+        A stop takes a short race out, never a long one: a feeding station does not spoil a marathon.
+        """
+        if not (self.race and self.confirmed and self.flat and self.points):
+            return False
+        duration = max(self.points)[0]
+        return duration >= MIN_EFFORT_S or (duration >= MIN_TEST_S and not self.interrupted)
 
 
 @dataclass
@@ -218,6 +255,7 @@ def run_filter(
     last_day: int,
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
+    gamma_sd: float = GAMMA_PRIOR[1],
 ) -> list[DayLevel]:
     """Level of each day from first_day to last_day, from the efforts and the training load.
 
@@ -232,6 +270,7 @@ def run_filter(
         last_day: Last day, as a date ordinal.
         chronic_load: Usual training load of each day, or None to leave detraining out.
         daily_load: Training load of each day.
+        gamma_sd: Standard deviation of the endurance coefficient.
 
     Returns:
         The level of each day.
@@ -287,24 +326,31 @@ def run_filter(
                 aged += widening
         for effort in by_day.get(day, []):
             best = effort.best(gamma)
+            short_test = best is None
+            if short_test:
+                best = effort.short_test(gamma)
             if best is None:
                 continue
             value, duration, _ = best
             innovation = value - level
             race = effort.race and effort.confirmed
-            if race and innovation >= 0:
+            if short_test:
+                # Never a gain of 1: what was run over six minutes says less about the hour than an hour run, and
+                # the endurance coefficient carries it to the hour with its own uncertainty.
+                base = SIGMA_TEST if innovation >= 0 else SIGMA_RACE_BELOW
+                sigma = float(np.hypot(base, profile_sd(duration, REFERENCE_S, gamma, gamma_sd)))
+                side = fast if innovation >= 0 else slow
+                gain = side / (side + sigma**2)
+            elif race and innovation >= 0:
                 # A time that was run is not out of reach: the level is at least what the race shows.
                 sigma = SIGMA_RACE if effort.flat else SIGMA_RACE_HILLY
                 gain = 1.0
             elif race and effort.flat:
                 sigma = SIGMA_RACE_BELOW
                 gain = slow / (slow + sigma**2)
-            elif race:
-                # Hills and rough ground slow a race beyond what the gradient correction accounts for, so it
-                # only shows that the athlete is at least that good.
-                continue
             elif innovation <= EFFORT_MARGIN:
-                # A training effort, or a race the athlete has not confirmed, never lowers the level. It still
+                # A training effort, a race the athlete has not confirmed, or a hilly one, never lowers the level:
+                # hills and rough ground slow a race beyond what the gradient correction accounts for. It still
                 # shows the athlete is at least that good, which limits how far below the level may be.
                 shown = innovation**2 + SIGMA_EFFORT**2
                 if shown < slow:
@@ -334,6 +380,9 @@ def run_filter(
             reduced_days *= 1 - gain
             lost_stopped *= 1 - gain
             lost_reduced *= 1 - gain
+            if short_test:
+                # Not what the level rests on: the ranges of the long races would be drawn from six minutes.
+                continue
             evidence_day = day
             evidence = effort
             slow_duration = duration
@@ -359,7 +408,7 @@ def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float]:
     Returns:
         The coefficient, whether races moved it, and its standard deviation.
     """
-    races = sorted((e for e in efforts if e.race and e.confirmed and e.flat and e.points), key=lambda e: e.day)
+    races = sorted((e for e in efforts if e.profiled), key=lambda e: e.day)
     mean, sd = GAMMA_PRIOR
     weight_sum = 1 / sd**2
     value_sum = mean / sd**2
@@ -406,7 +455,7 @@ def track_level(
         The levels and the coefficient.
     """
     gamma, personal, gamma_sd = estimate_gamma(efforts)
-    days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load)
+    days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load, gamma_sd)
     return LevelHistory(gamma, personal, days, gamma_sd)
 
 
@@ -421,9 +470,7 @@ def track_level_as_known(
 
     track_level reads the whole history with today's coefficient, which redraws the past after each race.
     """
-    turns = sorted(
-        {e.day for e in efforts if e.race and e.confirmed and e.flat and e.points and first_day < e.day <= last_day}
-    )
+    turns = sorted({e.day for e in efforts if e.profiled and first_day < e.day <= last_day})
     out: list[tuple[DayLevel, LevelHistory]] = []
     for start, end in zip([first_day, *turns], [*(day - 1 for day in turns), last_day], strict=True):
         n = end - first_day + 1
