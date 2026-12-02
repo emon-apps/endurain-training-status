@@ -46,7 +46,7 @@ class PlannedRun(BaseModel):
     Attributes:
         day: Local date of the run.
         kind: Easy run, quality session or long run.
-        name: Short name made of figures only, so it reads in any language.
+        name: The title the app gives the run, in the runner's language.
         steps: The steps in order.
     """
 

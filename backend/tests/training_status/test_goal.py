@@ -266,7 +266,7 @@ def test_the_watch_gets_nothing_on_race_day_and_a_warm_up_does_not_mark_it_done(
     race = goal("10k")
     plan, _ = suggest.plan(morning(RACE - timedelta(days=1), race))
     suggestion = {"day": RACE.isoformat(), "days": [suggest.describe(s, None, race) for s in plan.values()]}
-    assert planned_run_utils.planned_run(suggestion) is None
+    assert planned_run_utils.planned_run(suggestion, "en") is None
     warm_up = Day(RACE, 20.0, 0.0, 0.0, 15.0, 20.0, 2.5, 2.5, 15.0)
     assert warm_up.ran
     assert not suggest.describe(plan[RACE], warm_up, race)["is_done"]

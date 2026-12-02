@@ -26,6 +26,13 @@ def _write_catalog(root, locale, payload):
     (locale_dir / "email.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
+def _write_named_catalog(root, locale, name, payload):
+    """Write a catalog JSON file under ``root/locale/<name>.json``."""
+    locale_dir = root / locale
+    locale_dir.mkdir(parents=True, exist_ok=True)
+    (locale_dir / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
 class TestNormalizeLocale:
     """Tests for normalize_locale."""
 
@@ -174,6 +181,37 @@ class TestTranslate:
     def test_none_locale_returns_english(self):
         """None locale produces the same result as 'en'."""
         assert core_i18n.t("password_reset.subject", None) == (core_i18n.t("password_reset.subject", "en"))
+
+
+class TestNamedCatalog:
+    """t() reads the catalog it is asked for, emails by default."""
+
+    @pytest.fixture
+    def two_catalogs(self, isolated_catalogs):
+        _write_catalog(isolated_catalogs, "en", {"k": "from the emails"})
+        _write_named_catalog(isolated_catalogs, "en", "training_status", {"k": "from the titles {n}"})
+        return isolated_catalogs
+
+    def test_reads_the_catalog_asked_for(self, two_catalogs):
+        """The same key reads from the named catalog, and from the emails without a name."""
+        assert core_i18n.t("k", "en", "training_status", n="1") == "from the titles 1"
+        assert core_i18n.t("k", "en") == "from the emails"
+
+    def test_a_key_missing_from_the_locale_falls_back_to_the_same_catalog_in_english(self, two_catalogs):
+        """The English fallback stays in the catalog asked for."""
+        _write_named_catalog(two_catalogs, "fr", "training_status", {"other": "x"})
+        _write_catalog(two_catalogs, "fr", {"k": "du courriel"})
+        assert core_i18n.t("k", "fr", "training_status", n="2") == "from the titles 2"
+
+    def test_a_locale_without_the_catalog_reads_the_english_one(self, two_catalogs):
+        """A locale shipping only emails still reads the named catalog in English."""
+        _write_catalog(two_catalogs, "de", {"k": "aus der E-Mail"})
+        assert core_i18n.t("k", "de", "training_status", n="3") == "from the titles 3"
+
+    def test_a_placeholder_may_share_the_catalog_parameter_s_name(self, two_catalogs):
+        """The catalog is positional only, so no text variable can be taken for it."""
+        _write_catalog(two_catalogs, "en", {"k": "in {catalog}"})
+        assert core_i18n.t("k", "en", catalog="the emails") == "in the emails"
 
 
 class TestCommonLabels:

@@ -1,0 +1,13 @@
+{
+  "titles.threshold": "Threshold: {reps} × {rep}",
+  "titles.vo2max": "VO2max: {reps} × {rep}",
+  "titles.hills": "Hills: {reps} × {rep}",
+  "titles.pace_5k": "5 km pace: {reps} × {rep}",
+  "titles.pace_10k": "10 km pace: {reps} × {rep}",
+  "titles.pace_half": "Half marathon pace: {reps} × {rep}",
+  "titles.pace_marathon": "Marathon pace: {reps} × {rep}",
+  "titles.uphill_long": "Long hills: {reps} × {rep}",
+  "titles.easy": "Easy run",
+  "titles.long": "Easy long run",
+  "titles.quality": "Session"
+}

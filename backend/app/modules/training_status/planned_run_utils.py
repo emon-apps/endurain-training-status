@@ -3,15 +3,30 @@
 from datetime import date
 from typing import Any
 
+import core.i18n as core_i18n
 import modules.training_status.contracts as ts_contracts
 
 # A threshold session has a single pace: the watch gets a band this wide on each side of it.
 PACE_MARGIN_S = 5
 
 
-def _clock(seconds: float) -> str:
-    seconds = round(seconds)
-    return f"{seconds // 60}:{seconds % 60:02d}"
+def duration(seconds: int) -> str:
+    """Write a repetition's length as the app's titles do, a plain space before each unit.
+
+    Args:
+        seconds: Length of the repetition.
+
+    Returns:
+        ``40 s``, ``1 min 30``, ``8 min`` or ``1 h 05``.
+    """
+    if seconds % 60:
+        return f"{seconds} s" if seconds < 60 else f"{seconds // 60} min {seconds % 60:02d}"
+    minutes = seconds // 60
+    return f"{minutes // 60} h {minutes % 60:02d}" if minutes >= 60 else f"{minutes} min"
+
+
+def _title(key: str, language: str | None, **values: str) -> str:
+    return core_i18n.t(f"titles.{key}", language, "training_status", **values)
 
 
 def _paces(session: dict[str, Any]) -> tuple[float | None, float | None]:
@@ -23,7 +38,7 @@ def _paces(session: dict[str, Any]) -> tuple[float | None, float | None]:
     return round(slow), round(fast)
 
 
-def _quality(day: date, session: dict[str, Any]) -> ts_contracts.PlannedRun:
+def _quality(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
     slow, fast = _paces(session)
     rep = ts_contracts.PlannedStep(kind="interval", seconds=session["rep_seconds"], pace_slow=slow, pace_fast=fast)
     steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
@@ -35,19 +50,19 @@ def _quality(day: date, session: dict[str, Any]) -> ts_contracts.PlannedRun:
     else:
         steps.append(ts_contracts.PlannedRepeat(times=session["reps"], steps=[rep]))
     steps.append(ts_contracts.PlannedStep(kind="cooldown", seconds=session["cooldown_seconds"]))
-    name = f"Endurain {session['reps']}x{_clock(session['rep_seconds'])}"
-    if slow is not None and fast is not None:
-        name += f" {_clock(fast)}-{_clock(slow)}"
+    name = _title(session["type"], language, reps=str(session["reps"]), rep=duration(session["rep_seconds"]))
     return ts_contracts.PlannedRun(day=day, kind="quality", name=name, steps=steps)
 
 
-def planned_run(suggestion: dict[str, Any]) -> ts_contracts.PlannedRun | None:
-    """Build the run suggested for the suggestion's own day.
+def planned_run(suggestion: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun | None:
+    """Build the run suggested for the suggestion's own day, named after the day's title in the app.
 
-    The recovery after the last repetition of a repeat is not run.
+    The recovery after the last repetition of a repeat is not run. An optional easy day is named an easy run,
+    not "easy run or rest": the name becomes that of the run recorded.
 
     Args:
         suggestion: The ``suggestion`` part of the training status.
+        language: The runner's language; one without titles of its own gets the English ones.
 
     Returns:
         The run, or None on a rest or pause day and once today's run is recorded.
@@ -57,10 +72,10 @@ def planned_run(suggestion: dict[str, Any]) -> ts_contracts.PlannedRun | None:
     if today is None or today.get("is_done") or today["kind"] not in ("easy", "quality", "long"):
         return None
     if today["kind"] == "quality" and today["session"]:
-        return _quality(day, today["session"])
+        return _quality(day, today["session"], language)
     if today["kind"] == "long" and today["distance_km"]:
         km = round(today["distance_km"], 1)
         step = ts_contracts.PlannedStep(kind="run", metres=round(km * 1000))
-        return ts_contracts.PlannedRun(day=day, kind="long", name=f"Endurain {km:g} km", steps=[step])
+        return ts_contracts.PlannedRun(day=day, kind="long", name=_title("long", language), steps=[step])
     step = ts_contracts.PlannedStep(kind="run", seconds=today["minutes"] * 60)
-    return ts_contracts.PlannedRun(day=day, kind=today["kind"], name=f"Endurain {today['minutes']} min", steps=[step])
+    return ts_contracts.PlannedRun(day=day, kind=today["kind"], name=_title(today["kind"], language), steps=[step])

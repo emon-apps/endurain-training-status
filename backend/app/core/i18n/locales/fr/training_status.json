@@ -1,0 +1,13 @@
+{
+  "titles.threshold": "Seuil : {reps} × {rep}",
+  "titles.vo2max": "VMA : {reps} × {rep}",
+  "titles.hills": "Côtes : {reps} × {rep}",
+  "titles.pace_5k": "Allure 5 km : {reps} × {rep}",
+  "titles.pace_10k": "Allure 10 km : {reps} × {rep}",
+  "titles.pace_half": "Allure semi : {reps} × {rep}",
+  "titles.pace_marathon": "Allure marathon : {reps} × {rep}",
+  "titles.uphill_long": "Côtes longues : {reps} × {rep}",
+  "titles.easy": "Footing facile",
+  "titles.long": "Sortie longue facile",
+  "titles.quality": "Séance"
+}

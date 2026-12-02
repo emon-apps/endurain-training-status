@@ -1,7 +1,8 @@
-"""Backend localization helpers for transactional emails.
+"""Backend localization helpers for transactional emails and the other texts the server writes.
 
-Translation catalogs are JSON files shipped in ``locales/<code>/email.json``
-relative to this package. Catalogs are trusted source-controlled content and
+Translation catalogs are JSON files shipped in ``locales/<code>/<catalog>.json``
+relative to this package: ``email`` for the emails, ``training_status`` for the
+titles of the runs sent to a watch. Catalogs are trusted source-controlled content and
 must never be sourced from user input — :func:`t` calls ``str.format`` on
 catalog values, which would otherwise allow attribute traversal attacks.
 """
@@ -9,13 +10,15 @@ catalog values, which would otherwise allow attribute traversal attacks.
 import functools
 import json
 import pathlib
-from typing import Final
+from typing import Final, Literal
 
 import core.logger as core_logger
 
 logger = core_logger.get_logger(__name__)
 
 DEFAULT_LOCALE: Final[str] = "en"
+
+Catalog = Literal["email", "training_status"]
 
 
 # BCP 47 language tags for each supported locale. Region subtags are
@@ -119,20 +122,21 @@ def html_lang(locale: str | None) -> str:
     return HTML_LANG_BY_LOCALE.get(normalized, normalized)
 
 
-@functools.lru_cache(maxsize=32)
-def _load_catalog(locale: str) -> dict[str, str]:
+@functools.lru_cache(maxsize=64)
+def _load_catalog(locale: str, catalog: Catalog = "email") -> dict[str, str]:
     """
     Load and cache a translation catalog JSON file.
 
     Args:
         locale: A normalized locale code (must be in
             :data:`SUPPORTED_LOCALES`).
+        catalog: Name of the catalog file, without its extension.
 
     Returns:
         A dict mapping translation keys to localized strings. Falls
-        back to the ``en`` catalog if the locale file does not exist
-        and logs a one-time warning (cached, so it fires once per
-        missing locale per process).
+        back to the ``en`` file of the same catalog if the locale file
+        does not exist and logs a one-time warning (cached, so it fires
+        once per missing catalog and locale per process).
     """
     # Defense-in-depth: callers are expected to pass a normalized
     # locale, but we re-check before using it to build a filesystem
@@ -140,28 +144,30 @@ def _load_catalog(locale: str) -> dict[str, str]:
     if locale not in SUPPORTED_LOCALES:
         locale = DEFAULT_LOCALE
 
-    catalog_path = _LOCALES_DIR / locale / "email.json"
+    catalog_path = _LOCALES_DIR / locale / f"{catalog}.json"
     if not catalog_path.exists():
         if locale != DEFAULT_LOCALE:
             logger.warning(
-                "i18n: missing email catalog for locale, falling back to the default",
-                extra=core_logger.context(locale=locale, default_locale=DEFAULT_LOCALE),
+                "i18n: missing catalog for locale, falling back to the default",
+                extra=core_logger.context(catalog=catalog, locale=locale, default_locale=DEFAULT_LOCALE),
             )
-        catalog_path = _LOCALES_DIR / DEFAULT_LOCALE / "email.json"
+        catalog_path = _LOCALES_DIR / DEFAULT_LOCALE / f"{catalog}.json"
     with catalog_path.open(encoding="utf-8") as fh:
         return json.load(fh)
 
 
-def t(key: str, locale: str | None, **kwargs: str) -> str:
+def t(key: str, locale: str | None, catalog: Catalog = "email", /, **kwargs: str) -> str:
     """
     Translate a key for the given locale.
 
     Named placeholders in the catalog value (``{name}``) are replaced
-    with the keyword arguments supplied.
+    with the keyword arguments supplied. The parameters before them are
+    positional only, so a placeholder may bear any of their names.
 
     Args:
         key: Dot-separated translation key.
         locale: Raw locale string or None; normalized internally.
+        catalog: Catalog the key belongs to; the emails' by default.
         **kwargs: Named placeholder values for string formatting.
 
     Returns:
@@ -170,10 +176,10 @@ def t(key: str, locale: str | None, **kwargs: str) -> str:
         default catalog.
     """
     normalized = normalize_locale(locale)
-    catalog = _load_catalog(normalized)
-    if key not in catalog and normalized != DEFAULT_LOCALE:
-        catalog = _load_catalog(DEFAULT_LOCALE)
-    value = catalog.get(key, key)
+    texts = _load_catalog(normalized, catalog)
+    if key not in texts and normalized != DEFAULT_LOCALE:
+        texts = _load_catalog(DEFAULT_LOCALE, catalog)
+    value = texts.get(key, key)
     if kwargs:
         value = value.format(**kwargs)
     return value

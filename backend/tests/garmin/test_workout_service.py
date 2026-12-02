@@ -30,11 +30,11 @@ Status = garmin_constants.SyncStatus
 TODAYS_RUN = ts_integration.todays_run
 
 
-def easy(minutes: int = 35) -> ts_contracts.PlannedRun:
+def easy(minutes: int = 35, name: str = "Easy run") -> ts_contracts.PlannedRun:
     return ts_contracts.PlannedRun(
         day=DAY,
         kind="easy",
-        name=f"Endurain {minutes} min",
+        name=name,
         steps=[ts_contracts.PlannedStep(kind="run", seconds=minutes * 60)],
     )
 
@@ -83,7 +83,7 @@ def states():
 @pytest.fixture
 def client():
     fake = MagicMock()
-    fake.upload_running_workout.return_value = {"workoutId": 101, "workoutName": "Endurain 35 min"}
+    fake.upload_running_workout.return_value = {"workoutId": 101, "workoutName": "Easy run"}
     fake.schedule_workout.return_value = {"workoutScheduleId": 202, "calendarDate": DAY.isoformat()}
     return fake
 
@@ -163,6 +163,16 @@ def test_the_same_run_already_on_the_watch_is_not_sent_again(request_env, sent, 
     audit.assert_not_audited(garmin_audit_actions.WORKOUT_SEND.id)
 
 
+def test_the_same_run_sent_under_another_name_is_sent_again(request_env, sent, states):
+    sent.save(MOCK_USER_ID, DAY, 101, garmin_workout_utils.fingerprint(easy(name="Endurain 35 min")), None)
+    sent.schedule(MOCK_USER_ID, DAY, 202, None)
+
+    result = garmin_workout_service.request_send(MOCK_USER_ID, states, garmin_helpers.rate_limits(), MagicMock())
+
+    assert result is not None
+    assert request_env.pool.submit.call_args.args[1].run == easy()
+
+
 def test_nothing_to_send_on_a_rest_day(request_env, sent, states):
     request_env.run.return_value = None
 
@@ -176,8 +186,10 @@ def test_nothing_to_send_on_race_day(request_env, sent, states):
     status = {"suggestion": {"day": DAY.isoformat(), "days": [race]}}
     request_env.run.side_effect = TODAYS_RUN
 
+    runner = SimpleNamespace(preferred_language="en")
     with (
         patch.object(ts_integration.ts_service, "get_status", return_value=status),
+        patch.object(ts_integration.users_integration, "require_user", return_value=runner),
         pytest.raises(core_exceptions.InvalidInputError),
     ):
         garmin_workout_service.request_send(MOCK_USER_ID, states, garmin_helpers.rate_limits(), MagicMock())
@@ -209,7 +221,7 @@ def test_a_first_send_uploads_stores_then_schedules(linked, sent, states):
     garmin_workout_service.run_send(payload(easy(), job_id), states, garmin_helpers.rate_limits())
 
     uploaded = linked.upload_running_workout.call_args.args[0]
-    assert uploaded.workoutName == "Endurain 35 min"
+    assert uploaded.workoutName == "Easy run"
     linked.schedule_workout.assert_called_once_with(101, "2026-11-27")
     linked.delete_workout.assert_not_called()
     assert sent.rows[(MOCK_USER_ID, DAY)] == garmin_schema.SentWorkout(

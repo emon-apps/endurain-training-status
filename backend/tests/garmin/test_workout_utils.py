@@ -15,7 +15,7 @@ def intervals(slow: float | None = 214, fast: float | None = 205) -> ts_contract
     return ts_contracts.PlannedRun(
         day=DAY,
         kind="quality",
-        name="Endurain 6x1:30 3:25-3:34",
+        name="VO2max: 6 × 1 min 30",
         steps=[
             Step(kind="warmup", seconds=1110),
             ts_contracts.PlannedRepeat(
@@ -33,7 +33,7 @@ def intervals(slow: float | None = 214, fast: float | None = 205) -> ts_contract
 def test_a_session_becomes_warmup_repeat_and_cooldown_with_their_durations():
     workout = garmin_workout_utils.to_running_workout(intervals()).to_dict()
 
-    assert workout["workoutName"] == "Endurain 6x1:30 3:25-3:34"
+    assert workout["workoutName"] == "VO2max: 6 × 1 min 30"
     assert workout["sportType"]["sportTypeKey"] == "running"
     steps = workout["workoutSegments"][0]["workoutSteps"]
     assert [(s["stepOrder"], s["stepType"]["stepTypeKey"]) for s in steps] == [
@@ -70,7 +70,7 @@ def test_a_step_run_by_feel_has_no_target():
 
 
 def test_a_long_run_ends_on_its_distance():
-    run = ts_contracts.PlannedRun(day=DAY, kind="long", name="Endurain 12.5 km", steps=[Step(kind="run", metres=12500)])
+    run = ts_contracts.PlannedRun(day=DAY, kind="long", name="Easy long run", steps=[Step(kind="run", metres=12500)])
 
     step = garmin_workout_utils.to_running_workout(run).to_dict()["workoutSegments"][0]["workoutSteps"][0]
 
@@ -83,7 +83,13 @@ def test_the_fingerprint_follows_the_content():
     assert garmin_workout_utils.fingerprint(intervals()) != garmin_workout_utils.fingerprint(intervals(215, 205))
 
 
+def test_a_run_renamed_alone_has_another_fingerprint():
+    renamed = intervals().model_copy(update={"name": "VMA : 6 × 1 min 30"})
+
+    assert garmin_workout_utils.fingerprint(renamed) != garmin_workout_utils.fingerprint(intervals())
+
+
 def test_a_warmup_without_a_duration_is_refused_rather_than_sent_empty():
-    run = ts_contracts.PlannedRun(day=DAY, kind="easy", name="Endurain", steps=[Step(kind="warmup", metres=1000)])
+    run = ts_contracts.PlannedRun(day=DAY, kind="easy", name="Easy run", steps=[Step(kind="warmup", metres=1000)])
     with pytest.raises(ValueError, match="needs a duration"):
         garmin_workout_utils.to_running_workout(run)

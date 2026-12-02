@@ -642,6 +642,20 @@ def test_nothing_is_sent_to_the_watch_on_race_day(pg_factory, engine):
         assert ts_integration.todays_run(_USER, db) is None
 
 
+def test_the_run_sent_to_the_watch_is_named_in_each_runner_s_language(pg_factory):
+    ensure_user(pg_factory, _USER)
+    ensure_user(pg_factory, _OTHER)
+    with pg_factory() as db:
+        db.get_one(users_models.Users, _USER).preferred_language = "fr"
+        db.commit()
+    easy = {"day": date.today().isoformat(), "kind": "easy", "minutes": 35, "session": None, "distance_km": None}
+    status = {"suggestion": {"day": date.today().isoformat(), "days": [easy]}}
+
+    with patch.object(ts_service, "get_status", return_value=status), pg_factory() as db:
+        assert ts_integration.todays_run(_USER, db).name == "Footing facile"
+        assert ts_integration.todays_run(_OTHER, db).name == "Easy run"
+
+
 # Each changes a value the athlete set, leaving every count the key reads as it was.
 _VALUES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "a race no longer marked as one": lambda db, scene: ts_service.set_race_flag(

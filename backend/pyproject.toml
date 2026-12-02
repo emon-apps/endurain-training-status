@@ -237,6 +237,8 @@ select = [
 ignore = [
     "B008",   # do not perform function calls in argument defaults (FastAPI Depends/Query) — tracked in https://github.com/endurain-project/endurain/issues/653
 ]
+# The multiplication sign is the one the session titles use, on purpose.
+allowed-confusables = ["×"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
