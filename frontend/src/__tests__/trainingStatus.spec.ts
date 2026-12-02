@@ -25,16 +25,20 @@ import type {
 import i18n from '@/i18n'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
+import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import TrainingStatusLoadView from '@/features/trainingStatus/views/TrainingStatusLoadView.vue'
 import TrainingStatusPredictionsView from '@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'
 import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
 
 import { flagLabels } from '@/features/trainingStatus/utils/flags'
 import {
+  formatMinutes,
+  formatNumber,
   formatPaceKm,
   formatPercent,
   formatPredicted,
   formatSeconds,
+  withUnit,
 } from '@/features/trainingStatus/utils/format'
 
 import {
@@ -56,6 +60,8 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useRaceFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useEffortFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useRunSearchQuery: () => ({ data: ref([]) }),
+  useStartPauseMutation: () => ({ isPending: ref(false), isError: ref(false), mutate: () => {} }),
+  useEndPauseMutation: () => ({ isPending: ref(false), isError: ref(false), mutate: () => {} }),
   useSettingsQuery: () => ({ data: ref({ easy_hr: null, version: 1 }) }),
   useSettingsMutation: () => ({
     isPending: ref(false),
@@ -168,6 +174,32 @@ const VO2MAX: SuggestedSession = {
   warmup_seconds: 1110,
   cooldown_seconds: 600,
   seconds: 2700,
+}
+
+const STEADY: SuggestedSession = {
+  type: 'steady',
+  main: false,
+  reps: 2,
+  rep_seconds: 600,
+  recovery_seconds: 180,
+  pace_slow: 290,
+  pace_fast: 280,
+  warmup_seconds: 1800,
+  cooldown_seconds: 1620,
+  seconds: 4800,
+}
+
+const SURGES: SuggestedSession = {
+  type: 'surges',
+  main: false,
+  reps: 6,
+  rep_seconds: 30,
+  recovery_seconds: 270,
+  pace_slow: 214,
+  pace_fast: 205,
+  warmup_seconds: 1500,
+  cooldown_seconds: 1350,
+  seconds: 4380,
 }
 
 function planned(day: string, fields: Partial<SuggestedDay> = {}): SuggestedDay {
@@ -416,6 +448,65 @@ describe('the weeks before the race', () => {
   })
 })
 
+describe('a long run with blocks', () => {
+  const long = (fields: Partial<SuggestedDay>) =>
+    planned('2026-12-06', { kind: 'long', minutes: 80, distance_km: 16, km: 16, ...fields })
+
+  it('is titled after its blocks, and plainly without them', () => {
+    const text = suggestionText()
+    expect(text.title(long({ session: STEADY }))).toBe(
+      `Long run: 2 × ${formatMinutes(10)} at marathon pace`,
+    )
+    expect(text.title(long({ session: SURGES }))).toBe(`Long run: 6 surges of ${formatSeconds(30)}`)
+    expect(text.title(long({ session: null }))).toBe('Long run')
+  })
+
+  it('gives the pace band of its blocks', () => {
+    const text = suggestionText()
+    expect(text.pace(STEADY)).toBe(`Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`)
+    expect(text.pace(SURGES)).toBe(`Between ${formatPaceKm(214)} and ${formatPaceKm(205)}`)
+  })
+
+  it('keeps its phases summing to its length, 30 s surges included', () => {
+    for (const s of [STEADY, SURGES])
+      expect(sessionPhases(s).reduce((sum, p) => sum + p.seconds, 0)).toBe(s.seconds)
+  })
+
+  function card(day: SuggestedDay) {
+    const suggestion = {
+      day: day.day,
+      signals: [],
+      held: [],
+      week: { start: '2026-11-30', done_days: [] },
+      days: [day],
+      done_today: null,
+      paces: { threshold: 250, vo2max_slow: 214, vo2max_fast: 205, easy: 330 },
+      moves: [],
+      strength: { sessions: [] },
+    } as Suggestion
+    return mount(TodayCard, {
+      props: { suggestion },
+      global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+  }
+
+  it('opens its session from the card, with its blocks and their pace', () => {
+    const text = card(long({ session: STEADY, reasons: [{ code: 'long_steady' }] })).text()
+    expect(text).toContain(`Long run: 2 × ${formatMinutes(10)} at marathon pace`)
+    expect(text).toContain(`Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`)
+    expect(text).toContain('See the session')
+    expect(text).not.toContain('Why?')
+  })
+
+  it('keeps its reasons folded on the card when it is all easy', () => {
+    const text = card(long({ session: null, reasons: [{ code: 'long_easy_light' }] })).text()
+    expect(text).toContain('Long run')
+    expect(text).toContain('Why?')
+    expect(text).toContain('Lighter week: the long run stays all easy.')
+    expect(text).not.toContain('See the session')
+  })
+})
+
 describe('the session page', () => {
   function sessionPage(day: SuggestedDay) {
     const data = {
@@ -432,6 +523,37 @@ describe('the session page', () => {
       },
     })
   }
+
+  const stepTitles = (page: ReturnType<typeof sessionPage>) =>
+    page.findAll('ol > li').map((li) => li.find('.text-item-title').text())
+  const BY_FEEL = 'Run the blocks by feel: slower than the range is fine.'
+
+  it('runs a long run easy, then its blocks, then easy to its distance', () => {
+    const day = planned('2026-12-06', {
+      kind: 'long',
+      minutes: 80,
+      distance_km: 16,
+      session: STEADY,
+    })
+    const page = sessionPage(day)
+    expect(stepTitles(page)).toEqual([
+      'Easy',
+      `Long run: 2 × ${formatMinutes(10)} at marathon pace`,
+      `Easy up to ${withUnit(formatNumber(16), 'km')}`,
+    ])
+    expect(page.text()).toContain(formatMinutes(30))
+    expect(page.text()).toContain(`Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`)
+    expect(page.text()).toContain(BY_FEEL)
+    expect(page.text()).not.toContain('Warm-up')
+    expect(page.text()).not.toContain('Cool-down')
+  })
+
+  it('keeps the warm-up and cool-down of a quality session', () => {
+    const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: VO2MAX }))
+    expect(stepTitles(page)[0]).toBe('Warm-up')
+    expect(stepTitles(page)[2]).toBe('Cool-down')
+    expect(page.text()).not.toContain(BY_FEEL)
+  })
 
   it('offers no sending to the watch on the race day', () => {
     const race = planned('2026-12-20', { kind: 'race', distance_km: 21.0975 })

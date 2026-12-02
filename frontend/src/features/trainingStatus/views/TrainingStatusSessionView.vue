@@ -31,20 +31,24 @@ function ticks(s: SuggestedSession): string[] {
   return out
 }
 
-function steps(s: SuggestedSession) {
+function steps(day: SuggestedDay, s: SuggestedSession) {
   const work = text.pace(s) ?? t('trainingStatus.session.uphill')
   const between =
     s.type === 'hills' || s.type === 'uphill_long'
       ? t('trainingStatus.today.recoveryDown')
       : t('trainingStatus.today.recovery', { duration: formatSeconds(s.recovery_seconds ?? 0) })
   const repsSeconds = s.reps * s.rep_seconds + (s.reps - 1) * (s.recovery_seconds ?? 0)
+  const long = day.kind === 'long'
+  const tail = day.distance_km
+    ? t('trainingStatus.session.longTail', { km: text.km(day.distance_km) })
+    : t('trainingStatus.session.longEasy')
   return [
     {
       key: 'warmup',
       look: 'bg-info',
-      title: t('trainingStatus.session.warmup'),
+      title: long ? t('trainingStatus.session.longEasy') : t('trainingStatus.session.warmup'),
       time: text.duration(s.warmup_seconds),
-      what: t('trainingStatus.session.warmupWhat'),
+      what: long ? null : t('trainingStatus.session.warmupWhat'),
     },
     {
       key: 'work',
@@ -57,9 +61,9 @@ function steps(s: SuggestedSession) {
     {
       key: 'cooldown',
       look: 'bg-info',
-      title: t('trainingStatus.session.cooldown'),
+      title: long ? tail : t('trainingStatus.session.cooldown'),
       time: text.duration(s.cooldown_seconds),
-      what: t('trainingStatus.session.cooldownWhat'),
+      what: long ? null : t('trainingStatus.session.cooldownWhat'),
     },
   ]
 }
@@ -153,7 +157,7 @@ function distance(day: SuggestedDay): string {
 
           <ol class="flex flex-col gap-2">
             <li
-              v-for="step in steps(data.suggestion.days[0].session)"
+              v-for="step in steps(data.suggestion.days[0], data.suggestion.days[0].session)"
               :key="step.key"
               class="flex gap-3 rounded-card bg-card p-3.5"
             >
@@ -163,11 +167,14 @@ function distance(day: SuggestedDay): string {
                   <span class="text-item-title">{{ step.title }}</span>
                   <span class="shrink-0 text-item-title tabular-nums">{{ step.time }}</span>
                 </div>
-                <span class="text-body text-foreground">{{ step.what }}</span>
+                <span v-if="step.what" class="text-body text-foreground">{{ step.what }}</span>
                 <span v-if="step.more" class="text-body">{{ step.more }}</span>
               </div>
             </li>
           </ol>
+          <p v-if="data.suggestion.days[0].kind === 'long'" class="text-body">
+            {{ t('trainingStatus.session.longByFeel') }}
+          </p>
         </template>
 
         <Card v-if="data.suggestion.days[0].reasons.length" class="flex flex-col gap-2">

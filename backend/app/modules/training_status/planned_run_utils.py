@@ -5,6 +5,7 @@ from typing import Any
 
 import core.i18n as core_i18n
 import modules.training_status.contracts as ts_contracts
+from modules.training_status import suggest
 
 # A threshold session has a single pace: the watch gets a band this wide on each side of it.
 PACE_MARGIN_S = 5
@@ -38,20 +39,38 @@ def _paces(session: dict[str, Any]) -> tuple[float | None, float | None]:
     return round(slow), round(fast)
 
 
-def _quality(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
+def _session_title(session: dict[str, Any], language: str | None) -> str:
+    return _title(session["type"], language, reps=str(session["reps"]), rep=duration(session["rep_seconds"]))
+
+
+def _repeat(session: dict[str, Any]) -> ts_contracts.PlannedRepeat:
     slow, fast = _paces(session)
     rep = ts_contracts.PlannedStep(kind="interval", seconds=session["rep_seconds"], pace_slow=slow, pace_fast=fast)
-    steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
-        ts_contracts.PlannedStep(kind="warmup", seconds=session["warmup_seconds"])
-    ]
     if session["reps"] > 1 and session["recovery_seconds"]:
         recovery = ts_contracts.PlannedStep(kind="recovery", seconds=session["recovery_seconds"])
-        steps.append(ts_contracts.PlannedRepeat(times=session["reps"], steps=[rep, recovery]))
-    else:
-        steps.append(ts_contracts.PlannedRepeat(times=session["reps"], steps=[rep]))
-    steps.append(ts_contracts.PlannedStep(kind="cooldown", seconds=session["cooldown_seconds"]))
-    name = _title(session["type"], language, reps=str(session["reps"]), rep=duration(session["rep_seconds"]))
-    return ts_contracts.PlannedRun(day=day, kind="quality", name=name, steps=steps)
+        return ts_contracts.PlannedRepeat(times=session["reps"], steps=[rep, recovery])
+    return ts_contracts.PlannedRepeat(times=session["reps"], steps=[rep])
+
+
+def _quality(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
+    steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
+        ts_contracts.PlannedStep(kind="warmup", seconds=session["warmup_seconds"]),
+        _repeat(session),
+        ts_contracts.PlannedStep(kind="cooldown", seconds=session["cooldown_seconds"]),
+    ]
+    return ts_contracts.PlannedRun(day=day, kind="quality", name=_session_title(session, language), steps=steps)
+
+
+def _long_with_blocks(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
+    # The easy end ends on a distance, as an easy long run does: the time the engine left for it, at the pace
+    # it counts a long run at.
+    tail_metres = round(session["cooldown_seconds"] / (suggest.LONG_PACE * 60) * 10) * 100
+    steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
+        ts_contracts.PlannedStep(kind="run", seconds=session["warmup_seconds"]),
+        _repeat(session),
+        ts_contracts.PlannedStep(kind="run", metres=tail_metres),
+    ]
+    return ts_contracts.PlannedRun(day=day, kind="long", name=_session_title(session, language), steps=steps)
 
 
 def planned_run(suggestion: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun | None:
@@ -73,6 +92,8 @@ def planned_run(suggestion: dict[str, Any], language: str | None) -> ts_contract
         return None
     if today["kind"] == "quality" and today["session"]:
         return _quality(day, today["session"], language)
+    if today["kind"] == "long" and today["session"]:
+        return _long_with_blocks(day, today["session"], language)
     if today["kind"] == "long" and today["distance_km"]:
         km = round(today["distance_km"], 1)
         step = ts_contracts.PlannedStep(kind="run", metres=round(km * 1000))

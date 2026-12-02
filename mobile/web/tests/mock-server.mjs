@@ -87,6 +87,8 @@ function record(key) {
 let moves = []
 let moveCount = 0
 const MOVE_ROLES = ['main', 'upkeep', 'long', 'strength_a', 'strength_b']
+// What today is, as /__mock/today-run sets it: the fixture's own day, or a Sunday long run with or without blocks.
+let todayRun = 'fixture'
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -381,12 +383,37 @@ function simulatedStrength(suggestion) {
   }
 }
 
+// Every field of the server's `SuggestedDay` and `SuggestedSession`, none added: 30 min easy,
+// 2 × 10 min at marathon pace 3 min apart, then easy up to 16 km. Without blocks, the body a long run
+// had before it could carry them.
+function longRun(day, withBlocks) {
+  return {
+    day,
+    is_done: false,
+    kind: 'long',
+    minutes: 80,
+    load: 120,
+    optional: false,
+    session: withBlocks
+      ? { type: 'steady', main: false, reps: 2, rep_seconds: 600, recovery_seconds: 180, pace_slow: 290, pace_fast: 280, warmup_seconds: 1800, cooldown_seconds: 1620, seconds: 4800 }
+      : null,
+    distance_km: 16,
+    km: 16,
+    reasons: withBlocks ? [{ code: 'long_steady' }] : [{ code: 'long_basis', recent_km: 14, cap_km: 16 }],
+  }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
     if (status.suggestion) {
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
+      if (todayRun !== 'fixture') {
+        status.suggestion.days[0] = longRun(status.suggestion.day, todayRun === 'long-blocks')
+        // a run recorded today would show the day as done and hide its pace
+        status.suggestion.done_today = null
+      }
     }
     if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
@@ -596,6 +623,13 @@ function handle(req, res) {
   if (url.pathname === '/__mock/mode') {
     mode = url.searchParams.get('m') ?? 'ok'
     res.end(mode)
+    return
+  }
+  if (url.pathname === '/__mock/today-run') {
+    todayRun = url.searchParams.get('kind') ?? 'fixture'
+    // a new day to run: nothing of it is on the watch yet
+    workoutSent = false
+    res.end(todayRun)
     return
   }
   // another device wrote: the record takes the fields sent and moves to its next version

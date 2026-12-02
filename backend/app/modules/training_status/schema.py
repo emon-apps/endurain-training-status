@@ -1001,6 +1001,12 @@ class SuggestionReason(BaseModel):
         "goal_main",
         "goal_upkeep",
         "taper_rest",
+        "long_steady",
+        "long_surges",
+        "long_hills",
+        "long_easy_light",
+        "long_easy_return",
+        "long_kept_easy",
     ]
     signals: list[SuggestionSignal] | None = None
     day: datetime_date | None = None
@@ -1015,7 +1021,7 @@ class SuggestionReason(BaseModel):
 
 
 class SuggestedSession(BaseModel):
-    """A quality session.
+    """A quality session, or the blocks of a long run.
 
     Attributes:
         type: Kind of session.
@@ -1030,7 +1036,18 @@ class SuggestedSession(BaseModel):
         seconds: Warm-up, repetitions with their recoveries and cool-down.
     """
 
-    type: Literal["threshold", "vo2max", "hills", "pace_5k", "pace_10k", "pace_half", "pace_marathon", "uphill_long"]
+    type: Literal[
+        "threshold",
+        "vo2max",
+        "hills",
+        "pace_5k",
+        "pace_10k",
+        "pace_half",
+        "pace_marathon",
+        "uphill_long",
+        "steady",
+        "surges",
+    ]
     main: bool = Field(description="The session of the block, as opposed to the upkeep of the other quality")
     reps: int
     rep_seconds: int
@@ -1052,7 +1069,7 @@ class SuggestedDay(BaseModel):
         minutes: Duration, in minutes.
         load: Expected load.
         optional: Rest would do as well; not counted in the week.
-        session: The quality session; null on other days.
+        session: The quality session, or the blocks of a long run; null otherwise.
         distance_km: Distance of a long run or of the race; null on other days.
         km: Estimated at the athlete's easy pace; null during a pause.
         reasons: Why the day is what it is.
@@ -1064,7 +1081,9 @@ class SuggestedDay(BaseModel):
     minutes: int
     load: int
     optional: bool = Field(description="Rest would do as well; not counted in the week")
-    session: SuggestedSession | None
+    session: SuggestedSession | None = Field(
+        description="The quality session, or the blocks of a long run; null otherwise"
+    )
     distance_km: float | None
     km: float | None = Field(description="Estimated at the athlete's easy pace; null during a pause")
     reasons: list[SuggestionReason]

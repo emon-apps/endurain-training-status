@@ -463,7 +463,13 @@
       "race": "Your race: {race}.",
       "goal_main": "Main session of this phase: {phase}.",
       "goal_upkeep": "Upkeep session during this phase: {phase}.",
-      "taper_rest": "Rest: the race is close, the running gets lighter."
+      "taper_rest": "Rest: the race is close, the running gets lighter.",
+      "long_steady": "This week, blocks at marathon pace in the middle of the run; it does not get longer.",
+      "long_surges": "This week, short surges in the run, brisk but relaxed.",
+      "long_hills": "This week, a hilly route if you can, pushing a little on the climbs.",
+      "long_easy_light": "Lighter week: the long run stays all easy.",
+      "long_easy_return": "Recent restart: the long run stays all easy.",
+      "long_kept_easy": "It also stays all easy."
     },
     "week": {
       "why": {
@@ -496,7 +502,7 @@
       "hills": "Hills: {reps} × {rep}",
       "easy": "Easy run",
       "easyOptional": "Easy run or rest",
-      "long": "Easy long run",
+      "long": "Long run",
       "rest": "Rest, or very easy",
       "pause": "On a break",
       "quality": "Session",
@@ -505,7 +511,9 @@
       "pace_10k": "10 km pace: {reps} × {rep}",
       "pace_half": "Half marathon pace: {reps} × {rep}",
       "pace_marathon": "Marathon pace: {reps} × {rep}",
-      "uphill_long": "Long hills: {reps} × {rep}"
+      "uphill_long": "Long hills: {reps} × {rep}",
+      "steady": "Long run: {reps} × {rep} at marathon pace",
+      "surges": "Long run: {reps} surges of {rep}"
     },
     "openSession": "See the session",
     "openWeek": "See the week",
@@ -560,11 +568,15 @@
     "load": "Load",
     "profileTitle": "Outline",
     "profile": "{warmup} warm-up around {easy}, {reps} repetitions of {rep} at {pace}, {cooldown} cool-down",
+    "profileLong": "{warmup} easy around {easy}, {reps} repetitions of {rep} at {pace}, {cooldown} easy to finish",
     "axis": "minutes",
     "warmup": "Warm-up",
     "warmupWhat": "Easy running",
     "cooldown": "Cool-down",
     "cooldownWhat": "Very easy running",
+    "longEasy": "Easy",
+    "longTail": "Easy up to {km}",
+    "longByFeel": "Run the blocks by feel: slower than the range is fine.",
     "at": "At {pace}",
     "between": "Between {slow} and {fast}",
     "uphill": "Uphill, by effort, not by pace",

@@ -1354,6 +1354,10 @@ def compute_status(
         races,
         strength_equipment=strength_equipment,
         strength_days=strength_days,
+        long_marathon_band=(
+            races["marathon"]["pace"],
+            pace(marathon.parts["own"], predict.RACE_DISTANCES["marathon"]),
+        ),
     )
     return body, summaries, context
 

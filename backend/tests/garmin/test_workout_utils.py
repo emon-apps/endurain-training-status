@@ -78,6 +78,42 @@ def test_a_long_run_ends_on_its_distance():
     assert step["endConditionValue"] == 12500
 
 
+def test_a_long_run_with_blocks_runs_easy_by_time_then_the_blocks_then_easy_to_its_distance():
+    run = ts_contracts.PlannedRun(
+        day=DAY,
+        kind="long",
+        name="Long run: 3 × 15 min at marathon pace",
+        steps=[
+            Step(kind="run", seconds=1800),
+            ts_contracts.PlannedRepeat(
+                times=3,
+                steps=[
+                    Step(kind="interval", seconds=900, pace_slow=262, pace_fast=250),
+                    Step(kind="recovery", seconds=180),
+                ],
+            ),
+            Step(kind="run", metres=5400),
+        ],
+    )
+
+    steps = garmin_workout_utils.to_running_workout(run).to_dict()["workoutSegments"][0]["workoutSteps"]
+
+    assert [(s["stepOrder"], s["stepType"]["stepTypeKey"]) for s in steps] == [
+        (1, "interval"),
+        (2, "repeat"),
+        (5, "interval"),
+    ]
+    lead, repeat, tail = steps
+    assert (lead["endCondition"]["conditionTypeKey"], lead["endConditionValue"]) == ("time", 1800)
+    assert lead["targetType"]["workoutTargetTypeKey"] == "no.target"
+    assert (repeat["numberOfIterations"], repeat["skipLastRestStep"]) == (3, True)
+    block = repeat["workoutSteps"][0]
+    assert block["targetType"]["workoutTargetTypeKey"] == "pace.zone"
+    assert (block["targetValueOne"], block["targetValueTwo"]) == (pytest.approx(1000 / 262), pytest.approx(1000 / 250))
+    assert (tail["endCondition"]["conditionTypeKey"], tail["endConditionValue"]) == ("distance", 5400)
+    assert tail["targetType"]["workoutTargetTypeKey"] == "no.target"
+
+
 def test_the_fingerprint_follows_the_content():
     assert garmin_workout_utils.fingerprint(intervals()) == garmin_workout_utils.fingerprint(intervals())
     assert garmin_workout_utils.fingerprint(intervals()) != garmin_workout_utils.fingerprint(intervals(215, 205))

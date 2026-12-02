@@ -16,7 +16,7 @@ SESSIONS = (1, 4)
 LONG_KM = 15.0
 
 
-def routine(until: date, weeks: int = 30) -> dict[date, Day]:
+def routine(until: date, weeks: int = 30, long_km: float = LONG_KM) -> dict[date, Day]:
     """
     Weeks of the same training: easy runs, sessions on Tuesday and Friday, a long run on Sunday. One week in
     four has shorter easy runs, the last one before `until` among them, as three full weeks in a row would
@@ -32,7 +32,7 @@ def routine(until: date, weeks: int = 30) -> dict[date, Day]:
         elif weekday in SESSIONS:
             days[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0, 50.0)
         elif weekday == 6:
-            days[d] = Day(d, 100.0, 0.0, 0.0, LONG_KM * 5.2, 100.0, LONG_KM, LONG_KM, LONG_KM * 5.2)
+            days[d] = Day(d, 100.0, 0.0, 0.0, long_km * 5.2, 100.0, long_km, long_km, long_km * 5.2)
     return days
 
 
@@ -659,3 +659,230 @@ def test_a_moved_strength_session_leaves_the_run_plan_as_it_is():
     for runs in ({}, {"main": wednesday}):
         for strength in ({"strength_a": wednesday}, {"strength_b": thursday}):
             assert suggest.plan(view(MONDAY, moves={**runs, **strength})) == suggest.plan(view(MONDAY, moves=runs))
+
+
+# The long run of the first and third week of a block takes the block's form.
+BAND = (250.0, 240.0)  # marathon pace of the day, then the athlete's own curve's, s/km
+STEADY = {date(2026, 12, 28): (2, 600), date(2027, 1, 11): (2, 720)}  # threshold block, weeks 1 and 3
+SURGES = {date(2026, 11, 2): (6, 30), date(2026, 11, 16): (8, 30)}  # VO2max block
+HILLS = (MONDAY, date(2026, 12, 14))
+NO_FORM = (
+    date(2027, 1, 4),
+    date(2027, 1, 18),
+    date(2026, 11, 9),
+    date(2026, 11, 23),
+    date(2026, 12, 7),
+    date(2026, 12, 21),
+)
+FORM_CODES = {"long_steady", "long_surges", "long_hills", "long_easy_light", "long_easy_return", "long_kept_easy"}
+
+
+def long_day(v: View) -> tuple[suggest.Suggestion, dict]:
+    plan, week = suggest.plan(v)
+    sunday = plan[suggest.monday(v.day) + timedelta(days=6)]
+    assert sunday.kind == "long"
+    return sunday, week
+
+
+def this_week(today: date, long_km: float = LONG_KM) -> dict[date, Day]:
+    """The routine up to the Monday, its last week a lighter one, then the runs of this week before today."""
+    start = suggest.monday(today)
+    days = routine(start, long_km=long_km)
+    days.update({d: x for d, x in routine(start + timedelta(days=7), long_km=long_km).items() if d >= start})
+    return days
+
+
+@pytest.mark.parametrize(
+    ("monday_", "form", "reps"),
+    [(d, "steady", r) for d, r in STEADY.items()]
+    + [(d, "surges", r) for d, r in SURGES.items()]
+    + [(d, "hills", None) for d in HILLS],
+)
+def test_the_long_run_of_the_first_and_third_week_takes_the_form_of_the_block(monday_, form, reps):
+    assert suggest.block(monday_)[1] in (0, 2)
+    sunday, week = long_day(view(monday_, long_marathon_band=BAND))
+    assert week["mode"] == "normal"
+    assert codes(sunday)[-2:] == [f"long_{form}", "long_basis"]
+    if reps is None:
+        assert sunday.session is None
+        assert sunday.distance_km == long_day(view(monday_))[0].distance_km, "only a steady long run is held back"
+        return
+    x = sunday.session
+    assert x["type"] == form and not x["main"]
+    assert (x["reps"], x["rep_seconds"]) == reps
+    assert (x["pace_slow"], x["pace_fast"]) == (BAND if form == "steady" else (214.0, 205.0))
+
+
+@pytest.mark.parametrize("monday_", NO_FORM)
+def test_the_long_run_of_the_second_and_fourth_week_stays_easy(monday_):
+    assert suggest.block(monday_)[1] in (1, 3)
+    sunday, _ = long_day(view(monday_, long_marathon_band=BAND))
+    assert sunday.session is None
+    assert not FORM_CODES & set(codes(sunday))
+    assert sunday.distance_km == long_day(view(monday_))[0].distance_km
+
+
+@pytest.mark.parametrize("monday_", [*STEADY, *SURGES])
+def test_a_long_run_with_blocks_keeps_its_distance_and_its_phases_add_up(monday_):
+    v = view(monday_, long_marathon_band=BAND)
+    sunday, _ = long_day(v)
+    x = sunday.session
+    assert x is not None
+    phases = x["warmup_seconds"] + x["reps"] * x["rep_seconds"] + (x["reps"] - 1) * x["recovery_seconds"]
+    assert phases + x["cooldown_seconds"] == x["seconds"]
+    assert min(x["warmup_seconds"], x["cooldown_seconds"]) >= 900, "the blocks sit in the middle"
+    assert sunday.minutes == pytest.approx(x["seconds"] / 60)
+    assert sunday.km == sunday.distance_km
+    easy_rate, _, usual_km = suggest.rates(v, monday_)
+    assert sunday.distance_km >= suggest.LONG_MIN * usual_km
+    assert sunday.load > sunday.minutes * easy_rate * 1.1, "the blocks weigh more than easy running"
+    _, recent_km, _ = suggest.long_run(v, monday_)
+    if x["type"] == "steady":
+        assert sunday.distance_km <= recent_km, "not longer and harder the same week"
+    else:
+        assert sunday.distance_km > recent_km
+
+
+def test_a_steady_long_run_is_not_pushed_under_the_floor_of_a_long_run():
+    monday_ = next(iter(STEADY))
+    v = view(monday_, routine(monday_, long_km=10.5), long_marathon_band=(305.0, 295.0))
+    _, recent_km, cap_km = suggest.long_run(v, monday_)
+    floor = suggest.LONG_MIN * suggest.rates(v, monday_)[2]
+    assert recent_km < floor <= cap_km
+    sunday, _ = long_day(v)
+    assert sunday.distance_km == pytest.approx(floor)
+    assert sunday.session is not None
+
+
+def test_a_narrow_marathon_band_is_widened_to_ten_seconds_around_its_middle():
+    monday_ = next(iter(STEADY))
+    sunday, _ = long_day(view(monday_, long_marathon_band=(244.0, 243.0)))
+    x = sunday.session
+    assert x["pace_slow"] - x["pace_fast"] == pytest.approx(10.0)
+    assert (x["pace_slow"] + x["pace_fast"]) / 2 == pytest.approx(243.5)
+
+
+def test_without_a_marathon_pace_the_long_run_has_no_blocks_and_says_nothing():
+    for monday_ in STEADY:
+        sunday, _ = long_day(view(monday_))
+        assert sunday.session is None
+        assert not FORM_CODES & set(codes(sunday))
+
+
+def test_a_lighter_week_keeps_the_long_run_easy_and_says_so():
+    monday_ = next(iter(STEADY))
+    sunday, week = long_day(view(monday_, long_marathon_band=BAND, monday_signals=["sleep_below_usual"]))
+    assert week["mode"] == "light"
+    assert sunday.session is None
+    assert codes(sunday)[-2:] == ["long_easy_light", "long_basis"]
+
+
+def test_a_long_run_soon_after_a_stop_stays_easy_from_the_first_morning():
+    days = {d: x for d, x in routine(MONDAY).items() if (MONDAY - d).days > 8}
+    v = view(MONDAY, days, long_marathon_band=BAND)
+    assert suggest.restart(v) is not None
+    sunday, _ = long_day(v)
+    assert codes(sunday)[-2:] == ["long_easy_return", "long_basis"]
+
+
+def test_a_long_run_soon_after_a_stop_stays_easy_once_the_easy_days_of_the_return_are_over():
+    thursday = MONDAY + timedelta(days=3)
+    sunday, _ = long_day(view(thursday, this_week(thursday), long_marathon_band=BAND))
+    assert "long_hills" in codes(sunday)
+    days = this_week(thursday)
+    for k in range(3, 7):  # nothing run from Tuesday to Saturday of last week, back on Sunday
+        days.pop(MONDAY - timedelta(days=k))
+    v = view(thursday, days, long_marathon_band=BAND)
+    assert suggest.restart(v) is None, "this morning no longer asks for easy days"
+    sunday, _ = long_day(v)
+    assert codes(sunday)[-2:] == ["long_easy_return", "long_basis"]
+
+
+def test_a_long_run_shortened_by_this_mornings_signs_stays_easy():
+    today = MONDAY + timedelta(days=6)
+    sunday, _ = long_day(view(today, this_week(today), signals=["hrv_below"], long_marathon_band=BAND))
+    assert codes(sunday) == ["long_shortened", "long_kept_easy", "long_basis"]
+
+
+def test_a_long_run_halved_after_a_big_day_stays_easy():
+    monday_ = next(iter(STEADY))
+    wednesday, thursday = monday_ + timedelta(days=2), monday_ + timedelta(days=3)
+    days = this_week(thursday, long_km=35.0)
+    days[wednesday] = Day(wednesday, 300.0, 130.0, 0.0, 120.0, 300.0, 25.0, 25.0, 120.0)
+    assert days[wednesday].recover == 2
+    sunday, _ = long_day(view(thursday, days, long_marathon_band=BAND))
+    assert sunday.session is None
+    assert codes(sunday) == ["long_halved", "long_kept_easy", "long_basis"]
+
+
+def test_a_goal_past_its_general_phase_gives_the_long_run_no_form():
+    races = {"10k": {"seconds": 2380.0, "low": 2320.0, "high": 2450.0}}
+    general = suggest.Goal(date(2027, 3, 7), 10000.0, "10k")
+    specific = suggest.Goal(date(2027, 1, 10), 10000.0, "10k")
+    for race, form in ((general, ["long_hills"]), (specific, [])):
+        v = view(MONDAY, goal=race, races=races, long_marathon_band=BAND)
+        assert suggest.countdown(v, MONDAY).phase == ("general" if form else "specific")
+        sunday, _ = long_day(v)
+        assert [c for c in codes(sunday) if c in FORM_CODES] == form
+
+
+@pytest.mark.parametrize("monday_", [*STEADY, *SURGES, *HILLS])
+def test_the_form_of_the_long_run_leaves_the_kind_of_the_other_days_as_it_was(monday_, monkeypatch):
+    shaped = kinds(view(monday_, long_marathon_band=BAND))
+    monkeypatch.setattr(suggest, "LONG_FORM_WEEKS", (), raising=False)
+    assert kinds(view(monday_, long_marathon_band=BAND)) == shaped
+
+
+def test_a_stop_counts_for_the_long_run_until_two_weeks_before_its_sunday():
+    def back_on(first_back: date, days_off: int) -> list[str]:
+        days = routine(MONDAY)
+        for k in range(1, days_off + 1):
+            days.pop(first_back - timedelta(days=k), None)
+        v = view(MONDAY, days, long_marathon_band=BAND)
+        assert suggest.restart(v) is None
+        sunday, _ = long_day(v)
+        return codes(sunday)
+
+    sunday = MONDAY + timedelta(days=6)
+    assert "long_easy_return" in back_on(sunday - timedelta(days=14), 5)
+    assert "long_hills" in back_on(sunday - timedelta(days=16), 4), "ten days before the morning, not two weeks"
+
+
+def test_a_declared_pause_of_two_days_counts_as_a_stop_for_the_long_run():
+    days = routine(MONDAY)
+    pause = frozenset(MONDAY - timedelta(days=k) for k in (4, 5))
+    for d in pause:
+        days.pop(d)
+    sunday, _ = long_day(view(MONDAY, days, long_marathon_band=BAND))
+    assert "long_hills" in codes(sunday), "two days without a run are not a stop"
+    sunday, _ = long_day(view(MONDAY, days, long_marathon_band=BAND, paused=pause))
+    assert codes(sunday)[-2:] == ["long_easy_return", "long_basis"]
+
+
+def test_a_steady_long_run_shortened_by_this_mornings_signs_keeps_the_distance_it_has_without_a_form():
+    today = next(iter(STEADY)) + timedelta(days=6)
+    shaped, _ = long_day(view(today, this_week(today), signals=["hrv_below"], long_marathon_band=BAND))
+    plain, _ = long_day(view(today, this_week(today), signals=["hrv_below"]))
+    assert "long_kept_easy" in codes(shaped)
+    assert shaped.distance_km == plain.distance_km
+
+
+def test_blocks_that_do_not_fit_leave_the_long_run_as_it_is_without_a_form():
+    monday_ = list(STEADY)[1]
+    days = routine(monday_, long_km=12.0)
+    sunday, _ = long_day(view(monday_, days, long_marathon_band=BAND))
+    plain, _ = long_day(view(monday_, days))
+    assert sunday.session is None
+    assert not FORM_CODES & set(codes(sunday))
+    assert sunday.distance_km == plain.distance_km
+    assert sunday.distance_km > suggest.long_run(view(monday_, days), monday_)[1], "not held back for nothing"
+
+
+def test_a_declared_pause_still_on_counts_as_a_stop_for_the_long_run():
+    days = routine(MONDAY)
+    pause = frozenset(MONDAY - timedelta(days=k) for k in (1, 2))
+    days.pop(MONDAY - timedelta(days=1))
+    sunday, _ = long_day(view(MONDAY, days, long_marathon_band=BAND))
+    assert "long_hills" in codes(sunday), "two days without a run are not a stop"
+    sunday, _ = long_day(view(MONDAY, days, long_marathon_band=BAND, paused=pause))
+    assert codes(sunday)[-2:] == ["long_easy_return", "long_basis"]

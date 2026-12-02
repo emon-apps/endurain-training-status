@@ -53,7 +53,8 @@ export function useSuggestionText() {
     if (s.type === 'threshold' && s.pace_slow) {
       return t('trainingStatus.session.at', { pace: formatPaceKm(s.pace_slow) })
     }
-    if ((s.type === 'vo2max' || s.type.startsWith('pace_')) && s.pace_slow && s.pace_fast) {
+    const banded = s.type === 'vo2max' || s.type === 'steady' || s.type === 'surges'
+    if ((banded || s.type.startsWith('pace_')) && s.pace_slow && s.pace_fast) {
       if (s.pace_slow === s.pace_fast)
         return t('trainingStatus.session.at', { pace: formatPaceKm(s.pace_slow) })
       return t('trainingStatus.session.between', {
@@ -66,7 +67,8 @@ export function useSuggestionText() {
 
   /** Short title of a day, the figures going on the line below. */
   function title(day: SuggestedDay): string {
-    if (day.kind === 'quality' && day.session) return sessionTitle(day.session)
+    if ((day.kind === 'quality' || day.kind === 'long') && day.session)
+      return sessionTitle(day.session)
     if (day.kind === 'easy' && day.optional) return t('trainingStatus.today.titles.easyOptional')
     return t(`trainingStatus.today.titles.${day.kind}`)
   }

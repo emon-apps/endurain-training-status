@@ -7,7 +7,9 @@
   "titles.pace_half": "Half marathon pace: {reps} × {rep}",
   "titles.pace_marathon": "Marathon pace: {reps} × {rep}",
   "titles.uphill_long": "Long hills: {reps} × {rep}",
+  "titles.steady": "Long run: {reps} × {rep} at marathon pace",
+  "titles.surges": "Long run: {reps} surges of {rep}",
   "titles.easy": "Easy run",
-  "titles.long": "Easy long run",
+  "titles.long": "Long run",
   "titles.quality": "Session"
 }

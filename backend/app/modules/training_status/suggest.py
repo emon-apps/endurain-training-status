@@ -63,6 +63,17 @@ OPTIONAL_MINUTES = 30.0
 BLOCKS = ("threshold", "vo2max", "hills")
 BLOCK_WEEKS = 4
 CYCLE_START = date(2026, 10, 5)  # a Monday; the blocks follow the calendar, nothing is stored
+# The long run of the first and third week of a block takes the block's form: never two weeks in a row.
+# convention (research/06b), not a trial: blocks at marathon pace or short surges in the middle of the run, at the
+# low end of the doses coaches give, with a quarter of an hour easy at least on each side. A band of ten seconds
+# at least, so that the card and the watch show the same one.
+LONG_FORM_WEEKS = (0, 2)
+LONG_FORMS = {"threshold": "steady", "vo2max": "surges", "hills": "hills"}
+LONG_BLOCKS = {"steady": ((2, 600), (2, 720)), "surges": ((6, 30), (8, 30))}  # repetitions, seconds; by week
+LONG_RECOVERIES = {"steady": 180, "surges": 270}
+LONG_EASY_EDGE_S = 900
+LONG_BAND_S = 10.0
+LONG_BLOCK_RATE = 2.0  # replay: load of a minute of blocks, in easy minutes
 # Markers over a week that have been on this many mornings in a row are the usual state by now.
 STALE_DAYS = 5
 SLOW_SIGNALS = ("hrv_below", "resting_hr_elevated", "sleep_below_usual")
@@ -238,6 +249,9 @@ class View:
     goal: Goal | None = None
     races: dict[str, dict[str, float]] = field(default_factory=dict)  # predicted seconds, low and high, by name
     gamma: float = predict.GAMMA_PRIOR[0]
+    # Today's marathon pace, without a goal, s/km: slow end as on the Predictions page, fast end the athlete's own
+    # curve before what the missing preparation costs. Not the race pace projected to a goal's day.
+    long_marathon_band: tuple[float, float] | None = None
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -648,6 +662,29 @@ def restart(view: View) -> tuple[int, int] | None:
     return None
 
 
+def back_lately(view: View, sunday: date) -> bool:
+    """Whether a stop `restart` reads is still on, or ended in the two weeks before a Sunday.
+
+    Counted up to the Sunday rather than this morning, so that a form withdrawn on Monday does not come back once
+    the easy days of the return are over.
+    """
+    runs = sorted(d.day for d in view.days.values() if d.ran and d.day < view.day)
+    if not runs:
+        return False
+    gap = (view.day - runs[-1]).days - 1
+    declared = sum(1 for i in range(1, gap + 1) if runs[-1] + timedelta(days=i) in view.paused)
+    if gap >= GAP_DAYS or declared >= 2:
+        return True
+    for k in range(len(runs) - 1, 0, -1):
+        if (sunday - runs[k]).days > 14:
+            break
+        gap = (runs[k] - runs[k - 1]).days - 1
+        declared = sum(1 for i in range(1, gap + 1) if runs[k - 1] + timedelta(days=i) in view.paused)
+        if gap >= GAP_DAYS or declared >= 2:
+            return True
+    return False
+
+
 def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[float, dict[str, Any]]:
     """Load aimed at for the week starting on a Monday, and why; c: where the week stands toward a goal.
 
@@ -782,6 +819,42 @@ def session(
     return out
 
 
+def long_session(form: str, week: int, long_km: float, view: View) -> dict[str, Any] | None:
+    """The blocks of a long run, with the keys of `session`; None without a pace or room for them.
+
+    They sit in the middle of the run. The easy running is the distance left once the blocks, at the middle of
+    their band, and the jogs between them are taken out, counted at `LONG_PACE`; the part before the blocks is
+    rounded to five minutes.
+    """
+    reps, seconds = LONG_BLOCKS[form][LONG_FORM_WEEKS.index(week)]
+    paces = view.long_marathon_band if form == "steady" else view.pace_vo2max
+    if paces is None:
+        return None
+    slow, fast = paces
+    if form == "steady" and slow - fast < LONG_BAND_S:
+        middle = (slow + fast) / 2
+        slow, fast = middle + LONG_BAND_S / 2, middle - LONG_BAND_S / 2
+    recovery = LONG_RECOVERIES[form]
+    easy = LONG_PACE * 60
+    easy_s = (long_km - reps * seconds / ((slow + fast) / 2) - (reps - 1) * recovery / easy) * easy
+    lead = round(easy_s / 2 / 300) * 300
+    tail = round(easy_s - lead)
+    if min(lead, tail) < LONG_EASY_EDGE_S:
+        return None
+    return {
+        "type": form,
+        "main": False,
+        "reps": reps,
+        "rep_seconds": seconds,
+        "recovery_seconds": recovery,
+        "pace_slow": slow,
+        "pace_fast": fast,
+        "warmup_seconds": lead,
+        "cooldown_seconds": tail,
+        "seconds": lead + reps * seconds + (reps - 1) * recovery + tail,
+    }
+
+
 def shrink(spec: Reps, share: float) -> Reps:
     """The same session with `share` of its work, at the same pace.
 
@@ -902,6 +975,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     light = target_why["code"].startswith("light") or target_why.get("was") == "light_signals"
     rated = {"hard": 0, "easy": 0} if taper else rating_steps(view)
     name, week = block(start)
+    # A form only without a goal, or in a goal's general weeks.
+    form = LONG_FORMS[name] if week in LONG_FORM_WEEKS and (c is None or c.phase == "general") else None
     other = "vo2max" if name == "threshold" else "threshold"
     slot, weekend = slots(view, start)
     easy_rate, quality_load, usual_km = rates(view, start)
@@ -958,16 +1033,6 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         long_km = min(long_km, c.share_of(start + timedelta(days=6)) * recent_km)
     if light:
         long_km *= LIGHT_SHARE
-    # A long run is longer than an ordinary outing, and only Saturday's can stand in for Sunday's. A taper long run
-    # only goes down.
-    if taper:
-        long_km = min(long_km, cap_km) if cap_km else long_km
-    else:
-        long_km = min(max(long_km, LONG_MIN * usual_km), cap_km) if cap_km else long_km
-    # A race run on a Saturday is not the week's long run.
-    long_done = any(
-        d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km and (c is None or d.day != c.goal.day) for d in done
-    )
     long_day = start + timedelta(days=6)
     blocked: set[date] = set()
     moved_long = view.moves.get("long")
@@ -976,6 +1041,42 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             long_day = moved_long
         else:
             blocked.add(moved_long)
+    long_why = [{"code": "long_basis", "recent_km": recent_km, "cap_km": cap_km}]
+    cuts: list[float] = []
+    if signs and long_day == today:
+        cuts.append(LIGHT_SHARE)
+        long_why.insert(0, {"code": "long_shortened", "signals": signs})
+    for i in range(1, 15):
+        past = view.get(long_day - timedelta(days=i))
+        if past.recover > 1 and i <= 2 * past.recover:
+            cuts.append(BIG_LONG_SHARE)
+            long_why.insert(0, {"code": "long_halved", "day": past.day.isoformat()})
+            break
+    form_why: list[dict[str, Any]] = []
+    if form is not None and light:
+        form, form_why = None, [{"code": "long_easy_light"}]
+    elif form is not None and back_lately(view, start + timedelta(days=6)):
+        form, form_why = None, [{"code": "long_easy_return"}]
+    elif form is not None and cuts:
+        form = None
+        long_why.insert(-1, {"code": "long_kept_easy"})
+
+    def bounded(km: float) -> float:
+        """Longer than an ordinary outing and under the ceiling; a taper long run only goes down."""
+        if taper:
+            return min(km, cap_km) if cap_km else km
+        return min(max(km, LONG_MIN * usual_km), cap_km) if cap_km else km
+
+    # Not longer and harder the same week, and only when the blocks fit on the shorter run. Capped before the
+    # floor: after it, the long run would fall under `LONG_MIN` and be dropped on the very Sunday it holds blocks.
+    held = bounded(min(long_km, recent_km)) if form == "steady" and view.long_marathon_band is not None else None
+    if held is not None and long_session("steady", week, held, view) is None:
+        form, held = None, None
+    long_km = bounded(long_km) if held is None else held
+    # Only Saturday's run can stand in for Sunday's, and a race run on a Saturday is not the week's long run.
+    long_done = any(
+        d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km and (c is None or d.day != c.goal.day) for d in done
+    )
     # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
     plan_long = (
         weekend >= SLOT_SHARE
@@ -985,16 +1086,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         and long_day not in no_quality
         and not (c is not None and c.phase == "race")
     )
-    long_why = [{"code": "long_basis", "recent_km": recent_km, "cap_km": cap_km}]
-    if signs and long_day == today:
-        long_km *= LIGHT_SHARE
-        long_why.insert(0, {"code": "long_shortened", "signals": signs})
-    for i in range(1, 15):
-        past = view.get(long_day - timedelta(days=i))
-        if past.recover > 1 and i <= 2 * past.recover:
-            long_km *= BIG_LONG_SHARE
-            long_why.insert(0, {"code": "long_halved", "day": past.day.isoformat()})
-            break
+    for cut in cuts:
+        long_km *= cut
     if long_km < LONG_MIN * usual_km and not taper:
         plan_long = False  # too short to be called a long run: an ordinary easy run instead
     info.update(long_km=long_km)
@@ -1135,9 +1228,22 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             out[d] = Suggestion(d, "quality", workout["seconds"] / 60, load, why, session=workout)
         elif plan_long and d == long_day:
             minutes = long_km * LONG_PACE
+            long_load = minutes * easy_rate * 1.1
+            long_blocks = long_session(form, week, long_km, view) if form is not None and form in LONG_BLOCKS else None
+            if long_blocks is not None:
+                minutes = long_blocks["seconds"] / 60
+                work = long_blocks["reps"] * long_blocks["rep_seconds"] / 60
+                long_load = ((minutes - work) * 1.1 + work * LONG_BLOCK_RATE) * easy_rate
+            shape = [{"code": f"long_{form}"}] if long_blocks is not None or form == "hills" else []
             moved = [{"code": "moved"}] if d == moved_long else []
             out[d] = Suggestion(
-                d, "long", minutes, minutes * easy_rate * 1.1, why + moved + long_why, distance_km=long_km
+                d,
+                "long",
+                minutes,
+                long_load,
+                why + moved + form_why + shape + long_why,
+                session=long_blocks,
+                distance_km=long_km,
             )
         elif plan_long and moved_long == long_day and d == long_day + timedelta(days=1):
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "after_long"}], optional=True)
@@ -1360,6 +1466,7 @@ def build(
     *,
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
+    long_marathon_band: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1368,6 +1475,7 @@ def build(
     markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads.
     strength_equipment and strength_days: what the athlete has for strength work, and the weekday picked
     for session a or b. The strength sessions are given beside the days, which hold runs only.
+    long_marathon_band: today's marathon pace, slow and fast ends, for the blocks of a long run.
     """
 
     def signals(day: date) -> list[str]:
@@ -1395,6 +1503,7 @@ def build(
         goal,
         races or {},
         gamma,
+        long_marathon_band,
     )
     suggestions, week = plan(view)
     start = monday(today)

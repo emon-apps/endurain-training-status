@@ -463,7 +463,13 @@
       "race": "Votre course : {race}.",
       "goal_main": "Séance principale de cette phase : {phase}.",
       "goal_upkeep": "Séance d'entretien pendant cette phase : {phase}.",
-      "taper_rest": "Repos : la course approche, on court moins."
+      "taper_rest": "Repos : la course approche, on court moins.",
+      "long_steady": "Cette semaine, des blocs à l'allure marathon au milieu de la sortie ; elle ne s'allonge pas.",
+      "long_surges": "Cette semaine, de courtes accélérations dans la sortie, franches mais relâchées.",
+      "long_hills": "Cette semaine, un parcours vallonné si possible, en appuyant un peu dans les montées.",
+      "long_easy_light": "Semaine allégée : la sortie longue reste tout en facile.",
+      "long_easy_return": "Reprise récente : la sortie longue reste tout en facile.",
+      "long_kept_easy": "Elle reste aussi tout en facile."
     },
     "week": {
       "why": {
@@ -496,7 +502,7 @@
       "hills": "Côtes : {reps} × {rep}",
       "easy": "Footing facile",
       "easyOptional": "Footing facile ou repos",
-      "long": "Sortie longue facile",
+      "long": "Sortie longue",
       "rest": "Repos, ou très facile",
       "pause": "En pause",
       "quality": "Séance",
@@ -505,7 +511,9 @@
       "pace_10k": "Allure 10 km : {reps} × {rep}",
       "pace_half": "Allure semi : {reps} × {rep}",
       "pace_marathon": "Allure marathon : {reps} × {rep}",
-      "uphill_long": "Côtes longues : {reps} × {rep}"
+      "uphill_long": "Côtes longues : {reps} × {rep}",
+      "steady": "Sortie longue : {reps} × {rep} à l'allure marathon",
+      "surges": "Sortie longue : {reps} accélérations de {rep}"
     },
     "openSession": "Voir la séance",
     "openWeek": "Voir la semaine",
@@ -560,11 +568,15 @@
     "load": "Charge",
     "profileTitle": "Déroulé",
     "profile": "{warmup} d'échauffement vers {easy}, {reps} répétitions de {rep} à {pace}, {cooldown} de retour au calme",
+    "profileLong": "{warmup} en facile vers {easy}, {reps} répétitions de {rep} à {pace}, {cooldown} en facile pour finir",
     "axis": "minutes",
     "warmup": "Échauffement",
     "warmupWhat": "Footing facile, en endurance fondamentale",
     "cooldown": "Retour au calme",
     "cooldownWhat": "Footing très facile",
+    "longEasy": "En facile",
+    "longTail": "En facile jusqu'à {km}",
+    "longByFeel": "Courez les blocs à la sensation : plus lent que la fourchette, c'est très bien.",
     "at": "À {pace}",
     "between": "Entre {slow} et {fast}",
     "uphill": "En montée, à l'effort, sans regarder l'allure",

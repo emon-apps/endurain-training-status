@@ -14905,7 +14905,7 @@ export interface components {
          *         minutes: Duration, in minutes.
          *         load: Expected load.
          *         optional: Rest would do as well; not counted in the week.
-         *         session: The quality session; null on other days.
+         *         session: The quality session, or the blocks of a long run; null otherwise.
          *         distance_km: Distance of a long run or of the race; null on other days.
          *         km: Estimated at the athlete's easy pace; null during a pause.
          *         reasons: Why the day is what it is.
@@ -14944,11 +14944,12 @@ export interface components {
             optional: boolean;
             /** Reasons */
             reasons: components["schemas"]["SuggestionReason"][];
+            /** @description The quality session, or the blocks of a long run; null otherwise */
             session: components["schemas"]["SuggestedSession"] | null;
         };
         /**
          * SuggestedSession
-         * @description A quality session.
+         * @description A quality session, or the blocks of a long run.
          *
          *     Attributes:
          *         type: Kind of session.
@@ -14995,7 +14996,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "uphill_long";
+            type: "threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "uphill_long" | "steady" | "surges";
             /** Warmup Seconds */
             warmup_seconds: number;
         };
@@ -15193,7 +15194,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest";
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest" | "long_steady" | "long_surges" | "long_hills" | "long_easy_light" | "long_easy_return" | "long_kept_easy";
             /** Day */
             day?: string | null;
             /** Days Off */

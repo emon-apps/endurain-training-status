@@ -106,7 +106,70 @@ def test_a_long_run_is_one_distance_step():
     run = ts_planned_run_utils.planned_run(suggestion("long", minutes=64, distance_km=12.5452764), "en")
 
     assert run == ts_contracts.PlannedRun(
-        day=TODAY, kind="long", name="Easy long run", steps=[ts_contracts.PlannedStep(kind="run", metres=12500)]
+        day=TODAY, kind="long", name="Long run", steps=[ts_contracts.PlannedStep(kind="run", metres=12500)]
+    )
+
+
+def long_blocks(**more) -> dict:
+    base = {
+        "reps": 3,
+        "rep_seconds": 900,
+        "recovery_seconds": 180,
+        "pace_slow": 262.4,
+        "pace_fast": 249.6,
+        "warmup_seconds": 1800,
+        "cooldown_seconds": 1650,
+    }
+    return session("steady", main=False, **base) | more
+
+
+def test_a_long_run_with_blocks_runs_easy_then_the_blocks_then_easy_to_its_distance():
+    day = suggestion("long", minutes=90, distance_km=16.5, session=long_blocks())
+
+    run = ts_planned_run_utils.planned_run(day, "en")
+
+    assert run == ts_contracts.PlannedRun(
+        day=TODAY,
+        kind="long",
+        name="Long run: 3 × 15 min at marathon pace",
+        steps=[
+            ts_contracts.PlannedStep(kind="run", seconds=1800),
+            ts_contracts.PlannedRepeat(
+                times=3,
+                steps=[
+                    ts_contracts.PlannedStep(kind="interval", seconds=900, pace_slow=262, pace_fast=250),
+                    ts_contracts.PlannedStep(kind="recovery", seconds=180),
+                ],
+            ),
+            # 1650 s at 5.1 min/km is 5392 m
+            ts_contracts.PlannedStep(kind="run", metres=5400),
+        ],
+    )
+
+
+def test_the_easy_end_of_a_long_run_with_blocks_is_rounded_to_100_m():
+    def tail(cooldown_seconds: int) -> int | None:
+        day = suggestion("long", distance_km=16.5, session=long_blocks(cooldown_seconds=cooldown_seconds))
+        return ts_planned_run_utils.planned_run(day, "en").steps[-1].metres
+
+    assert (tail(1530), tail(1600), tail(1650)) == (5000, 5200, 5400)
+
+
+def test_surges_on_a_long_run_keep_their_pace_range_and_jogs():
+    day = suggestion(
+        "long",
+        distance_km=16,
+        session=long_blocks(
+            type="surges", reps=6, rep_seconds=30, recovery_seconds=90, pace_slow=213.69, pace_fast=205.41
+        ),
+    )
+
+    assert ts_planned_run_utils.planned_run(day, "en").steps[1] == ts_contracts.PlannedRepeat(
+        times=6,
+        steps=[
+            ts_contracts.PlannedStep(kind="interval", seconds=30, pace_slow=214, pace_fast=205),
+            ts_contracts.PlannedStep(kind="recovery", seconds=90),
+        ],
     )
 
 
@@ -118,8 +181,11 @@ def test_nothing_is_planned_on_a_rest_or_pause_day():
 def test_nothing_is_sent_once_today_is_done():
     done = suggestion("quality", session=session("vo2max"))
     done["days"][0]["is_done"] = True
+    long_done = suggestion("long", distance_km=16.5, session=long_blocks())
+    long_done["days"][0]["is_done"] = True
 
     assert ts_planned_run_utils.planned_run(done, "en") is None
+    assert ts_planned_run_utils.planned_run(long_done, "en") is None
 
 
 DAYS = {
@@ -127,6 +193,10 @@ DAYS = {
     "a quality day without its session": suggestion("quality"),
     "a long run with its distance": suggestion("long", minutes=64, distance_km=12.5),
     "a long run without its distance": suggestion("long", minutes=64),
+    "a long run with blocks": suggestion("long", distance_km=16.5, session=long_blocks()),
+    "a long run with surges": suggestion(
+        "long", distance_km=16, session=long_blocks(type="surges", reps=6, rep_seconds=30, recovery_seconds=90)
+    ),
     "an easy run": suggestion("easy", minutes=35),
     "an optional easy run": suggestion("easy", minutes=30, optional=True),
 }
@@ -137,8 +207,14 @@ DAYS = {
     [
         ("a session", "Allure 5 km : 4 × 5 min", "5 km pace: 4 × 5 min"),
         ("a quality day without its session", "Séance", "Session"),
-        ("a long run with its distance", "Sortie longue facile", "Easy long run"),
-        ("a long run without its distance", "Sortie longue facile", "Easy long run"),
+        ("a long run with its distance", "Sortie longue", "Long run"),
+        ("a long run without its distance", "Sortie longue", "Long run"),
+        (
+            "a long run with blocks",
+            "Sortie longue : 3 × 15 min à l'allure marathon",
+            "Long run: 3 × 15 min at marathon pace",
+        ),
+        ("a long run with surges", "Sortie longue : 6 accélérations de 30 s", "Long run: 6 surges of 30 s"),
         ("an easy run", "Footing facile", "Easy run"),
         # the run recorded under this name was run, so it is not "or rest"
         ("an optional easy run", "Footing facile", "Easy run"),

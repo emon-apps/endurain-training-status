@@ -7,7 +7,9 @@
   "titles.pace_half": "Allure semi : {reps} × {rep}",
   "titles.pace_marathon": "Allure marathon : {reps} × {rep}",
   "titles.uphill_long": "Côtes longues : {reps} × {rep}",
+  "titles.steady": "Sortie longue : {reps} × {rep} à l'allure marathon",
+  "titles.surges": "Sortie longue : {reps} accélérations de {rep}",
   "titles.easy": "Footing facile",
-  "titles.long": "Sortie longue facile",
+  "titles.long": "Sortie longue",
   "titles.quality": "Séance"
 }

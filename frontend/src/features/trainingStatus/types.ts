@@ -287,6 +287,12 @@ export interface SuggestionReason {
     | 'goal_main'
     | 'goal_upkeep'
     | 'taper_rest'
+    | 'long_steady'
+    | 'long_surges'
+    | 'long_hills'
+    | 'long_easy_light'
+    | 'long_easy_return'
+    | 'long_kept_easy'
   signals?: SuggestionSignal[] | null
   day?: string | null
   easy_days?: number | null
@@ -299,6 +305,7 @@ export interface SuggestionReason {
   phase?: GoalPhase | null
 }
 
+/** A quality session, or the blocks of a long run. */
 export interface SuggestedSession {
   type:
     | 'threshold'
@@ -309,6 +316,8 @@ export interface SuggestedSession {
     | 'pace_half'
     | 'pace_marathon'
     | 'uphill_long'
+    | 'steady'
+    | 'surges'
   main: boolean
   reps: number
   rep_seconds: number

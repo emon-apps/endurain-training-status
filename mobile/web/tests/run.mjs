@@ -316,6 +316,101 @@ try {
     }
   })
 
+  // ---- a Sunday long run as today's plan, with or without blocks ------------------------
+  const setTodayRun = (kind) => fetch(`${BASE}/__mock/today-run?kind=${kind}`).then((r) => r.text())
+  const spaced = (value) => value.replace(/\s+/g, ' ').trim()
+  // The phone shows its stored status at once and asks the server again in the background only when that copy is
+  // older than 20 s, then redraws. Waiting past that age makes the next read fetch the day the simulator now plans,
+  // and the reload drops the minute the status stays fresh in memory.
+  async function todayCard(kind) {
+    await setTodayRun(kind)
+    await sleep(21_000)
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await page.reload()
+    const card = page.locator('[data-slot="card"]', { hasText: /Aujourd'hui ·/ }).first()
+    await card.waitFor({ timeout: 15_000 })
+    await pageRendered(`today card (${kind})`)
+    return card
+  }
+  async function headingIs(locator, wanted, label) {
+    const started = Date.now()
+    for (;;) {
+      const shown = (await locator.count()) ? spaced(await locator.first().innerText()) : '(none)'
+      if (shown === wanted) return
+      if (Date.now() - started > 15_000) throw new Error(`${label} is "${shown}", expected "${wanted}"`)
+      await sleep(300)
+    }
+  }
+  const BLOCKS_TITLE = "Sortie longue : 2 × 10 min à l'allure marathon"
+
+  await check('today card: a long run with blocks opens its session, which is sent to the watch', async () => {
+    try {
+      const card = await todayCard('long-blocks')
+      await headingIs(card.locator('.text-card-heading'), BLOCKS_TITLE, 'the card title')
+      const pace = 'Entre 4:50 /km et 4:40 /km'
+      if (!spaced(await card.innerText()).includes(pace)) throw new Error(`the card shows no "${pace}"`)
+      await noSideScroll('today long run with blocks')
+      await shot('05d1-today-long-blocks')
+      // reached from the card's own link, so that a card without it fails here
+      const open = card.getByRole('link', { name: 'Voir la séance' })
+      try {
+        await open.click({ timeout: 5000 })
+      } catch {
+        throw new Error('the card offers no "Voir la séance" for a long run with blocks')
+      }
+      await page.waitForURL(/#\/training-status\/session/, { timeout: 10_000 })
+      const steps = page.locator('main ol > li .text-item-title:first-child')
+      await steps.first().waitFor({ timeout: 10_000 })
+      await pageRendered('session page of a long run')
+      const titles = (await steps.allInnerTexts()).map(spaced)
+      const wanted = ['En facile', BLOCKS_TITLE, "En facile jusqu'à 16 km"]
+      if (JSON.stringify(titles) !== JSON.stringify(wanted)) {
+        throw new Error(`the steps are ${JSON.stringify(titles)}, expected ${JSON.stringify(wanted)}`)
+      }
+      const firstStep = spaced(await page.locator('main ol > li').first().innerText())
+      if (!firstStep.includes('30 min')) throw new Error(`the easy part shows no duration of 30 min: "${firstStep}"`)
+      const byFeel = "Courez les blocs à la sensation : plus lent que la fourchette, c'est très bien."
+      if (!spaced(await page.locator('main').innerText()).includes(byFeel)) throw new Error('no line saying to run the blocks by feel')
+      await noSideScroll('session page of a long run')
+      await page.screenshot({ path: `${SHOTS}05d2-session-long-blocks.png`, fullPage: true })
+      const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+      const started = Date.now()
+      try {
+        await send.click({ timeout: 5000 })
+      } catch {
+        throw new Error('the session page of a long run offers no sending to the watch')
+      }
+      await text('Séance envoyée').waitFor({ timeout: 10_000 })
+      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/garmin/workouts/today' && e.at >= started)
+      if (posted.length !== 1) throw new Error(`${posted.length} POST /garmin/workouts/today after the tap, expected 1`)
+    } finally {
+      await setTodayRun('fixture')
+    }
+  })
+
+  await check('today card: a long run without blocks, as cached before them, still shows', async () => {
+    try {
+      const card = await todayCard('long-plain')
+      await headingIs(card.locator('.text-card-heading'), 'Sortie longue', 'the card title')
+      if (await card.getByRole('link', { name: 'Voir la séance' }).count()) {
+        throw new Error('the card offers "Voir la séance" for a long run without blocks')
+      }
+      if (!(await card.getByText('Pourquoi ?').count())) throw new Error('the card does not fold its reasons under "Pourquoi ?"')
+      await shot('05d3-today-long-plain')
+      await page.goto(`${BASE}/index.html#/training-status/session`)
+      await headingIs(page.locator('main h3'), 'Sortie longue', 'the session page title')
+      await pageRendered('session page of a long run without blocks')
+    } finally {
+      // the checks after this one read the fixture's own day
+      const card = await todayCard('fixture')
+      const started = Date.now()
+      while (spaced(await card.locator('.text-card-heading').first().innerText()) === 'Sortie longue') {
+        if (Date.now() - started > 15_000) throw new Error("the fixture's day did not come back on the card")
+        await sleep(300)
+      }
+    }
+  })
+
   await check('week page: a session moves and the preferred days are saved', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     const menus = page.getByRole('button', { name: /Déplacer à/ })

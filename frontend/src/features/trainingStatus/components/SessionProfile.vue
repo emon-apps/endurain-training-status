@@ -59,7 +59,8 @@ const label = computed(() => {
         ? formatPaceKm(s.pace_slow)
         : `${formatPaceKm(s.pace_fast)} – ${formatPaceKm(s.pace_slow)}`
       : t('trainingStatus.session.byFeel')
-  return t('trainingStatus.session.profile', {
+  const long = s.type === 'steady' || s.type === 'surges'
+  return t(long ? 'trainingStatus.session.profileLong' : 'trainingStatus.session.profile', {
     warmup: formatMinutes(s.warmup_seconds / 60),
     easy: formatPaceKm(props.easyPace),
     reps: s.reps,
