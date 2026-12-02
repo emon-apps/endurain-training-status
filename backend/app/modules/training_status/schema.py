@@ -1129,17 +1129,18 @@ class SuggestionDoneDay(BaseModel):
     hard: bool = Field(description="Whether the day counts as a session")
 
 
-class SuggestionWeek(BaseModel):
-    """Figures of the week. Only the start and the days behind are present during a declared pause.
+TrainingBlock = Literal["threshold", "vo2max", "hills"]
+
+
+class SuggestionWeekFigures(BaseModel):
+    """Figures of a week, as suggested. Only the start is present during a declared pause.
 
     Attributes:
         start: Monday of the week.
-        done_days: Each day of the week before today.
         target: Load aimed at for the week.
         target_why: Why the week aims at that load.
         block: Training block of the week.
         block_week: Week of the block, from 1.
-        done: Load recorded before today.
         projected: Load the week comes to with the days suggested.
         projected_km: Kilometres the week comes to with the days suggested.
         long_km: Distance of the week's long run.
@@ -1147,16 +1148,82 @@ class SuggestionWeek(BaseModel):
     """
 
     start: datetime_date
-    done_days: list[SuggestionDoneDay] = Field(description="Each day of the week before today")
     target: float | None = None
     target_why: SuggestionWeekReason | None = None
-    block: Literal["threshold", "vo2max", "hills"] | None = None
+    block: TrainingBlock | None = None
     block_week: int | None = None
-    done: float | None = None
     projected: float | None = None
     projected_km: float | None = None
     long_km: float | None = None
     mode: Literal["normal", "light", "restart"] | None = None
+
+
+class SuggestionWeek(SuggestionWeekFigures):
+    """Figures of this week, with what was recorded before today.
+
+    Attributes:
+        done_days: Each day of the week before today.
+        done: Load recorded before today.
+    """
+
+    done_days: list[SuggestionDoneDay] = Field(description="Each day of the week before today")
+    done: float | None = None
+
+
+class SuggestionNextWeek(BaseModel):
+    """The week after this one, as it would be suggested if every day until then were run as proposed.
+
+    Attributes:
+        week: Figures of the week.
+        days: What to run on each day of the week.
+    """
+
+    week: SuggestionWeekFigures
+    days: list[SuggestedDay]
+
+
+class SuggestionOutlineDay(BaseModel):
+    """The kind of a day of a later week, without any figure.
+
+    Attributes:
+        day: The day.
+        kind: Kind of day.
+        optional: Rest would do as well.
+    """
+
+    day: datetime_date
+    kind: Literal["rest", "easy", "quality", "long", "pause", "race"]
+    optional: bool = Field(description="Rest would do as well")
+
+
+class SuggestionOutlineWeek(BaseModel):
+    """A later week by its shape only: its figures and whether it is a light one are too uncertain to give.
+
+    Attributes:
+        start: Monday of the week.
+        block: Training block of the week.
+        block_week: Week of the block, from 1.
+        days: The kind of each day of the week.
+    """
+
+    start: datetime_date
+    block: TrainingBlock | None
+    block_week: int | None
+    days: list[SuggestionOutlineDay]
+
+
+class SuggestionAhead(BaseModel):
+    """The weeks after this one, as they would be suggested if every day until then were run as proposed.
+
+    Attributes:
+        next: The week after this one, in full; null during a pause.
+        outline: The three weeks after it, by their shape only; empty during a pause.
+    """
+
+    next: SuggestionNextWeek | None = Field(default=None, description="The week after this one; null during a pause")
+    outline: list[SuggestionOutlineWeek] = Field(
+        default_factory=list, description="The three weeks after it, by their shape only; empty during a pause"
+    )
 
 
 class SuggestionDone(BaseModel):
@@ -1526,6 +1593,7 @@ class Suggestion(BaseModel):
         week: Figures of the week.
         days: What to run on each day from today to Sunday.
         strength: The strength sessions of the week, never among the days.
+        ahead: The weeks after this one.
         done_today: What was recorded today; null when nothing.
         paces: Target paces.
         moves: Sessions moved this week, at most one per role.
@@ -1538,6 +1606,7 @@ class Suggestion(BaseModel):
     week: SuggestionWeek
     days: list[SuggestedDay]
     strength: StrengthWeek = Field(description="The strength sessions of the week, never among the days")
+    ahead: SuggestionAhead = Field(default_factory=SuggestionAhead, description="The weeks after this one")
     done_today: SuggestionDone | None
     paces: SuggestionPaces
     moves: list[Move] = Field(default_factory=list, description="Sessions moved this week, at most one per role")

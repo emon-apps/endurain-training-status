@@ -1450,6 +1450,33 @@ def describe(s: Suggestion, ran: Day | None = None, goal: Goal | None = None) ->
     }
 
 
+def weeks_ahead(weeks: list[tuple[dict[date, Suggestion], dict[str, Any]]]) -> dict[str, Any]:
+    """The weeks after this one as the page receives them: the first in full, the others by their shape only.
+
+    Replayed on real data, the weeks after the first kept their kinds of day but not their figures, and their
+    light weeks were more often wrong than right: no load, distance, duration, session or light mark leaves.
+    """
+    if not weeks:
+        return {"next": None, "outline": []}
+    (first, figures), *later = weeks
+    shown = ("target", "target_why", "block", "block_week", "mode", "projected", "projected_km", "long_km")
+    return {
+        "next": {
+            "week": {"start": figures["start"].isoformat(), **{k: figures.get(k) for k in shown}},
+            "days": [describe(s) for s in first.values()],
+        },
+        "outline": [
+            {
+                "start": info["start"].isoformat(),
+                "block": info.get("block"),
+                "block_week": info.get("block_week"),
+                "days": [{"day": s.day.isoformat(), "kind": s.kind, "optional": s.optional} for s in days.values()],
+            }
+            for days, info in later
+        ],
+    }
+
+
 def build(
     comp: StatusComputation,
     activities: list[Activity],
@@ -1522,6 +1549,9 @@ def build(
         HISTORY_DAYS,
     )
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
+    from . import ahead  # `ahead` imports this module, so it can only be imported once this one is loaded
+
+    shown_ahead = weeks_ahead(ahead.project(view, suggestions, ran))
     week["start"] = week["start"].isoformat()
     week["done_days"] = done_days(view)
     out = {
@@ -1531,6 +1561,7 @@ def build(
         "week": week,
         "days": [describe(s, ran, goal) for s in suggestions.values()],
         "strength": lifting,
+        "ahead": shown_ahead,
         "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
         if ran
         else None,

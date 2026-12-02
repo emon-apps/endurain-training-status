@@ -30,6 +30,7 @@ PARTS = {
 # The calculation: neither tables nor calls to other modules. They share the module's folder with files the
 # origin rule does not judge, so a new calculation file is added here.
 CALCULATION = (
+    "ahead.py",
     "analysis.py",
     "efforts.py",
     "hrspeed.py",

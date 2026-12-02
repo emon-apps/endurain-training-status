@@ -15011,12 +15011,15 @@ export interface components {
          *         week: Figures of the week.
          *         days: What to run on each day from today to Sunday.
          *         strength: The strength sessions of the week, never among the days.
+         *         ahead: The weeks after this one.
          *         done_today: What was recorded today; null when nothing.
          *         paces: Target paces.
          *         moves: Sessions moved this week, at most one per role.
          *         goal: The race aimed at; absent without one.
          */
         Suggestion: {
+            /** @description The weeks after this one */
+            ahead?: components["schemas"]["SuggestionAhead"];
             /**
              * Day
              * Format: date
@@ -15043,6 +15046,23 @@ export interface components {
             /** @description The strength sessions of the week, never among the days */
             strength: components["schemas"]["StrengthWeek"];
             week: components["schemas"]["SuggestionWeek"];
+        };
+        /**
+         * SuggestionAhead
+         * @description The weeks after this one, as they would be suggested if every day until then were run as proposed.
+         *
+         *     Attributes:
+         *         next: The week after this one, in full; null during a pause.
+         *         outline: The three weeks after it, by their shape only; empty during a pause.
+         */
+        SuggestionAhead: {
+            /** @description The week after this one; null during a pause */
+            next?: components["schemas"]["SuggestionNextWeek"] | null;
+            /**
+             * Outline
+             * @description The three weeks after it, by their shape only; empty during a pause
+             */
+            outline?: components["schemas"]["SuggestionOutlineWeek"][];
         };
         /**
          * SuggestionDone
@@ -15146,6 +15166,68 @@ export interface components {
             phase: "general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after";
         };
         /**
+         * SuggestionNextWeek
+         * @description The week after this one, as it would be suggested if every day until then were run as proposed.
+         *
+         *     Attributes:
+         *         week: Figures of the week.
+         *         days: What to run on each day of the week.
+         */
+        SuggestionNextWeek: {
+            /** Days */
+            days: components["schemas"]["SuggestedDay"][];
+            week: components["schemas"]["SuggestionWeekFigures"];
+        };
+        /**
+         * SuggestionOutlineDay
+         * @description The kind of a day of a later week, without any figure.
+         *
+         *     Attributes:
+         *         day: The day.
+         *         kind: Kind of day.
+         *         optional: Rest would do as well.
+         */
+        SuggestionOutlineDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rest" | "easy" | "quality" | "long" | "pause" | "race";
+            /**
+             * Optional
+             * @description Rest would do as well
+             */
+            optional: boolean;
+        };
+        /**
+         * SuggestionOutlineWeek
+         * @description A later week by its shape only: its figures and whether it is a light one are too uncertain to give.
+         *
+         *     Attributes:
+         *         start: Monday of the week.
+         *         block: Training block of the week.
+         *         block_week: Week of the block, from 1.
+         *         days: The kind of each day of the week.
+         */
+        SuggestionOutlineWeek: {
+            /** Block */
+            block: ("threshold" | "vo2max" | "hills") | null;
+            /** Block Week */
+            block_week: number | null;
+            /** Days */
+            days: components["schemas"]["SuggestionOutlineDay"][];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /**
          * SuggestionPaces
          * @description Seconds per kilometre.
          *
@@ -15214,20 +15296,11 @@ export interface components {
         };
         /**
          * SuggestionWeek
-         * @description Figures of the week. Only the start and the days behind are present during a declared pause.
+         * @description Figures of this week, with what was recorded before today.
          *
          *     Attributes:
-         *         start: Monday of the week.
          *         done_days: Each day of the week before today.
-         *         target: Load aimed at for the week.
-         *         target_why: Why the week aims at that load.
-         *         block: Training block of the week.
-         *         block_week: Week of the block, from 1.
          *         done: Load recorded before today.
-         *         projected: Load the week comes to with the days suggested.
-         *         projected_km: Kilometres the week comes to with the days suggested.
-         *         long_km: Distance of the week's long run.
-         *         mode: Normal, light, or restart after a break.
          */
         SuggestionWeek: {
             /** Block */
@@ -15241,6 +15314,43 @@ export interface components {
              * @description Each day of the week before today
              */
             done_days: components["schemas"]["SuggestionDoneDay"][];
+            /** Long Km */
+            long_km?: number | null;
+            /** Mode */
+            mode?: ("normal" | "light" | "restart") | null;
+            /** Projected */
+            projected?: number | null;
+            /** Projected Km */
+            projected_km?: number | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /** Target */
+            target?: number | null;
+            target_why?: components["schemas"]["SuggestionWeekReason"] | null;
+        };
+        /**
+         * SuggestionWeekFigures
+         * @description Figures of a week, as suggested. Only the start is present during a declared pause.
+         *
+         *     Attributes:
+         *         start: Monday of the week.
+         *         target: Load aimed at for the week.
+         *         target_why: Why the week aims at that load.
+         *         block: Training block of the week.
+         *         block_week: Week of the block, from 1.
+         *         projected: Load the week comes to with the days suggested.
+         *         projected_km: Kilometres the week comes to with the days suggested.
+         *         long_km: Distance of the week's long run.
+         *         mode: Normal, light, or restart after a break.
+         */
+        SuggestionWeekFigures: {
+            /** Block */
+            block?: ("threshold" | "vo2max" | "hills") | null;
+            /** Block Week */
+            block_week?: number | null;
             /** Long Km */
             long_km?: number | null;
             /** Mode */
