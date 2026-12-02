@@ -56,7 +56,7 @@ def publish_sync_requested(
 def publish_workout_send_requested(
     user_id: uuid.UUID,
     job_id: uuid.UUID,
-    run: ts_contracts.PlannedRun,
+    planned: ts_contracts.PlannedRun | ts_contracts.PlannedStrength,
     db: Session,
     *,
     commit: Callable[[], None],
@@ -66,11 +66,11 @@ def publish_workout_send_requested(
     Args:
         user_id: The user whose account receives the workout.
         job_id: The job the send records its state against.
-        run: The run to send.
+        planned: The run or strength session to send.
         db: The session to stage the event on.
         commit: Zero-arg commit callable that ends the caller's transaction.
     """
-    payload = garmin_events.WorkoutSendRequestedPayload(user_id=user_id, job_id=job_id, run=run)
+    payload = garmin_events.WorkoutSendRequestedPayload.of(user_id, job_id, planned)
     platform_publisher.publish_committing(
         garmin_events.GARMIN_WORKOUT_SEND_REQUESTED,
         payload.model_dump(mode="json"),

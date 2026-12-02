@@ -129,3 +129,139 @@ def test_a_warmup_without_a_duration_is_refused_rather_than_sent_empty():
     run = ts_contracts.PlannedRun(day=DAY, kind="easy", name="Easy run", steps=[Step(kind="warmup", metres=1000)])
     with pytest.raises(ValueError, match="needs a duration"):
         garmin_workout_utils.to_running_workout(run)
+
+
+Exercise = ts_contracts.PlannedExercise
+
+
+def lifting(*exercises: ts_contracts.PlannedExercise) -> ts_contracts.PlannedStrength:
+    return ts_contracts.PlannedStrength(day=DAY, slot="a", name="Renfo A", minutes=40, exercises=list(exercises))
+
+
+SWINGS = Exercise(
+    category="WARM_UP",
+    exercise_name="FORWARD_AND_BACKWARD_LEG_SWINGS",
+    sets=1,
+    reps=10,
+    per_side=True,
+    rest_seconds=0,
+    note="par côté",
+)
+ROPE = Exercise(category="CARDIO", exercise_name="JUMP_ROPE", sets=2, seconds=60, per_side=False, rest_seconds=0)
+DEADLIFT = Exercise(
+    category="DEADLIFT",
+    exercise_name="BARBELL_DEADLIFT",
+    sets=3,
+    reps=6,
+    per_side=False,
+    rest_seconds=150,
+    note="gardez 2 répétitions en réserve",
+)
+PLANK = Exercise(category="PLANK", exercise_name="PLANK", sets=1, seconds=30, per_side=False, rest_seconds=20)
+SIDE_PLANK = Exercise(
+    category="PLANK", exercise_name="SIDE_PLANK", sets=2, seconds=30, per_side=True, rest_seconds=20, note="par côté"
+)
+
+
+def strength_steps(*exercises: ts_contracts.PlannedExercise) -> list[dict]:
+    return garmin_workout_utils.to_strength_workout(lifting(*exercises)).to_dict()["workoutSegments"][0]["workoutSteps"]
+
+
+def test_a_strength_session_is_a_strength_workout_named_and_timed_as_the_app_shows_it():
+    workout = garmin_workout_utils.to_strength_workout(lifting(SWINGS, DEADLIFT)).to_dict()
+
+    assert workout["workoutName"] == "Renfo A"
+    assert workout["sportType"]["sportTypeKey"] == "strength_training"
+    assert workout["estimatedDurationInSecs"] == 40 * 60
+    (segment,) = workout["workoutSegments"]
+    assert segment["sportType"] == {"sportTypeId": 5, "sportTypeKey": "strength_training"}
+
+
+def test_a_single_set_without_rest_is_the_exercise_step_alone():
+    (step,) = strength_steps(SWINGS)
+
+    assert (step["stepOrder"], step["stepType"]["stepTypeKey"]) == (1, "interval")
+    assert (step["category"], step["exerciseName"]) == ("WARM_UP", "FORWARD_AND_BACKWARD_LEG_SWINGS")
+    assert (step["endCondition"]["conditionTypeKey"], step["endConditionValue"]) == ("reps", 10)
+    assert step["description"] == "par côté"
+
+
+def test_a_single_set_with_a_rest_is_still_the_exercise_step_alone():
+    (step,) = strength_steps(PLANK)
+
+    assert (step["stepType"]["stepTypeKey"], step["endCondition"]["conditionTypeKey"]) == ("interval", "time")
+    assert step["endConditionValue"] == 30
+    assert "description" not in step
+
+
+def test_several_sets_repeat_the_exercise_and_its_rest_skipping_the_last_rest():
+    (group,) = strength_steps(DEADLIFT)
+
+    assert (group["stepType"]["stepTypeKey"], group["numberOfIterations"], group["skipLastRestStep"]) == (
+        "repeat",
+        3,
+        True,
+    )
+    exercise, rest = group["workoutSteps"]
+    assert (exercise["exerciseName"], exercise["endConditionValue"]) == ("BARBELL_DEADLIFT", 6)
+    assert exercise["description"] == "gardez 2 répétitions en réserve"
+    assert (rest["stepType"]["stepTypeKey"], rest["endCondition"]["conditionTypeKey"]) == ("rest", "time")
+    assert rest["endConditionValue"] == 150
+
+
+def test_several_sets_without_rest_repeat_the_exercise_alone():
+    (group,) = strength_steps(ROPE)
+
+    assert (group["stepType"]["stepTypeKey"], group["numberOfIterations"], group["skipLastRestStep"]) == (
+        "repeat",
+        2,
+        False,
+    )
+    (exercise,) = group["workoutSteps"]
+    assert (exercise["exerciseName"], exercise["endCondition"]["conditionTypeKey"]) == ("JUMP_ROPE", "time")
+    assert exercise["endConditionValue"] == 60
+
+
+def _timed_side(step: dict) -> tuple:
+    return (
+        step["stepType"]["stepTypeKey"],
+        step["exerciseName"],
+        step["endCondition"]["conditionTypeKey"],
+        step["endConditionValue"],
+        step["description"],
+    )
+
+
+def test_a_set_held_on_each_side_is_both_sides_in_a_row_then_the_rest():
+    (group,) = strength_steps(SIDE_PLANK)
+
+    assert (group["stepType"]["stepTypeKey"], group["numberOfIterations"], group["skipLastRestStep"]) == (
+        "repeat",
+        2,
+        True,
+    )
+    first, second, rest = group["workoutSteps"]
+    assert _timed_side(first) == _timed_side(second) == ("interval", "SIDE_PLANK", "time", 30, "par côté")
+    assert (rest["stepType"]["stepTypeKey"], rest["endConditionValue"]) == ("rest", 20)
+
+
+def test_a_single_set_held_on_each_side_is_both_sides_in_a_row_without_a_repeat():
+    steps = strength_steps(SIDE_PLANK.model_copy(update={"sets": 1}))
+
+    assert [_timed_side(s) for s in steps] == [("interval", "SIDE_PLANK", "time", 30, "par côté")] * 2
+    assert [s["stepOrder"] for s in steps] == [1, 2]
+
+
+def test_a_set_counted_in_reps_on_each_side_stays_one_step():
+    (group,) = strength_steps(SWINGS.model_copy(update={"sets": 2, "rest_seconds": 15}))
+
+    exercise, rest = group["workoutSteps"]
+    assert (exercise["endCondition"]["conditionTypeKey"], exercise["endConditionValue"]) == ("reps", 10)
+    assert rest["stepType"]["stepTypeKey"] == "rest"
+
+
+def test_strength_steps_are_numbered_in_order_through_the_repeats():
+    steps = strength_steps(SWINGS, DEADLIFT, ROPE, PLANK, SIDE_PLANK.model_copy(update={"sets": 1}), SIDE_PLANK)
+
+    orders = [(s["stepOrder"], [c["stepOrder"] for c in s.get("workoutSteps", [])]) for s in steps]
+    assert orders == [(1, []), (2, [3, 4]), (5, [6]), (7, []), (8, []), (9, []), (10, [11, 12, 13])]

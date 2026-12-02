@@ -11,5 +11,10 @@
   "titles.surges": "Sortie longue : {reps} accélérations de {rep}",
   "titles.easy": "Footing facile",
   "titles.long": "Sortie longue",
-  "titles.quality": "Séance"
+  "titles.quality": "Séance",
+  "strength.titles.a": "Renfo A",
+  "strength.titles.b": "Renfo B",
+  "strength.per_side": "par côté",
+  "strength.reserve": "gardez {n} répétitions en réserve",
+  "strength.hold": "tenez {seconds} en haut"
 }

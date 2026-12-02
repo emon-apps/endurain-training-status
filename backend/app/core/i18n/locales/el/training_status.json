@@ -11,5 +11,10 @@
   "titles.surges": "Long run: {reps} surges of {rep}",
   "titles.easy": "Easy run",
   "titles.long": "Long run",
-  "titles.quality": "Session"
+  "titles.quality": "Session",
+  "strength.titles.a": "Strength A",
+  "strength.titles.b": "Strength B",
+  "strength.per_side": "per side",
+  "strength.reserve": "keep {n} reps in reserve",
+  "strength.hold": "hold {seconds} at the top"
 }

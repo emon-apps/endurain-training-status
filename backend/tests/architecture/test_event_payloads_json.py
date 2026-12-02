@@ -35,7 +35,21 @@ _SCALAR_SAMPLES: dict[typing.Any, typing.Any] = {
             ),
         ],
     ),
+    ts_contracts.PlannedStrength: ts_contracts.PlannedStrength(
+        day=datetime.date(2026, 1, 2),
+        slot="b",
+        name="Strength B",
+        minutes=45,
+        exercises=[
+            ts_contracts.PlannedExercise(
+                category="PLANK", exercise_name="SIDE_PLANK", sets=2, seconds=30, per_side=True, rest_seconds=20
+            )
+        ],
+    ),
 }
+
+#: Fields left out of a payload that takes exactly one of two: the other one is sampled.
+_ONE_OF: dict[str, set[str]] = {"modules.garmin.events.WorkoutSendRequestedPayload": {"run"}}
 
 
 def _payload_classes() -> list[type[VersionedPayload]]:
@@ -89,7 +103,8 @@ def test_payload_classes_are_discovered() -> None:
 @pytest.mark.parametrize("cls", _payload_classes(), ids=lambda cls: f"{cls.__module__}.{cls.__qualname__}")
 def test_payload_round_trips_through_json(cls: type[VersionedPayload]) -> None:
     """A payload dumps in JSON mode, serialises with ``json.dumps`` and validates back to an equal instance."""
-    values = {name: _sample(field.annotation) for name, field in cls.model_fields.items()}
+    left_out = _ONE_OF.get(f"{cls.__module__}.{cls.__qualname__}", set())
+    values = {name: _sample(field.annotation) for name, field in cls.model_fields.items() if name not in left_out}
     instance = cls(**values)
     encoded = json.dumps(instance.model_dump(mode="json"))
     assert cls.model_validate(json.loads(encoded)) == instance

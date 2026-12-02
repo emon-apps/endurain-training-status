@@ -35,7 +35,7 @@ import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
-from modules.training_status import analysis, laps, suggest
+from modules.training_status import analysis, laps, strength, suggest
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
 from tests.training_status import histories
@@ -699,6 +699,26 @@ def test_the_saved_state_of_mind_sets_the_raise_of_the_week_the_status_answers(p
         assert why["usual"] == normal["usual"]
         assert week["target"] == pytest.approx(why["usual"] * (1 + why["raised"]))
     assert weeks["maintain"]["target"] < weeks["normal"]["target"] < weeks["performance"]["target"]
+
+
+def test_the_strength_session_sent_to_the_watch_uses_the_saved_equipment_and_the_language(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        db.get_one(users_models.Users, _USER).preferred_language = "fr"
+        db.commit()
+        ts_service.set_strength_settings(
+            _USER, ts_schema.StrengthSettings(equipment=["bench"], day_a=None, day_b=None), db, if_match='"0"'
+        )
+    today = date.today().isoformat()
+    lifting = {"slot": "a", "is_done": False, **strength.content("a", 8, ["bench"], "threshold", False), "day": today}
+    status = {"suggestion": {"day": today, "days": [], "strength": {"sessions": [lifting]}}}
+
+    with patch.object(ts_service, "get_status", return_value=status), pg_factory() as db:
+        plan = ts_integration.todays_strength(_USER, "a", db)
+
+    assert plan is not None
+    assert plan.name == "Renfo A"
+    assert "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH" in [e.exercise_name for e in plan.exercises]
 
 
 # Each changes a value the athlete set, leaving every count the key reads as it was.

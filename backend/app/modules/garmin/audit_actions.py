@@ -70,14 +70,14 @@ class WorkoutSendDetails(VersionedPayload):
     """Details of ``garmin.workout.send``.
 
     Attributes:
-        kind: Which kind of run was sent.
+        kind: Which kind of run was sent, or ``strength`` for a strength session.
     """
 
     model_config = ConfigDict(extra="forbid")
 
     SCHEMA_VERSION: ClassVar[int] = 1
 
-    kind: Literal["easy", "quality", "long"]
+    kind: Literal["easy", "quality", "long", "strength"]
 
 
 WORKOUT_SEND = jasil_audit.AuditAction(
@@ -85,7 +85,7 @@ WORKOUT_SEND = jasil_audit.AuditAction(
     category=jasil_audit.Category.DATA_TRANSFER,
     severity=jasil_audit.Severity.LOW,
     description_key="audit.garmin.workout.send",
-    description_default="A planned run was sent to Garmin Connect",
+    description_default="A planned run or strength session was sent to Garmin Connect",
     details_model=WorkoutSendDetails,
 )
 

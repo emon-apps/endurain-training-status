@@ -9,6 +9,7 @@ import type {
   GarminLoginInput,
   GarminSyncStatus,
   StravaSyncStatus,
+  StrengthSlot,
 } from '@/features/integrations/types'
 import type { StepUpInput } from '@/features/security/types'
 
@@ -20,6 +21,7 @@ import {
   linkGarmin,
   retrieveGarminActivities,
   retrieveGarminGear,
+  sendTodaysStrength,
   sendTodaysWorkout,
   retrieveGarminHealth,
   submitGarminMfa,
@@ -164,6 +166,17 @@ export function useSendTodaysWorkoutMutation() {
   const client = useQueryClient()
   return useMutation<GarminSyncStatus | null, Error, void>({
     mutationFn: () => sendTodaysWorkout(),
+    onSuccess: (job) => {
+      if (job) seedJob(client, job)
+    },
+  })
+}
+
+/** Sends today's strength session A or B to the Garmin Connect calendar (background task); `null` when already there. */
+export function useSendTodaysStrengthMutation() {
+  const client = useQueryClient()
+  return useMutation<GarminSyncStatus | null, Error, StrengthSlot>({
+    mutationFn: (slot) => sendTodaysStrength(slot),
     onSuccess: (job) => {
       if (job) seedJob(client, job)
     },

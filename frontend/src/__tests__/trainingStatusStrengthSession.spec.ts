@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { defineComponent, h, ref } from 'vue'
@@ -23,10 +20,13 @@ import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import TrainingStatusStrengthView from '@/features/trainingStatus/views/TrainingStatusStrengthView.vue'
 import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
+import { apiFetch, HttpError } from '@/services/http'
 
 let status: TrainingStatus | undefined
+let garminLinked = true
 const move = { mutate: vi.fn<(arg: unknown, options?: unknown) => void>(), isPending: ref(false) }
 const cancel = { mutate: vi.fn<(arg: unknown, options?: unknown) => void>(), isPending: ref(false) }
+const notify = vi.fn<(kind: string, message: string) => void>()
 
 vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
   ...(await importOriginal<
@@ -42,11 +42,15 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useCancelMoveMutation: () => cancel,
 }))
 vi.mock('@/composables/useToasts', () => ({
-  useToasts: () => ({ success: vi.fn<() => void>(), error: vi.fn<() => void>() }),
+  useToasts: () => ({ success: vi.fn<() => void>(), error: vi.fn<() => void>(), notify }),
 }))
-// A Garmin-linked account: the run page offers its watch button to this user.
 vi.mock('@/features/auth/composables/useCurrentUser', () => ({
-  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: true }) }),
+  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: garminLinked }) }),
+}))
+// The real service, mutation and button run; only the network answer is faked.
+vi.mock('@/services/http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/http')>()),
+  apiFetch: vi.fn<typeof apiFetch>(),
 }))
 // The menu primitives render open, so that the menu's days and actions can be read and picked.
 vi.mock('@/components/ui/dropdown-menu', () => {
@@ -201,6 +205,11 @@ let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   move.mutate.mockReset()
   cancel.mutate.mockReset()
+  notify.mockReset()
+  garminLinked = true
+  // 204: the session is already on the calendar, so no job is followed.
+  vi.mocked(apiFetch).mockReset()
+  vi.mocked(apiFetch).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -514,16 +523,100 @@ describe('the strength session page', () => {
     expect(strengthPlacement(strength('a', TUESDAY, { reasons: [reasons[0]!] }))).toBeUndefined()
   })
 
-  it('offers no watch button: the watch only takes the run of the day', async () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src/features/trainingStatus/views/TrainingStatusStrengthView.vue'),
-      'utf8',
-    )
-    const w = await mountPage('a', week([strength('a', TUESDAY)]))
+  const watchButton = (w: ReturnType<typeof mount>) =>
+    w.findAll('button').filter((b) => b.text() === 'Send to my watch')
 
-    expect(source).not.toContain('SendToWatch')
+  it("sends today's session, not the run, to the watch: the slot of the page", async () => {
+    const doneA = strength('a', '2026-11-30', { is_done: true })
+    const w = await mountPage('b', week([doneA, strength('b', TUESDAY)]))
+
+    expect(watchButton(w)).toHaveLength(1)
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today/strength/b', { method: 'POST' })
+    const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path)
+    expect(paths).not.toContain('/garmin/workouts/today')
+    expect(notify.mock.calls).toEqual([['info', 'This session is already on your watch.']])
+    expect(w.text()).not.toContain('already on your watch')
+  })
+
+  it('says each outcome of the strength page once, in a toast, and the run in its line', async () => {
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+    w.unmount()
+    wrapper = undefined
+    const run = mount(SendToWatch, {
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    await run.get('button').trigger('click')
+    await flushPromises()
+
+    const already = ['info', 'This session is already on your watch.']
+    expect(notify.mock.calls).toEqual([already, already])
+    expect(run.get('[role="status"]').text()).toBe('This session is already on your watch.')
+    run.unmount()
+  })
+
+  it('says a send is under way, never sent, when another send holds the watch', async () => {
+    const OTHER = '0b7a0c1e-0000-4000-8000-0000000000f9'
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (path === `/jobs/${OTHER}`) {
+        return { id: OTHER, kind: 'garmin_sync_workout', status: 'succeeded' }
+      }
+      const type = 'urn:endurain:error:conflict'
+      throw new HttpError(409, 'Conflict', null, type, null, [], null, OTHER)
+    })
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(notify.mock.calls).toEqual([['info', 'A send is already in progress.']])
+    expect(w.text()).not.toContain('Session sent')
+    const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path)
+    expect(paths).not.toContain(`/jobs/${OTHER}`)
+  })
+
+  it('sends session A from its own page', async () => {
+    const w = await mountPage('a', week([strength('a', TUESDAY), strength('b', FRIDAY)]))
+
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today/strength/a', { method: 'POST' })
+  })
+
+  it('offers no watch button on another day, once done, or without Garmin', async () => {
+    const cases: [string, Suggestion, boolean][] = [
+      ['another day', week([strength('a', TUESDAY), strength('b', FRIDAY)]), true],
+      ['done', week([strength('b', TUESDAY, { is_done: true })]), true],
+      ['no Garmin', week([strength('b', TUESDAY)]), false],
+    ]
+    for (const [label, suggestion, linked] of cases) {
+      garminLinked = linked
+      const w = await mountPage('b', suggestion)
+
+      const shown = {
+        label,
+        blocks: w.findAll('[data-test="block"]').length,
+        button: w.findComponent(SendToWatch).exists(),
+      }
+      expect(shown).toEqual({ label, blocks: BLOCKS.length, button: false })
+      w.unmount()
+    }
+    wrapper = undefined
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('offers no watch button on the page of a slot without a session', async () => {
+    const w = await mountPage('b', week([strength('a', TUESDAY)]))
+
+    expect(w.text()).toContain('No strength session to come this week')
     expect(w.findComponent(SendToWatch).exists()).toBe(false)
-    expect(w.text()).not.toContain('Send to my watch')
   })
 })
 

@@ -91,6 +91,11 @@ let moveCount = 0
 const MOVE_ROLES = ['main', 'upkeep', 'long', 'strength_a', 'strength_b']
 // What today is, as /__mock/today-run sets it: the fixture's own day, or a Sunday long run with or without blocks.
 let todayRun = 'fixture'
+// Where /__mock/strength-b puts session B: as the fixture places it, or today, to do or done.
+let strengthB = 'fixture'
+const strengthSent = new Set()
+// /__mock/workout-job?hold=1 keeps the watch send running until released, so the screen can be read while it runs.
+let workoutJobHeld = false
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -372,10 +377,11 @@ function simulatedStrength(suggestion) {
   const ahead = suggestion.days[1] ?? suggestion.days[0]
   const session = (slot, day, isDone, reason) => {
     const move = moves.find((m) => m.role === `strength_${slot}`)
+    const today = slot === 'b' && strengthB !== 'fixture'
     return {
       slot,
-      day: move?.day ?? day,
-      is_done: isDone,
+      day: today ? suggestion.day : (move?.day ?? day),
+      is_done: today ? strengthB === 'done' : isDone,
       is_heavy: false,
       is_light: false,
       minutes: slot === 'a' ? 35 : 30,
@@ -623,7 +629,13 @@ function api(method, path, body, headers) {
     workoutSent = true
     return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'queued', created_at: new Date().toISOString(), finished_at: null }, 202)
   }
+  if ((m = route.match(/^POST \/garmin\/workouts\/today\/strength\/(a|b)$/))) {
+    if (strengthSent.has(m[1])) return { status: 204, value: undefined }
+    strengthSent.add(m[1])
+    return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'queued', created_at: new Date().toISOString(), finished_at: null }, 202)
+  }
   if (route === `GET /jobs/${WORKOUT_JOB}`) {
+    if (workoutJobHeld) return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'running', created_at: new Date().toISOString(), finished_at: null })
     return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'succeeded', created_at: new Date().toISOString(), finished_at: new Date().toISOString() })
   }
   if (route === 'GET /notifications/unread-count') return json({ count: 0 })
@@ -662,6 +674,17 @@ function handle(req, res) {
     // a new day to run: nothing of it is on the watch yet
     workoutSent = false
     res.end(todayRun)
+    return
+  }
+  if (url.pathname === '/__mock/workout-job') {
+    workoutJobHeld = url.searchParams.get('hold') === '1'
+    res.end(String(workoutJobHeld))
+    return
+  }
+  if (url.pathname === '/__mock/strength-b') {
+    strengthB = url.searchParams.get('day') ?? 'fixture'
+    strengthSent.clear()
+    res.end(strengthB)
     return
   }
   // another device wrote: the record takes the fields sent and moves to its next version

@@ -1,22 +1,37 @@
-"""Build the Garmin Connect workout of a planned run."""
+"""Build the Garmin Connect workout of a planned run or strength session."""
 
 import hashlib
 
 from garminconnect import workout as garmin_workout
 
+import modules.garmin.constants as garmin_constants
 import modules.training_status.contracts as ts_contracts
 
 
-def fingerprint(run: ts_contracts.PlannedRun) -> str:
-    """Digest of a planned run, to tell whether the workout sent for its day still matches it.
+def fingerprint(planned: ts_contracts.PlannedRun | ts_contracts.PlannedStrength) -> str:
+    """Digest of a planned run or strength session, to tell whether the workout sent for it still matches it.
 
     Args:
-        run: The planned run.
+        planned: The planned run or strength session.
 
     Returns:
-        A hex SHA-256 of the run's content.
+        A hex SHA-256 of its content.
     """
-    return hashlib.sha256(run.model_dump_json().encode()).hexdigest()
+    return hashlib.sha256(planned.model_dump_json().encode()).hexdigest()
+
+
+def kind(planned: ts_contracts.PlannedRun | ts_contracts.PlannedStrength) -> garmin_constants.WorkoutKind:
+    """Name what a workout holds, so a run and the two strength sessions of a day each keep their own workout.
+
+    Args:
+        planned: The planned run or strength session.
+
+    Returns:
+        ``run``, ``strength_a`` or ``strength_b``.
+    """
+    if isinstance(planned, ts_contracts.PlannedRun):
+        return "run"
+    return "strength_a" if planned.slot == "a" else "strength_b"
 
 
 def _target(step: ts_contracts.PlannedStep) -> garmin_workout.PaceTarget | None:
@@ -85,6 +100,69 @@ def to_running_workout(run: ts_contracts.PlannedRun) -> garmin_workout.RunningWo
         workoutSegments=[
             garmin_workout.WorkoutSegment(
                 segmentOrder=1, sportType={"sportTypeId": 1, "sportTypeKey": "running"}, workoutSteps=steps
+            )
+        ],
+    )
+
+
+def _exercise_steps(item: ts_contracts.PlannedExercise, order: int) -> list[garmin_workout.ExecutableStep]:
+    if item.reps is not None:
+        return [
+            garmin_workout.create_strength_exercise_step(
+                item.category, order, item.reps, exercise_name=item.exercise_name, description=item.note
+            )
+        ]
+    if item.seconds is not None:
+        # A watch counts no reps on a timed step: each side is a step of its own, or it would rest after the first.
+        sides = 2 if item.per_side else 1
+        return [
+            garmin_workout.create_strength_timed_step(
+                item.category, order + side, item.seconds, exercise_name=item.exercise_name, description=item.note
+            )
+            for side in range(sides)
+        ]
+    raise ValueError(f"{item.exercise_name} needs reps or a duration")
+
+
+def to_strength_workout(plan: ts_contracts.PlannedStrength) -> garmin_workout.StrengthWorkout:
+    """Build the Garmin Connect strength workout of a planned session.
+
+    A set held for a time on each side is two timed steps in a row. An exercise of one set is its steps alone; one
+    of several sets repeats the steps and the rest, and the rest after the last set is skipped. A rest of 0 s is no
+    step at all, and a repeat without one skips nothing. Steps are numbered in order through the repeats.
+
+    Args:
+        plan: The planned session.
+
+    Returns:
+        The workout, ready to upload, lasting as long as the app says.
+    """
+    order = 0
+    steps: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = []
+    for item in plan.exercises:
+        if item.sets == 1:
+            exercise = _exercise_steps(item, order + 1)
+            steps.extend(exercise)
+            order += len(exercise)
+            continue
+        order += 1
+        group_order = order
+        children: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = [*_exercise_steps(item, order + 1)]
+        order += len(children)
+        if item.rest_seconds:
+            order += 1
+            children.append(garmin_workout.create_strength_rest_step(item.rest_seconds, order))
+        steps.append(
+            garmin_workout.create_repeat_group(
+                item.sets, children, group_order, skip_last_rest_step=bool(item.rest_seconds)
+            )
+        )
+    return garmin_workout.StrengthWorkout(
+        workoutName=plan.name,
+        estimatedDurationInSecs=plan.minutes * 60,
+        workoutSegments=[
+            garmin_workout.WorkoutSegment(
+                segmentOrder=1, sportType={"sportTypeId": 5, "sportTypeKey": "strength_training"}, workoutSteps=steps
             )
         ],
     )

@@ -1,9 +1,9 @@
-"""The day's suggested run as other modules receive it, independent of any watch or provider."""
+"""The day's suggested run and strength session as other modules receive them, independent of any watch or provider."""
 
 from datetime import date
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class PlannedStep(BaseModel):
@@ -56,3 +56,55 @@ class PlannedRun(BaseModel):
     kind: Literal["easy", "quality", "long"]
     name: str = Field(max_length=80)
     steps: list[PlannedStep | PlannedRepeat]
+
+
+class PlannedExercise(BaseModel):
+    """One exercise of a planned strength session, ended by its reps or by a duration.
+
+    Attributes:
+        category: Category of the exercise in the Garmin Connect catalogue.
+        exercise_name: The exercise in that category of the catalogue.
+        sets: How many sets are done.
+        reps: Repetitions of a set; null when a set is held for a time.
+        seconds: Duration of a set; null when a set counts repetitions.
+        per_side: Whether a set is done once on each side.
+        rest_seconds: Rest after each set but the last, 0 for none.
+        note: What the app says beside the dose, in the athlete's language; null when it says nothing.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    category: str
+    exercise_name: str
+    sets: int = Field(gt=0)
+    reps: int | None = Field(default=None, gt=0)
+    seconds: int | None = Field(default=None, gt=0)
+    per_side: bool
+    rest_seconds: int = Field(ge=0)
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def _ends_once(self) -> Self:
+        if (self.reps is None) == (self.seconds is None):
+            raise ValueError("an exercise ends on its reps or on a duration, exactly one of the two")
+        return self
+
+
+class PlannedStrength(BaseModel):
+    """A strength session planned for one day.
+
+    Attributes:
+        day: Local date of the session.
+        slot: Session A or session B of the week.
+        name: The title the app gives the session, in the athlete's language.
+        minutes: How long the app says the session lasts.
+        exercises: Every exercise of the session, in the order of the page.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    day: date
+    slot: Literal["a", "b"]
+    name: str = Field(max_length=80)
+    minutes: int = Field(gt=0)
+    exercises: list[PlannedExercise]

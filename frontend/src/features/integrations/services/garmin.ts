@@ -6,6 +6,7 @@ import type {
   GarminLoginDto,
   GarminLoginInput,
   GarminMfaDto,
+  StrengthSlot,
 } from '@/features/integrations/types'
 
 import type { StepUpInput, StepUpRequestDto } from '@/features/security/types'
@@ -114,5 +115,20 @@ export async function sendTodaysWorkout(): Promise<GarminSyncStatus | null> {
   const job = await apiFetch<GarminSyncStatus | undefined>('/garmin/workouts/today', {
     method: 'POST',
   })
+  return job ?? null
+}
+
+/**
+ * Sends strength session A or B planned for today to the user's Garmin Connect calendar. The send
+ * runs in the background; follow the returned job with `useJobQuery`.
+ *
+ * @param slot - The session to send.
+ * @returns The queued send, or `null` when the same session is already on the calendar.
+ * @throws {HttpError} When the request fails: 400 when the session is not today or is done, 409
+ *   while a send runs.
+ */
+export async function sendTodaysStrength(slot: StrengthSlot): Promise<GarminSyncStatus | null> {
+  const path = `/garmin/workouts/today/strength/${slot}`
+  const job = await apiFetch<GarminSyncStatus | undefined>(path, { method: 'POST' })
   return job ?? null
 }

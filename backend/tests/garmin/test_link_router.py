@@ -16,8 +16,10 @@ import modules.garmin.constants as garmin_constants
 import modules.garmin.dependencies as garmin_dependencies
 import modules.garmin.link_state_store as link_state_store
 import modules.garmin.mfa_code_store as mfa_code_store
+import modules.garmin.rate_limit_store as rate_limit_store
 import modules.garmin.schema as garmin_schema
 import modules.garmin.sync_state_store as sync_state_store
+import modules.training_status.contracts as ts_contracts
 from tests._helpers.auth import MOCK_USER_ID
 
 _JOB_ID = uuid.UUID("a1000000-0000-4000-8000-000000000021")
@@ -225,6 +227,8 @@ def test_each_route_requires_the_scope_of_what_it_touches():
     assert _route_scopes("/activities", "POST") == {"activities:write"}
     assert _route_scopes("/gear", "POST") == {"gears:write"}
     assert _route_scopes("/health", "POST") == {"health:write"}
+    assert _route_scopes("/workouts/today", "POST") == {"activities:write"}
+    assert _route_scopes("/workouts/today/strength/{slot}", "POST") == {"activities:write"}
 
 
 def test_sending_todays_workout_is_queued_with_its_job_location():
@@ -251,3 +255,70 @@ def test_a_workout_already_on_the_calendar_is_answered_without_a_body():
 
     assert response.status_code == 204
     assert response.content == b""
+
+
+def _strength_of_slot(user_id, slot, db):
+    exercise = ts_contracts.PlannedExercise(
+        category="SQUAT", exercise_name="AIR_SQUAT", sets=1, reps=10, per_side=False, rest_seconds=0
+    )
+    return ts_contracts.PlannedStrength(
+        day=date(2026, 1, 31), slot=slot, name=f"Renfo {slot.upper()}", minutes=20, exercises=[exercise]
+    )
+
+
+def test_the_strength_route_of_slot_b_queues_session_b():
+    import modules.garmin.workout_service as workout_service
+
+    client, _ = _client()
+    client.app.dependency_overrides[garmin_dependencies.get_garmin_rate_limit_store] = lambda: (
+        rate_limit_store.GarminRateLimitStore(MemoryState())
+    )
+    with (
+        patch.object(workout_service.garmin_service, "get_linked_user_integrations", return_value=MagicMock()),
+        patch.object(workout_service.ts_integration, "todays_strength", side_effect=_strength_of_slot),
+        patch.object(workout_service.garmin_crud, "get_sent_workout", return_value=None),
+        patch.object(workout_service.core_config, "settings", MagicMock(JOBS_ENABLED=False)),
+        patch.object(workout_service, "_send_pool") as pool,
+    ):
+        response = client.post("/garmin/workouts/today/strength/b")
+
+    assert response.status_code == 202
+    assert response.headers["Content-Location"] == f"/jobs/{response.json()['id']}"
+    assert "Retry-After" in response.headers
+    assert response.json()["kind"] == "garmin_sync_workout"
+    queued = pool.submit.call_args.args[1]
+    assert (queued.run, queued.strength.slot, queued.strength.name) == (None, "b", "Renfo B")
+
+
+def test_a_strength_session_already_on_the_calendar_is_answered_without_a_body():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_strength_send", return_value=None) as request:
+        response = client.post("/garmin/workouts/today/strength/a")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert request.call_args.args[1] == "a"
+
+
+@pytest.mark.parametrize(
+    ("refusal", "status_code"),
+    [
+        (core_exceptions.InvalidInputError("No strength session A is planned today"), 400),
+        (core_exceptions.ConflictError("Garmin Connect is not linked"), 409),
+    ],
+)
+def test_a_strength_send_refused_is_answered_with_its_status(refusal, status_code):
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_strength_send", side_effect=refusal):
+        response = client.post("/garmin/workouts/today/strength/a")
+
+    assert response.status_code == status_code
+
+
+def test_a_strength_slot_other_than_a_or_b_is_a_validation_error():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_strength_send") as request:
+        response = client.post("/garmin/workouts/today/strength/c")
+
+    assert response.status_code == 422
+    request.assert_not_called()

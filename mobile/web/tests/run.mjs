@@ -690,15 +690,54 @@ try {
   })
 
   // the address typed or kept, not a click: the only check of the production router's route
-  await check('strength page opens by its URL with its blocks, and offers no watch send', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/strength/b`)
-    await strengthPageShown('strength page')
-    await text('Soulevé de terre sur une jambe avec haltères').waitFor({ timeout: 2000 })
-    const watch = await page.getByRole('button', { name: /montre/i }).count()
-    if (watch) throw new Error(`${watch} watch button(s) on the strength page`)
-    await noSideScroll('strength page')
-    await shot('05k-strength-page')
-    await page.screenshot({ path: `${SHOTS}05k2-strength-page-full.png`, fullPage: true })
+  await check('strength page opens by its URL with its blocks, and is sent to the watch only today and not done', async () => {
+    const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
+    const when = page.locator('[data-test="when"]')
+    const watch = page.getByRole('button', { name: /montre/i })
+    // the phone redraws once the status it stored is older than 20 s and asked again, as for the today card
+    async function strengthB(day, wanted) {
+      await setStrengthB(day)
+      await sleep(21_000)
+      await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+      await page.reload()
+      await strengthPageShown(`strength page (${day})`)
+      const started = Date.now()
+      while (!wanted.test(spaced(await when.first().innerText()))) {
+        if (Date.now() - started > 15_000) throw new Error(`strength page (${day}): its day reads "${spaced(await when.first().innerText())}"`)
+        await sleep(300)
+      }
+    }
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+      await strengthPageShown('strength page')
+      await text('Soulevé de terre sur une jambe avec haltères').waitFor({ timeout: 2000 })
+      const day = spaced(await when.first().innerText())
+      if (/^(Ce soir|Aujourd'hui)/i.test(day)) throw new Error(`session B is not on another day than today: "${day}"`)
+      if (await watch.count()) throw new Error(`${await watch.count()} watch button(s) for a session on another day ("${day}")`)
+      await noSideScroll('strength page')
+      await shot('05k-strength-page')
+      await page.screenshot({ path: `${SHOTS}05k2-strength-page-full.png`, fullPage: true })
+
+      await strengthB('done', /^Aujourd'hui/i)
+      if (await watch.count()) throw new Error(`${await watch.count()} watch button(s) for a session done today`)
+
+      await strengthB('today', /^Ce soir/i)
+      const started = Date.now()
+      try {
+        await watch.click({ timeout: 5000 })
+      } catch {
+        throw new Error("the strength page of today's session B offers no sending to the watch")
+      }
+      await text('Séance envoyée').waitFor({ timeout: 10_000 })
+      await shot('05k3-strength-sent')
+      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path.startsWith('/garmin/workouts/today') && e.at >= started)
+      const paths = posted.map((e) => e.path)
+      if (JSON.stringify(paths) !== JSON.stringify(['/garmin/workouts/today/strength/b'])) {
+        throw new Error(`the tap sent ${JSON.stringify(paths)}, expected only /garmin/workouts/today/strength/b`)
+      }
+    } finally {
+      await setStrengthB('fixture')
+    }
   })
 
   await check('"Mon renfo": an equipment then a day are saved, each at the version it found', async () => {
@@ -1503,6 +1542,70 @@ try {
     await strengthPageShown('strength page 360')
     await noSideScroll('strength page 360')
     await page.screenshot({ path: `${SHOTS}18-strength-page-360-full.png`, fullPage: true })
+  })
+
+  // the button ends the strength page: tapped there, what the send says must be read without scrolling
+  await check('strength at 360 px: tapped at the bottom of the page, the send reads on screen while running and once sent', async () => {
+    const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
+    const holdJob = (hold) => fetch(`${BASE}/__mock/workout-job?hold=${hold ? 1 : 0}`).then((r) => r.text())
+    const watch = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+    // a message is found by its text: the inline line and the toast both carry role=status
+    const geometry = (pattern) =>
+      page.evaluate((source) => {
+        const wanted = new RegExp(source)
+        const button = [...document.querySelectorAll('button')].find((b) => /Envoyer sur ma montre/.test(b.textContent))
+        const status = [...document.querySelectorAll('[role="status"]')].find((el) => wanted.test(el.textContent))
+        const rect = (el) => (el ? { top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) } : null)
+        return {
+          scrollY: Math.round(window.scrollY),
+          barTop: Math.round(document.querySelector('header').getBoundingClientRect().bottom),
+          // the sticky bottom bar; the training status pages also carry their own nav, first in the page
+          navTop: Math.round(document.querySelector('nav.bottom-0').getBoundingClientRect().top),
+          button: rect(button),
+          status: rect(status),
+          text: status?.textContent.trim().slice(0, 30) ?? null,
+        }
+      }, pattern.source)
+    async function statusReads(pattern, label) {
+      const started = Date.now()
+      for (;;) {
+        const seen = await geometry(pattern)
+        if (seen.status) return seen
+        if (Date.now() - started > 10_000) throw new Error(`no ${label} message after the tap: ${JSON.stringify(seen)}`)
+        await sleep(100)
+      }
+    }
+    try {
+      await setStrengthB('today')
+      await sleep(21_000)
+      await page.goto(`${BASE}/index.html#/training-status/strength/b`)
+      await page.reload()
+      await strengthPageShown('strength page 360 today')
+      await watch.waitFor({ timeout: 15_000 })
+      await holdJob(true)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await sleep(300)
+      const before = await geometry(/Envoyer sur ma montre/)
+      if (before.scrollY <= 0) throw new Error(`the strength page does not scroll at 360x760, nothing reproduced: ${JSON.stringify(before)}`)
+      if (before.button.top < 0 || before.button.bottom > before.navTop) {
+        throw new Error(`scrolled to the bottom, the button is not above the bottom bar: ${JSON.stringify(before)}`)
+      }
+      await watch.click({ timeout: 5000 })
+      const running = await statusReads(/Envoi vers/, 'running')
+      await shot('18b-strength-sending-360')
+      await holdJob(false)
+      const sent = await statusReads(/Séance envoyée/, 'sent')
+      await shot('18c-strength-sent-360')
+      const hidden = [running, sent].filter(
+        (seen) => seen.status.top < seen.barTop || seen.status.bottom > seen.navTop || seen.scrollY !== before.scrollY,
+      )
+      if (hidden.length) {
+        throw new Error(`the message is not on screen without scrolling: ${JSON.stringify({ before, running, sent })}`)
+      }
+    } finally {
+      await holdJob(false)
+      await setStrengthB('fixture')
+    }
   })
 } finally {
   await browser.close()

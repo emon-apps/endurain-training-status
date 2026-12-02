@@ -7,8 +7,10 @@ import { ArrowLeft, Check } from '@lucide/vue'
 import type { StrengthExercise } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
+import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
 import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
+import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import { formatMinutes, formatWeekday } from '@/features/trainingStatus/utils/format'
 import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
@@ -16,6 +18,7 @@ import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/ut
 const { t, locale } = useI18n()
 const text = useStrengthText()
 const route = useRoute()
+const { data: currentUser } = useCurrentUser()
 
 const query = useTrainingStatusQuery()
 
@@ -30,6 +33,11 @@ const when = computed(() => {
   return t(
     s.is_done ? 'trainingStatus.strength.page.today' : 'trainingStatus.strength.page.tonight',
   )
+})
+// The server only sends the session of the day, and not once it is done.
+const sendable = computed(() => {
+  const s = session.value
+  return !!s && s.day === query.data.value?.suggestion?.day && !s.is_done
 })
 const placement = computed(() => (session.value ? strengthPlacement(session.value) : undefined))
 
@@ -118,6 +126,12 @@ function details(e: StrengthExercise): string[] {
         <p v-if="placement" class="text-body" data-test="placement">
           {{ text.reason(placement) }}
         </p>
+
+        <SendToWatch
+          v-if="currentUser?.isGarminConnectLinked && sendable"
+          :key="session.slot"
+          :strength="session.slot"
+        />
       </template>
       <Card v-else class="flex flex-col gap-3">
         <p class="text-body text-foreground">{{ t('trainingStatus.strength.page.none') }}</p>

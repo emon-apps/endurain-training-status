@@ -1,6 +1,7 @@
 """Garmin Connect constants and closed vocabularies."""
 
 from enum import StrEnum
+from typing import Literal
 
 import core.job_status as core_job_status
 
@@ -43,6 +44,10 @@ WORKOUT_SOURCE_API = "api:garmin_workout_send"
 
 # Longest health range one request may ask for: each day is a Garmin round trip.
 MAX_HEALTH_RANGE_DAYS = 31
+
+
+#: What a workout sent for a day holds; a day keeps one workout of each.
+WorkoutKind = Literal["run", "strength_a", "strength_b"]
 
 
 class SyncKind(StrEnum):

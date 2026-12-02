@@ -1,6 +1,7 @@
-"""Garmin Connect routes: account linking, MFA, activity, gear and health sync, and sending the day's run."""
+"""Garmin Connect routes: account linking, MFA, activity, gear and health sync, and sending the day's workouts."""
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Request, Response, Security, status
 
@@ -180,6 +181,40 @@ def garminconnect_send_todays_workout(
     not linked or a send is pending. A run that changed since it was sent replaces the workout sent earlier for today.
     """
     sent = garmin_workout_service.request_send(token_user_id, sync_states, rate_limits, db)
+    if sent is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    core_location.set_job_location(response, request, sent.id, garmin_constants.SYNC_POLL_SECONDS)
+    return sent
+
+
+@router.post(
+    "/workouts/today/strength/{slot}",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=garmin_schema.GarminSyncStatus,
+    responses={
+        **core_location.ACCEPTED_RESPONSE,
+        status.HTTP_204_NO_CONTENT: {"description": "The same session is already on the Garmin Connect calendar"},
+    },
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.PROVIDER_SYNC)
+def garminconnect_send_todays_strength_workout(
+    request: Request,
+    response: Response,
+    slot: Literal["a", "b"],
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    sync_states: garmin_dependencies.GarminSyncStateStoreDep,
+    rate_limits: garmin_dependencies.GarminRateLimitStoreDep,
+) -> garmin_schema.GarminSyncStatus | Response:
+    """Send strength session A or B planned for today to the user's Garmin Connect calendar, so the watch can guide it.
+
+    A background job sends it as a strength workout; poll ``GET /jobs/{job_id}`` for the outcome. Answered 204 when
+    the same session is already on the calendar, 400 when that session is not planned today or is already done, 409
+    when Garmin Connect is not linked or a send, of a run or a session, is pending. A session that changed since it
+    was sent replaces the workout sent earlier for it today; the run and the other session of the day are left alone.
+    """
+    sent = garmin_workout_service.request_strength_send(token_user_id, slot, sync_states, rate_limits, db)
     if sent is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     core_location.set_job_location(response, request, sent.id, garmin_constants.SYNC_POLL_SECONDS)

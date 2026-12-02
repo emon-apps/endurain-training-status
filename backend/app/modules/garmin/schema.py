@@ -68,7 +68,7 @@ class SentWorkout(BaseModel):
         workout_id: Garmin Connect id of the workout.
         is_scheduled: Whether it was put on its day in the calendar.
         scheduled_id: Garmin Connect id of its calendar entry, when Garmin answered with one.
-        fingerprint: Digest of the planned run the workout was built from.
+        fingerprint: Digest of the planned run or strength session the workout was built from.
     """
 
     day: date
