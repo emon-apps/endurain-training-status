@@ -12,6 +12,7 @@ from modules.training_status import analysis, load, schema, service, status, str
 
 from . import frozen, histories
 from .helpers import activity, track
+from .test_suggest import MONDAY, view
 
 HEAD = {
     "generated_at": "2026-06-01T08:00:00+00:00",
@@ -111,6 +112,12 @@ def test_small_answers():
     sent(schema.Settings, {"easy_hr": 150})
     sent(schema.RaceFlagResult, {"activity_id": 3, "is_race": None, "version": 2})
     sent(schema.EffortFlagResult, {"activity_id": 3, "ignored": True, "version": 2})
+
+
+def test_the_upkeep_the_endurance_profile_chose_is_in_the_schema():
+    plan, _ = suggest.plan(view(MONDAY, long_end_strong=True))
+    days = [sent(schema.SuggestedDay, suggest.describe(s)) for s in plan.values()]
+    assert {"code": "profile_upkeep", "block": "hills"} in [r for d in days for r in d["reasons"]]
 
 
 def test_every_status_the_engine_can_give_is_in_the_schema():

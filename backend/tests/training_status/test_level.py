@@ -1,6 +1,6 @@
 """The level and its range: what moves them and what does not."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from itertools import pairwise
 
 import numpy as np
@@ -400,3 +400,73 @@ def test_level_is_rising_when_the_gain_exceeds_what_it_is_known_to():
 def test_level_is_stable_since_its_last_move():
     values = [1.4] * 150 + [1.41] * 50
     assert status.level_verdict(day_levels(values, 170)) == {"code": "stable", "weeks": 7}
+
+
+# A personal endurance profile that keeps its speed over long durations: what the plan reads each week.
+WEEK = date(2026, 11, 30).toordinal()  # a Monday
+
+
+def profile(gamma: float = 0.05, sd: float = 0.015, personal: bool = True, since: int | None = 10):
+    return predict.LevelHistory(gamma, personal, [], sd, None if since is None else WEEK - since)
+
+
+def test_a_recent_clear_personal_profile_keeps_its_speed_over_long_durations():
+    assert predict.long_end_strong(profile(), WEEK) is True
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"personal": False},
+        {"since": None},
+        {"since": 401},
+        {"gamma": 0.054, "sd": 0.01},  # the 3 h to 20 min ratio is 4.9 % over that of the population value
+        {"sd": 0.021},  # one standard deviation reaches past the population value
+    ],
+)
+def test_each_condition_alone_keeps_the_profile_from_counting(fields):
+    assert predict.long_end_strong(profile(**fields), WEEK) is False
+
+
+@pytest.mark.parametrize("fields", [{"since": 400}, {"gamma": 0.053, "sd": 0.01}, {"sd": 0.019}])
+def test_the_profile_counts_on_the_near_side_of_each_bound(fields):
+    assert predict.long_end_strong(profile(**fields), WEEK) is True
+
+
+def test_the_profile_is_as_fresh_on_thursday_as_it_was_on_monday():
+    history = profile(since=399)
+    thursday = WEEK + 3  # 402 days after the race
+    assert predict.long_end_strong(history, WEEK) is True
+    assert predict.long_end_strong(history, thursday) is True
+    assert predict.long_end_strong(profile(since=401), WEEK + 6) is False
+
+
+def profile_races() -> list[predict.Effort]:
+    """A 20-minute race and a 90-minute one 200 days apart on a curve of 0.05, then one too late to pair."""
+
+    def on_curve(day: int, seconds: float) -> predict.Effort:
+        return race(day, SPEED * predict.endurance_ratio(seconds, 0.05), seconds)
+
+    return [on_curve(100, 1200.0), on_curve(300, 5400.0), on_curve(1000, 3600.0), race(320, flat=False)]
+
+
+def test_the_profile_values_stay_those_of_its_pairs():
+    a, b = np.log(1200.0 / 360.0), np.log(5400.0 / 360.0)
+    pair_sd = np.hypot(predict.GAMMA_PAIR_NOISE, predict.DRIFT * np.sqrt(200)) / (b - a)
+    mean, sd = predict.GAMMA_PRIOR
+    weights = 1 / sd**2 + 1 / pair_sd**2
+    gamma, personal, gamma_sd, _ = predict.estimate_gamma(profile_races())
+    assert gamma == pytest.approx((mean / sd**2 + 0.05 / pair_sd**2) / weights)
+    assert personal is True
+    assert gamma_sd == pytest.approx(1 / np.sqrt(weights))
+    alone = predict.estimate_gamma([race(100)])
+    assert alone[:2] == (pytest.approx(mean), False)
+    assert alone[2:] == (pytest.approx(sd), None)
+
+
+def test_the_day_of_the_latest_paired_race_is_kept_and_kept_as_it_was_known():
+    efforts_ = profile_races()
+    assert predict.track_level(efforts_, 0, 1001).last_pair_day == 300
+    known = predict.track_level_as_known(efforts_, 0, 1001)
+    assert known[299][1].last_pair_day is None
+    assert {view.last_pair_day for _, view in known[300:]} == {300}

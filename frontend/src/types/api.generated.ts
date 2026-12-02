@@ -15339,7 +15339,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest" | "long_steady" | "long_surges" | "long_hills" | "long_easy_light" | "long_easy_return" | "long_kept_easy";
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "profile_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest" | "long_steady" | "long_surges" | "long_hills" | "long_easy_light" | "long_easy_return" | "long_kept_easy";
             /** Day */
             day?: string | null;
             /** Days Off */

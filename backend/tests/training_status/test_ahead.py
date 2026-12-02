@@ -158,6 +158,20 @@ def test_the_day_after_a_session_run_as_proposed_stays_easy():
     assert seen >= 2 * ahead.AHEAD_WEEKS
 
 
+@pytest.mark.parametrize(
+    ("strong", "expected"),
+    [
+        (True, ("vo2max", {"code": "profile_upkeep", "block": "hills"})),
+        (False, ("threshold", {"code": "block_upkeep", "block": "hills"})),
+    ],
+)
+def test_a_long_end_profile_reaches_the_upkeep_of_a_hills_week_projected(strong, expected):
+    days, info = projected(view(MONDAY, long_end_strong=strong))[0]
+    assert info["block"] == "hills"
+    upkeep = [(s.session["type"], r) for s in days.values() for r in s.reasons if r["code"].endswith("_upkeep")]
+    assert upkeep == [expected]
+
+
 def test_a_pause_this_morning_projects_nothing():
     v = view(MONDAY, paused=frozenset({MONDAY}))
     assert projected(v) == []

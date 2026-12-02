@@ -260,6 +260,7 @@ class View:
     # curve before what the missing preparation costs. Not the race pace projected to a goal's day.
     long_marathon_band: tuple[float, float] | None = None
     intent: StateOfMind = "normal"  # moves only the raise of a usual week
+    long_end_strong: bool = False  # what `predict.long_end_strong` says this week
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -740,6 +741,18 @@ def long_run(view: View, start: date) -> tuple[float, float, float]:
     return km, recent, LONG_STEP * month
 
 
+def upkeep_type(name: str, goal_week: bool, long_end_strong: bool) -> tuple[str, bool]:
+    """The upkeep session of a block's week, and whether the athlete's endurance profile chose it.
+
+    A runner whose own races show them holding their speed over long durations gets the upkeep near the
+    six-minute speed in a block that has none. A goal week leaves its sessions to `goal_sessions`.
+    """
+    other = "vo2max" if name == "threshold" else "threshold"
+    if long_end_strong and not goal_week and "vo2max" not in (name, other):
+        return "vo2max", True
+    return other, False
+
+
 def block(start: date) -> tuple[str, int]:
     """Quality the week of a Monday works on, and its place in the four weeks of the block."""
     weeks = (start - CYCLE_START).days // 7
@@ -986,7 +999,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     name, week = block(start)
     # A form only without a goal, or in a goal's general weeks.
     form = LONG_FORMS[name] if week in LONG_FORM_WEEKS and (c is None or c.phase == "general") else None
-    other = "vo2max" if name == "threshold" else "threshold"
+    other, profiled = upkeep_type(name, goal_week, view.long_end_strong)
     slot, weekend = slots(view, start)
     easy_rate, quality_load, usual_km = rates(view, start)
     done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
@@ -1115,8 +1128,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             kinds["upkeep"] = ""
         needed = max(0, (1 if upkeep_spec is None else 2) - sum(1 for d in done if d.hard))
 
+    weekday_of: dict[str, int | None] = {role: view.preferred.get(kinds[role]) for role in ("main", "upkeep")}
+    # Judgement: an upkeep the profile changed stays on the calendar type's preferred day, unless its own type has one.
+    if profiled and weekday_of["upkeep"] is None:
+        weekday_of["upkeep"] = view.preferred.get(upkeep_type(name, goal_week, False)[0])
+
     def pinned(role: str) -> date | None:
-        weekday = view.preferred.get(kinds[role])
+        weekday = weekday_of[role]
         return view.moves.get(role) or (start + timedelta(days=weekday) if weekday is not None else None)
 
     # A session run on the day it was moved to, or on its preferred day, is the one already done.
@@ -1152,7 +1170,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             continue
         placed[role], how[moved_day] = moved_day, "moved"
     for role in roles:
-        weekday = view.preferred.get(kinds[role])
+        weekday = weekday_of[role]
         if role in placed or weekday is None:
             continue
         d = start + timedelta(days=weekday)
@@ -1213,7 +1231,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             if c is not None and spec is not None:
                 why.append({"code": "goal_main" if main else "goal_upkeep", "phase": c.phase})
             else:
-                why.append({"code": "block_main" if main else "block_upkeep", "block": name})
+                upkeep_code = "profile_upkeep" if profiled else "block_upkeep"
+                why.append({"code": "block_main" if main else upkeep_code, "block": name})
             if d in how:
                 why.append({"code": how[d]})
             if role_of[d] in unavailable:
@@ -1504,6 +1523,7 @@ def build(
     strength_days: dict[str, int] | None = None,
     long_marathon_band: tuple[float, float] | None = None,
     intent: StateOfMind = "normal",
+    long_end_strong: bool = False,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1514,6 +1534,7 @@ def build(
     for session a or b. The strength sessions are given beside the days, which hold runs only.
     long_marathon_band: today's marathon pace, slow and fast ends, for the blocks of a long run.
     intent: the state of mind, which sets how far a usual week is raised.
+    long_end_strong: what `predict.long_end_strong` says this week.
     """
 
     def signals(day: date) -> list[str]:
@@ -1543,6 +1564,7 @@ def build(
         gamma,
         long_marathon_band,
         intent=intent,
+        long_end_strong=long_end_strong,
     )
     suggestions, week = plan(view)
     start = monday(today)

@@ -1398,6 +1398,7 @@ def compute_status(
             pace(marathon.parts["own"], predict.RACE_DISTANCES["marathon"]),
         ),
         intent=intent,
+        long_end_strong=predict.long_end_strong(history, today.toordinal()),
     )
     return body, summaries, context
 

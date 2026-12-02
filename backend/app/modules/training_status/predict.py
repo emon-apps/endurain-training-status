@@ -39,6 +39,13 @@ DRIFT = 0.0035  # per sqrt(day)
 MODEL_SD = 0.025  # race-day variability not captured by the level. Judgement
 GAMMA_PAIR_DAYS = 400  # replay of 2026-10
 GAMMA_PAIR_NOISE = 0.028  # two races at 2 % each, judgement
+# The two ends of the 5 km to the marathon for a recreational runner, both above `MIN_EFFORT_S`. Judgement.
+PROFILE_SHORT_S = 1200.0
+PROFILE_LONG_S = 10800.0
+# A gap between two race distances under this share is not told apart from the noise from one race to the next:
+# top of 3 to 5 %, after Hopkins and Hewson 2001 (1.2 to 4.2 %).
+PROFILE_MARGIN = 0.05
+PROFILE_SD_Z = 1.0  # standard deviations the coefficient stays clear of the population value by, judgement
 FLAT_CLIMB = 0.006  # metres climbed per metre run, replay of 2026-10
 # Detraining. Judgement, none of these figures can be checked on the athlete's own history. Loosely after
 # Coyle 1984 (about 7 % lost after 21 days off). Hickson 1982 saw performance kept for 15 weeks of reduced
@@ -246,6 +253,7 @@ class LevelHistory:
     gamma_personal: bool
     days: list[DayLevel] = field(default_factory=list)
     gamma_sd: float = GAMMA_PRIOR[1]
+    last_pair_day: int | None = None  # day of the latest race among the pairs `estimate_gamma` kept
 
 
 def run_filter(
@@ -396,7 +404,7 @@ def run_filter(
     return out
 
 
-def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float]:
+def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float, int | None]:
     """Endurance coefficient from pairs of races of clearly different durations, pulled towards the population value.
 
     Only flat races the athlete confirmed are used: a detected race may not have been all-out, and a hilly one
@@ -406,13 +414,15 @@ def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float]:
         efforts: Races and training efforts.
 
     Returns:
-        The coefficient, whether races moved it, and its standard deviation.
+        The coefficient, whether races moved it, its standard deviation, and the day of the latest race among the
+        pairs kept, None without a pair.
     """
     races = sorted((e for e in efforts if e.profiled), key=lambda e: e.day)
     mean, sd = GAMMA_PRIOR
     weight_sum = 1 / sd**2
     value_sum = mean / sd**2
     pairs = 0
+    last_day: int | None = None
     for i, first in enumerate(races):
         for second in races[i + 1 :]:
             if second.day - first.day > GAMMA_PAIR_DAYS:
@@ -432,7 +442,8 @@ def estimate_gamma(efforts: list[Effort]) -> tuple[float, bool, float]:
             weight_sum += 1 / pair_sd**2
             value_sum += gamma / pair_sd**2
             pairs += 1
-    return float(value_sum / weight_sum), pairs > 0, float(1 / np.sqrt(weight_sum))
+            last_day = second.day if last_day is None else max(last_day, second.day)
+    return float(value_sum / weight_sum), pairs > 0, float(1 / np.sqrt(weight_sum)), last_day
 
 
 def track_level(
@@ -454,9 +465,9 @@ def track_level(
     Returns:
         The levels and the coefficient.
     """
-    gamma, personal, gamma_sd = estimate_gamma(efforts)
+    gamma, personal, gamma_sd, pair_day = estimate_gamma(efforts)
     days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load, gamma_sd)
-    return LevelHistory(gamma, personal, days, gamma_sd)
+    return LevelHistory(gamma, personal, days, gamma_sd, pair_day)
 
 
 def track_level_as_known(
@@ -481,9 +492,37 @@ def track_level_as_known(
             None if chronic_load is None else chronic_load[:n],
             None if daily_load is None else daily_load[:n],
         )
-        view = LevelHistory(levels.gamma, levels.gamma_personal, [], levels.gamma_sd)
+        view = LevelHistory(levels.gamma, levels.gamma_personal, [], levels.gamma_sd, levels.last_pair_day)
         out += [(day_level, view) for day_level in levels.days[start - first_day :]]
     return out
+
+
+def long_end_strong(history: LevelHistory, day: int) -> bool:
+    """Whether the athlete's own races show them keeping their speed over long durations clearly better than usual.
+
+    Freshness is counted to the Monday of the week of `day`, so that a session given on Monday does not change
+    on Thursday.
+
+    Args:
+        history: Endurance coefficient, its spread, and the day of the latest race it was drawn from.
+        day: Day the verdict is for, as a date ordinal.
+
+    Returns:
+        Whether the profile is personal, recent, clearly flatter than the population one, and clear of it by its
+        own uncertainty.
+    """
+    if not history.gamma_personal or history.last_pair_day is None:
+        return False
+    week_monday = day - date.fromordinal(day).weekday()
+    if week_monday - history.last_pair_day > GAMMA_PAIR_DAYS:
+        return False
+
+    def kept(gamma: float) -> float:
+        return endurance_ratio(PROFILE_LONG_S, gamma) / endurance_ratio(PROFILE_SHORT_S, gamma)
+
+    if kept(history.gamma) < (1 + PROFILE_MARGIN) * kept(GAMMA_PRIOR[0]):
+        return False
+    return bool(history.gamma + PROFILE_SD_Z * history.gamma_sd <= GAMMA_PRIOR[0])
 
 
 def profile_sd(duration_s: float, reference_s: float, gamma: float, gamma_sd: float) -> float:

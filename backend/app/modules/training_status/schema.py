@@ -978,6 +978,7 @@ class SuggestionReason(BaseModel):
         "day_after_signals",
         "block_main",
         "block_upkeep",
+        "profile_upkeep",
         "after_session",
         "long_basis",
         "long_shortened",

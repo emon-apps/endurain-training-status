@@ -886,3 +886,106 @@ def test_a_declared_pause_still_on_counts_as_a_stop_for_the_long_run():
     assert "long_hills" in codes(sunday), "two days without a run are not a stop"
     sunday, _ = long_day(view(MONDAY, days, long_marathon_band=BAND, paused=pause))
     assert codes(sunday)[-2:] == ["long_easy_return", "long_basis"]
+
+
+# An endurance profile that keeps its speed over long durations: the upkeep of a block without work near the
+# six-minute speed becomes that work. The week of MONDAY is the first of a hills block.
+STRONG = {"long_end_strong": True}
+
+
+def test_a_long_end_profile_turns_the_hills_block_upkeep_into_work_near_the_six_minute_speed():
+    plan, week = suggest.plan(view(MONDAY, **STRONG))
+    _, usual_week = suggest.plan(view(MONDAY))
+    assert sessions(plan) == {1: "vo2max", 4: "hills"}
+    tagged = [d.weekday() for d, s in plan.items() if "profile_upkeep" in codes(s)]
+    assert tagged == [1]
+    assert {"code": "profile_upkeep", "block": "hills"} in plan[MONDAY + timedelta(days=1)].reasons
+    assert not any("block_upkeep" in codes(s) for s in plan.values())
+    assert (week["block"], week["block_week"]) == (usual_week["block"], usual_week["block_week"]) == ("hills", 1)
+
+
+@pytest.mark.parametrize("weeks", [4, 8])  # a threshold block, then a vo2max one
+def test_a_long_end_profile_leaves_a_block_that_has_work_near_the_six_minute_speed_as_it_is(weeks):
+    monday_ = MONDAY + timedelta(weeks=weeks)
+    assert suggest.block(monday_)[0] in ("threshold", "vo2max")
+    assert suggest.plan(view(monday_, **STRONG)) == suggest.plan(view(monday_))
+
+
+def test_a_week_left_with_one_session_keeps_the_block_s_own():
+    days = routine(MONDAY + timedelta(days=7))
+    thursday = MONDAY + timedelta(days=3)
+    plan, _ = suggest.plan(view(thursday, days, **STRONG))
+    assert sessions(plan) == {4: "hills"}
+    assert not any("profile_upkeep" in codes(s) for s in plan.values())
+
+
+def test_a_lighter_week_gives_the_light_six_minute_session():
+    signs = {"monday_signals": ["sleep_below_usual"]}
+    light = quality(suggest.plan(view(MONDAY, **signs, **STRONG))[0])["vo2max"]
+    assert (light["reps"], light["rep_seconds"]) == suggest.SESSIONS["vo2max"][2] == (6, 90)
+
+
+def test_the_six_minute_upkeep_goes_to_the_day_the_athlete_prefers_for_it():
+    plan, _ = suggest.plan(view(MONDAY, preferred={"vo2max": 2}, **STRONG))
+    assert sessions(plan)[2] == "vo2max"
+    assert "preferred_day" in codes(plan[MONDAY + timedelta(days=2)])
+
+
+THRESHOLD_ON_FRIDAY = {"preferred": {"threshold": 4}}
+
+
+def test_the_six_minute_upkeep_keeps_the_day_the_athlete_prefers_for_the_threshold_one():
+    friday = MONDAY + timedelta(days=4)
+    strong = suggest.plan(view(MONDAY, **THRESHOLD_ON_FRIDAY, **STRONG))[0]
+    usual = suggest.plan(view(MONDAY, **THRESHOLD_ON_FRIDAY))[0]
+    assert sessions(usual) == {1: "hills", 4: "threshold"}
+    assert sessions(strong) == {1: "hills", 4: "vo2max"}
+    assert "preferred_day" in codes(strong[friday])
+
+
+def test_a_lone_day_left_holds_the_six_minute_upkeep_where_it_held_the_threshold_one():
+    days = routine(MONDAY + timedelta(days=7))
+    for weekday in (1, 2):
+        days.pop(MONDAY + timedelta(days=weekday))
+    thursday, friday = MONDAY + timedelta(days=3), MONDAY + timedelta(days=4)
+    strong = suggest.plan(view(thursday, days, **THRESHOLD_ON_FRIDAY, **STRONG))[0]
+    usual = suggest.plan(view(thursday, days, **THRESHOLD_ON_FRIDAY))[0]
+    assert sessions(usual) == {4: "threshold"}
+    assert sessions(strong) == {4: "vo2max"}
+    assert strong[friday].load == usual[friday].load
+    assert "profile_upkeep" in codes(strong[friday])
+
+
+def test_a_session_run_on_the_threshold_s_preferred_day_is_the_upkeep_done_with_the_profile_too():
+    days = routine(MONDAY + timedelta(days=7))
+    days.pop(MONDAY + timedelta(days=1))
+    saturday = MONDAY + timedelta(days=5)
+    strong = suggest.plan(view(saturday, days, **THRESHOLD_ON_FRIDAY, **STRONG))[0]
+    usual = suggest.plan(view(saturday, days, **THRESHOLD_ON_FRIDAY))[0]
+    assert sessions(strong) == sessions(usual)
+    assert [s.kind for s in strong.values()] == [s.kind for s in usual.values()]
+
+
+def test_the_six_minute_upkeep_weighs_and_lasts_as_the_threshold_one():
+    tuesday = MONDAY + timedelta(days=1)
+    strong = suggest.plan(view(MONDAY, **STRONG))[0][tuesday]
+    usual = suggest.plan(view(MONDAY))[0][tuesday]
+    assert (strong.session["type"], usual.session["type"]) == ("vo2max", "threshold")
+    assert strong.load == usual.load
+    assert strong.minutes == usual.minutes
+
+
+@pytest.mark.parametrize(
+    ("name", "goal_week", "strong", "expected"),
+    [
+        ("hills", False, True, ("vo2max", True)),
+        ("hills", False, False, ("threshold", False)),
+        ("hills", True, True, ("threshold", False)),
+        ("threshold", False, True, ("vo2max", False)),
+        ("vo2max", False, True, ("threshold", False)),
+    ],
+)
+def test_the_upkeep_follows_the_profile_only_outside_a_goal_week_and_where_it_changes_the_type(
+    name, goal_week, strong, expected
+):
+    assert suggest.upkeep_type(name, goal_week, strong) == expected

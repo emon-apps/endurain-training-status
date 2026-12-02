@@ -441,6 +441,7 @@
       "day_after_signals": "One more easy day after yesterday: {signals}.",
       "block_main": "Main session of the {block} block.",
       "block_upkeep": "Upkeep session during the {block} block.",
+      "profile_upkeep": "You lose less pace than an average runner as the distance grows. So the week keeps its VO2max session during the {block} block, in place of the threshold one.",
       "after_session": "The day after a session.",
       "long_basis": "Your recent long runs average {recent}; no more than {cap} this week, 10 % above the longest of the last 30 days.",
       "long_shortened": "Shortened: {signals}.",

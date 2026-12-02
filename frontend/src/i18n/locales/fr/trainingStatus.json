@@ -441,6 +441,7 @@
       "day_after_signals": "Encore un jour facile après hier : {signals}.",
       "block_main": "Séance principale du bloc {block}.",
       "block_upkeep": "Séance d'entretien pendant le bloc {block}.",
+      "profile_upkeep": "Vous perdez moins d'allure qu'un coureur moyen quand la distance s'allonge. La semaine garde donc sa séance de VMA pendant le bloc {block}, à la place du seuil.",
       "after_session": "Lendemain de séance.",
       "long_basis": "Vos dernières sorties longues font {recent} en moyenne ; pas plus de {cap} cette semaine, soit 10 % de plus que la plus longue des 30 derniers jours.",
       "long_shortened": "Raccourcie : {signals}.",

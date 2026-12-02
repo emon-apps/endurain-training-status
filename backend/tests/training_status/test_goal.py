@@ -626,3 +626,25 @@ def test_a_low_volume_marathon_without_hrv_keeps_its_cost_and_its_plan():
     km = predict.RACE_DISTANCES["marathon"] / 1000
     for x in paced:
         assert (x["pace_slow"], x["pace_fast"]) == pytest.approx((marathon["high"] / km, marathon["seconds"] / km))
+
+
+@pytest.mark.parametrize(("weeks", "expected"), [(0, "specific"), (1, "taper"), (2, "race")])
+def test_a_goal_week_in_a_hills_block_is_the_same_with_a_long_end_profile(weeks, expected):
+    race = goal("10k", RACE + timedelta(weeks=2))
+    today = RACE_WEEK + timedelta(weeks=weeks)
+    assert phase(today, race) == expected
+    assert suggest.block(today)[0] == "hills"
+    strong = suggest.plan(morning(today, race, long_end_strong=True))
+    assert strong == suggest.plan(morning(today, race))
+    assert not any(r["code"] == "profile_upkeep" for s in strong[0].values() for r in s.reasons)
+
+
+def test_the_general_weeks_of_a_goal_far_ahead_follow_the_long_end_profile():
+    today = RACE_WEEK - timedelta(weeks=13)
+    race = goal("half")
+    assert phase(today, race) == "general"
+    assert suggest.block(today)[0] == "hills"
+    plan, _ = suggest.plan(morning(today, race, long_end_strong=True))
+    types = {s.session["type"] for s in plan.values() if s.kind == "quality"}
+    assert types == {"hills", "vo2max"}
+    assert any(r["code"] == "profile_upkeep" for s in plan.values() for r in s.reasons)
