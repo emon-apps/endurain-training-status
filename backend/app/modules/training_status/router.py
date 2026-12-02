@@ -225,6 +225,47 @@ def set_goal(
     return goal
 
 
+@router.get(
+    "/intent",
+    response_model=ts_schema.IntentRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_intent(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.IntentRead:
+    """The state of mind the athlete trains in, with its ETag. Normal and version 0 until first saved."""
+    intent = ts_service.read_intent(token_user_id, db)
+    core_etag.set_etag(response, intent.version)
+    return intent
+
+
+@router.put(
+    "/intent",
+    response_model=ts_schema.IntentRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_intent(
+    request: Request,
+    response: Response,
+    payload: ts_schema.Intent,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.IntentRead:
+    """Replace the state of mind the athlete trains in.
+
+    It changes only how far the load aimed at in a usual week rises when the last two weeks were held: not at all in
+    maintain, by up to 5 % in normal, by up to 10 % in performance. Quality sessions and the long run do not follow
+    it, and lighter weeks keep their own target.
+    """
+    intent = ts_service.set_intent(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, intent.version)
+    return intent
+
+
 @router.post(
     "/moves",
     status_code=status.HTTP_201_CREATED,

@@ -165,6 +165,17 @@ export function useSuggestionText() {
     })
   }
 
+  /** What the state of mind adds to a usual week; nothing in normal, nor when another reason set the week. */
+  function intentWhy(w: SuggestionWeek): string | null {
+    const intent = w.intent ?? 'normal'
+    if (w.target_why?.code !== 'usual' || intent === 'normal') return null
+    if (intent === 'maintain') return t('trainingStatus.today.week.why.intent.maintain')
+    // `raised` is continuous: a raise shown as 0 % is no raise to the reader
+    const raised = formatPercent(w.target_why.raised ?? 0)
+    if (raised === formatPercent(0)) return null
+    return t('trainingStatus.today.week.why.intent.performance', { raised })
+  }
+
   /** What was run today, once the engine counts today as done. */
   function done(suggestion: Suggestion): string | null {
     const d = suggestion.done_today
@@ -192,6 +203,7 @@ export function useSuggestionText() {
     predicted,
     block,
     targetWhy,
+    intentWhy,
     done,
   }
 }

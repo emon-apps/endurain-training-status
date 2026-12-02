@@ -1,10 +1,10 @@
 """The status of a user against real PostgreSQL: what it reads, when the cached one is served, and the activity pages.
 
 ``compute_status`` is replaced by a recorder, so that each read of the status is checked by what it hands over:
-the profile, the analysed activities, the nights, the fatigue ratings, the settings, the plan and the goal race.
-Each input of the cache key has a case where changing it alone, without dropping the cache, builds the status
-again. Where the goal must shape the suggestion itself, the real ``compute_status`` runs over a synthetic history
-that stands in for ``load_inputs``.
+the profile, the analysed activities, the nights, the fatigue ratings, the settings, the plan, the goal race and
+the state of mind. Each input of the cache key has a case where changing it alone, without dropping the cache, builds
+the status again. Where the goal or the state of mind must shape the suggestion itself, the real ``compute_status``
+runs over a synthetic history that stands in for ``load_inputs``.
 """
 
 import dataclasses
@@ -87,6 +87,7 @@ class _Recorder:
         *,
         strength_equipment=(),
         strength_days=None,
+        intent="normal",
     ):
         self.calls.append(
             SimpleNamespace(
@@ -103,6 +104,7 @@ class _Recorder:
                 goal=goal,
                 strength_equipment=strength_equipment,
                 strength_days=strength_days,
+                intent=intent,
             )
         )
         summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}
@@ -527,6 +529,9 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the goal": lambda db, scene: ts_crud.save_goal(
         _USER, ts_schema.Goal(day=_day(-30), kind="half", distance_m=21097.5, ascent_m=None), '"1"', db
     ),
+    "the state of mind": lambda db, scene: ts_crud.save_intent(
+        _USER, ts_schema.Intent(intent="performance"), '"0"', db
+    ),
 }
 
 
@@ -569,6 +574,16 @@ def test_a_goal_whose_day_has_passed_is_still_handed_to_the_engine(pg_factory, s
     _build(pg_factory)
 
     assert recorder.calls[0].goal == suggest.Goal(_day(42), 10000.0, "10k")
+
+
+def test_the_status_hands_the_stored_state_of_mind_to_the_engine(pg_factory, scene, recorder):
+    _build(pg_factory)
+    with pg_factory() as db:
+        ts_service.set_intent(_OTHER, ts_schema.Intent(intent="maintain"), db, if_match='"0"')
+        ts_service.set_intent(_USER, ts_schema.Intent(intent="performance"), db, if_match='"0"')
+    _build(pg_factory)
+
+    assert [call.intent for call in recorder.calls] == ["normal", "performance"]
 
 
 @contextmanager
@@ -656,6 +671,36 @@ def test_the_run_sent_to_the_watch_is_named_in_each_runner_s_language(pg_factory
         assert ts_integration.todays_run(_OTHER, db).name == "Easy run"
 
 
+def _held_weeks() -> list[Any]:
+    """A run every day, the Monday and Tuesday of the third week before this one left out: a usual week is due."""
+    today = date.today()
+    shift = today - histories.END
+    skipped = {suggest.monday(today) - timedelta(days=k) for k in (21, 20)}
+    days = [today - timedelta(days=k) for k in range(1, 300)]
+    return [histories.easy_run(d - shift, n) for n, d in enumerate(days, start=1) if d not in skipped]
+
+
+def test_the_saved_state_of_mind_sets_the_raise_of_the_week_the_status_answers(pg_factory):
+    weeks = {}
+    with _real_engine(pg_factory, _held_weeks()):
+        weeks["normal"] = _status(pg_factory)["suggestion"]["week"]
+        for version, intent in enumerate(("maintain", "performance")):
+            with pg_factory() as db:
+                ts_service.set_intent(_USER, ts_schema.Intent(intent=intent), db, if_match=f'"{version}"')
+            weeks[intent] = _status(pg_factory)["suggestion"]["week"]
+
+    normal = weeks["normal"]["target_why"]
+    assert normal["code"] == "usual" and normal["raised"] > 0
+    assert {intent: week["intent"] for intent, week in weeks.items()} == {i: i for i in weeks}
+    assert weeks["maintain"]["target_why"]["raised"] == 0
+    assert weeks["performance"]["target_why"]["raised"] == pytest.approx(2 * normal["raised"])
+    for week in weeks.values():
+        why = week["target_why"]
+        assert why["usual"] == normal["usual"]
+        assert week["target"] == pytest.approx(why["usual"] * (1 + why["raised"]))
+    assert weeks["maintain"]["target"] < weeks["normal"]["target"] < weeks["performance"]["target"]
+
+
 # Each changes a value the athlete set, leaving every count the key reads as it was.
 _VALUES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "a race no longer marked as one": lambda db, scene: ts_service.set_race_flag(
@@ -672,6 +717,9 @@ _VALUES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     ),
     "the easy heart rate changed": lambda db, scene: ts_service.set_settings(
         _USER, ts_schema.Settings(easy_hr=155), db, if_match='"1"'
+    ),
+    "the state of mind changed": lambda db, scene: ts_service.set_intent(
+        _USER, ts_schema.Intent(intent="maintain"), db, if_match='"0"'
     ),
 }
 
@@ -731,6 +779,7 @@ def test_the_neighbour_s_inputs_leave_the_cached_status_served(pg_factory, scene
             .values(avg_overnight_hrv=21)
         )
         db.add(ts_models.TrainingStatusFatigue(user_id=_OTHER, date=_day(2), rating=1))
+        ts_crud.save_intent(_OTHER, ts_schema.Intent(intent="performance"), '"0"', db)
         db.execute(
             update(ts_models.TrainingStatusActivity)
             .where(ts_models.TrainingStatusActivity.activity_id == scene.theirs)

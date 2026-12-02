@@ -477,7 +477,11 @@
         "light_full_weeks": "Lighter week after three full ones.",
         "usual": "Your usual week ({usual}).",
         "gradual_return": "Gradual return: at most 30 % above the better of your last two weeks ({best}).",
-        "taper": "Lighter before the race: about {share} of your usual week ({usual}) over these days."
+        "taper": "Lighter before the race: about {share} of your usual week ({usual}) over these days.",
+        "intent": {
+          "maintain": "Maintenance setting: no raise.",
+          "performance": "Performance setting: {raised} more than your usual week."
+        }
       },
       "block": "{block} block, week {week} of 4",
       "blocks": {
@@ -598,6 +602,24 @@
     "hint": "The day you have a track or a hill: the session goes there when it can.",
     "none": "No preference",
     "stale": "Changed on another device: here is the latest version, pick again.",
+    "error": "Not saved. Try again."
+  },
+  "intent": {
+    "title": "State of mind",
+    "options": {
+      "maintain": {
+        "label": "Maintenance",
+        "text": "The target load stays that of your usual weeks, with no raise."
+      },
+      "normal": {
+        "label": "Normal",
+        "text": "The target load rises a little, by 5 % at most, when your last two weeks held up."
+      },
+      "performance": {
+        "label": "Performance",
+        "text": "The target load rises faster, by 10 % at most, when your last two weeks held up."
+      }
+    },
     "error": "Not saved. Try again."
   },
   "raceGoal": {

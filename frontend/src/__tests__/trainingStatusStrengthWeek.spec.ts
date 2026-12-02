@@ -155,7 +155,12 @@ function mountWeek(suggestion: Suggestion) {
   wrapper = mount(TrainingStatusWeekView, {
     global: {
       plugins: [i18n, router],
-      stubs: { RaceGoalCard: true, SessionDaysCard: true, StrengthSettingsCard: true },
+      stubs: {
+        RaceGoalCard: true,
+        SessionDaysCard: true,
+        StrengthSettingsCard: true,
+        IntentCard: true,
+      },
     },
   })
   return wrapper

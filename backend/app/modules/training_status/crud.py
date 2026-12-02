@@ -279,6 +279,62 @@ def save_goal(user_id: uuid.UUID, goal: ts_schema.Goal, if_match: str, db: Sessi
     return _goal_read(row)
 
 
+def _intent_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusIntent | None:
+    return db.execute(
+        select(ts_models.TrainingStatusIntent).where(ts_models.TrainingStatusIntent.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def _intent_read(row: ts_models.TrainingStatusIntent | None) -> ts_schema.IntentRead:
+    if row is None:
+        return ts_schema.IntentRead(intent="normal", version=0)
+    return ts_schema.IntentRead.model_validate(row, from_attributes=True)
+
+
+def get_intent(user_id: uuid.UUID, db: Session) -> ts_schema.IntentRead:
+    """Return the state of mind of a user, normal at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The state of mind.
+    """
+    return _intent_read(_intent_row(user_id, db))
+
+
+def save_intent(user_id: uuid.UUID, intent: ts_schema.Intent, if_match: str, db: Session) -> ts_schema.IntentRead:
+    """Stage the state of mind, replacing the one the client read.
+
+    Args:
+        user_id: The athlete.
+        intent: The new state of mind.
+        if_match: The version the client read, 0 before the first save.
+        db: Database session.
+
+    Returns:
+        The saved state of mind.
+
+    Raises:
+        PreconditionFailedError: The state of mind changed since the client read it.
+    """
+    row = _intent_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "state of mind")
+    if row is None:
+        row = ts_models.TrainingStatusIntent(user_id=user_id)
+        db.add(row)
+    row.intent = intent.intent
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The state of mind was modified by someone else; re-read it and retry"
+        ) from err
+    return _intent_read(row)
+
+
 def _move_read(row: ts_models.TrainingStatusMove) -> ts_schema.Move:
     return ts_schema.Move.model_validate(row)
 

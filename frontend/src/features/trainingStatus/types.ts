@@ -379,6 +379,8 @@ export interface SuggestionWeek {
   projected_km?: number | null
   long_km?: number | null
   mode?: 'normal' | 'light' | 'restart' | null
+  /** Absent from a body served before the state of mind existed, which reads as normal. */
+  intent?: Intent['intent'] | null
 }
 
 /** What to run today and until Sunday, drawn from what was recorded before today. */
@@ -573,3 +575,5 @@ export type StrengthExercise = Schemas['StrengthExercise']
 export type StrengthReason = Schemas['StrengthReason']
 /** The equipment at hand and the weekday picked for each session, 0 for Monday, with its version. */
 export type StrengthSettings = Schemas['StrengthSettingsRead']
+/** The state of mind, which sets how far a usual week is raised, with its version. */
+export type Intent = Schemas['IntentRead']

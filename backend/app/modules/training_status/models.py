@@ -241,6 +241,30 @@ class TrainingStatusGoal(Base):
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
+class TrainingStatusIntent(Base):
+    """The state of mind the athlete trains in, which sets how far a usual week is raised."""
+
+    __tablename__ = "training_status_intents"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the state of mind belongs",
+    )
+    intent: Mapped[str] = mapped_column(String(12), nullable=False, comment="maintain, normal or performance")
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
 class TrainingStatusMove(Base):
     """A session the athlete moved to another day of one week."""
 

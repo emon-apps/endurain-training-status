@@ -305,5 +305,6 @@ A rating of **4** or more, today or on average over the last three days, calls f
 - These are a coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is.
 - The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.
 - **My session days**: the day you have a track or a hill. The session goes there when it can.
+- **State of mind**: how fast your usual week rises, for the time and energy you want to put into it. **Maintenance** does not raise it; **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it: sessions, long run and lighter weeks stay the same. In the week a taper begins, the days before the taper still follow it. These rates are a coach's rules of thumb: no study says how fast to raise the load.
 - **Take a break**: for injury, illness or holidays. No run is suggested and your form is not judged on these days. The break ends by itself with your next run.
 - In the outline of **Today's session**, dashed parts are a jog or a climb, with no set pace.

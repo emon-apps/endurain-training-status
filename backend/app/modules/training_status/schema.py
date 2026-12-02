@@ -6,7 +6,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-from modules.training_status import predict
+from modules.training_status import predict, suggest
 
 
 class FatigueLevel(BaseModel):
@@ -1159,15 +1159,17 @@ class SuggestionWeekFigures(BaseModel):
 
 
 class SuggestionWeek(SuggestionWeekFigures):
-    """Figures of this week, with what was recorded before today.
+    """Figures of this week, with what was recorded before today. A pause keeps the state of mind.
 
     Attributes:
         done_days: Each day of the week before today.
         done: Load recorded before today.
+        intent: State of mind the week was planned in, which sets how far a usual week is raised.
     """
 
     done_days: list[SuggestionDoneDay] = Field(description="Each day of the week before today")
     done: float | None = None
+    intent: suggest.StateOfMind = "normal"
 
 
 class SuggestionNextWeek(BaseModel):
@@ -1423,6 +1425,32 @@ class GoalRead(GoalFields):
     model_config = ConfigDict(extra="ignore")
 
     version: int = Field(ge=0, description="0 until the goal is first saved; also sent as the ETag")
+
+
+class Intent(BaseModel):
+    """The state of mind to train in.
+
+    Attributes:
+        intent: Maintain keeps the usual week, normal raises it a little, performance twice as much.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    intent: suggest.StateOfMind = Field(
+        description="Maintain keeps the usual week, normal raises it a little, performance twice as much"
+    )
+
+
+class IntentRead(Intent):
+    """The state of mind as stored, with its version.
+
+    Attributes:
+        version: 0 until the state of mind is first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the state of mind is first saved; also sent as the ETag")
 
 
 class MoveCreate(BaseModel):

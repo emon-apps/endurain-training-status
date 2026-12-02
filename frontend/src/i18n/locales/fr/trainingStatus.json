@@ -477,7 +477,11 @@
         "light_full_weeks": "Semaine allégée après trois semaines pleines.",
         "usual": "Votre semaine habituelle ({usual}).",
         "gradual_return": "Retour progressif : au plus 30 % de plus que la meilleure de vos deux dernières semaines ({best}).",
-        "taper": "Plus léger avant la course : environ {share} de votre semaine habituelle ({usual}) sur ces jours."
+        "taper": "Plus léger avant la course : environ {share} de votre semaine habituelle ({usual}) sur ces jours.",
+        "intent": {
+          "maintain": "Réglage Entretien : pas de hausse.",
+          "performance": "Réglage Performance : {raised} de plus que votre semaine habituelle."
+        }
       },
       "block": "Bloc {block}, semaine {week} sur 4",
       "blocks": {
@@ -598,6 +602,24 @@
     "hint": "Le jour où vous avez une piste ou une côte : la séance y est placée quand c'est possible.",
     "none": "Pas de préférence",
     "stale": "Modifié depuis un autre appareil : voici la dernière version, choisissez à nouveau.",
+    "error": "Pas enregistré. Réessayez."
+  },
+  "intent": {
+    "title": "État d'esprit",
+    "options": {
+      "maintain": {
+        "label": "Entretien",
+        "text": "La charge visée reste celle de vos semaines habituelles, sans hausse."
+      },
+      "normal": {
+        "label": "Normal",
+        "text": "La charge visée monte un peu, de 5 % au plus, quand vos deux dernières semaines ont tenu."
+      },
+      "performance": {
+        "label": "Performance",
+        "text": "La charge visée monte plus vite, de 10 % au plus, quand vos deux dernières semaines ont tenu."
+      }
+    },
     "error": "Pas enregistré. Réessayez."
   },
   "raceGoal": {

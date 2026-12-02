@@ -154,9 +154,64 @@ const ratingDay = await page.evaluate(() => {
 const fatigueKey = `fatigue/${ratingDay}`
 const fatiguePath = `/training_status/fatigue/${ratingDay}`
 
+// ---- the state of mind: one versioned record, written at once, never queued -------------
+const intentCard = () =>
+  page.locator('[data-slot="card"]', { has: page.getByRole('group', { name: "État d'esprit" }) })
+const intentLog = async (method, since = 0) =>
+  (await mockLog()).filter((e) => e.method === method && e.path === '/training_status/intent' && e.at >= since)
+const pressedIntent = async () =>
+  (await intentCard().locator('button[aria-pressed="true"]').allInnerTexts()).join(', ') || 'none'
+
+async function intentShows(label, what) {
+  const started = Date.now()
+  for (;;) {
+    if ((await intentCard().count()) && (await pressedIntent()) === label) return
+    if (Date.now() - started > 8000) {
+      const shown = (await intentCard().count()) ? `"${await pressedIntent()}" pressed` : 'no card'
+      throw new Error(`${what}: the state of mind card shows ${shown}, not "${label}"`)
+    }
+    await sleep(200)
+  }
+}
+
+async function intentButton(label) {
+  const button = intentCard().getByRole('button', { name: label, exact: true })
+  await button.waitFor({ timeout: 8000 })
+  await button.scrollIntoViewIfNeeded()
+  const ready = Date.now()
+  while (!(await button.isEnabled())) {
+    if (Date.now() - ready > 8000) throw new Error(`"${label}" stayed disabled`)
+    await sleep(100)
+  }
+  return button
+}
+
+// taps a choice and returns the one PUT it sent, with the answer
+async function chooseIntent(label) {
+  const button = await intentButton(label)
+  const started = Date.now()
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/intent'),
+    { timeout: 8000 },
+  )
+  await button.click()
+  const response = await answered
+  await sleep(300)
+  const writes = await intentLog('PUT', started)
+  const sent = writes.at(-1)
+  return {
+    status: response.status(),
+    count: writes.length,
+    ifMatch: sent?.headers?.['if-match'] ?? 'none',
+    intent: JSON.parse(sent?.body || '{}').intent,
+  }
+}
+
 try {
   // a rating another device gave today before this phone signs in: the phone learns it from the prefetch alone
   await fetch(`${BASE}/__mock/advance?key=${fatigueKey}`, { method: 'POST', body: JSON.stringify({ rating: 2 }) })
+  // the same for the state of mind, which the week page alone shows
+  await fetch(`${BASE}/__mock/advance?key=intent`, { method: 'POST', body: JSON.stringify({ intent: 'maintain' }) })
 
   await check('first launch asks for the server', async () => {
     await page.goto(`${BASE}/index.html`)
@@ -285,8 +340,8 @@ try {
     await shot('05f-session-already')
   })
 
-  // before the week page is opened online: the card can only come from the prefetch
-  await check('offline: "Mon renfo" opens from the prefetch, its page never opened online', async () => {
+  // before any visit of the week page: its cards can only come from the prefetch
+  await check('offline: "Mon renfo" and the state of mind saved show on a week page never opened online', async () => {
     // offline before the prefetch is done, it would not run again for 30 min
     const started = Date.now()
     for (;;) {
@@ -298,6 +353,7 @@ try {
       await sleep(500)
     }
     const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status/strength-settings').length
+    if (!(await intentLog('GET')).length) throw new Error('the state of mind was not prefetched (no GET /training_status/intent)')
     await setMode('refuse')
     try {
       await page.goto(`${BASE}/index.html#/training-status/week`)
@@ -309,6 +365,7 @@ try {
       } catch {
         throw new Error(`no "Mon renfo" card offline (GET /training_status/strength-settings seen ${asked} time(s) online)`)
       }
+      await intentShows('Entretien', 'offline, the state of mind chosen elsewhere')
     } finally {
       await setMode('ok')
       await page.reload()
@@ -1269,6 +1326,72 @@ try {
     }
   })
 
+  await check('week page: the state of mind is saved at its version and holds after a reload', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await intentShows('Entretien', 'before the choice')
+    const { version } = await fetch(`${BASE}/__mock/record?key=intent`).then((r) => r.json())
+    const sent = await chooseIntent('Performance')
+    if (sent.status !== 200 || sent.count !== 1 || sent.ifMatch !== `"${version}"` || sent.intent !== 'performance') {
+      throw new Error(
+        `expected one PUT of performance at If-Match "${version}" answered 200, saw ${sent.count} ` +
+          `(last: ${sent.intent} at If-Match ${sent.ifMatch} -> ${sent.status})`,
+      )
+    }
+    await intentShows('Performance', 'after the choice')
+    // the phone's copy must be older than 20 s for the reloaded page to ask the server again
+    const last = Math.max(0, ...(await intentLog('GET')).map((e) => e.at))
+    await sleep(Math.max(0, last + 21_000 - Date.now()))
+    const reloaded = Date.now()
+    await page.reload()
+    await intentShows('Performance', 'after a reload')
+    if (!(await intentLog('GET', reloaded)).length) throw new Error('the reloaded page did not ask the server')
+    await noSideScroll('week with the state of mind')
+    await shot('10e-week-intent-saved')
+  })
+
+  await check('week page: a state of mind changed elsewhere shows the message, then the one the server holds', async () => {
+    await fetch(`${BASE}/__mock/advance?key=intent`, { method: 'POST', body: JSON.stringify({ intent: 'maintain' }) })
+    const sent = await chooseIntent('Normal')
+    if (sent.status !== 412) throw new Error(`a choice after another device's answered ${sent.status} (If-Match ${sent.ifMatch})`)
+    await intentCard().getByText('modifié ailleurs').waitFor({ timeout: 8000 })
+    await intentShows('Entretien', 'after the conflict')
+    await shot('10f-week-intent-conflict')
+  })
+
+  await check('offline: choosing a state of mind needs the server, nothing is queued nor sent on return', async () => {
+    const started = Date.now()
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await intentCard().waitFor({ timeout: 10_000 })
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await intentShows('Entretien', 'offline, before the tap')
+      await (await intentButton('Performance')).click()
+      const refusal = text('nécessite le serveur')
+      const tapped = Date.now()
+      while (!(await refusal.count()) && !(await pending.count()) && Date.now() - tapped < 10_000) await sleep(200)
+      const refused = (await refusal.count()) > 0
+      const queued = (await pending.count()) > 0
+      await sleep(500)
+      const shown = await pressedIntent()
+      await shot('10g-week-intent-offline-refused')
+      await setMode('ok')
+      await page.getByTestId('sync-button').click()
+      await (queued ? pending.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {}) : sleep(3000))
+      const writes = await intentLog('PUT', started)
+      if (!refused || queued || shown !== 'Entretien' || writes.length) {
+        throw new Error(
+          `offline: "needs the server" ${refused ? 'shown' : 'not shown'}, ${queued ? 'queued' : 'not queued'}, ` +
+            `"${shown}" pressed; back online: ${writes.length} PUT /training_status/intent ` +
+            `(${writes.map((e) => `${e.body} -> ${e.status}`).join('; ') || 'none'})`,
+        )
+      }
+    } finally {
+      await settle()
+    }
+  })
+
   // ---- dark theme and narrow screen -------------------------------------------
   await check('dark theme follows the system', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })
@@ -1311,10 +1434,16 @@ try {
 
   await check('no sideways scroll at 360 px', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
-    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', '#/training-status/overview', '#/health/dashboard', '#/gears', '#/menu']) {
+    const week = '#/training-status/week'
+    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', '#/training-status/overview', week, '#/health/dashboard', '#/gears', '#/menu']) {
       await page.goto(`${BASE}/index.html${route}`)
       await sleep(1200)
       await pageRendered(route)
+      // the week is checked with its state of mind card on screen
+      if (route === week) {
+        await intentCard().scrollIntoViewIfNeeded({ timeout: 8000 })
+        await shot('15a-week-intent-360-dark')
+      }
       await noSideScroll(route)
     }
     await shot('15-menu-360-dark')

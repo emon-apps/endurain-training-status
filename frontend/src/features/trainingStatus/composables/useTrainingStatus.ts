@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
 import type {
+  Intent,
   RaceGoalFields,
   SessionDays,
   SessionRole,
@@ -16,6 +17,7 @@ import {
   endPause,
   fetchFatigueRating,
   fetchGoal,
+  fetchIntent,
   fetchSessionDays,
   fetchSettings,
   fetchStrengthSettings,
@@ -24,6 +26,7 @@ import {
   saveEffortFlag,
   saveFatigueRating,
   saveGoal,
+  saveIntent,
   saveRaceFlag,
   saveSessionDays,
   saveSettings,
@@ -271,5 +274,36 @@ export function useGoalMutation() {
       if (isStaleWrite(error))
         void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.goal() })
     },
+  })
+}
+
+export function useIntentQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.intent(),
+    queryFn: ({ signal }) => fetchIntent(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Saves the state of mind at the version read. The answer carries the new version, and every other query of the
+ * module is read again: the state of mind moves the week's target. On any failure it is read again, so the
+ * buttons show what the server holds.
+ */
+export function useIntentMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { intent: Intent['intent']; version: number }) =>
+      saveIntent(input.intent, input.version),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.intent(), saved)
+      // Not the state of mind just answered, for the reason given in `useSettingsMutation`.
+      void client.invalidateQueries({
+        queryKey: queryKeys.trainingStatus.all(),
+        predicate: (query) => query.queryKey[1] !== 'intent',
+      })
+    },
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.intent() }),
   })
 }

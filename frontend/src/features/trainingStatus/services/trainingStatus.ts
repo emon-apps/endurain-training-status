@@ -3,6 +3,7 @@ import type {
   ActivitySummary,
   EffortFlagResult,
   FatigueRating,
+  Intent,
   LapLabels,
   Move,
   Pause,
@@ -167,5 +168,18 @@ export function saveGoal(goal: RaceGoalFields, version: number): Promise<RaceGoa
     method: 'PUT',
     headers: ifMatchHeaders(version),
     body: JSON.stringify(goal),
+  })
+}
+
+export function fetchIntent(signal?: AbortSignal): Promise<Intent> {
+  return apiFetch<Intent>('/training_status/intent', { signal })
+}
+
+/** Replaces the state of mind the caller read at `version`; a stale copy is refused with 412. */
+export function saveIntent(intent: Intent['intent'], version: number): Promise<Intent> {
+  return apiFetch<Intent>('/training_status/intent', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify({ intent }),
   })
 }

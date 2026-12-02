@@ -568,6 +568,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         goal=goal,
         strength_equipment=lifting.equipment,
         strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
+        intent=ts_crud.get_intent(user_id, db).intent,
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search and the activity page read them without the build lock
@@ -768,6 +769,42 @@ def set_goal(user_id: uuid.UUID, goal: ts_schema.Goal, db: Session, *, if_match:
         db.commit()
     invalidate(user_id)
     logger.debug("Goal race saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def read_intent(user_id: uuid.UUID, db: Session) -> ts_schema.IntentRead:
+    """Return the state of mind the athlete trains in.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The state of mind, normal at version 0 until first saved.
+    """
+    return ts_crud.get_intent(user_id, db)
+
+
+def set_intent(user_id: uuid.UUID, intent: ts_schema.Intent, db: Session, *, if_match: str) -> ts_schema.IntentRead:
+    """Replace the state of mind the client read.
+
+    Args:
+        user_id: The athlete.
+        intent: The new state of mind.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved state of mind.
+
+    Raises:
+        PreconditionFailedError: The state of mind changed since the client read it.
+    """
+    with core_etag.refuse_stale_write(db, "state of mind", lambda: True, "The state of mind was not found"):
+        saved = ts_crud.save_intent(user_id, intent, if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("State of mind saved", extra=core_logger.context(user_id=user_id))
     return saved
 
 
@@ -976,6 +1013,7 @@ def compute_status(
     *,
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
+    intent: suggest.StateOfMind = "normal",
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -994,6 +1032,7 @@ def compute_status(
         goal: The race aimed at, which moves the suggested weeks toward its date.
         strength_equipment: What the athlete has for strength work.
         strength_days: Weekday the athlete picked for strength session a or b.
+        intent: The state of mind, which sets how far a usual week is raised.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1358,6 +1397,7 @@ def compute_status(
             races["marathon"]["pace"],
             pace(marathon.parts["own"], predict.RACE_DISTANCES["marathon"]),
         ),
+        intent=intent,
     )
     return body, summaries, context
 
@@ -1452,6 +1492,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         ts_crud.get_strength_settings(user_id, db).version,
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
         ts_crud.get_goal(user_id, db).version,
+        ts_crud.get_intent(user_id, db).version,
     )
     key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:

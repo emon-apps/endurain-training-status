@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
+import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -264,6 +265,9 @@ function row(d: WeekDay, s: Suggestion) {
             :label="t('trainingStatus.week.why')"
           >
             <p>{{ text.targetWhy(data.suggestion.week) }}</p>
+            <p v-if="text.intentWhy(data.suggestion.week)">
+              {{ text.intentWhy(data.suggestion.week) }}
+            </p>
             <p>{{ t('trainingStatus.today.disclaimer') }}</p>
           </MoreInfo>
         </Card>
@@ -312,6 +316,8 @@ function row(d: WeekDay, s: Suggestion) {
         </section>
 
         <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
+
+        <IntentCard />
 
         <SessionDaysCard />
         <StrengthSettingsCard />

@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
@@ -44,6 +44,10 @@ QUALITY_PER_WEEK = 2  # what the trials in trained runners use; three has not be
 QUALITY_WEEKDAYS = (1, 4, 2, 3, 0, 5)  # Tuesday and Friday first
 USUAL_WEEKS = 6
 WEEK_RAISE = 0.05
+# The usual raise by state of mind: `WEEK_RAISE` is the normal one.
+# `trainingStatus.intent.options.normal.text` and `.performance.text` write 5 % and 10 %: they change with these.
+MAINTAIN_RAISE = 0.0  # judgement: the usual week, held
+PERFORMANCE_RAISE = 0.10  # judgement: twice the normal raise
 LIGHT_SHARE = 0.8
 WEEK_STEP = 1.3  # a week aims at most this far above the better of the last two
 GAP_DAYS = 4  # days without a run from which the return starts gently
@@ -232,6 +236,9 @@ class Goal:
     ascent_m: float = 0.0
 
 
+StateOfMind = Literal["maintain", "normal", "performance"]
+
+
 @dataclass
 class View:
     """Everything the rules read on the morning of a day: only what was recorded before it."""
@@ -252,6 +259,7 @@ class View:
     # Today's marathon pace, without a goal, s/km: slow end as on the Predictions page, fast end the athlete's own
     # curve before what the missing preparation costs. Not the race pace projected to a goal's day.
     long_marathon_band: tuple[float, float] | None = None
+    intent: StateOfMind = "normal"  # moves only the raise of a usual week
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -706,7 +714,8 @@ def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[fl
         target, why = LIGHT_SHARE * usual, {"code": "light_full_weeks"}
     else:
         held = ramp(min(recent) / usual, 0.8, 1.0) if usual else 0.0
-        target, why = usual * (1 + WEEK_RAISE * held), {"code": "usual", "usual": usual, "raised": WEEK_RAISE * held}
+        rate = {"maintain": MAINTAIN_RAISE, "normal": WEEK_RAISE, "performance": PERFORMANCE_RAISE}[view.intent]
+        target, why = usual * (1 + rate * held), {"code": "usual", "usual": usual, "raised": rate * held}
     if c is not None and tapering:
         # The sum of the week's days: a seventh of the week's own target before the taper, a seventh of the usual
         # load times the day's share inside it. The race is added apart, as fixed load.
@@ -960,7 +969,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     today = view.day
     start = monday(today)
     days = [today + timedelta(days=i) for i in range((start + timedelta(days=6) - today).days + 1)]
-    info: dict[str, Any] = {"start": start}
+    info: dict[str, Any] = {"start": start, "intent": view.intent}
 
     if today in view.paused:
         return {d: Suggestion(d, "pause", reasons=[{"code": "paused"}]) for d in days}, info
@@ -1494,6 +1503,7 @@ def build(
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
     long_marathon_band: tuple[float, float] | None = None,
+    intent: StateOfMind = "normal",
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1503,6 +1513,7 @@ def build(
     strength_equipment and strength_days: what the athlete has for strength work, and the weekday picked
     for session a or b. The strength sessions are given beside the days, which hold runs only.
     long_marathon_band: today's marathon pace, slow and fast ends, for the blocks of a long run.
+    intent: the state of mind, which sets how far a usual week is raised.
     """
 
     def signals(day: date) -> list[str]:
@@ -1531,6 +1542,7 @@ def build(
         races or {},
         gamma,
         long_marathon_band,
+        intent=intent,
     )
     suggestions, week = plan(view)
     start = monday(today)

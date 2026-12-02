@@ -63,6 +63,8 @@ const versioned = {
   settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 },
   goal: { day: null, kind: null, distance_m: null, ascent_m: null, version: 0 },
   'strength-settings': { equipment: [], day_a: null, day_b: null, version: 0 },
+  // a missing row reads as normal at version 0
+  intent: { intent: 'normal', version: 0 },
 }
 
 // Every run summary of a status, wherever the status lists it.
@@ -289,6 +291,13 @@ function goalRefused(goal) {
   return null
 }
 
+const INTENTS = ['maintain', 'normal', 'performance']
+function intentRefused(body) {
+  const fields = Object.keys(body)
+  if (fields.length === 1 && INTENTS.includes(body.intent)) return null
+  return problem(422, 'validation-failed', `expected {"intent": one of ${INTENTS.join(', ')}}`)
+}
+
 // Plausible predicted times of a road race, in seconds, with a range around each.
 const PREDICTED_SECONDS = { '5k': 1260, '10k': 2640, half: 5880, marathon: 12300 }
 
@@ -414,6 +423,8 @@ function trainingStatus() {
         // a run recorded today would show the day as done and hide its pace
         status.suggestion.done_today = null
       }
+      // the mock does not plan: the week carries the state of mind stored, its target stays the fixture's
+      if (status.suggestion.week) status.suggestion.week.intent = versioned.intent.intent
     }
     if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
@@ -549,6 +560,10 @@ function api(method, path, body, headers) {
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {
     const answer = method === 'GET' ? json(versioned.goal) : versionedWrite('goal', headers, body, goalRefused)
+    return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
+  }
+  if (route === 'GET /training_status/intent' || route === 'PUT /training_status/intent') {
+    const answer = method === 'GET' ? json(versioned.intent) : versionedWrite('intent', headers, body, intentRefused)
     return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
   }
   if (route === 'GET /training_status/activities') return runSearch(new URLSearchParams(path.split('?')[1] ?? ''))
