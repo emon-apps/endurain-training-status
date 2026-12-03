@@ -58,6 +58,7 @@ export const queryKeys = {
     settings: () => ['trainingStatus', 'settings'] as const,
     goal: () => ['trainingStatus', 'goal'] as const,
     intent: () => ['trainingStatus', 'intent'] as const,
+    moves: () => ['trainingStatus', 'moves'] as const,
   },
   /**
    * Health domain — the consolidated daily dashboard stats and the user's

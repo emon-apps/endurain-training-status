@@ -8,6 +8,7 @@ import type { StrengthSession, Suggestion } from '@/features/trainingStatus/type
 
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import { DRAGGABLE_ROW } from '@/features/trainingStatus/composables/useDragToMove'
 import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
 import { strengthRole, strengthState } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes } from '@/features/trainingStatus/utils/format'
@@ -33,7 +34,12 @@ const tag = computed(() => {
 </script>
 
 <template>
-  <div class="flex items-center gap-1 border-t border-border pe-1">
+  <div
+    class="flex items-center gap-1 border-t border-border pe-1"
+    :class="session.is_done ? '' : DRAGGABLE_ROW"
+    :data-move-role="session.is_done ? undefined : strengthRole(session)"
+    :data-move-from="session.is_done ? undefined : session.day"
+  >
     <RouterLink
       :to="{ name: 'training-status-strength', params: { slot: session.slot } }"
       class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2"

@@ -95,6 +95,8 @@ function onMove(e: PointerEvent) {
 
 function onUp(e: PointerEvent) {
   if (trace?.id !== e.pointerId) return
+  // A row lifted by this pointer still carries `data-lifted` here: its drag ends on `window`, after us.
+  if (e.target instanceof Element && e.target.closest('[data-lifted]')) return stop()
   trace.points.push({ x: e.clientX, y: e.clientY })
   const direction = swipeDirection(trace)
   stop()

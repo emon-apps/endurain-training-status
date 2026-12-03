@@ -55,6 +55,12 @@ function onTouchStart(event: TouchEvent): void {
 
 function onTouchMove(event: TouchEvent): void {
   if (startY === null) return
+  // a touch whose move was cancelled belongs to what cancelled it, such as a lifted session row
+  if (event.defaultPrevented) {
+    startY = null
+    pull.value = 0
+    return
+  }
   const delta = (event.touches[0]?.clientY ?? startY) - startY
   if (delta <= 0 || window.scrollY > 0) {
     pull.value = 0

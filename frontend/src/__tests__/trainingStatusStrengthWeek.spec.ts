@@ -46,6 +46,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   usePastWeekQuery: () => ({ data: ref(undefined), error: ref(null) }),
   useMoveSessionMutation: () => mutation(),
   useCancelMoveMutation: () => mutation(),
+  useMovePending: () => ref(false),
   useStartPauseMutation: () => mutation(),
   useEndPauseMutation: () => mutation(),
 }))

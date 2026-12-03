@@ -59,6 +59,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   }),
   useMoveSessionMutation: () => mutation(),
   useCancelMoveMutation: () => mutation(),
+  useMovePending: () => ref(false),
   useStartPauseMutation: () => mutation(),
   useEndPauseMutation: () => mutation(),
 }))

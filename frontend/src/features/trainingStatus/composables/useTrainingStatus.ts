@@ -1,7 +1,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
 import type {
@@ -241,6 +241,7 @@ export function useStrengthSettingsMutation() {
 export function useMoveSessionMutation() {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: queryKeys.trainingStatus.moves(),
     mutationFn: (input: { role: SessionRole; day: string }) => moveSession(input.role, input.day),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
   })
@@ -249,9 +250,16 @@ export function useMoveSessionMutation() {
 export function useCancelMoveMutation() {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: queryKeys.trainingStatus.moves(),
     mutationFn: (moveId: string) => cancelMove(moveId),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
   })
+}
+
+/** Whether a move or its cancel is on its way, whichever menu or row sent it. */
+export function useMovePending() {
+  const count = useIsMutating({ mutationKey: queryKeys.trainingStatus.moves() })
+  return computed(() => count.value > 0)
 }
 
 export function useGoalQuery() {

@@ -9,6 +9,7 @@ import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DRAGGABLE_ROW, useDragToMove } from '@/features/trainingStatus/composables/useDragToMove'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
@@ -33,6 +34,7 @@ const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
+const { lifted, onPointerDown, onTouchMove, preventOnRow, onClickCapture } = useDragToMove()
 
 const STRIPE: Record<DayTone, string> = {
   easy: 'bg-brand',
@@ -131,6 +133,14 @@ function roleOf(d: WeekDay): SessionRole | null {
   if (d.plan.kind === 'long') return 'long'
   if (d.plan.kind === 'quality' && d.plan.session) return d.plan.session.main ? 'main' : 'upkeep'
   return null
+}
+
+/** A day while a session is lifted: faded if it cannot take it, marked under the pointer. */
+function dropTone(day: string): string {
+  const l = lifted.value
+  if (!l || day === l.from) return ''
+  if (!l.targets.includes(day)) return 'opacity-50'
+  return l.over === day ? 'ring-2 ring-primary' : ''
 }
 
 function row(d: WeekDay) {
@@ -290,14 +300,27 @@ function row(d: WeekDay) {
 
   <section class="flex flex-col gap-2">
     <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
-    <ol class="flex flex-col gap-2">
+    <ol
+      class="flex flex-col gap-2"
+      @pointerdown="onPointerDown($event, suggestion)"
+      @touchmove="onTouchMove"
+      @contextmenu="preventOnRow"
+      @dragstart="preventOnRow"
+      @click.capture="onClickCapture"
+    >
       <li
         v-for="r in week.days.map(row)"
         :key="r.day"
+        :data-day="r.day"
         class="flex flex-col rounded-card border bg-card"
-        :class="r.today ? 'border-effort' : 'border-transparent'"
+        :class="[r.today ? 'border-effort' : 'border-transparent', dropTone(r.day)]"
       >
-        <div class="flex items-center gap-1 pe-1">
+        <div
+          class="flex items-center gap-1 pe-1"
+          :class="r.role ? DRAGGABLE_ROW : ''"
+          :data-move-role="r.role ?? undefined"
+          :data-move-from="r.role ? r.day : undefined"
+        >
           <component
             :is="r.session ? RouterLink : 'div'"
             v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"

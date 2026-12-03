@@ -829,6 +829,482 @@ try {
     await shot('05j2-week-strength-moved')
   })
 
+  // ---- a session dragged to another day -------------------------------------------------
+  // Touches go through the browser's own input pipeline, so scrolling, long press and pointercancel behave
+  // as on a phone; `page.touchscreen` can only tap.
+  const cdp = await context.newCDPSession(page)
+  const finger = (type, point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] })
+  async function slide(from, to, steps = 15) {
+    for (let i = 1; i <= steps; i++) {
+      await finger('touchMove', { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps })
+      await sleep(20)
+    }
+  }
+  // held still past the long press (or not at all), slid to `to`, then lifted or cancelled
+  async function drag(from, to, { hold = 650, end = 'touchEnd', whileHeld } = {}) {
+    await finger('touchStart', from)
+    await sleep(hold)
+    await slide(from, to)
+    const seen = whileHeld ? await whileHeld() : undefined
+    await finger(end)
+    return seen
+  }
+  async function centre(locator, label, share = 0.5) {
+    const box = await locator.boundingBox()
+    if (!box) throw new Error(`${label} is not on the page`)
+    return { x: box.x + box.width * share, y: box.y + box.height / 2 }
+  }
+  // the days of the list in the fixture's order: the days run, then the days planned
+  const weekOrder = (() => {
+    const file = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).suggestion : null
+    return s ? [...s.week.done_days, ...s.days].map((d) => d.day) : []
+  })()
+  const doneCount = (() => {
+    const file = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).suggestion.week.done_days.length : 0
+  })()
+  const dayItems = () => page.locator('main section ol > li')
+  const liftedRows = () => page.locator('[data-lifted]').count()
+  const movesSince = async (since) =>
+    (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/training_status/moves' && e.at >= since)
+  const refreshesSince = async (since) =>
+    (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/activities/refresh' && e.at >= since)
+
+  // The week at the top of a screen tall enough to show the whole list at once. Its scrolling bands are still
+  // 15 % of that height, so a drag stays clear of them only if it starts and ends in the middle of the screen.
+  // Returns the run that has a move menu: its day row, where a finger goes, and its place in the list.
+  async function weekWithRun(height = 3000, width = 390) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await page.locator('button[aria-label^="Déplacer à"]').first().waitFor({ timeout: 10_000 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const count = await dayItems().count()
+    if (count !== weekOrder.length) throw new Error(`${count} days in the list, the fixture has ${weekOrder.length}`)
+    const index = await dayItems().evaluateAll((items) =>
+      items.findIndex((li) => li.querySelector(':scope > div button[aria-label^="Déplacer à"]')),
+    )
+    if (index < 1) throw new Error(`no run with a move menu below another day (index ${index})`)
+    const row = dayItems().nth(index).locator(':scope > div').first()
+    return { index, from: await centre(row, 'the run with a move menu', 0.35) }
+  }
+  const tallScreenDone = () => page.setViewportSize({ width: 390, height: 844 })
+
+  await check('week page: a session held then dragged to another day is moved there', async () => {
+    try {
+      const { index, from } = await weekWithRun()
+      const day = weekOrder[index - 1]
+      const started = Date.now()
+      await drag(from, await centre(dayItems().nth(index - 1), `the day before the run (${day})`))
+      let post
+      for (;;) {
+        post = (await movesSince(started))[0]
+        if (post) break
+        if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves')
+        await sleep(300)
+      }
+      const sent = JSON.parse(post.body)
+      if (sent.role !== 'long' || sent.day !== day) throw new Error(`unexpected move ${post.body}, wanted long on ${day}`)
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  // The run held just below the top scrolling band, then released on the top bar over the day before it.
+  // The bar is inside that band, so the finger goes there in one move and lifts at once: the page scrolls
+  // a frame or two at most, and the point stays over that same day.
+  await check('week page: a session dropped on the top bar is not moved to the day under it', async () => {
+    let down = false
+    try {
+      const { index } = await weekWithRun(600)
+      const at = await page.evaluate((i) => {
+        const items = document.querySelectorAll('main section ol > li')
+        const row = items[i].querySelector(':scope > div')
+        const band = innerHeight * 0.15
+        const box = row.getBoundingClientRect()
+        const wanted = scrollY + box.top + box.height / 2 - (band + 15)
+        scrollTo(0, wanted)
+        const r = row.getBoundingClientRect()
+        const day = items[i - 1].getBoundingClientRect()
+        const bar = document.querySelector('header').getBoundingClientRect()
+        return {
+          scrolls: document.scrollingElement.scrollHeight > innerHeight,
+          landed: Math.abs(scrollY - wanted) <= 1,
+          from: { x: r.left + r.width * 0.35, y: r.top + r.height / 2 },
+          to: { x: r.left + r.width * 0.35, y: Math.min(bar.bottom, day.bottom) - 2 },
+          dayTop: day.top,
+          barTop: bar.top,
+        }
+      }, index)
+      if (!at.scrolls) throw new Error('the week page does not scroll at 390x600')
+      if (!at.landed) throw new Error('the run cannot be scrolled to just below the top band')
+      if (at.to.y - at.dayTop < 30 || at.to.y <= at.barTop) {
+        throw new Error(`the day before the run reaches only ${Math.round(at.to.y - at.dayTop)} px under the top bar`)
+      }
+      // where the finger lifts: over the bar, not on the list, and inside the box of the day before the run
+      const spot = (point, i) =>
+        page.evaluate(
+          ({ point, i }) => {
+            const list = document.querySelector('main section ol')
+            const hit = document.elementFromPoint(point.x, point.y)
+            const day = list.querySelectorAll(':scope > li')[i].getBoundingClientRect()
+            return {
+              onList: hit !== null && list.contains(hit),
+              inDay: point.x >= day.left && point.x <= day.right && point.y >= day.top && point.y <= day.bottom,
+            }
+          },
+          { point, i },
+        )
+      const before = await spot(at.to, index - 1)
+      if (before.onList || !before.inDay) throw new Error(`the point is not over the bar and the day: ${JSON.stringify(before)}`)
+      const started = Date.now()
+      await finger('touchStart', at.from)
+      down = true
+      await sleep(650)
+      const held = await page.evaluate(
+        (i) => {
+          const items = document.querySelectorAll('main section ol > li')
+          return {
+            lifted: items[i].querySelector(':scope > div').hasAttribute('data-lifted'),
+            target: !items[i - 1].classList.contains('opacity-50'),
+          }
+        },
+        index,
+      )
+      if (!held.lifted) throw new Error('the run did not lift')
+      if (!held.target) throw new Error('the day before the run is not a target of the lifted run')
+      await finger('touchMove', at.to)
+      await finger('touchEnd')
+      down = false
+      const after = await spot(at.to, index - 1)
+      let posts = []
+      while (Date.now() - started < 3000 && !posts.length) {
+        await sleep(300)
+        posts = await movesSince(started)
+      }
+      if (posts.length) throw new Error(`a POST was sent for a drop on the top bar: ${posts.map((e) => e.body).join('; ')}`)
+      if (after.onList || !after.inDay) throw new Error(`the page scrolled the day away from the bar before the drop: ${JSON.stringify(after)}`)
+    } finally {
+      if (down) await finger('touchEnd')
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a session held still in the bottom band does not scroll the page', async () => {
+    let down = false
+    try {
+      const { index } = await weekWithRun(844)
+      const at = await page.evaluate((i) => {
+        const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
+        const band = innerHeight * 0.85
+        // the page has its own labelled nav above the list; the bar is the sticky one
+        const nav = [...document.querySelectorAll('nav[aria-label]')].find((n) => getComputedStyle(n).position === 'sticky')
+        const bar = nav.getBoundingClientRect().top
+        const y = (band + bar) / 2
+        const box = row.getBoundingClientRect()
+        const wanted = scrollY + box.top + box.height / 2 - y
+        scrollTo(0, wanted)
+        const r = row.getBoundingClientRect()
+        const max = document.scrollingElement.scrollHeight - innerHeight
+        return {
+          room: bar - band,
+          landed: Math.abs(scrollY - wanted) <= 1,
+          belowMax: scrollY < max - 50,
+          from: { x: r.left + r.width * 0.35, y },
+          onRow: y > r.top + 5 && y < r.bottom - 5,
+        }
+      }, index)
+      if (at.room < 20) throw new Error(`only ${Math.round(at.room)} px between the bottom band and the bottom bar`)
+      if (!at.landed || !at.belowMax || !at.onRow) throw new Error(`the run cannot be held in the bottom band: ${JSON.stringify(at)}`)
+      const row = dayItems().nth(index).locator(':scope > div').first()
+      const lifted = () => row.evaluate((el) => el.hasAttribute('data-lifted'))
+      const before = await page.evaluate(() => window.scrollY)
+      const started = Date.now()
+      await finger('touchStart', at.from)
+      down = true
+      await sleep(650)
+      if (!(await lifted())) throw new Error('the run did not lift')
+      // a finger held still still trembles, within SLOP_PX
+      await finger('touchMove', { x: at.from.x, y: at.from.y + 3 })
+      await sleep(1500)
+      const stillLifted = await lifted()
+      const after = await page.evaluate(() => window.scrollY)
+      await finger('touchEnd')
+      down = false
+      if (after !== before) throw new Error(`page scrolled by ${after - before} px while the lifted row was held still`)
+      if (!stillLifted) throw new Error('the run did not stay lifted while held still')
+      await sleep(1500)
+      const posts = await movesSince(started)
+      if (posts.length) throw new Error(`a POST was sent by a row held still: ${posts.map((e) => e.body).join('; ')}`)
+    } finally {
+      if (down) await finger('touchEnd')
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a session dropped on its own day or on a day already run is not moved', async () => {
+    try {
+      const { from } = await weekWithRun()
+      const started = Date.now()
+      const own = await drag(from, { x: from.x, y: from.y + 20 }, { whileHeld: liftedRows })
+      if (own !== 1) throw new Error(`${own} row(s) lifted while held over its own day, not 1`)
+      const ran = await drag(from, await centre(dayItems().nth(doneCount - 1), 'the last day run'), { whileHeld: liftedRows })
+      if (ran !== 1) throw new Error(`${ran} row(s) lifted while held over a day run, not 1`)
+      await sleep(1200)
+      const posts = await movesSince(started)
+      if (posts.length) throw new Error(`moved anyway: ${posts.map((e) => e.body).join('; ')}`)
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  // right after a drop, without reading the page again: the click a drag swallows is only the one it causes
+  await check('week page: a short tap on the day of the session opens it', async () => {
+    const link = page.locator('main section ol a[href$="#/training-status/session"]')
+    if ((await link.count()) !== 1) throw new Error(`${await link.count()} day row(s) link to the session, not 1`)
+    await link.scrollIntoViewIfNeeded()
+    const at = await centre(link, 'the day of the session', 0.35)
+    await page.touchscreen.tap(at.x, at.y)
+    try {
+      await page.waitForURL(/#\/training-status\/session$/, { timeout: 8000 })
+    } catch {
+      throw new Error(`the tap stayed on ${page.url()}`)
+    }
+  })
+
+  await check('week page: a finger that moves at once scrolls the page and moves nothing', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    const menu = page.locator('button[aria-label^="Déplacer à"]').first()
+    await menu.waitFor({ timeout: 10_000 })
+    const row = dayItems().filter({ has: menu }).locator(':scope > div').first()
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await sleep(300)
+    const from = await centre(row, 'the run with a move menu', 0.35)
+    const before = await page.evaluate(() => window.scrollY)
+    const started = Date.now()
+    const lifted = await drag(from, { x: from.x, y: from.y - 90 }, { hold: 0, whileHeld: liftedRows })
+    await sleep(1200)
+    const after = await page.evaluate(() => window.scrollY)
+    const posts = await movesSince(started)
+    if (lifted !== 0) throw new Error(`${lifted} row(s) lifted by a finger that did not hold`)
+    if (posts.length) throw new Error(`moved by a scroll: ${posts.map((e) => e.body).join('; ')}`)
+    if (after <= before) throw new Error(`the page did not scroll (scrollY ${before} -> ${after})`)
+  })
+
+  await check('week page: a session dragged down from the top of the page does not pull to refresh', async () => {
+    try {
+      const { from } = await weekWithRun()
+      if ((await page.evaluate(() => window.scrollY)) !== 0) throw new Error('the week is not at the top of the page')
+      const started = Date.now()
+      const pulled = await drag(from, { x: from.x, y: from.y + 200 }, {
+        whileHeld: async () =>
+          (await page.getByText('Tirer pour actualiser').count()) + (await page.getByText('Relâcher pour actualiser').count()),
+      })
+      await sleep(1500)
+      const refreshes = await refreshesSince(started)
+      if (pulled) throw new Error('the pull to refresh showed while a session was dragged')
+      if (refreshes.length) throw new Error(`${refreshes.length} refresh(es) sent by the drag`)
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a drag the system cancels moves nothing', async () => {
+    try {
+      const { index, from } = await weekWithRun()
+      const started = Date.now()
+      const lifted = await drag(from, await centre(dayItems().nth(index - 1), 'the day before the run'), {
+        end: 'touchCancel',
+        whileHeld: liftedRows,
+      })
+      if (lifted !== 1) throw new Error(`${lifted} row(s) lifted while held, not 1`)
+      await sleep(1200)
+      const posts = await movesSince(started)
+      if (posts.length) throw new Error(`moved by a cancelled drag: ${posts.map((e) => e.body).join('; ')}`)
+      if (await liftedRows()) throw new Error('the row stays lifted after the cancel')
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  // Renfo B is put back where it was found: the strength page's check reads its day.
+  const asChecks = { Authorization: 'Bearer at-checks', 'Content-Type': 'application/json' }
+  const strengthBMove = async () => {
+    const res = await fetch(`${BASE}/api/v1/training_status`, { headers: asChecks })
+    return (await res.json()).suggestion.moves.find((m) => m.role === 'strength_b') ?? null
+  }
+  async function putBackStrengthB(found) {
+    if (found) {
+      const body = JSON.stringify({ role: found.role, day: found.day })
+      await fetch(`${BASE}/api/v1/training_status/moves`, { method: 'POST', headers: asChecks, body })
+      return
+    }
+    const made = await strengthBMove()
+    if (made) await fetch(`${BASE}/api/v1/training_status/moves/${made.id}/cancel`, { method: 'POST', headers: asChecks })
+  }
+
+  await check('week page: a strength session dragged alone onto a day run is moved there', async () => {
+    const found = await strengthBMove()
+    try {
+      await weekWithRun()
+      const today = await dayItems().evaluateAll((items) =>
+        items.findIndex((li) => li.querySelector('a[href$="#/training-status/session"]')),
+      )
+      if (today < 0) throw new Error('no day row links to the session of the day')
+      const from = await centre(strengthRow('b'), 'Renfo B', 0.35)
+      const started = Date.now()
+      const alone = await drag(from, await centre(dayItems().nth(today), 'the day of the session'), {
+        whileHeld: async () => [await liftedRows(), await page.locator('[data-lifted] a[href$="/strength/b"]').count()],
+      })
+      if (alone[0] !== 1 || alone[1] !== 1) throw new Error(`lifted ${alone[0]} row(s), ${alone[1]} of them Renfo B`)
+      let post
+      for (;;) {
+        post = (await movesSince(started))[0]
+        if (post) break
+        if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves for Renfo B')
+        await sleep(300)
+      }
+      const sent = JSON.parse(post.body)
+      if (sent.role !== 'strength_b' || sent.day !== weekOrder[today]) {
+        throw new Error(`unexpected move ${post.body}, wanted strength_b on ${weekOrder[today]}`)
+      }
+    } finally {
+      await putBackStrengthB(found)
+      await tallScreenDone()
+    }
+  })
+
+  // A finger dragging down ends at the very bottom of the screen, over the bottom bar. The page scrolls to the
+  // end it had before the lift and no further, both bars and the lifted row stay on screen, the row stays where
+  // the finger holds it, and the last day the run can take, brought back by the top band, takes it.
+  await check('week page: a session held at the bottom of a 360 dp screen scrolls the page to its end and no further', async () => {
+    let down = false
+    try {
+      const { index } = await weekWithRun(640, 360)
+      const start = await page.evaluate((i) => {
+        const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
+        const box = row.getBoundingClientRect()
+        scrollTo(0, scrollY + box.top + box.height / 2 - innerHeight / 2)
+        const r = row.getBoundingClientRect()
+        const se = document.scrollingElement
+        return { from: { x: r.left + r.width * 0.35, y: r.top + r.height / 2 }, y: scrollY, height: se.scrollHeight, end: se.scrollHeight - innerHeight }
+      }, index)
+      if (start.end - start.y < 100) throw new Error(`only ${start.end - start.y} px to scroll below the run at 360x640`)
+      const liftedTop = () => page.evaluate(() => document.querySelector('[data-lifted]')?.getBoundingClientRect().top ?? null)
+      await finger('touchStart', start.from)
+      down = true
+      await sleep(650)
+      const topAtLift = await liftedTop()
+      if (topAtLift === null) throw new Error('the run did not lift')
+      // every frame of the hold, in the page: how far it scrolled and grew, and where the bars and the lifted row are
+      await page.evaluate(() => {
+        const seen = { maxY: scrollY, maxHeight: document.scrollingElement.scrollHeight, last: null, run: true }
+        window.__edgeSeen = seen
+        const frame = () => {
+          if (!seen.run) return
+          const r = document.querySelector('[data-lifted]')?.getBoundingClientRect()
+          const bar = [...document.querySelectorAll('nav')].find((n) => getComputedStyle(n).position === 'sticky')
+          seen.maxY = Math.max(seen.maxY, scrollY)
+          seen.maxHeight = Math.max(seen.maxHeight, document.scrollingElement.scrollHeight)
+          seen.last = {
+            y: Math.round(scrollY),
+            top: r ? Math.round(r.top) : null,
+            bottom: r ? Math.round(r.bottom) : null,
+            header: Math.round(document.querySelector('header').getBoundingClientRect().bottom),
+            bar: Math.round(bar.getBoundingClientRect().top),
+          }
+          requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      })
+      const bottom = { x: start.from.x, y: 640 - 6 }
+      await slide(start.from, bottom)
+      // 12 px a frame: three times what the way down takes
+      await sleep(Math.ceil((start.end - start.y) / 12) * 17 * 3 + 500)
+      const seen = await page.evaluate(() => {
+        window.__edgeSeen.run = false
+        return window.__edgeSeen
+      })
+      const last = seen.last ?? {}
+      const gapAtLift = Math.round(start.from.y - topAtLift)
+      const gapHeld = last.top === null ? null : bottom.y - last.top
+      const figures =
+        `scrollHeight ${start.height} before the lift, up to ${seen.maxHeight} while held; ` +
+        `scrollY up to ${Math.round(seen.maxY)} (end of the page ${start.end}), ${last.y} at the end of the hold; ` +
+        `lifted row at ${last.top}..${last.bottom} on a 640 px screen; finger to row top ${gapAtLift} px at the lift, ${gapHeld} px held; ` +
+        `header bottom ${last.header}, bottom bar top ${last.bar}`
+      if (seen.maxY > start.end + 1) throw new Error(`the page scrolled past its end: ${figures}`)
+      if ((last.y ?? 0) < start.end - 1) throw new Error(`the page did not scroll to its end: ${figures}`)
+      if (!(last.header > 0) || !(last.bar < 640) || !(last.top < 640)) throw new Error(`a bar or the lifted row left the screen: ${figures}`)
+      if (gapHeld === null || Math.abs(gapHeld - gapAtLift) > 2) throw new Error(`the lifted row drifted from the finger: ${figures}`)
+
+      // the last day the lifted run can take, as the page marks it, and where it is now
+      const band = 640 * 0.15
+      const targetBox = () =>
+        page.evaluate((i) => {
+          const items = [...document.querySelectorAll('main section ol > li')]
+          const k = items.findLastIndex((li, n) => n !== i && !li.classList.contains('opacity-50'))
+          if (k < 0) return null
+          const r = items[k].getBoundingClientRect()
+          return { day: items[k].dataset.day, top: r.top, bottom: r.bottom, x: r.left + r.width * 0.35 }
+        }, index)
+      let target = await targetBox()
+      if (!target) throw new Error('no day takes the lifted run')
+      if (target.top < band + 10) {
+        // the finger up in the top band, below the header, until the day comes down past that band
+        const up = { x: bottom.x, y: (last.header + band) / 2 }
+        await slide(bottom, up, 5)
+        const since = Date.now()
+        while ((target = await targetBox()).top < band + 10) {
+          if (Date.now() - since > 15_000) throw new Error(`the top band never brought back ${target.day} (top ${Math.round(target.top)})`)
+          await sleep(30)
+        }
+        await finger('touchMove', { x: up.x, y: 320 })
+        await sleep(150)
+        target = await targetBox()
+      }
+      const at = { x: target.x, y: (target.top + target.bottom) / 2 }
+      if (at.y < band || at.y > 640 - band) throw new Error(`${target.day} cannot be held out of both bands: ${JSON.stringify(target)}`)
+      await finger('touchMove', at)
+      await sleep(200)
+      const under = await page.evaluate((pt) => {
+        const hit = document.elementFromPoint(pt.x, pt.y)
+        return !!hit?.closest('[data-lifted]')
+      }, at)
+      if (!under) throw new Error(`the lifted row is not drawn under the finger over ${target.day}`)
+      const started = Date.now()
+      await finger('touchEnd')
+      down = false
+      let post
+      for (;;) {
+        post = (await movesSince(started))[0]
+        if (post) break
+        if (Date.now() - started > 8000) throw new Error(`no POST /training_status/moves for a drop on ${target.day}`)
+        await sleep(300)
+      }
+      const sent = JSON.parse(post.body)
+      if (sent.role !== 'long' || sent.day !== target.day) throw new Error(`unexpected move ${post.body}, wanted long on ${target.day}`)
+    } finally {
+      if (down) await finger('touchCancel')
+      await tallScreenDone()
+    }
+  })
+
+  // The finger that lifted a row may travel sideways as far as a swipe: it moves the session, never the week.
+  await check('week page: a session lifted then slid sideways does not turn the week', async () => {
+    try {
+      const { index } = await weekWithRun()
+      const from = await centre(dayItems().nth(index).locator(':scope > div').first(), 'the run with a move menu', 0.7)
+      const lifted = await drag(from, { x: from.x - 150, y: from.y + 4 }, { whileHeld: liftedRows })
+      await sleep(1200)
+      if (lifted !== 1) throw new Error(`${lifted} row(s) lifted while held, not 1`)
+      if (page.url().includes('week=')) throw new Error(`the week turned under the lifted run: ${page.url()}`)
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
   // the address typed or kept, not a click: the only check of the production router's route
   await check('strength page opens by its URL with its blocks, and is sent to the watch only today and not done', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
