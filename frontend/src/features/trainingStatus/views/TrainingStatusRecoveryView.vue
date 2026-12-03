@@ -151,7 +151,7 @@ function hrvPlace(marker: Marker): string {
     <template #default="{ data }">
       <VerdictCard v-bind="verdict(data)" />
 
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
           :label="t('trainingStatus.recovery.hrv')"
           :value="
@@ -199,6 +199,7 @@ function hrvPlace(marker: Marker): string {
           </Badge>
         </StatTile>
         <StatTile
+          class="col-span-2 sm:col-span-1"
           :label="t('trainingStatus.recovery.sleep')"
           :value="data.recovery!.sleep ? formatHours(data.recovery!.sleep.recent) : '–'"
           :hint="
@@ -229,17 +230,19 @@ function hrvPlace(marker: Marker): string {
 
       <Card class="flex flex-col gap-2">
         <h3 class="text-card-heading">{{ t('trainingStatus.fatigue.title') }}</h3>
-        <div class="grid grid-cols-5 gap-1.5">
+        <!-- not `grid-cols-5`: its `minmax(0,1fr)` lets a column shrink below its longest word and cut it -->
+        <div class="grid grid-cols-[repeat(5,1fr)] gap-1.5" data-test="fatigue-levels">
           <Button
             v-for="rating in RATINGS"
             :key="rating"
             :variant="todayRating(data) === rating ? 'default' : 'outline'"
-            class="h-auto flex-col gap-0 px-1 py-1.5"
+            class="h-auto flex-col justify-start gap-0 px-1 py-1.5"
+            :class="{ 'border border-primary': todayRating(data) === rating }"
             :disabled="fatigue.isPending.value"
             @click="rate(data, rating)"
           >
             <span class="font-medium">{{ rating }}</span>
-            <span class="text-xs font-normal">{{
+            <span class="text-center text-micro font-normal whitespace-normal">{{
               t(`trainingStatus.fatigue.levels.${rating}.label`)
             }}</span>
           </Button>

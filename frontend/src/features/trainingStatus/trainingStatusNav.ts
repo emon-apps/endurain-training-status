@@ -1,6 +1,7 @@
 import {
   Activity,
   BedDouble,
+  CalendarDays,
   Gauge,
   LayoutDashboard,
   ShieldCheck,
@@ -29,3 +30,22 @@ export const TRAINING_STATUS_ZONES: readonly TrainingStatusZone[] = [
 ]
 
 export const TRAINING_STATUS_ICON = Gauge
+
+// Pages outside the section list: the week names itself, the others the section that links to them.
+const WEEK_PAGE: TrainingStatusZone = {
+  name: 'training-status-week',
+  labelKey: 'trainingStatus.week.title',
+  icon: CalendarDays,
+}
+const PARENT_ZONE: Record<string, string> = {
+  'training-status-session': 'training-status-overview',
+  'training-status-strength': 'training-status-overview',
+  'training-status-activity': 'training-status-data',
+}
+
+/** The page the small-screen menu names and marks for a route, or `null` outside the module. */
+export function trainingStatusPageFor(routeName: unknown): TrainingStatusZone | null {
+  if (routeName === 'training-status-week') return WEEK_PAGE
+  const name = typeof routeName === 'string' ? (PARENT_ZONE[routeName] ?? routeName) : null
+  return TRAINING_STATUS_ZONES.find((zone) => zone.name === name) ?? null
+}

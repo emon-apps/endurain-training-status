@@ -121,7 +121,7 @@ function action(status: StatusLabel): string | null {
 
       <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" :pause="data.pause" />
 
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
           :label="t('trainingStatus.overview.weekLoad')"
           :value="weekChange(data)"
@@ -134,7 +134,10 @@ function action(status: StatusLabel): string | null {
           "
           :hint="t('trainingStatus.overview.longLoadHint')"
         />
-        <RouterLink :to="{ name: 'training-status-recovery' }" class="min-w-0">
+        <RouterLink
+          :to="{ name: 'training-status-recovery' }"
+          class="col-span-2 min-w-0 sm:col-span-1"
+        >
           <StatTile
             :label="t('trainingStatus.overview.recovery')"
             :value="recoveryValue(data)"

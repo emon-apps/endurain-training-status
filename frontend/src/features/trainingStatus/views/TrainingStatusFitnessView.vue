@@ -105,9 +105,14 @@ function latest(data: TrainingStatus) {
     <template #default="{ data }">
       <VerdictCard v-bind="verdict(data)" />
 
-      <div class="grid gap-3 sm:grid-cols-2">
-        <Card v-for="minutes in THRESHOLDS" :key="minutes" class="flex flex-col gap-2">
-          <div class="flex flex-col">
+      <div class="grid grid-cols-2 gap-3">
+        <Card
+          v-for="minutes in THRESHOLDS"
+          :key="minutes"
+          class="flex flex-col gap-2"
+          data-test="threshold"
+        >
+          <div class="flex flex-1 flex-col">
             <span class="text-card-heading">{{
               t(`trainingStatus.fitness.threshold${minutes}`)
             }}</span>
@@ -115,10 +120,11 @@ function latest(data: TrainingStatus) {
               t('trainingStatus.fitness.thresholdHint', { minutes })
             }}</span>
           </div>
-          <span class="text-display tabular-nums">
-            {{ formatPace(data.fitness!.thresholds[minutes].pace) }}&nbsp;<span class="text-body"
-              >/km</span
-            >
+          <span class="flex flex-wrap items-baseline gap-x-1" data-test="pace">
+            <span class="text-display tabular-nums">{{
+              formatPace(data.fitness!.thresholds[minutes].pace)
+            }}</span>
+            <span class="text-body" data-test="unit">/km</span>
           </span>
           <div class="flex flex-wrap justify-between gap-x-3 text-hint tabular-nums">
             <span>

@@ -1,24 +1,26 @@
 <script setup lang="ts">
-import { nextTick, onMounted, useTemplateRef, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
+import { Check, ChevronDown, Menu } from '@lucide/vue'
 
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { TRAINING_STATUS_ZONES } from '@/features/trainingStatus/trainingStatusNav'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  TRAINING_STATUS_ZONES,
+  trainingStatusPageFor,
+} from '@/features/trainingStatus/trainingStatusNav'
 
 const { t } = useI18n()
 const route = useRoute()
-const row = useTemplateRef<HTMLElement>('row')
 
-// On a phone the row scrolls sideways: the current page must not sit off screen.
-async function showActive(): Promise<void> {
-  await nextTick()
-  row.value
-    ?.querySelector('[aria-current="page"]')
-    ?.scrollIntoView({ inline: 'center', block: 'nearest' })
-}
-onMounted(showActive)
-watch(() => route.name, showActive)
+const currentPage = computed(() => trainingStatusPageFor(route.name))
 
 const ACTIVE_CLASS =
   'bg-brand-light font-medium text-brand-mid hover:bg-brand-light hover:text-brand-mid dark:bg-brand-dark-surface dark:text-brand-dark-foreground dark:hover:bg-brand-dark-surface dark:hover:text-brand-dark-foreground'
@@ -26,27 +28,40 @@ const ACTIVE_CLASS =
 
 <template>
   <div class="min-w-0">
-    <!-- Small screens: every section stays visible in one scrollable row. -->
-    <nav
-      ref="row"
-      class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden"
-      :aria-label="t('trainingStatus.nav.label')"
-    >
-      <RouterLink
-        v-for="zone in TRAINING_STATUS_ZONES"
-        :key="zone.name"
-        :to="{ name: zone.name }"
-        class="flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-caption whitespace-nowrap transition-colors"
-        :class="
-          zone.name === route.name
-            ? `border-transparent ${ACTIVE_CLASS}`
-            : 'border-border text-foreground hover:bg-accent'
-        "
-        :aria-current="zone.name === route.name ? 'page' : undefined"
-      >
-        <component :is="zone.icon" class="size-3.5 shrink-0" aria-hidden="true" />
-        {{ t(zone.labelKey) }}
-      </RouterLink>
+    <nav class="lg:hidden" :aria-label="t('trainingStatus.nav.label')">
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button variant="outline" class="w-full justify-between">
+            <span class="flex min-w-0 items-center gap-2">
+              <component
+                :is="currentPage?.icon ?? Menu"
+                class="size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span class="truncate">
+                {{ currentPage ? t(currentPage.labelKey) : t('trainingStatus.nav.label') }}
+              </span>
+            </span>
+            <ChevronDown class="size-4 shrink-0 opacity-60" aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" class="w-56">
+          <DropdownMenuItem v-for="zone in TRAINING_STATUS_ZONES" :key="zone.name" as-child>
+            <RouterLink
+              :to="{ name: zone.name }"
+              :aria-current="zone.name === currentPage?.name ? 'page' : undefined"
+            >
+              <component :is="zone.icon" class="size-4 shrink-0" aria-hidden="true" />
+              <span class="truncate">{{ t(zone.labelKey) }}</span>
+              <Check
+                v-if="zone.name === currentPage?.name"
+                class="ml-auto size-4 shrink-0"
+                aria-hidden="true"
+              />
+            </RouterLink>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </nav>
 
     <Card padding="none" class="hidden lg:block">

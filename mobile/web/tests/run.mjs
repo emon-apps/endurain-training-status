@@ -1264,7 +1264,7 @@ try {
     if (offline) await page.reload()
     const banner = page.getByTestId('offline-banner')
     await (offline ? banner.waitFor({ timeout: 9000 }) : banner.waitFor({ state: 'detached', timeout: 10_000 }))
-    const buttons = page.locator('main .grid-cols-5 button')
+    const buttons = page.locator('[data-test="fatigue-levels"] button')
     await buttons.first().waitFor({ timeout: 8000 })
     await buttons.first().scrollIntoViewIfNeeded()
     // the day's read answers from the phone or the server: a tap before it would go out at version 0
@@ -1345,7 +1345,7 @@ try {
     await page.goto(`${BASE}/index.html#/training-status/recovery`)
     await page.reload()
     await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
-    const rating = page.locator('main .grid-cols-5 button').nth(2)
+    const rating = page.locator('[data-test="fatigue-levels"] button').nth(2)
     await rating.waitFor({ timeout: 8000 })
     await rating.scrollIntoViewIfNeeded()
     await rating.click()
@@ -1652,7 +1652,9 @@ try {
   await check('no sideways scroll at 360 px', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     const week = '#/training-status/week'
-    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', '#/training-status/overview', week, '#/health/dashboard', '#/gears', '#/menu']) {
+    // the mock does not analyse one activity: its training status page is only seen in its error state
+    const trainingPages = ['overview', 'load', 'fitness', 'recovery', 'data', 'activity/0b7a0c1e-0000-4000-8000-000000000103']
+    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', ...trainingPages.map((p) => `#/training-status/${p}`), week, '#/health/dashboard', '#/gears', '#/menu']) {
       await page.goto(`${BASE}/index.html${route}`)
       await sleep(1200)
       await pageRendered(route)
@@ -1662,6 +1664,9 @@ try {
         await shot('15a-week-intent-360-dark')
       }
       await noSideScroll(route)
+      if (route.endsWith('/recovery') || route.endsWith('/fitness')) {
+        await page.screenshot({ path: `${SHOTS}15-${route.split('/').at(-1)}-360-dark.png`, fullPage: true })
+      }
     }
     await shot('15-menu-360-dark')
   })
@@ -1842,6 +1847,114 @@ try {
       if (page.url().includes('week=')) throw new Error(`a swipe during a pause turned the week: ${page.url()}`)
     } finally {
       await setAhead('weeks')
+    }
+  })
+
+  await check('fitness at 360 px: the two paces level, "/km" inside its tile', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/fitness`)
+    const tiles = page.locator('[data-test="threshold"]')
+    await tiles.nth(1).waitFor({ timeout: 10_000 })
+    await page.evaluate(() => document.fonts.ready)
+    // the narrowest banc runs WebView 113, which drops `subgrid` (Chrome 117+): measured as that engine lays out
+    await page.evaluate(() => {
+      const strip = (rules) => {
+        for (const rule of rules) {
+          for (const property of ['grid-template-rows', 'grid-template-columns']) {
+            if (rule.style?.getPropertyValue(property).includes('subgrid')) rule.style.removeProperty(property)
+          }
+          if (rule.cssRules) strip(rule.cssRules)
+        }
+      }
+      for (const sheet of document.styleSheets) strip(sheet.cssRules)
+    })
+    const boxes = await tiles.evaluateAll((all) =>
+      all.map((tile) => {
+        const style = getComputedStyle(tile)
+        return {
+          pace: Math.round(tile.querySelector('[data-test="pace"]').getBoundingClientRect().top),
+          unit: Math.round(tile.querySelector('[data-test="unit"]').getBoundingClientRect().right),
+          inner: Math.round(
+            tile.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+          ),
+        }
+      }),
+    )
+    if (boxes.length !== 2) throw new Error(`${boxes.length} pace tiles, not 2`)
+    const faults = []
+    if (Math.abs(boxes[0].pace - boxes[1].pace) > 1) faults.push(`paces at top ${boxes[0].pace}px and ${boxes[1].pace}px`)
+    boxes.forEach((box, i) => {
+      if (box.unit > box.inner) faults.push(`tile ${i + 1}: "/km" ends at ${box.unit}px, its content box at ${box.inner}px`)
+    })
+    if (faults.length) throw new Error(faults.join('; '))
+  })
+
+  // last: the app keeps the language it switched to
+  await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
+    let englishServed
+    const served = new Promise((resolve) => (englishServed = resolve))
+    const isProfile = (url) => url.pathname.endsWith('/api/v1/profile')
+    const english = async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), preferred_language: 'en' } })
+      englishServed(true)
+    }
+    await page.route(isProfile, english)
+    try {
+      // the phone asks for the profile again only once its copy is 20 s old; an earlier check may have just renewed it
+      await sleep(21_000)
+      // the profile is shown from the phone's cache and revalidated behind: the language changes on the next start
+      await page.goto(`${BASE}/index.html#/training-status/recovery`)
+      await page.reload()
+      if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) {
+        throw new Error('the profile was not asked again')
+      }
+      await sleep(1000)
+      await page.reload()
+      const buttons = page.locator('[data-test="fatigue-levels"] button')
+      try {
+        await buttons.getByText('Exhausted', { exact: true }).waitFor({ timeout: 10_000 })
+      } catch {
+        const lang = await page.evaluate(() => document.documentElement.lang)
+        throw new Error(`the page is not in English (lang "${lang}")`)
+      }
+      await page.evaluate(() => document.fonts.ready)
+      const levels = await buttons.evaluateAll((all) =>
+        all.map((button) => {
+          const [number, label] = button.children
+          const box = button.getBoundingClientRect()
+          const style = getComputedStyle(button)
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+          const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+          const node = label.firstChild
+          const words = [...node.data.matchAll(/\S+/g)].map((match) => {
+            const range = document.createRange()
+            range.setStart(node, match.index)
+            range.setEnd(node, match.index + match[0].length)
+            const rects = [...range.getClientRects()]
+            return {
+              word: match[0],
+              lines: new Set(rects.map((rect) => Math.round(rect.top))).size,
+              width: Math.round(range.getBoundingClientRect().width),
+              outside: rects.some((rect) => rect.left < left - 0.5 || rect.right > right + 0.5),
+            }
+          })
+          return { number: Math.round(number.getBoundingClientRect().top), room: Math.round(right - left), words }
+        }),
+      )
+      const faults = []
+      for (const level of levels) {
+        for (const w of level.words) {
+          if (w.lines > 1) faults.push(`"${w.word}" on ${w.lines} lines (${w.width}px in ${level.room}px)`)
+          else if (w.outside) faults.push(`"${w.word}" leaves its button (${w.width}px in ${level.room}px)`)
+        }
+      }
+      const tops = levels.map((level) => level.number)
+      if (new Set(tops).size > 1) faults.push(`numbers at top ${tops.join('/')}px`)
+      if (faults.length) throw new Error(faults.join('; '))
+      await noSideScroll('fatigue 360 en')
+      await page.locator('[data-test="fatigue-levels"]').screenshot({ path: `${SHOTS}19-fatigue-360-en.png` })
+    } finally {
+      await page.unroute(isProfile, english)
     }
   })
 } finally {

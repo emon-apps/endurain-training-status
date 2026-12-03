@@ -97,7 +97,7 @@ function zoneLabels(): [string, string, string] {
 <template>
   <StatusGate :title="t('trainingStatus.load.title')" :subtitle="t('trainingStatus.load.subtitle')">
     <template #default="{ data }">
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
           :label="t('trainingStatus.load.thisWeek')"
           :value="
@@ -142,6 +142,7 @@ function zoneLabels(): [string, string, string] {
           "
         />
         <StatTile
+          class="col-span-2 sm:col-span-1"
           :label="t('trainingStatus.load.weeklyKm')"
           :value="withUnit(formatNumber(data.load!.weekly_km), 'km')"
           :hint="t('trainingStatus.load.weeklyKmHint')"

@@ -63,14 +63,10 @@ function share(detail: ActivityDetail, value: number): string {
 
 <template>
   <section class="flex min-w-0 flex-col gap-3">
-    <button
-      type="button"
-      class="flex items-center gap-1.5 self-start text-hint hover:underline"
-      @click="back"
-    >
+    <Button variant="ghost" size="sm" class="self-start" @click="back">
       <ArrowLeft class="size-4" aria-hidden="true" />
       {{ t('trainingStatus.activity.back') }}
-    </button>
+    </Button>
 
     <div v-if="query.isPending.value" class="flex flex-col gap-3" aria-busy="true">
       <Skeleton class="h-24 w-full" />
@@ -80,7 +76,12 @@ function share(detail: ActivityDetail, value: number): string {
       v-else-if="query.isError.value || !query.data.value"
       :title="t('trainingStatus.error.title')"
       :description="t('trainingStatus.error.description')"
-    />
+      @retry="query.refetch()"
+    >
+      <template #action="{ retry }">
+        <Button variant="outline" @click="retry">{{ t('trainingStatus.error.retry') }}</Button>
+      </template>
+    </ErrorState>
     <template v-else>
       <header class="flex flex-col gap-1">
         <h2 class="text-page-title">{{ query.data.value.name }}</h2>
@@ -171,7 +172,7 @@ function share(detail: ActivityDetail, value: number): string {
           {{ t('trainingStatus.activity.noBouts') }}
         </p>
         <div v-else class="mt-2 overflow-x-auto">
-          <table class="w-full text-sm tabular-nums">
+          <table class="w-full text-meta tabular-nums">
             <thead>
               <tr class="border-b border-border text-caption">
                 <th class="px-4 py-2 text-start font-medium">
