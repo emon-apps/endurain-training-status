@@ -23,9 +23,11 @@ import pathlib
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import limits.storage.memory as limits_memory
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -35,7 +37,10 @@ from limits import parse as parse_limit
 from slowapi.errors import RateLimitExceeded
 
 import core.config as core_config
+import core.database as core_database
+import core.dependencies as core_dependencies
 import core.exceptions as core_exceptions
+import core.job_status as core_job_status
 import core.logger as core_logger
 import core.rate_limit as core_rate_limit
 import modules.activities.activity.public_router as activity_public_router
@@ -44,6 +49,7 @@ import modules.activities.activity.summary_router as activity_summary_router
 import modules.activities.activity_detail.public_router as activity_detail_public_router
 import modules.activities.activity_exercise_titles.public_router as activity_exercise_titles_public_router
 import modules.activities.activity_ingestion.router as ingestion_router
+import modules.activities.activity_ingestion.schema as activity_ingestion_schema
 import modules.activities.activity_laps.public_router as activity_laps_public_router
 import modules.activities.activity_media.public_router as activity_media_public_router
 import modules.activities.activity_media.router as activity_media_router
@@ -84,6 +90,7 @@ import modules.health.health_targets.router as health_targets_router
 import modules.health.health_water.router as health_water_router
 import modules.health.health_weight.router as health_weight_router
 import modules.jobs.router as jobs_router
+import modules.jobs.service as jobs_service
 import modules.notifications.router as notifications_router
 import modules.server_settings.logs_router as server_settings_logs_router
 import modules.server_settings.public_router as server_settings_public_router
@@ -471,8 +478,14 @@ def test_every_decorated_endpoint_is_in_the_manifest():
 
 
 @pytest.fixture
-def enabled_limiter() -> Iterator[None]:
-    """Re-enable the limiter (and clear its buckets) for one test."""
+def enabled_limiter(monkeypatch) -> Iterator[None]:
+    """Re-enable the limiter (and clear its buckets) for one test, its window held still.
+
+    A burst served slowly on a loaded machine would otherwise outlive the window it is meant to fill. Only the
+    counter's clock is held, so tokens keep reading the wall clock; the window's reset is held with it.
+    """
+    held = time.time()
+    monkeypatch.setattr(limits_memory, "time", SimpleNamespace(time=lambda: held))
     core_rate_limit.limiter.enabled = True
     core_rate_limit.limiter.reset()
     try:
@@ -542,6 +555,18 @@ def test_the_refusal_is_a_problem_document_with_retry_after(enabled_limiter):
     assert refused.headers["content-type"].startswith("application/problem+json")
     assert refused.json()["title"] == "Too Many Requests"
     assert "Retry-After" in refused.headers
+
+
+def test_a_burst_is_counted_in_one_window_however_slowly_it_is_served(enabled_limiter, monkeypatch):
+    """A burst slowed past the window by a loaded machine must still meet the cap, or the checks above flake."""
+    wall_clock = iter(range(int(time.time()), 2**62, 61))
+    monkeypatch.setattr(time, "time", lambda: float(next(wall_clock)))
+    client = TestClient(_app_with(core_rate_limit.SENSITIVE, "probe_slow_burst"))
+
+    statuses = _burst(client, "token-slow-burst", 11)
+
+    assert statuses[:10] == [200] * 10
+    assert statuses[10] == 429
 
 
 def test_buckets_are_per_caller_not_global(enabled_limiter, monkeypatch):
@@ -643,25 +668,18 @@ def test_unknown_well_known_paths_still_count_against_the_default_limit(enabled_
     assert statuses[120] == 429
 
 
-def test_job_polling_has_its_own_tier(enabled_limiter, real_app):
+def test_job_polling_has_its_own_tier(enabled_limiter, real_app, signed_in):
     """Polling a job every second or two outruns the default, so ``GET /jobs/{id}`` takes the JOB_POLL tier.
 
-    The tier is counted once the caller is authenticated, so the principal is supplied; what the route answers
-    after that does not matter, only that it is not a 429 until the tier's cap is passed.
+    The tier is counted once the caller is authenticated, so the principal and the job it reads are supplied.
     """
     cap = parse_limit(core_rate_limit.JOB_POLL).amount
     assert cap > 121
-    real_app.dependency_overrides[auth_dependencies.get_principal] = lambda: SimpleNamespace(
-        user_id=uuid.uuid4(), scopes=frozenset()
-    )
-    try:
-        client = TestClient(real_app, raise_server_exceptions=False)
+    client = TestClient(real_app, raise_server_exceptions=False)
 
-        statuses = _statuses(client, f"{core_config.ROOT_PATH}/jobs/{uuid.uuid4()}", cap + 1)
-    finally:
-        real_app.dependency_overrides.pop(auth_dependencies.get_principal)
+    statuses = _statuses(client, f"{core_config.ROOT_PATH}/jobs/{uuid.uuid4()}", cap + 1)
 
-    assert 429 not in statuses[:cap]
+    assert statuses[:cap] == [200] * cap
     assert statuses[cap] == 429
 
 
@@ -672,15 +690,33 @@ def _refused_polls(client: TestClient, count: int) -> list[int]:
 
 
 @pytest.fixture
-def signed_in(real_app) -> Iterator[None]:
-    """Authenticate every request of the real application as one user."""
-    real_app.dependency_overrides[auth_dependencies.get_principal] = lambda: SimpleNamespace(
-        user_id=uuid.uuid4(), scopes=frozenset()
+def signed_in(real_app, monkeypatch) -> None:
+    """Authenticate every request of the real application as one user, whose job reads as finished.
+
+    The job read is supplied too, so a poll reaches neither the database nor the state store: a host that does
+    not resolve makes each poll slow enough to stretch a burst past the window.
+    """
+    overrides = real_app.dependency_overrides
+    monkeypatch.setitem(
+        overrides,
+        auth_dependencies.get_principal,
+        lambda: SimpleNamespace(user_id=uuid.uuid4(), scopes=frozenset({"activities:upload"})),
     )
-    try:
-        yield
-    finally:
-        real_app.dependency_overrides.pop(auth_dependencies.get_principal)
+    monkeypatch.setitem(overrides, core_dependencies.get_platform_state, lambda: None)
+    monkeypatch.setitem(overrides, core_database.get_db, lambda: None)
+    now = datetime.now(UTC)
+    job = activity_ingestion_schema.ActivityIngestionJobRead(
+        id=uuid.uuid4(),
+        kind="activity_upload",
+        status=core_job_status.JobState.SUCCEEDED,
+        created_at=now,
+        updated_at=now,
+    )
+    monkeypatch.setattr(
+        jobs_service,
+        "get_job",
+        lambda *_: jobs_service.JobView(job=job, scope="activities:upload", poll_seconds=1),
+    )
 
 
 def test_refused_requests_to_a_decorated_route_count_against_the_default_limit(enabled_limiter, real_app):
@@ -725,7 +761,7 @@ def test_valid_requests_are_not_counted_against_the_default_limit(enabled_limite
 
     statuses = _statuses(client, f"{core_config.ROOT_PATH}/jobs/{uuid.uuid4()}", 130)
 
-    assert 429 not in statuses
+    assert statuses == [200] * 130
 
 
 def test_refused_requests_are_counted_once(enabled_limiter, real_app):
