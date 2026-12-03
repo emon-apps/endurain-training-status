@@ -88,6 +88,7 @@ class _Recorder:
         strength_equipment=(),
         strength_days=None,
         intent="normal",
+        recorded_roles=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -105,6 +106,7 @@ class _Recorder:
                 strength_equipment=strength_equipment,
                 strength_days=strength_days,
                 intent=intent,
+                recorded_roles=recorded_roles,
             )
         )
         summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}

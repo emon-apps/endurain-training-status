@@ -350,11 +350,15 @@ def store_analysis(
         failed: Whether the analysis failed, which counts one more attempt.
         track_lock_id: Track lock the analysis read, if any.
     """
+    repetitions = 0.0
+    if not failed:
+        repetitions = analysis.repetition_seconds(activity_laps_integration.list_laps_for_derivation(activity.id, db))
     details = {
         "stopped_share": result.stopped_share,
         "hr_seconds": result.hr_seconds,
         "gap_seconds": result.gap_seconds,
         "fast_seconds": result.fast_seconds,
+        "repetition_seconds": repetitions,
         "efforts": result.efforts,
         "effort_hr": result.effort_hr,
         "blocks": result.blocks,
@@ -440,6 +444,7 @@ def load_inputs(
                 hr_seconds=int_keys(details.get("hr_seconds")),
                 gap_seconds=int_keys(details.get("gap_seconds")),
                 fast_seconds=int_keys(details.get("fast_seconds")),
+                repetition_seconds=details.get("repetition_seconds", 0.0),
                 efforts=int_keys(details.get("efforts")),
                 effort_hr=int_keys(details.get("effort_hr")),
                 blocks=details.get("blocks") or [],
@@ -547,6 +552,10 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         if day is not None
     }
     moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
+    recorded = ts_crud.get_suggestions(user_id, suggest.monday(today), today - timedelta(days=1), db)
+    recorded_roles = {
+        day: role for day, shown in recorded.items() if (role := suggest.recorded_role(shown["days"][0])) is not None
+    }
     lifting = ts_crud.get_strength_settings(user_id, db)
     stored = ts_crud.get_goal(user_id, db)
     goal = None
@@ -569,6 +578,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         strength_equipment=lifting.equipment,
         strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
         intent=ts_crud.get_intent(user_id, db).intent,
+        recorded_roles=recorded_roles,
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -1035,6 +1045,7 @@ def compute_status(
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
     intent: suggest.StateOfMind = "normal",
+    recorded_roles: dict[date, str] | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1054,6 +1065,7 @@ def compute_status(
         strength_equipment: What the athlete has for strength work.
         strength_days: Weekday the athlete picked for strength session a or b.
         intent: The state of mind, which sets how far a usual week is raised.
+        recorded_roles: The role the recorded suggestion gave each past day of the week.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1420,6 +1432,7 @@ def compute_status(
         ),
         intent=intent,
         long_end_strong=predict.long_end_strong(history, today.toordinal()),
+        recorded_roles=recorded_roles,
     )
     return body, summaries, context
 

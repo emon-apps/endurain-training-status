@@ -107,6 +107,7 @@ class Activity:
     speed_flags: dict[str, int] = field(default_factory=dict)
     is_race: bool | None = None
     fast_seconds: dict[int, int] = field(default_factory=dict)
+    repetition_seconds: float = 0.0  # of the repetitions the watch labelled
     effort_hr: dict[int, float] = field(default_factory=dict)
     # Filled in by the computation
     trimp: float = 0.0

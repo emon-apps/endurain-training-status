@@ -34,17 +34,21 @@ def projected(v: View, ran: Day | None = None) -> list[Week]:
 def mornings(v: View, ran: Day | None = None) -> list[tuple[View, Week]]:
     """
     Each morning from `v` to the last Sunday projected, planned by `plan` itself, each day run as that morning
-    proposed it. Later mornings have no sign; this week's moves and Monday signs end with it.
+    proposed it, its suggestion recorded as the scheduled pass does. Later mornings have no sign; this week's
+    moves and Monday signs end with it.
     """
     start = suggest.monday(v.day)
     end = start + timedelta(weeks=ahead.AHEAD_WEEKS + 1)
     days = dict(v.days)
+    roles = dict(v.recorded_roles)
     out = []
     m = v
     while m.day < end:
         p = suggest.plan(m)
         out.append((m, p))
         days[m.day] = ran if m.day == v.day and ran is not None and ran.ran else ahead.as_done(p[0][m.day])
+        if (role := suggest.recorded_role(suggest.describe(p[0][m.day]))) is not None:
+            roles[m.day] = role
         d = m.day + timedelta(days=1)
         same = suggest.monday(d) == start
         m = replace(
@@ -55,6 +59,7 @@ def mornings(v: View, ran: Day | None = None) -> list[tuple[View, Week]]:
             held=[],
             monday_signals=v.monday_signals if same else [],
             moves=v.moves if same else {},
+            recorded_roles=dict(roles),
         )
     return out
 

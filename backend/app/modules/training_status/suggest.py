@@ -182,6 +182,14 @@ def ramp(value: float, low: float, high: float) -> float:
     return min(1.0, max(0.0, (value - low) / (high - low)))
 
 
+def session_score(high: float, fast: float, repetitions: float) -> float:
+    """One or more for a session: sustained load, and fast running or labelled repetitions, whichever is more.
+
+    Not their sum: a repetition run fast on the flat is already in the fast running.
+    """
+    return high / SESSION_HIGH + max(fast, repetitions) / SESSION_FAST_S
+
+
 @dataclass
 class Day:
     """What was recorded on one day."""
@@ -196,6 +204,7 @@ class Day:
     longest_km: float = 0.0
     all_minutes: float = 0.0  # of every running outing
     rated: Rated | None = None
+    repetitions: float = 0.0  # seconds of the repetitions the watch labelled
 
     @property
     def ran(self) -> bool:
@@ -204,8 +213,8 @@ class Day:
 
     @property
     def score(self) -> float:
-        """One or more for a session: sustained load and fast running together."""
-        return self.high / SESSION_HIGH + self.fast / SESSION_FAST_S
+        """One or more for a session."""
+        return session_score(self.high, self.fast, self.repetitions)
 
     @property
     def hard(self) -> bool:
@@ -261,6 +270,8 @@ class View:
     long_marathon_band: tuple[float, float] | None = None
     intent: StateOfMind = "normal"  # moves only the raise of a usual week
     long_end_strong: bool = False  # what `predict.long_end_strong` says this week
+    # past day of this week: the role its recorded suggestion gave it, `main`, `upkeep` or `long`
+    recorded_roles: dict[date, str] = field(default_factory=dict)
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -512,10 +523,13 @@ def gather(
         d.all_minutes += a.minutes
         fast = part["fast_seconds"] * ramp(a.speed_score, *FAST_SPEED_SCORE)
         d.fast += fast
+        # Not ramped by the speed score: the laps come from the watch, not from the GPS.
+        repetitions = a.repetition_seconds
+        d.repetitions += repetitions
         d.run_km += a.distance / 1000
         d.longest_km = max(d.longest_km, a.distance / 1000)
         # The heaviest rated run of the day carries it; a few minutes of warm-up do not, unless they were hard.
-        score = max(0.0, part["high"]) / SESSION_HIGH + fast / SESSION_FAST_S
+        score = session_score(max(0.0, part["high"]), fast, repetitions)
         readable = a.minutes > 0 and (a.minutes >= RUN_MINUTES or score >= 1.0)
         if a.rpe is not None and readable and (d.rated is None or part["load"] > d.rated.load):
             d.rated = Rated(a.rpe, part["load"], a.minutes, score, bool(a.race))
@@ -1138,11 +1152,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         return view.moves.get(role) or (start + timedelta(days=weekday) if weekday is not None else None)
 
     # A session run on the day it was moved to, or on its preferred day, is the one already done.
-    ran = {
-        role
-        for role in ("main", "upkeep")
-        if (pinned_day := pinned(role)) and pinned_day < today and view.get(pinned_day).hard
-    }
+    pins = {role: pinned(role) for role in ("main", "upkeep")}
+    ran = {role for role, d in pins.items() if d and d < today and view.get(d).hard}
+    for d in [x.day for x in done if x.hard and x.day not in pins.values()]:
+        # No role recorded for that day: `main`, the session the plan keeps first, so the likeliest one it offered.
+        role = view.recorded_roles.get(d) or next((r for r in ("main", "upkeep") if r not in ran), None)
+        if role in ("main", "upkeep"):
+            ran.add(role)
     roles = [role for role in ("upkeep", "main") if role not in ran][-needed:] if needed else []
     if goal_week and upkeep_spec is None:
         roles = [role for role in roles if role == "main"]
@@ -1504,6 +1520,25 @@ def weeks_ahead(weeks: list[tuple[dict[date, Suggestion], dict[str, Any]]]) -> d
     }
 
 
+def recorded_role(day: dict[str, Any]) -> str | None:
+    """The role a recorded suggestion gave its day: `main`, `upkeep`, `long` for the long run, None otherwise.
+
+    Args:
+        day: The day as the page received it.
+
+    Returns:
+        The role, read from the reasons of a session since both sessions may share a type.
+    """
+    if day.get("kind") == "long":
+        return "long"
+    codes = {reason.get("code") for reason in day.get("reasons") or []}
+    if codes & {"block_main", "goal_main"}:
+        return "main"
+    if codes & {"block_upkeep", "goal_upkeep", "profile_upkeep"}:
+        return "upkeep"
+    return None
+
+
 def build(
     comp: StatusComputation,
     activities: list[Activity],
@@ -1523,6 +1558,7 @@ def build(
     long_marathon_band: tuple[float, float] | None = None,
     intent: StateOfMind = "normal",
     long_end_strong: bool = False,
+    recorded_roles: dict[date, str] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1534,6 +1570,7 @@ def build(
     long_marathon_band: today's marathon pace, slow and fast ends, for the blocks of a long run.
     intent: the state of mind, which sets how far a usual week is raised.
     long_end_strong: what `predict.long_end_strong` says this week.
+    recorded_roles: the role the recorded suggestion gave each past day of the week.
     """
 
     def signals(day: date) -> list[str]:
@@ -1564,6 +1601,7 @@ def build(
         long_marathon_band,
         intent=intent,
         long_end_strong=long_end_strong,
+        recorded_roles=recorded_roles or {},
     )
     suggestions, week = plan(view)
     start = monday(today)

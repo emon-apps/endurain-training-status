@@ -1,7 +1,9 @@
 """Everything worth keeping from one activity, in a form that does not depend on the athlete's settings."""
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from itertools import groupby
+from typing import Any, Protocol, SupportsFloat
 
 import numpy as np
 
@@ -10,7 +12,7 @@ from .load import fill_short_gaps
 from .signal import runs, sustained
 from .track import Track
 
-ENGINE_VERSION = 7
+ENGINE_VERSION = 8
 # Bins of the stored histograms. Definition.
 HR_BINS = (30, 231)
 SPEED_BIN = 0.1
@@ -24,6 +26,12 @@ FAST_MERGE_GAP = 3
 # Multiple of the 30-minute speed that cannot be held ten seconds: beyond it, a GPS fault. Judgement; a real
 # sprint of the reference athlete reached 1.5.
 FAST_SPEED_CAP = 2.0
+# Definition: the intensities a watch gives the laps of a programmed workout.
+WORK_LAPS = ("active", "interval")
+REST_LAPS = ("recovery", "rest")
+# Judgement: above five minutes the app's repetitions are threshold, or marathon pace in a long run, read by the
+# sustained load; its short ones, hills up to 160 s, VO2max 180 s, 5 km pace 240 s, fit under it.
+REPETITION_MAX_S = 300
 
 
 @dataclass
@@ -144,6 +152,53 @@ def fast_bouts(track: Track, hr_max: float, critical_speed: float) -> list[dict[
             }
         )
     return bouts
+
+
+class Lap(Protocol):
+    """What the repetitions read of a lap the watch recorded."""
+
+    @property
+    def intensity(self) -> str | None:
+        """Step the watch gave the lap, if any."""
+        ...
+
+    @property
+    def total_timer_time(self) -> SupportsFloat | None:
+        """Seconds on the timer."""
+        ...
+
+    @property
+    def total_elapsed_time(self) -> SupportsFloat | None:
+        """Seconds elapsed."""
+        ...
+
+
+def repetition_seconds(laps: Sequence[Lap]) -> float:
+    """Seconds of the short repetitions of a programmed workout.
+
+    A repetition is a run of consecutive work laps, as the watch also cuts a lap at each kilometre inside one. It
+    counts when a recovery lap comes just before or just after it, and when it lasts at most REPETITION_MAX_S.
+
+    Args:
+        laps: The laps, in the order they were run.
+
+    Returns:
+        The seconds on the timer, or elapsed when the timer is missing; zero without labelled repetitions.
+    """
+    kinds = [lap.intensity for lap in laps]
+    total = 0.0
+    for work, group in groupby(range(len(laps)), key=lambda i: kinds[i] in WORK_LAPS):
+        if not work:
+            continue
+        block = list(group)
+        first, last = block[0], block[-1]
+        beside_rest = (first > 0 and kinds[first - 1] in REST_LAPS) or (
+            last + 1 < len(laps) and kinds[last + 1] in REST_LAPS
+        )
+        seconds = sum(float(laps[i].total_timer_time or laps[i].total_elapsed_time or 0) for i in block)
+        if beside_rest and seconds <= REPETITION_MAX_S:
+            total += seconds
+    return total
 
 
 def analyse(track: Track, hr_max: float) -> ActivityAnalysis:

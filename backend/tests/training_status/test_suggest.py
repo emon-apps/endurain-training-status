@@ -176,6 +176,7 @@ def test_only_the_first_outing_of_a_day_sets_the_usual_slot():
             minutes=minutes,
             distance=minutes * 180.0,
             speed_score=1.0,
+            repetition_seconds=0.0,
             rpe=None,
             race=False,
         )
@@ -501,6 +502,7 @@ def test_the_rating_of_a_day_is_the_one_of_its_heaviest_run():
             minutes=minutes,
             distance=minutes * 180.0,
             speed_score=1.0,
+            repetition_seconds=0.0,
             rpe=rpe,
             race=False,
         )
@@ -913,10 +915,30 @@ def test_a_long_end_profile_leaves_a_block_that_has_work_near_the_six_minute_spe
 
 def test_a_week_left_with_one_session_keeps_the_block_s_own():
     days = routine(MONDAY + timedelta(days=7))
-    thursday = MONDAY + timedelta(days=3)
-    plan, _ = suggest.plan(view(thursday, days, **STRONG))
+    tuesday, thursday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=3)
+    plan, _ = suggest.plan(view(thursday, days, recorded_roles={tuesday: "upkeep"}, **STRONG))
     assert sessions(plan) == {4: "hills"}
     assert not any("profile_upkeep" in codes(s) for s in plan.values())
+
+
+def test_the_six_minute_upkeep_recorded_and_run_off_its_day_leaves_the_block_s_own():
+    days = routine(MONDAY + timedelta(days=7))
+    tuesday, thursday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=3)
+    offered = suggest.describe(suggest.plan(view(tuesday, days, **STRONG))[0][tuesday])
+    assert offered["kind"] == "quality" and "profile_upkeep" in [r["code"] for r in offered["reasons"]]
+
+    role = suggest.recorded_role(offered)
+    plan, _ = suggest.plan(view(thursday, days, recorded_roles={tuesday: role}, **STRONG))
+    assert sessions(plan) == {4: "hills"}
+    assert not any("profile_upkeep" in codes(s) for s in plan.values())
+
+
+def test_without_a_record_a_session_run_off_its_day_stands_for_the_main_one_and_leaves_the_six_minute_upkeep():
+    days = routine(MONDAY + timedelta(days=7))
+    thursday, friday = MONDAY + timedelta(days=3), MONDAY + timedelta(days=4)
+    plan, _ = suggest.plan(view(thursday, days, **STRONG))
+    assert sessions(plan) == {4: "vo2max"}
+    assert "profile_upkeep" in codes(plan[friday])
 
 
 def test_a_lighter_week_gives_the_light_six_minute_session():

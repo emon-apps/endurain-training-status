@@ -364,6 +364,80 @@ def test_a_pass_across_midnight_keeps_the_suggestion_on_its_own_day(pg_factory, 
     assert _rows(pg_factory) == {_day(1): _sent(yesterday), date.today(): _sent(_status(pg_factory))}
 
 
+def _recorded_week(day: date, roles: dict[date, str]) -> dict[str, Any]:
+    """A row as the scheduled pass keeps it: the days from `day` to Sunday, a session or a long run where given."""
+    template = json.loads(_RECORDED)
+    easy, upkeep, main = template["days"][0], template["days"][1], template["days"][4]
+    long_run = {
+        **easy,
+        "kind": "long",
+        "minutes": 80,
+        "distance_km": 15.0,
+        "km": 15.0,
+        "reasons": [{"code": "long_basis", "recent_km": 15.0, "cap_km": 18.0}],
+    }
+    shapes = {"main": main, "upkeep": upkeep, "long": long_run}
+    days = [day + timedelta(days=i) for i in range(7 - day.weekday())]
+    template["day"] = day.isoformat()
+    template["week"]["start"] = suggest.monday(day).isoformat()
+    template["days"] = [{**shapes.get(roles.get(d, ""), easy), "day": d.isoformat()} for d in days]
+    shown = ts_schema.Suggestion.model_validate(template)
+    return shown.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+
+def test_the_roles_recorded_on_the_past_days_of_the_week_reach_the_plan(pg_factory, scene, clock):
+    back = (date.today().weekday() - 3) % 7
+    clock(-back)
+    thursday = date.today() - timedelta(days=back)
+    monday = suggest.monday(thursday)
+    friday, sunday = monday + timedelta(days=4), monday + timedelta(days=6)
+    recorded = {
+        monday - timedelta(days=1): {monday - timedelta(days=1): "main"},  # the week before
+        monday: {monday: "upkeep", friday: "main", sunday: "long"},
+        monday + timedelta(days=1): {monday + timedelta(days=1): "long", friday: "main"},
+        monday + timedelta(days=2): {friday: "main"},
+        thursday: {thursday: "main", sunday: "long"},  # today's, not run yet
+    }
+    with pg_factory() as db:
+        for day, roles in recorded.items():
+            ts_crud.save_suggestion(_USER, day, _recorded_week(day, roles), db)
+        db.commit()
+    plan = suggest.plan
+    seen: list[dict[date, str]] = []
+
+    def spy(view: suggest.View):
+        seen.append(view.recorded_roles)
+        return plan(view)
+
+    with patch.object(suggest, "plan", spy):
+        _status(pg_factory)
+
+    assert seen[0] == {monday: "upkeep", monday + timedelta(days=1): "long"}
+
+
+def test_the_roles_recorded_for_another_athlete_do_not_reach_the_plan(pg_factory, scene, clock):
+    ensure_user(pg_factory, _NEIGHBOUR)
+    back = (date.today().weekday() - 3) % 7
+    clock(-back)
+    monday = suggest.monday(date.today() - timedelta(days=back))
+    tuesday = monday + timedelta(days=1)
+    with pg_factory() as db:
+        ts_crud.save_suggestion(_NEIGHBOUR, monday, _recorded_week(monday, {monday: "upkeep"}), db)
+        ts_crud.save_suggestion(_USER, tuesday, _recorded_week(tuesday, {tuesday: "long"}), db)
+        db.commit()
+    plan = suggest.plan
+    seen: list[dict[date, str]] = []
+
+    def spy(view: suggest.View):
+        seen.append(view.recorded_roles)
+        return plan(view)
+
+    with patch.object(suggest, "plan", spy):
+        _status(pg_factory)
+
+    assert seen[0] == {tuesday: "long"}
+
+
 def test_the_pass_records_each_athlete_with_activities(pg_factory, scene):
     ensure_user(pg_factory, _NEIGHBOUR)
 

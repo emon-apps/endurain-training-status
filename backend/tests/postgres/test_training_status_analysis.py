@@ -23,13 +23,14 @@ from sqlalchemy import event, select
 import core.exceptions as core_exceptions
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
+import modules.activities.activity_laps.models as lap_models
 import modules.activities.activity_streams.constants as stream_constants
 import modules.activities.activity_streams.models as stream_models
 import modules.training_status.crud as ts_crud
 import modules.training_status.models as ts_models
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
-from modules.training_status import analysis, track
+from modules.training_status import analysis, suggest, track
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
 
@@ -44,6 +45,7 @@ _DETAIL_KEYS = {
     "hr_seconds",
     "gap_seconds",
     "fast_seconds",
+    "repetition_seconds",
     "efforts",
     "effort_hr",
     "blocks",
@@ -352,6 +354,46 @@ def test_each_pending_activity_is_analysed_and_stored(pg_factory, athlete):
 
     with _locks({streamed: lock}), pg_factory() as db:
         assert ts_service.pending_ids(_USER, db) == []
+
+
+def _hill_laps(factory, activity_id: uuid.UUID, start: datetime) -> None:
+    """A warm-up, eight hill repetitions of 40 s with 40 s of recovery between them, a cool-down."""
+    steps = [("warmup", 1500), *[("active" if i % 2 == 0 else "recovery", 40) for i in range(15)], ("cooldown", 600)]
+    with factory() as db:
+        at = start
+        for intensity, seconds in steps:
+            db.add(
+                lap_models.ActivityLaps(
+                    activity_id=activity_id,
+                    start_time=at,
+                    total_elapsed_time=seconds,
+                    total_timer_time=seconds,
+                    intensity=intensity,
+                )
+            )
+            at += timedelta(seconds=seconds)
+        db.commit()
+
+
+def test_hill_repetitions_labelled_by_the_watch_reach_the_day_as_a_session(pg_factory, athlete):
+    start = _start(2)
+    hills = _activity(pg_factory, _USER, start)
+    _streams(pg_factory, hills, start)
+    _hill_laps(pg_factory, hills, start)
+    plain = _activity(pg_factory, _USER, _start(3))
+
+    _analyse(pg_factory, {})
+    rows = _rows(pg_factory)
+    assert rows[hills].details["repetition_seconds"] == pytest.approx(320.0)
+    assert rows[plain].details["repetition_seconds"] == 0.0
+
+    with patch.object(ts_service, "fit_index", dict), pg_factory() as db:
+        activities, _, _ = ts_service.load_inputs(_USER, db)
+    (read,) = [a for a in activities if a.activity_id == hills]
+    parts = {a.activity_id: {"load": 40.0, "high": 32.6, "fast_seconds": 29.0} for a in activities}
+    day = suggest.gather([read], parts, start.date() + timedelta(days=1))[start.date()]
+    assert day.repetitions == pytest.approx(320.0)
+    assert day.hard
 
 
 def test_an_original_file_is_read_in_place_of_the_streams(pg_factory, athlete):
@@ -752,7 +794,7 @@ def test_the_queries_of_the_analysis_per_activity_do_not_grow_with_the_activitie
     three = _analysis_statements(pg_factory, 3)
 
     per_activity = one - none
-    assert per_activity == 7
+    assert per_activity == 8
     assert three - none == 3 * per_activity
 
 
