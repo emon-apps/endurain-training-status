@@ -6,6 +6,7 @@ import type {
   Intent,
   LapLabels,
   Move,
+  PastWeek,
   Pause,
   RaceFlagResult,
   RaceGoal,
@@ -30,6 +31,10 @@ export async function fetchTrainingStatus(signal?: AbortSignal): Promise<Trainin
     status.suggestion.strength ??= { sessions: [] }
   }
   return status
+}
+
+export function fetchPastWeek(start: string, signal?: AbortSignal): Promise<PastWeek> {
+  return apiFetch<PastWeek>(`/training_status/weeks/${start}`, { signal })
 }
 
 export function fetchFatigueRating(day: string, signal?: AbortSignal): Promise<FatigueRating> {

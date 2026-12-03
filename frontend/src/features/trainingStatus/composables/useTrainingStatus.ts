@@ -1,5 +1,5 @@
 import { storeToRefs } from 'pinia'
-import { toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 
@@ -22,6 +22,7 @@ import {
   fetchSettings,
   fetchStrengthSettings,
   fetchActivityDetail,
+  fetchPastWeek,
   fetchTrainingStatus,
   saveEffortFlag,
   saveFatigueRating,
@@ -52,6 +53,16 @@ export function useTrainingStatusQuery() {
     // Activities are analysed in the background, so keep asking until none is left.
     refetchInterval: (query) =>
       (query.state.data?.activities_pending ?? 0) > 0 ? POLL_WHILE_ANALYSING_MS : false,
+  })
+}
+
+/** A week before this one, read only while `start` names one. */
+export function usePastWeekQuery(start: MaybeRefOrGetter<string | null>) {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: computed(() => queryKeys.trainingStatus.pastWeek(toValue(start))),
+    queryFn: ({ queryKey, signal }) => fetchPastWeek(String(queryKey[3]), signal),
+    enabled: () => isAuthenticated.value && toValue(start) !== null,
   })
 }
 

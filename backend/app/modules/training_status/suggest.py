@@ -1439,21 +1439,20 @@ def distance(s: Suggestion, pace: float) -> float:
     return (x["seconds"] - reps) / pace + reps / fast
 
 
+def done_day(d: Day) -> dict[str, Any]:
+    """What was recorded on a day, as the page receives it for a day behind."""
+    return {
+        "day": d.day.isoformat(),
+        "load": round(d.load),
+        "minutes": round(d.all_minutes),
+        "km": round(d.run_km, 1),
+        "hard": d.hard,
+    }
+
+
 def done_days(view: View) -> list[dict[str, Any]]:
     """What was recorded on each day of the week before today."""
-    out = []
-    for i in range(view.day.weekday()):
-        d = view.get(monday(view.day) + timedelta(days=i))
-        out.append(
-            {
-                "day": d.day.isoformat(),
-                "load": round(d.load),
-                "minutes": round(d.all_minutes),
-                "km": round(d.run_km, 1),
-                "hard": d.hard,
-            }
-        )
-    return out
+    return [done_day(view.get(monday(view.day) + timedelta(days=i))) for i in range(view.day.weekday())]
 
 
 def describe(s: Suggestion, ran: Day | None = None, goal: Goal | None = None) -> dict[str, Any]:

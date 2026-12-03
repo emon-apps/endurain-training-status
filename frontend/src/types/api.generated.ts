@@ -4439,6 +4439,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status/weeks/{start_date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Past Week
+         * @description A week before this one, from its Monday: what was recorded each day beside what was suggested that day.
+         *
+         *     A day other than a Monday is 422; this week, a later one and one before the first activity are 404.
+         */
+        get: operations["read_past_week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -12944,6 +12966,80 @@ export interface components {
              * @description The reset token received by the user
              */
             token: string;
+        };
+        /**
+         * PastWeek
+         * @description A week before this one, Monday to Sunday.
+         *
+         *     Attributes:
+         *         start_date: Monday of the week.
+         *         previous_start_date: Monday of the week before; null for the week of the first activity.
+         *         days: The seven days of the week.
+         *         week: What the week aimed at, as last suggested in it outside a pause; null without such a suggestion.
+         */
+        PastWeek: {
+            /**
+             * Days
+             * @description The seven days of the week
+             */
+            days: components["schemas"]["PastWeekDay"][];
+            /**
+             * Previous Start Date
+             * @description Monday of the week before; null for the week of the first activity
+             */
+            previous_start_date: string | null;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** @description What the week aimed at, as last suggested in it outside a pause; null without such a suggestion */
+            week: components["schemas"]["PastWeekFigures"] | null;
+        };
+        /**
+         * PastWeekDay
+         * @description One day of a past week.
+         *
+         *     Attributes:
+         *         date: The day.
+         *         done: What was recorded on the day, at zero when nothing was.
+         *         planned: The last suggestion kept for the day, from before its run when there was one; null when none was kept.
+         */
+        PastWeekDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** @description What was recorded on the day, at zero when nothing was */
+            done: components["schemas"]["SuggestionDoneDay"];
+            /** @description The last suggestion kept for the day, from before its run when there was one; null when none was kept */
+            planned: components["schemas"]["SuggestedDay"] | null;
+        };
+        /**
+         * PastWeekFigures
+         * @description What a past week aimed at, as last suggested in it outside a pause. Only the figures suggested are present.
+         *
+         *     Attributes:
+         *         target: Load aimed at for the week.
+         *         target_why: Why the week aimed at that load.
+         *         block: Training block of the week.
+         *         block_week: Week of the block, from 1.
+         *         mode: Normal, light, or restart after a break.
+         *         long_km: Distance of the week's long run.
+         */
+        PastWeekFigures: {
+            /** Block */
+            block?: ("threshold" | "vo2max" | "hills") | null;
+            /** Block Week */
+            block_week?: number | null;
+            /** Long Km */
+            long_km?: number | null;
+            /** Mode */
+            mode?: ("normal" | "light" | "restart") | null;
+            /** Target */
+            target?: number | null;
+            target_why?: components["schemas"]["SuggestionWeekReason"] | null;
         };
         /**
          * Pause
@@ -41777,6 +41873,101 @@ export interface operations {
             };
             /** @description The `If-Match` header is missing. */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_past_week: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                start_date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastWeek"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -36,6 +36,24 @@ def read_training_status(
 
 
 @router.get(
+    "/weeks/{start_date}",
+    response_model=ts_schema.PastWeek,
+    response_model_exclude_unset=True,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_past_week(
+    start_date: ts_schema.WeekStart,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.PastWeek:
+    """A week before this one, from its Monday: what was recorded each day beside what was suggested that day.
+
+    A day other than a Monday is 422; this week, a later one and one before the first activity are 404.
+    """
+    return ts_service.read_past_week(token_user_id, start_date, db)
+
+
+@router.get(
     "/fatigue/{day}",
     response_model=ts_schema.FatigueRatingRead,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:read"])],

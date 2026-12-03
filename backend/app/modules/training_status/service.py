@@ -571,8 +571,8 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         intent=ts_crud.get_intent(user_id, db).intent,
     )
     stamp_versions(body, summaries, versions)
-    # published once versioned: the search and the activity page read them without the build lock
-    _summaries[user_id], _context[user_id] = summaries, context
+    # published once versioned: the search, the activity page and the past weeks read them without the build lock
+    publish(user_id, summaries, context, activities)
     if "suggestion" in body:
         body["suggestion"]["moves"] = [m.model_dump(mode="json") for m in moves]
     out.update(body)
@@ -580,6 +580,27 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     if current:
         out["pause"] = current.model_dump(mode="json")
     return out
+
+
+def publish(
+    user_id: uuid.UUID,
+    summaries: dict[uuid.UUID, dict[str, Any]],
+    context: dict[str, Any],
+    activities: list[status.Activity],
+) -> None:
+    """Keep what the search, the activity page and the past weeks read of a status just built.
+
+    The past weeks read the activities and their summaries from the context alone, so that one read gives a pair
+    from the same build.
+
+    Args:
+        user_id: The athlete.
+        summaries: The summary of each activity by id.
+        context: What the detail of one activity needs.
+        activities: The analysed activities the status was built from.
+    """
+    _summaries[user_id] = summaries
+    _context[user_id] = {**context, "activities": activities, "summaries": summaries}
 
 
 def stamp_versions(
@@ -1558,6 +1579,59 @@ def search_runs(
     offset = (page_number - 1) * num_records
     items = [ts_schema.ActivitySummary.model_validate(s) for s in runs[offset : offset + num_records]]
     return core_pagination.Page[ts_schema.ActivitySummary].build(items, len(runs), page_number, num_records)
+
+
+def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.PastWeek:
+    """Return a week before this one: what was recorded each day, and what was suggested that day.
+
+    Args:
+        user_id: The athlete.
+        start: Monday of the week.
+        db: Database session.
+
+    Returns:
+        The week.
+
+    Raises:
+        NotFoundError: The week is this one or a later one, or comes before the athlete's first activity.
+        ValidationError: A suggestion kept that week no longer reads as the schema says.
+    """
+    get_status(user_id, db)
+    context = _context.get(user_id, {})
+    activities = context.get("activities", [])
+    first = suggest.monday(min((a.day for a in activities), default=date.today()))
+    if not first <= start < suggest.monday(date.today()):
+        raise core_exceptions.NotFoundError("Week not found")
+    end = start + timedelta(days=7)
+    # The same reading of a day as the week in progress, so that a session counts alike in both.
+    done = suggest.gather(activities, context["summaries"], end, days=7)
+    kept = ts_crud.get_suggestions(user_id, start, end - timedelta(days=1), db)
+    days = []
+    week = None
+    for day in (start + timedelta(days=i) for i in range(7)):
+        row = kept.get(day)
+        planned = None
+        if row is not None:
+            planned = ts_schema.SuggestedDay.model_validate(row["days"][0])
+            figures = ts_schema.SuggestionWeek.model_validate(row["week"])
+            # A pause keeps only the start of the week: what the week aimed at is the last suggestion before it.
+            if planned.kind != "pause":
+                week = ts_schema.PastWeekFigures.model_validate(
+                    figures.model_dump(include=set(ts_schema.PastWeekFigures.model_fields), exclude_unset=True)
+                )
+        days.append(
+            ts_schema.PastWeekDay(
+                date=day,
+                done=ts_schema.SuggestionDoneDay.model_validate(suggest.done_day(done.get(day) or suggest.Day(day))),
+                planned=planned,
+            )
+        )
+    return ts_schema.PastWeek(
+        start_date=start,
+        previous_start_date=start - timedelta(days=7) if start > first else None,
+        days=days,
+        week=week,
+    )
 
 
 def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:

@@ -213,6 +213,54 @@ def test_deleting_the_user_deletes_their_suggestions(pg_factory):
         assert db.scalar(count) == 0
 
 
+def test_the_kept_suggestions_of_a_week_are_the_user_s_own_and_of_those_days_only(pg_factory):
+    ensure_user(pg_factory, _USER)
+    ensure_user(pg_factory, _NEIGHBOUR)
+    monday = date(2026, 11, 23)
+    with pg_factory() as db:
+        for user_id, day in (
+            (_USER, monday - timedelta(days=1)),
+            (_USER, monday),
+            (_USER, monday + timedelta(days=6)),
+            (_USER, monday + timedelta(days=7)),
+            (_NEIGHBOUR, monday + timedelta(days=2)),
+        ):
+            db.add(ts_models.TrainingStatusSuggestion(user_id=user_id, day=day, suggestion={"day": day.isoformat()}))
+        db.commit()
+
+    with pg_factory() as db:
+        kept = ts_crud.get_suggestions(_USER, monday, monday + timedelta(days=6), db)
+
+    assert kept == {
+        monday: {"day": monday.isoformat()},
+        monday + timedelta(days=6): {"day": (monday + timedelta(days=6)).isoformat()},
+    }
+
+
+def test_last_week_is_read_from_a_status_the_route_builds_itself(pg_factory, scene):
+    last_monday = suggest.monday(date.today()) - timedelta(days=7)
+    # the scene runs on even days ago: a ride alone on an odd one
+    ride_day = next(d for d in (last_monday + timedelta(days=i) for i in range(7)) if (date.today() - d).days % 2)
+    _record_activity(pg_factory, _USER, helpers.activity(ride_day, 1, minutes=60.0, sport="cycling", sub_sport="road"))
+    with pg_factory() as db:
+        ts_crud.save_suggestion(_USER, last_monday, _sent(_status(pg_factory)), db)
+        db.commit()
+    for state in (ts_service._cache, ts_service._summaries, ts_service._context):
+        state.clear()
+
+    with pg_factory() as db:
+        week = ts_service.read_past_week(_USER, last_monday, db)
+
+    assert week.days[0].planned is not None
+    assert all(day.planned is None for day in week.days[1:])
+    assert sum(day.done.minutes for day in week.days) > 0
+    assert week.previous_start_date == last_monday - timedelta(days=7)
+    # as in the week in progress: a ride carries load, but neither running minutes nor kilometres
+    ride = week.days[(ride_day - last_monday).days].done
+    assert ride.load > 0
+    assert (ride.minutes, ride.km) == (0, 0.0)
+
+
 def test_two_passes_on_one_day_keep_one_row_as_the_route_sends_it(pg_factory, scene):
     _record(pg_factory)
     _record(pg_factory)

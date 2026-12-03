@@ -20,7 +20,11 @@ import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStatusWeekView.vue'
-import { moveTargets, weekTotals } from '@/features/trainingStatus/utils/suggestion'
+import {
+  moveTargets,
+  weekFromSuggestion,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
 
 let status: TrainingStatus | undefined
 
@@ -39,6 +43,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
     isError: ref(false),
     refetch: vi.fn<() => void>(),
   }),
+  usePastWeekQuery: () => ({ data: ref(undefined), error: ref(null) }),
   useMoveSessionMutation: () => mutation(),
   useCancelMoveMutation: () => mutation(),
   useStartPauseMutation: () => mutation(),
@@ -204,7 +209,9 @@ describe('the strength sessions in the week list', () => {
     const plain = week([])
     const withStrength = week([strength('a', TUESDAY), strength('b', FRIDAY)])
 
-    expect(weekTotals(withStrength)).toEqual(weekTotals(plain))
+    expect(weekTotals(weekFromSuggestion(withStrength))).toEqual(
+      weekTotals(weekFromSuggestion(plain)),
+    )
   })
 
   it('draws no strength row when the week has no session', () => {

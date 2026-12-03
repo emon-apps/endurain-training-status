@@ -20,6 +20,17 @@ export function isProblem(error: unknown, ...codes: string[]): error is HttpErro
 }
 
 /**
+ * Whether a request failed because the server could not be reached. The app's offline layer rejects such a read
+ * with an `HttpError` of status 0, which no server answer carries; the site's own client never builds one.
+ *
+ * @param error - The error a request rejected with.
+ * @returns True for an `HttpError` of status 0.
+ */
+export function isUnreachable(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 0
+}
+
+/**
  * Builds the "try again in N seconds" text for a throttled (429) or unavailable (503) response
  * that told the client how long to wait.
  *

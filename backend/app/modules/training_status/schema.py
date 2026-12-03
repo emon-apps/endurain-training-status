@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date as datetime_date
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 from modules.training_status import predict, suggest
 
@@ -1131,6 +1131,7 @@ class SuggestionDoneDay(BaseModel):
 
 
 TrainingBlock = Literal["threshold", "vo2max", "hills"]
+WeekMode = Literal["normal", "light", "restart"]
 
 
 class SuggestionWeekFigures(BaseModel):
@@ -1156,7 +1157,7 @@ class SuggestionWeekFigures(BaseModel):
     projected: float | None = None
     projected_km: float | None = None
     long_km: float | None = None
-    mode: Literal["normal", "light", "restart"] | None = None
+    mode: WeekMode | None = None
 
 
 class SuggestionWeek(SuggestionWeekFigures):
@@ -1640,6 +1641,73 @@ class Suggestion(BaseModel):
     paces: SuggestionPaces
     moves: list[Move] = Field(default_factory=list, description="Sessions moved this week, at most one per role")
     goal: SuggestionGoal | None = Field(default=None, description="The race aimed at; absent without one")
+
+
+def _monday(day: datetime_date) -> datetime_date:
+    if day.weekday() != 0:
+        raise ValueError("A week starts on a Monday")
+    return day
+
+
+WeekStart = Annotated[datetime_date, AfterValidator(_monday)]
+
+
+class PastWeekFigures(BaseModel):
+    """What a past week aimed at, as last suggested in it outside a pause. Only the figures suggested are present.
+
+    Attributes:
+        target: Load aimed at for the week.
+        target_why: Why the week aimed at that load.
+        block: Training block of the week.
+        block_week: Week of the block, from 1.
+        mode: Normal, light, or restart after a break.
+        long_km: Distance of the week's long run.
+    """
+
+    target: float | None = None
+    target_why: SuggestionWeekReason | None = None
+    block: TrainingBlock | None = None
+    block_week: int | None = None
+    mode: WeekMode | None = None
+    long_km: float | None = None
+
+
+class PastWeekDay(BaseModel):
+    """One day of a past week.
+
+    Attributes:
+        date: The day.
+        done: What was recorded on the day, at zero when nothing was.
+        planned: The last suggestion kept for the day, from before its run when there was one; null when none was kept.
+    """
+
+    date: datetime_date
+    done: SuggestionDoneDay = Field(description="What was recorded on the day, at zero when nothing was")
+    planned: SuggestedDay | None = Field(
+        description=(
+            "The last suggestion kept for the day, from before its run when there was one; null when none was kept"
+        )
+    )
+
+
+class PastWeek(BaseModel):
+    """A week before this one, Monday to Sunday.
+
+    Attributes:
+        start_date: Monday of the week.
+        previous_start_date: Monday of the week before; null for the week of the first activity.
+        days: The seven days of the week.
+        week: What the week aimed at, as last suggested in it outside a pause; null without such a suggestion.
+    """
+
+    start_date: datetime_date
+    previous_start_date: datetime_date | None = Field(
+        description="Monday of the week before; null for the week of the first activity"
+    )
+    days: list[PastWeekDay] = Field(description="The seven days of the week")
+    week: PastWeekFigures | None = Field(
+        description="What the week aimed at, as last suggested in it outside a pause; null without such a suggestion"
+    )
 
 
 class Pause(BaseModel):

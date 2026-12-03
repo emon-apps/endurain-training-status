@@ -140,6 +140,63 @@ async function strengthPageShown(label) {
   if (blocks !== 5) throw new Error(`${label}: ${blocks} blocks, not the 5 of session B`)
 }
 
+// ---- the weeks around this one, turned by real touch gestures -----------------------------
+// `page.touchscreen` only taps: a swipe or a pinch goes through the browser's own touch input.
+const cdp = await context.newCDPSession(page)
+const touches = (type, points) =>
+  cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+
+/** Fingers put down one after the other, moved together in small steps, then lifted. */
+async function gesture(fingers) {
+  const steps = 10
+  const at = (k) => fingers.map(({ from, to }) => [from[0] + ((to[0] - from[0]) * k) / steps, from[1] + ((to[1] - from[1]) * k) / steps])
+  for (let n = 1; n <= fingers.length; n += 1) await touches('touchStart', at(0).slice(0, n))
+  for (let k = 1; k <= steps; k += 1) {
+    await touches('touchMove', at(k))
+    await sleep(16)
+  }
+  await touches('touchEnd', [])
+  await sleep(300)
+}
+
+const weekNav = () => page.locator('nav[aria-label="Semaines"]')
+const weekPager = () => page.locator('div:has(> nav[aria-label="Semaines"])')
+
+/** One finger across the row of weeks, `dx` pixels, centred on the screen. */
+async function swipeWeek(dx) {
+  await weekNav().waitFor({ timeout: 10_000 })
+  // at the top, the row is clear of the pinned bars
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const box = await weekNav().boundingBox()
+  const y = box.y + box.height / 2
+  const mid = page.viewportSize().width / 2
+  await gesture([{ from: [mid - dx / 2, y], to: [mid + dx / 2, y] }])
+}
+
+/** Waits for the address to name `week`, or no week at all for null. */
+async function weekShown(week, label) {
+  const started = Date.now()
+  for (;;) {
+    const url = page.url()
+    if (week ? url.includes(`week=${week}`) : !url.includes('week=')) return
+    if (Date.now() - started > 6000) throw new Error(`${label}: the address is ${url}, not week ${week ?? '(this one)'}`)
+    await sleep(200)
+  }
+}
+
+const addDays = (day, days) => {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+// This week as the status gives it: the fixture's, not today's.
+const thisMonday = (() => {
+  const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+  return existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.week?.start : null
+})()
+const weekOf = (n) => addDays(thisMonday, 7 * n)
+const setAhead = (m) => fetch(`${BASE}/__mock/ahead?m=${m}`).then((r) => r.text())
+
 async function noSideScroll(label) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   const viewport = page.viewportSize().width
@@ -366,6 +423,89 @@ try {
         throw new Error(`no "Mon renfo" card offline (GET /training_status/strength-settings seen ${asked} time(s) online)`)
       }
       await intentShows('Entretien', 'offline, the state of mind chosen elsewhere')
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  // Past weeks are read here first, after the check above that needs a week page never opened.
+  await check('week: to the left the next week and its forecast, then a week sketched without a figure', async () => {
+    if (!thisMonday) throw new Error('the fixture has no week')
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await swipeWeek(-200)
+    await weekShown(weekOf(1), 'one swipe to the left')
+    await text("C'est une prévision").waitFor({ timeout: 6000 })
+    const next = await weekPager().innerText()
+    if (!/\d\s?km/.test(next)) throw new Error('the next week shows no kilometres')
+    await shot('19a-week-next')
+    await swipeWeek(-200)
+    await weekShown(weekOf(2), 'two swipes to the left')
+    await weekPager().getByText('Sortie longue').first().waitFor({ timeout: 6000 })
+    const sketched = await weekPager().innerText()
+    if (!sketched.includes("C'est une prévision")) throw new Error('the sketched week does not say it is a forecast')
+    const figure = sketched.match(/\bkm\b|≈|\d\s?min\b|objectif/)
+    if (figure) throw new Error(`the sketched week shows a figure: "${figure[0]}"`)
+    await shot('19b-week-outline')
+  })
+
+  await check('week: to the right last week with what was planned, then a week whose plan was not kept', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekShown(null, 'this week')
+    await swipeWeek(200)
+    await weekShown(weekOf(-1), 'one swipe to the right')
+    await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
+    const planned = await weekPager().getByText('Prévu :').count()
+    if (planned !== 7) throw new Error(`last week shows ${planned} "Prévu" lines, not one a day`)
+    await shot('19c-week-past')
+    await swipeWeek(200)
+    await weekShown(weekOf(-2), 'two swipes to the right')
+    await weekPager().getByText("Le plan de cette semaine n'a pas été gardé.").waitFor({ timeout: 8000 })
+    if (await weekPager().getByText('Prévu :').count()) throw new Error('a week whose plan was not kept shows "Prévu"')
+  })
+
+  await check('week: the back button leaves the week in one press after three swipes', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    const link = page.locator('a[href$="#/training-status/week"]').first()
+    await link.waitFor({ timeout: 10_000 })
+    await link.tap()
+    await weekShown(null, 'the week opened')
+    await weekNav().waitFor({ timeout: 10_000 })
+    for (const n of [1, 2, 3]) {
+      await swipeWeek(-200)
+      await weekShown(weekOf(n), `swipe ${n}`)
+    }
+    // what the phone's back button does on a page that is not a root
+    await page.evaluate(() => window.history.back())
+    const started = Date.now()
+    while (!page.url().includes('#/training-status/overview')) {
+      if (Date.now() - started > 5000) throw new Error(`one press of back leads to ${page.url()}`)
+      await sleep(200)
+    }
+  })
+
+  await check('offline: a week already opened shows, one never opened says so and the arrows still work', async () => {
+    await setMode('refuse')
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-1)}`)
+      // from the phone's copy, not from the memory of the page
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      const shows = (locator, what) =>
+        locator.waitFor({ timeout: 8000 }).catch(async () => {
+          throw new Error(`no ${what}; the week shows: ${(await weekPager().innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
+        })
+      await shows(weekPager().getByText('Prévu :').first(), '"Prévu" on the week already opened')
+      await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-3)}`)
+      await shows(weekPager().getByText("Cette semaine n'a pas encore été chargée.", { exact: false }), 'sentence on the week never opened')
+      if (await text('Semaine indisponible').count()) throw new Error('the week never opened shows "Semaine indisponible"')
+      if (await text("État d'entraînement indisponible").count()) throw new Error('the whole page says it is unavailable')
+      await weekPager().getByRole('button', { name: 'Réessayer' }).waitFor({ timeout: 2000 })
+      await shot('19d-week-offline-never-opened')
+      await weekPager().getByRole('button', { name: 'Semaine suivante' }).tap({ timeout: 3000 })
+      await weekShown(weekOf(-2), 'the next arrow offline')
+      await weekPager().getByText("Le plan de cette semaine n'a pas été gardé.").waitFor({ timeout: 8000 })
     } finally {
       await setMode('ok')
       await page.reload()
@@ -1605,6 +1745,103 @@ try {
     } finally {
       await holdJob(false)
       await setStrengthB('fixture')
+    }
+  })
+
+  await check('week at 360 px: a past week and its row of weeks do not scroll sideways', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-1)}`)
+    await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
+    await weekNav().getByRole('button', { name: 'Cette semaine' }).waitFor({ timeout: 4000 })
+    const row = await weekNav().evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+      right: el.getBoundingClientRect().right,
+      screen: window.innerWidth,
+    }))
+    if (row.scroll > row.client || row.right > row.screen) throw new Error(`the row of weeks overflows: ${JSON.stringify(row)}`)
+    await noSideScroll('past week 360')
+    await shot('20-week-past-360')
+  })
+
+  await check('week: the browser keeps the vertical scroll and the pinch-zoom', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    const action = await weekPager().evaluate((el) => getComputedStyle(el).touchAction)
+    if (!/pan-y/.test(action) || !/pinch-zoom/.test(action)) throw new Error(`the week has touch-action "${action}"`)
+  })
+
+  // On the bench's WebView 113 the composed rule computed `auto` while a recent Chromium computes it right,
+  // so the text of what sets the value is pinned here.
+  await check('week: its touch-action rule is literal, with no custom property', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    const values = await weekPager().evaluate((el) => {
+      const found = []
+      const walk = (rules) => {
+        for (const rule of rules) {
+          if (rule.cssRules) walk(rule.cssRules)
+          const value = rule.style?.getPropertyValue('touch-action')
+          if (!value || !rule.selectorText) continue
+          let matches = false
+          try {
+            matches = el.matches(rule.selectorText)
+          } catch {}
+          if (matches) found.push(value.trim())
+        }
+      }
+      for (const sheet of document.styleSheets) walk(sheet.cssRules)
+      if (el.style.touchAction) found.push(el.style.touchAction.trim())
+      return found
+    })
+    if (values.length === 0) throw new Error('no rule sets touch-action on the week')
+    if (values.some((v) => v.replace(/\s+/g, ' ') !== 'pan-y pinch-zoom')) {
+      throw new Error(`the week's touch-action rules are ${JSON.stringify(values)}`)
+    }
+  })
+
+  await check('week: two fingers, one outside the week, do not turn it', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const row = await weekNav().boundingBox()
+    const title = await page.locator('main h2').first().boundingBox()
+    const mid = page.viewportSize().width / 2
+    const y = row.y + row.height / 2
+    const ty = title.y + title.height / 2
+    if (ty >= row.y) throw new Error('the page title is not above the week')
+    try {
+      // the first finger crosses the week as a swipe would; the second, on the title, moves away from it
+      await gesture([
+        { from: [mid + 80, y], to: [mid - 80, y] },
+        { from: [mid, ty], to: [mid + 60, Math.max(ty - 40, 5)] },
+      ])
+      await sleep(500)
+      if (page.url().includes('week=')) throw new Error(`a pinch turned the week: ${page.url()}`)
+    } finally {
+      // a pinch may leave the page zoomed
+      await page.reload()
+    }
+  })
+
+  await check('during a pause, no week after this one', async () => {
+    await setAhead('pause')
+    try {
+      // the phone shows its copy and asks again only once it is 20 s old
+      await sleep(21_000)
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.reload()
+      const next = weekNav().getByRole('button', { name: 'Semaine suivante' })
+      await next.waitFor({ timeout: 10_000 })
+      const started = Date.now()
+      while (!(await next.isDisabled())) {
+        if (Date.now() - started > 15_000) throw new Error('"Semaine suivante" stays enabled during a pause')
+        await sleep(300)
+      }
+      await swipeWeek(-200)
+      await sleep(500)
+      if (page.url().includes('week=')) throw new Error(`a swipe during a pause turned the week: ${page.url()}`)
+    } finally {
+      await setAhead('weeks')
     }
   })
 } finally {

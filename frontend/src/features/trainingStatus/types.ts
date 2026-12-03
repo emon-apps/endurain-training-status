@@ -298,7 +298,8 @@ export interface SuggestionReason {
   day?: string | null
   easy_days?: number | null
   days_off?: number | null
-  block?: BlockType | null
+  /** A string in the generated schema, which the days of a past or coming week are read through. */
+  block?: string | null
   recent_km?: number | null
   cap_km?: number | null
   share?: number | null
@@ -399,6 +400,8 @@ export interface Suggestion {
   /** The race aimed at; absent without one, and once it changes nothing any more. */
   goal?: SuggestionGoal | null
   strength: StrengthWeek
+  /** The weeks after this one; absent from a body served before they existed, which reads as a pause. */
+  ahead?: Schemas['SuggestionAhead']
 }
 
 export interface TrainingStatus {
@@ -564,6 +567,9 @@ export type EffortFlagResult = Schemas['EffortFlagResult']
 export type FatigueRating = Schemas['FatigueRatingRead']
 /** The race aimed at and where the week stands on the way to it; no time for a trail nor once it is past. */
 export type SuggestionGoal = Schemas['SuggestionGoal']
+export type PastWeek = Schemas['PastWeek']
+/** The kind of a day of a later week, which carries no figure. */
+export type OutlineDay = Schemas['SuggestionOutlineDay']
 /** The race the athlete aims at as stored, with its version: every field null at version 0 without one. */
 export type RaceGoal = Schemas['GoalRead']
 /** The race to aim at as sent, every field null to remove it. */

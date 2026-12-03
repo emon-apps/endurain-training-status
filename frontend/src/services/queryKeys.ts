@@ -47,6 +47,11 @@ export const queryKeys = {
   trainingStatus: {
     all: () => ['trainingStatus'] as const,
     status: () => ['trainingStatus', 'status'] as const,
+    /**
+     * Under `status()`, which the move, its cancel and the preferred days invalidate alone: whatever reads the status
+     * again reads the weeks again with it.
+     */
+    pastWeek: (start: string | null) => ['trainingStatus', 'status', 'week', start] as const,
     laps: (id: string) => ['trainingStatus', 'laps', id] as const,
     sessionDays: () => ['trainingStatus', 'sessionDays'] as const,
     strengthSettings: () => ['trainingStatus', 'strengthSettings'] as const,

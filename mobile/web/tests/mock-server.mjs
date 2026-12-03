@@ -96,6 +96,8 @@ let strengthB = 'fixture'
 const strengthSent = new Set()
 // /__mock/workout-job?hold=1 keeps the watch send running until released, so the screen can be read while it runs.
 let workoutJobHeld = false
+// The weeks after this one, as /__mock/ahead sets it: four of them, or none during a pause.
+let ahead = 'weeks'
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -434,6 +436,112 @@ function easyRun(day) {
   }
 }
 
+function addDays(day, days) {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+const restDay = (day) => ({
+  day,
+  is_done: false,
+  kind: 'rest',
+  minutes: 0,
+  load: 0,
+  optional: false,
+  session: null,
+  distance_km: null,
+  km: 0,
+  reasons: [],
+})
+
+function qualityRun(day) {
+  return {
+    day,
+    is_done: false,
+    kind: 'quality',
+    minutes: 50,
+    load: 110,
+    optional: false,
+    session: { type: 'threshold', main: true, reps: 3, rep_seconds: 480, recovery_seconds: 120, pace_slow: 236, pace_fast: 228, warmup_seconds: 900, cooldown_seconds: 600, seconds: 3000 },
+    distance_km: null,
+    km: 9.5,
+    reasons: [{ code: 'block_main', block: 'threshold' }],
+  }
+}
+
+// Monday to Sunday: easy, threshold, rest, easy, rest, easy, long.
+function planOf(start) {
+  const kinds = [easyRun, qualityRun, restDay, easyRun, restDay, easyRun, (day) => longRun(day, false)]
+  return kinds.map((plan, index) => plan(addDays(start, index)))
+}
+
+// The server's `SuggestionAhead`: the next week in full, the three after it by the kind of their days alone.
+function aheadOf(week) {
+  if (ahead === 'pause') return { next: null, outline: [] }
+  const start = addDays(week.start, 7)
+  const days = planOf(start)
+  const sum = (field) => days.reduce((total, day) => total + (day.optional ? 0 : (day[field] ?? 0)), 0)
+  return {
+    next: {
+      week: {
+        start,
+        target: 480,
+        target_why: { code: 'usual', usual: 480, raised: 0 },
+        block: 'threshold',
+        block_week: 1,
+        projected: sum('load'),
+        projected_km: sum('km'),
+        long_km: 16,
+        mode: 'normal',
+      },
+      days,
+    },
+    outline: [2, 3, 4].map((n) => {
+      const monday = addDays(week.start, 7 * n)
+      return {
+        start: monday,
+        block: 'threshold',
+        block_week: n,
+        days: planOf(monday).map(({ day, kind, optional }) => ({ day, kind, optional })),
+      }
+    }),
+  }
+}
+
+// Four weeks before the fixture's: the last one kept its plan, the one before it did not, the two before that did,
+// and the first one is the week of the first activity.
+const PAST_WEEKS = 4
+const KEPT = new Set([1, 3, 4])
+
+function pastWeek(current, start) {
+  const back = Math.round((Date.parse(current) - Date.parse(start)) / (7 * 86_400_000))
+  const kept = KEPT.has(back)
+  const plan = planOf(start)
+  return {
+    start_date: start,
+    previous_start_date: back < PAST_WEEKS ? addDays(start, -7) : null,
+    days: plan.map((planned, index) => {
+      const ran = planned.kind !== 'rest'
+      const done = ran
+        ? { day: planned.day, load: planned.load - 5, minutes: planned.minutes - 2, km: planned.km - 0.3, hard: planned.kind === 'quality' }
+        : { day: planned.day, load: 0, minutes: 0, km: 0, hard: false }
+      return { date: addDays(start, index), done, planned: kept ? planned : null }
+    }),
+    week: kept ? { target: 470, target_why: { code: 'usual', usual: 470, raised: 0 }, block: 'vo2max', block_week: 5 - back, mode: 'normal', long_km: 16 } : null,
+  }
+}
+
+function weekRoute(start) {
+  const current = trainingStatus().suggestion?.week?.start
+  const monday = new Date(`${start}T00:00:00Z`)
+  if (Number.isNaN(monday.getTime()) || monday.getUTCDay() !== 1) {
+    return { status: 422, value: { type: 'urn:endurain:error:validation', title: 'validation', status: 422, detail: 'A week starts on a Monday', errors: [] } }
+  }
+  if (!current || start >= current || start < addDays(current, -7 * PAST_WEEKS)) return problem(404, 'not-found', 'No such week')
+  return { status: 200, value: pastWeek(current, start) }
+}
+
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
@@ -448,6 +556,7 @@ function trainingStatus() {
       }
       // the mock does not plan: the week carries the state of mind stored, its target stays the fixture's
       if (status.suggestion.week) status.suggestion.week.intent = versioned.intent.intent
+      status.suggestion.ahead = aheadOf(status.suggestion.week)
     }
     if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
@@ -579,6 +688,7 @@ function api(method, path, body, headers) {
     return m[1] === 'GET' ? json(record(key)) : versionedWrite(key, headers, body)
   }
   if (path.split('?')[0].startsWith('/training_status/fatigue')) return problem(404, 'not-found', 'Not Found')
+  if ((m = route.match(/^GET \/training_status\/weeks\/([^/]+)$/))) return weekRoute(m[1])
   if (route === 'GET /training_status/settings') return json(versioned.settings)
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {
@@ -642,7 +752,8 @@ function api(method, path, body, headers) {
   if (route === 'GET /health/targets') return json({ id: uuid(7), user_id: USER_ID, weight: null, steps: null, sleep: null })
   if (route === 'GET /health/stats/daily') return json(null)
   if (route === 'POST /ws/ticket') return problem(404, 'not-found', 'no realtime in the mock')
-  // anything else that lists: an empty page
+  // Anything else that lists: an empty page. A route the mock forgot answers it too, with 200: a check that reads one
+  // passes for a wrong reason, so every route a check relies on is listed above.
   if (method === 'GET') return json(page([]))
   return json({})
 }
@@ -685,6 +796,11 @@ function handle(req, res) {
     strengthB = url.searchParams.get('day') ?? 'fixture'
     strengthSent.clear()
     res.end(strengthB)
+    return
+  }
+  if (url.pathname === '/__mock/ahead') {
+    ahead = url.searchParams.get('m') ?? 'weeks'
+    res.end(ahead)
     return
   }
   // another device wrote: the record takes the fields sent and moves to its next version

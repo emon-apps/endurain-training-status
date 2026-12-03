@@ -1,0 +1,333 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { Flag } from '@lucide/vue'
+
+import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import DayTag from '@/features/trainingStatus/components/DayTag.vue'
+import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
+import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
+import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
+import {
+  type DayTone,
+  type FiguredWeek,
+  type WeekDay,
+  type WeekModel,
+  type WeekTotals,
+  dayTone,
+  isDayRun,
+  strengthOn,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
+import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
+
+const props = defineProps<{ week: WeekModel; suggestion: Suggestion }>()
+const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
+
+const { t, locale } = useI18n()
+const text = useSuggestionText()
+
+const STRIPE: Record<DayTone, string> = {
+  easy: 'bg-brand',
+  quality: 'bg-effort',
+  long: 'bg-info',
+  race: 'bg-goal',
+  none: 'bg-muted',
+}
+
+// Moves, strength, the session page, the race and the replanning belong to this week alone.
+const current = computed(() => props.week.kind === 'current')
+const figured = computed(() => (props.week.kind === 'outline' ? null : props.week))
+const totals = computed(() => (figured.value ? weekTotals(figured.value) : null))
+const target = computed(() => figured.value?.figures?.target ?? null)
+const mode = computed(() => figured.value?.figures?.mode)
+// The goal's phase and countdown are today's: no week but this one is placed by them.
+const block = computed(() =>
+  text.block(props.week.block, current.value ? props.suggestion.goal : null),
+)
+const goalLine = computed(() => (current.value ? text.goalLine(props.suggestion.goal) : null))
+const predicted = computed(() => (current.value ? text.predicted(props.suggestion.goal) : null))
+const forecast = computed(() => props.week.kind === 'next' || props.week.kind === 'outline')
+const past = computed(() => props.week.kind === 'past')
+const notKept = computed(() => past.value && !props.week.days.some((d) => d.planned))
+
+function headline(totals: WeekTotals): { value: string; hint: string } {
+  const km = metric.value === 'km'
+  if (props.week.kind === 'next') {
+    const value = km ? text.km(totals.projectedKm ?? 0) : formatNumber(totals.projectedLoad ?? 0)
+    return {
+      value: `≈ ${value}`,
+      hint: km
+        ? t('trainingStatus.week.kmAhead')
+        : target.value != null
+          ? t('trainingStatus.week.loadAheadHint', { target: formatNumber(target.value) })
+          : t('trainingStatus.week.loadAhead'),
+    }
+  }
+  if (km) {
+    const planned = totals.projectedKm == null ? null : text.km(totals.projectedKm)
+    return {
+      value: text.km(totals.doneKm),
+      hint: current.value
+        ? planned
+          ? t('trainingStatus.week.kmHint', { planned })
+          : t('trainingStatus.week.doneHint')
+        : planned
+          ? t('trainingStatus.week.kmPlannedHint', { planned })
+          : t('trainingStatus.week.kmDone'),
+    }
+  }
+  return {
+    value: formatNumber(totals.doneLoad),
+    hint:
+      target.value != null
+        ? t('trainingStatus.week.loadHint', { target: formatNumber(target.value) })
+        : t(current.value ? 'trainingStatus.week.doneHint' : 'trainingStatus.week.loadDone'),
+  }
+}
+
+// A past week holds only what was run, the next one only what is planned.
+const CHART: Record<FiguredWeek['kind'], Record<'km' | 'load', string>> = {
+  current: { km: 'trainingStatus.week.chartKm', load: 'trainingStatus.week.chartLoad' },
+  past: { km: 'trainingStatus.week.chartKmDone', load: 'trainingStatus.week.chartLoadDone' },
+  next: { km: 'trainingStatus.week.chartKmAhead', load: 'trainingStatus.week.chartLoadAhead' },
+}
+
+const LOAD_LINE: Record<FiguredWeek['kind'], string> = {
+  current: 'trainingStatus.week.loadLine',
+  past: 'trainingStatus.week.loadLineDone',
+  next: 'trainingStatus.week.loadLineAhead',
+}
+
+/** Shares of the load bar: done, still planned, and where the target sits, against the larger end. */
+const loadBar = computed(() => {
+  const week = figured.value
+  if (!week || !totals.value || target.value == null) return null
+  const done = totals.value.doneLoad
+  // A past week is drawn by what was run alone.
+  const projected = past.value ? done : (totals.value.projectedLoad ?? done)
+  const end = Math.max(projected, target.value, 1)
+  return {
+    done: `${(done / end) * 100}%`,
+    planned: `${(Math.max(projected - done, 0) / end) * 100}%`,
+    target: `${(target.value / end) * 100}%`,
+    line: t(LOAD_LINE[week.kind], {
+      done: formatNumber(done),
+      projected: formatNumber(projected),
+    }),
+  }
+})
+
+/** Which session a planned day holds, for the move menu; none for easy and done days. */
+function roleOf(d: WeekDay): SessionRole | null {
+  if (d.done || !d.plan || d.plan.is_done) return null
+  if (d.plan.kind === 'long') return 'long'
+  if (d.plan.kind === 'quality' && d.plan.session) return d.plan.session.main ? 'main' : 'upkeep'
+  return null
+}
+
+function row(d: WeekDay) {
+  const date = new Date(`${d.day}T12:00:00`)
+  const role = current.value ? roleOf(d) : null
+  const base = {
+    day: d.day,
+    dow: date.toLocaleDateString(locale.value, { weekday: 'short' }),
+    num: date.getDate(),
+    stripe: d.plan?.optional || d.shape?.optional ? 'bg-brand/40' : STRIPE[dayTone(d)],
+    today: d.today,
+    session: Boolean(d.today && d.plan?.session),
+    role,
+    planned: d.planned
+      ? t('trainingStatus.today.planned', {
+          title: [text.title(d.planned), text.figures(d.planned)].filter(Boolean).join(' · '),
+        })
+      : null,
+  }
+  if (d.done) {
+    const ran = isDayRun(d)
+    return {
+      ...base,
+      ran,
+      title: ran
+        ? t(d.done.hard ? 'trainingStatus.week.doneHard' : 'trainingStatus.week.doneEasy')
+        : t('trainingStatus.week.nothing'),
+      meta: ran ? `${formatMinutes(d.done.minutes)} · ${text.km(d.done.km)}` : '',
+      tag: ran ? t('trainingStatus.week.done') : null,
+    }
+  }
+  if (d.plan) {
+    return {
+      ...base,
+      ran: false,
+      title: text.title(d.plan),
+      meta: text.figures(d.plan),
+      tag: d.today
+        ? t('trainingStatus.today.title')
+        : props.suggestion.moves.some((m) => m.role === role && m.day === d.day)
+          ? t('trainingStatus.week.moved')
+          : d.plan.optional
+            ? t('trainingStatus.week.optional')
+            : null,
+    }
+  }
+  return {
+    ...base,
+    ran: false,
+    title: d.shape ? text.title(d.shape) : t('trainingStatus.week.nothing'),
+    meta: '',
+    tag: d.shape?.optional ? t('trainingStatus.week.optional') : null,
+  }
+}
+</script>
+
+<template>
+  <p v-if="forecast" class="text-body">{{ t('trainingStatus.week.forecast') }}</p>
+
+  <div class="flex flex-wrap items-center gap-2 empty:hidden">
+    <Badge v-if="block" variant="secondary">{{ block }}</Badge>
+    <Badge v-if="mode && mode !== 'normal'" variant="outline">
+      {{ t(`trainingStatus.week.modes.${mode}`) }}
+    </Badge>
+  </div>
+
+  <div v-if="goalLine" class="flex flex-col gap-0.5">
+    <span class="flex items-center gap-2 text-item-title">
+      <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
+      {{ goalLine }}
+    </span>
+    <span v-if="predicted" class="text-body tabular-nums">{{ predicted }}</span>
+  </div>
+
+  <Card v-if="figured && totals" class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex flex-col gap-0.5">
+        <span class="text-display font-medium leading-none tabular-nums text-foreground">
+          {{ headline(totals).value }}
+        </span>
+        <span class="text-body">{{ headline(totals).hint }}</span>
+      </div>
+      <div class="flex rounded-input bg-muted p-0.5" role="group">
+        <Button
+          size="sm"
+          :variant="metric === 'km' ? 'outline' : 'ghost'"
+          :aria-pressed="metric === 'km'"
+          @click="metric = 'km'"
+        >
+          {{ t('trainingStatus.week.km') }}
+        </Button>
+        <Button
+          size="sm"
+          :variant="metric === 'load' ? 'outline' : 'ghost'"
+          :aria-pressed="metric === 'load'"
+          @click="metric = 'load'"
+        >
+          {{ t('trainingStatus.week.load') }}
+        </Button>
+      </div>
+    </div>
+
+    <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
+
+    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-hint">
+      <li class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-brand" aria-hidden="true" />
+        {{ t('trainingStatus.week.legend.easy') }}
+      </li>
+      <li class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-effort" aria-hidden="true" />
+        {{ t('trainingStatus.week.legend.quality') }}
+      </li>
+      <li class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
+        {{ t('trainingStatus.week.legend.long') }}
+      </li>
+      <li v-if="week.days.some((d) => dayTone(d) === 'race')" class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
+        {{ t('trainingStatus.week.legend.race') }}
+      </li>
+      <li v-if="week.kind !== 'past'" class="flex items-center gap-1.5">
+        <span class="size-3 rounded-sm bg-muted-foreground/40" aria-hidden="true" />
+        {{ t('trainingStatus.week.legend.planned') }}
+      </li>
+    </ul>
+  </Card>
+
+  <Card v-if="loadBar" class="flex flex-col gap-3">
+    <div class="flex items-baseline justify-between gap-2">
+      <span class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</span>
+      <span class="text-body tabular-nums">
+        {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
+      </span>
+    </div>
+    <div class="relative h-3.5 rounded-full bg-muted">
+      <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
+        <div class="bg-brand" :style="{ width: loadBar.done }" />
+        <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
+      </div>
+      <div
+        class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
+        :style="{ left: loadBar.target }"
+        aria-hidden="true"
+      />
+    </div>
+    <p class="text-body text-foreground">{{ loadBar.line }}</p>
+    <MoreInfo
+      v-if="current && text.targetWhy(suggestion.week)"
+      :label="t('trainingStatus.week.why')"
+    >
+      <p>{{ text.targetWhy(suggestion.week) }}</p>
+      <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
+      <p>{{ t('trainingStatus.today.disclaimer') }}</p>
+    </MoreInfo>
+  </Card>
+
+  <section class="flex flex-col gap-2">
+    <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
+    <ol class="flex flex-col gap-2">
+      <li
+        v-for="r in week.days.map(row)"
+        :key="r.day"
+        class="flex flex-col rounded-card border bg-card"
+        :class="r.today ? 'border-effort' : 'border-transparent'"
+      >
+        <div class="flex items-center gap-1 pe-1">
+          <component
+            :is="r.session ? RouterLink : 'div'"
+            v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"
+            class="flex min-w-0 flex-1 items-center gap-3 p-3"
+          >
+            <div class="flex w-10 shrink-0 flex-col items-center" data-test="day-label">
+              <span class="text-hint capitalize">{{ r.dow }}</span>
+              <span class="text-section-heading tabular-nums">{{ r.num }}</span>
+            </div>
+            <span class="w-1.5 self-stretch rounded-full" :class="r.stripe" aria-hidden="true" />
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span class="text-item-title">{{ r.title }}</span>
+              <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
+              <span v-if="r.planned" class="text-body tabular-nums">{{ r.planned }}</span>
+            </div>
+            <DayTag v-if="r.tag" :label="r.tag" :done="r.ran" :today="r.today" />
+          </component>
+          <MoveMenu v-if="r.role" :suggestion="suggestion" :day="r.day" :role="r.role" />
+        </div>
+        <template v-if="current">
+          <StrengthRow
+            v-for="session in strengthOn(suggestion, r.day)"
+            :key="session.slot"
+            :session="session"
+            :suggestion="suggestion"
+          />
+        </template>
+      </li>
+    </ol>
+    <p v-if="notKept" class="text-hint">{{ t('trainingStatus.week.notKept') }}</p>
+    <p v-if="current" class="text-hint">{{ t('trainingStatus.week.replan') }}</p>
+  </section>
+</template>

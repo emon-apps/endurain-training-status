@@ -22,6 +22,7 @@ import {
   dayTone,
   strengthOn,
   weekDays,
+  weekFromSuggestion,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatDay } from '@/features/trainingStatus/utils/format'
@@ -89,7 +90,7 @@ const dots = computed(() =>
 )
 
 const weekKm = computed(() => {
-  const totals = weekTotals(props.suggestion)
+  const totals = weekTotals(weekFromSuggestion(props.suggestion))
   if (totals.projectedKm == null) return text.km(totals.doneKm)
   return t('trainingStatus.today.weekKm', {
     done: text.km(totals.doneKm),

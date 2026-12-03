@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type { RouteLocationNormalized } from 'vue-router'
+import type { RouteLocationNormalized, RouteLocationNormalizedLoaded } from 'vue-router'
 
 const { isEnabled } = vi.hoisted(() => ({
   isEnabled: vi.fn<(flag: string) => boolean>(() => true),
@@ -16,7 +16,7 @@ const { fetchOnboardingStatus } = vi.hoisted(() => ({
 
 vi.mock('@/features/auth/services/onboarding', () => ({ fetchOnboardingStatus }))
 
-import { authGuard } from '@/router'
+import { authGuard, scrollBehavior } from '@/router'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { queryClient } from '@/plugins/vueQuery'
 import { queryKeys } from '@/services/queryKeys'
@@ -314,5 +314,28 @@ describe('authGuard', () => {
       expect(fetchOnboardingStatus).toHaveBeenCalledTimes(2)
       expect(result).toEqual({ name: 'login' })
     })
+  })
+})
+
+describe('scrollBehavior', () => {
+  const at = (path: string, query: Record<string, string> = {}) =>
+    routeTo({}, path, query) as RouteLocationNormalizedLoaded
+  const week = (query: Record<string, string> = {}) => at('/training-status/week', query)
+
+  it('keeps the position when only the week of the training status changes', async () => {
+    expect(await scrollBehavior(week({ week: '2026-11-23' }), week(), null)).toBe(false)
+    expect(await scrollBehavior(week(), week({ week: '2026-11-23' }), null)).toBe(false)
+  })
+
+  it('scrolls to the top when anything else changes with the week', async () => {
+    const other = at('/training-status/overview')
+    expect(await scrollBehavior(other, week({ week: '2026-11-23' }), null)).toEqual({ top: 0 })
+    const tab = week({ week: '2026-11-23', tab: 'load' })
+    expect(await scrollBehavior(tab, week(), null)).toEqual({ top: 0 })
+  })
+
+  it('restores the saved position first', async () => {
+    const saved = { left: 0, top: 640 }
+    expect(await scrollBehavior(week({ week: '2026-11-23' }), week(), saved)).toEqual(saved)
   })
 })

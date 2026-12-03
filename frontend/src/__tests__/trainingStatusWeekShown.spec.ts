@@ -1,0 +1,554 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import type {
+  PastWeek,
+  SuggestedDay,
+  SuggestedSession,
+  Suggestion,
+  TrainingStatus,
+} from '@/features/trainingStatus/types'
+
+import i18n from '@/i18n'
+import DayTag from '@/features/trainingStatus/components/DayTag.vue'
+import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
+import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
+import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
+import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStatusWeekView.vue'
+import {
+  type FiguredWeek,
+  type WeekModel,
+  plannedTotals,
+  weekAhead,
+  weekDays,
+  weekFromPast,
+  weekFromSuggestion,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
+import { formatNumber, withUnit } from '@/features/trainingStatus/utils/format'
+import { addDays } from '@/features/trainingStatus/utils/weeks'
+
+let status: TrainingStatus | undefined
+let past: PastWeek | undefined
+
+function mutation() {
+  return { mutate: vi.fn<() => void>(), isPending: ref(false), isError: ref(false) }
+}
+
+// Only the server seams are replaced: the screens read the status and the past week as fetched.
+vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/trainingStatus/composables/useTrainingStatus')
+  >()),
+  useTrainingStatusQuery: () => ({
+    data: ref(status),
+    isPending: ref(false),
+    isError: ref(false),
+    refetch: vi.fn<() => void>(),
+  }),
+  usePastWeekQuery: () => ({
+    data: ref(past),
+    error: ref(null),
+    isPending: ref(false),
+    isError: ref(false),
+    refetch: vi.fn<() => void>(),
+  }),
+  useMoveSessionMutation: () => mutation(),
+  useCancelMoveMutation: () => mutation(),
+  useStartPauseMutation: () => mutation(),
+  useEndPauseMutation: () => mutation(),
+}))
+vi.mock('@/composables/useToasts', () => ({
+  useToasts: () => ({ success: vi.fn<() => void>(), error: vi.fn<() => void>() }),
+}))
+
+const VO2MAX: SuggestedSession = {
+  type: 'vo2max',
+  main: true,
+  reps: 6,
+  rep_seconds: 90,
+  recovery_seconds: 90,
+  pace_slow: 214,
+  pace_fast: 205,
+  warmup_seconds: 1110,
+  cooldown_seconds: 600,
+  seconds: 2700,
+}
+
+function planned(day: string, fields: Partial<SuggestedDay> = {}): SuggestedDay {
+  return {
+    day,
+    is_done: false,
+    kind: 'easy',
+    minutes: 30,
+    load: 40,
+    optional: false,
+    session: null,
+    distance_km: null,
+    km: 5,
+    reasons: [],
+    ...fields,
+  }
+}
+
+/** Rest, the main session, three easy days, the last of them optional, the long run on Sunday. */
+function plannedWeek(monday: string): SuggestedDay[] {
+  const day = (i: number) => addDays(monday, i)
+  return [
+    planned(day(0), { kind: 'rest', minutes: 0, load: 0, km: null }),
+    planned(day(1), { kind: 'quality', session: VO2MAX, minutes: 45, load: 120, km: 10 }),
+    planned(day(2)),
+    planned(day(3)),
+    planned(day(4)),
+    planned(day(5), { optional: true }),
+    planned(day(6), { kind: 'long', minutes: 100, load: 150, km: 18, distance_km: 18 }),
+  ]
+}
+
+const CURRENT = '2026-11-30'
+const LAST = '2026-11-23'
+const NEXT = '2026-12-07'
+const OUTLINED = '2026-12-14'
+
+/** Tuesday 1 December, a half marathon on the 20th, every figure of this week set so that a leak shows. */
+function suggestion(): Suggestion {
+  const [, ...days] = plannedWeek(CURRENT)
+  return {
+    day: '2026-12-01',
+    signals: [],
+    held: [],
+    week: {
+      start: CURRENT,
+      done_days: [{ day: CURRENT, load: 50, minutes: 40, km: 8, hard: false }],
+      target: 600,
+      projected: 700,
+      projected_km: 60,
+      block: 'threshold',
+      block_week: 3,
+      mode: 'light',
+    },
+    days,
+    done_today: null,
+    paces: { threshold: 250, vo2max_slow: 214, vo2max_fast: 205, easy: 331 },
+    moves: [],
+    strength: { sessions: [] },
+    goal: {
+      kind: 'half',
+      day: '2026-12-20',
+      days_left: 19,
+      phase: 'general',
+      expected_seconds: 5520,
+      low_seconds: 5340,
+      high_seconds: 5760,
+    },
+    ahead: {
+      next: {
+        week: {
+          start: NEXT,
+          target: 650,
+          block: 'vo2max',
+          block_week: 1,
+          mode: 'normal',
+          projected: 610,
+          projected_km: 47,
+        },
+        days: plannedWeek(NEXT),
+      },
+      outline: [
+        {
+          start: OUTLINED,
+          block: 'vo2max',
+          block_week: 2,
+          days: plannedWeek(OUTLINED).map(({ day, kind, optional }) => ({ day, kind, optional })),
+        },
+      ],
+    },
+  }
+}
+
+/** The week before this one, run day by day; the plan kept for the days `kept` says. */
+function pastWeek(kept: (day: SuggestedDay, i: number) => boolean): PastWeek {
+  const plan = plannedWeek(LAST)
+  return {
+    start_date: LAST,
+    previous_start_date: '2026-11-16',
+    days: plan.map((p, i) => ({
+      date: p.day,
+      done: {
+        day: p.day,
+        load: p.kind === 'rest' ? 0 : p.load,
+        minutes: p.kind === 'rest' ? 0 : p.minutes,
+        km: p.kind === 'rest' ? 0 : (p.km ?? 0),
+        hard: p.kind === 'quality',
+      },
+      planned: kept(p, i) ? p : null,
+    })),
+    week: { target: 600, block: 'threshold', block_week: 2, mode: 'normal' },
+  }
+}
+
+const ALL_KEPT = () => true
+const NONE_KEPT = () => false
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [
+    ...['overview', 'session', 'week'].map((name) => ({
+      path: `/${name}`,
+      name: `training-status-${name}`,
+      component: { render: () => null },
+    })),
+    {
+      path: '/strength/:slot',
+      name: 'training-status-strength',
+      component: { render: () => null },
+    },
+  ],
+})
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  past = undefined
+})
+
+async function mountWeek(week: string, s: Suggestion = suggestion()) {
+  status = { activities_pending: 0, load: {}, suggestion: s } as unknown as TrainingStatus
+  await router.push({ name: 'training-status-week', query: { week } })
+  wrapper = mount(TrainingStatusWeekView, {
+    global: {
+      plugins: [i18n, router],
+      stubs: {
+        RaceGoalCard: true,
+        SessionDaysCard: true,
+        StrengthSettingsCard: true,
+        IntentCard: true,
+      },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+function dayRows(w: ReturnType<typeof mount>) {
+  return w.findAll('section > ol > li')
+}
+
+const t = (key: string, named: Record<string, unknown> = {}) =>
+  i18n.global.t(`trainingStatus.${key}`, named)
+const PLANNED_PREFIX = t('today.planned', { title: '' }).trim()
+
+/** The figure at the head of the week, the line under it, and what the chart is read out as. */
+function heading(w: ReturnType<typeof mount>) {
+  const value = w.find('.text-display')
+  return {
+    value: value.text(),
+    hint: value.element.nextElementSibling?.textContent?.trim(),
+    chart: w.find('figure').attributes('aria-label'),
+  }
+}
+
+async function showLoad(w: ReturnType<typeof mount>) {
+  const button = w.findAll('button').find((b) => b.text() === t('week.load'))
+  await button!.trigger('click')
+  await flushPromises()
+}
+
+/** Numbers of every figure a week can carry; a block's week number is a rank, not a quantity. */
+function numbersIn(value: unknown, path = ''): string[] {
+  if (typeof value === 'number') return [path]
+  if (value && typeof value === 'object')
+    return Object.entries(value).flatMap(([key, child]) => numbersIn(child, `${path}.${key}`))
+  return []
+}
+
+describe('the week on show, from its four sources', () => {
+  it('reads this week from the suggestion, today first among the days ahead', () => {
+    const s = suggestion()
+    const week = weekFromSuggestion(s)
+
+    expect(week.kind).toBe('current')
+    expect(week.start).toBe(CURRENT)
+    expect(week.days).toEqual(weekDays(s))
+    expect(week.figures).toBe(s.week)
+    expect(week.days.filter((d) => d.today).map((d) => d.day)).toEqual([s.days[0]!.day])
+  })
+
+  it('reads a past week as what was run, with the plan kept beside it', () => {
+    const week = weekFromPast(pastWeek((_, i) => i !== 2))
+
+    expect(week.kind).toBe('past')
+    expect(week.start).toBe(LAST)
+    expect(week.days).toHaveLength(7)
+    expect(week.days.every((d) => d.done && !d.plan && !d.today)).toBe(true)
+    expect(week.days[1]!.planned?.session).toEqual(VO2MAX)
+    expect(week.days[2]!.planned).toBeUndefined()
+    expect(week.figures).toEqual({ target: 600, block: 'threshold', block_week: 2, mode: 'normal' })
+  })
+
+  it('reads the next week as its projected days, none of them today nor done', () => {
+    const s = suggestion()
+    expect(weekAhead(s, NEXT)?.kind).toBe('next')
+    const week = weekAhead(s, NEXT) as FiguredWeek
+
+    expect(week.days.map((d) => d.plan)).toEqual(s.ahead!.next!.days)
+    expect(week.days.some((d) => d.today || d.done)).toBe(false)
+    expect(week.figures?.target).toBe(650)
+    // The server's figures, not the sum of the days: 43 km and 430 of load.
+    expect(weekTotals(week)).toEqual({
+      doneKm: 0,
+      doneLoad: 0,
+      projectedKm: 47,
+      projectedLoad: 610,
+    })
+  })
+
+  it('reads a later week by its shape alone, with no figure in it at all', () => {
+    const week = weekAhead(suggestion(), OUTLINED)
+
+    expect(week?.kind).toBe('outline')
+    expect(week?.days.map((d) => d.shape?.kind)).toEqual([
+      'rest',
+      'quality',
+      'easy',
+      'easy',
+      'easy',
+      'easy',
+      'long',
+    ])
+    expect(week?.days.some((d) => d.plan || d.done || d.planned)).toBe(false)
+    expect(numbersIn(week)).toEqual(['.block.block_week'])
+  })
+
+  it('reads no week the suggestion does not carry', () => {
+    expect(weekAhead(suggestion(), '2026-12-21')).toBeNull()
+    expect(weekAhead({ ...suggestion(), ahead: undefined }, NEXT)).toBeNull()
+  })
+})
+
+describe('the planned total of a past week', () => {
+  it('is given only when all seven days kept their plan, optional days left out of the km', () => {
+    expect(plannedTotals(weekFromPast(pastWeek(ALL_KEPT)).days)).toEqual({
+      km: 43,
+      load: 430,
+    })
+    expect(plannedTotals(weekFromPast(pastWeek((_, i) => i !== 4)).days)).toBeNull()
+  })
+
+  it('shows beside the km run at seven days kept, and not at six', async () => {
+    const plannedHint = t('week.kmPlannedHint', { planned: withUnit(formatNumber(43), 'km') })
+
+    past = pastWeek(ALL_KEPT)
+    expect((await mountWeek(LAST)).text()).toContain(plannedHint)
+    wrapper!.unmount()
+
+    past = pastWeek((_, i) => i !== 4)
+    const six = await mountWeek(LAST)
+    expect(dayRows(six)).toHaveLength(7)
+    expect(six.text()).toContain(withUnit(formatNumber(48), 'km'))
+    expect(six.text()).not.toContain(plannedHint)
+    expect(six.text()).not.toContain(withUnit(formatNumber(43), 'km'))
+  })
+})
+
+describe('a past week', () => {
+  it('says what was run each day, the plan kept below it, and nothing to change', async () => {
+    past = pastWeek((_, i) => i !== 2)
+    const w = await mountWeek(LAST)
+
+    const rows = dayRows(w)
+    expect(rows).toHaveLength(7)
+    expect(rows[0]!.text()).toContain(t('week.nothing'))
+    expect(rows[1]!.text()).toContain(t('week.doneHard'))
+    expect(rows[1]!.text()).toContain(`${PLANNED_PREFIX} VO2max`)
+    expect(rows[3]!.text()).toContain(t('week.doneEasy'))
+    expect(rows[3]!.text()).toContain(`${PLANNED_PREFIX} ${t('today.titles.easy')}`)
+    expect(rows[2]!.text()).not.toContain(PLANNED_PREFIX)
+    expect(w.findComponent(WeekChart).props('days')).toHaveLength(7)
+    expect(w.findAllComponents(MoveMenu)).toHaveLength(0)
+    expect(w.text()).not.toContain(t('week.replan'))
+    expect(w.text()).not.toContain(t('week.notKept'))
+    expect(w.text()).not.toContain(t('week.forecast'))
+    expect(w.find('session-days-card-stub').exists()).toBe(false)
+    expect(w.find('race-goal-card-stub').exists()).toBe(false)
+  })
+
+  it('says once that the plan was not kept when no day kept one', async () => {
+    past = pastWeek(NONE_KEPT)
+    const w = await mountWeek(LAST)
+
+    expect(dayRows(w)).toHaveLength(7)
+    expect(w.text().split(t('week.notKept'))).toHaveLength(2)
+    expect(w.text()).not.toContain(PLANNED_PREFIX)
+  })
+
+  it('says nothing of a plan not kept when one day kept its plan', async () => {
+    past = pastWeek((_, i) => i === 6)
+    const w = await mountWeek(LAST)
+
+    expect(dayRows(w)[6]!.text()).toContain(PLANNED_PREFIX)
+    expect(w.text()).not.toContain(t('week.notKept'))
+  })
+})
+
+describe('the next week', () => {
+  it('shows its projected days as a forecast, with nothing to move or open', async () => {
+    const w = await mountWeek(NEXT)
+
+    const rows = dayRows(w)
+    expect(rows).toHaveLength(7)
+    expect(rows[1]!.text()).toContain('VO2max')
+    expect(rows[6]!.text()).toContain('≈')
+    expect(w.text()).toContain(t('week.forecast'))
+    expect(w.findComponent(WeekChart).props('days')).toHaveLength(7)
+    expect(w.findComponent(WeekChart).text()).toContain('≈')
+    expect(w.findAllComponents(MoveMenu)).toHaveLength(0)
+    expect(w.findAllComponents(StrengthRow)).toHaveLength(0)
+    expect(w.findAll('a').filter((a) => a.attributes('href') === '/session')).toHaveLength(0)
+    const tags = w.findAllComponents(DayTag).map((tag) => tag.props('label'))
+    expect(tags).not.toContain(t('today.title'))
+    expect(w.text()).not.toContain(t('week.replan'))
+    expect(w.find('session-days-card-stub').exists()).toBe(false)
+    expect(w.find('strength-settings-card-stub').exists()).toBe(false)
+    expect(w.find('intent-card-stub').exists()).toBe(false)
+    expect(w.find('race-goal-card-stub').exists()).toBe(false)
+  })
+
+  it('gives the block and the load of its own week, not this one', async () => {
+    const w = await mountWeek(NEXT)
+
+    const block = t('today.week.block', { block: t('today.week.blocks.vo2max'), week: 1 })
+    expect(w.text()).toContain(block)
+    expect(w.text()).toContain(t('week.target', { target: formatNumber(650) }))
+    expect(w.text()).not.toContain(t('week.modes.light'))
+    expect(w.text()).not.toContain(t('week.target', { target: formatNumber(600) }))
+  })
+})
+
+describe('the lines of each kind of week', () => {
+  it('speak of this week and of the rest of it on this week alone', async () => {
+    const w = await mountWeek(CURRENT)
+
+    expect(heading(w)).toEqual({
+      value: withUnit(formatNumber(8, 1), 'km'),
+      hint: t('week.kmHint', { planned: withUnit(formatNumber(60), 'km') }),
+      chart: t('week.chartKm'),
+    })
+    expect(w.text()).toContain(t('week.replan'))
+    await showLoad(w)
+    expect(heading(w)).toEqual({
+      value: formatNumber(50),
+      hint: t('week.loadHint', { target: formatNumber(600) }),
+      chart: t('week.chartLoad'),
+    })
+    expect(w.text()).toContain(
+      t('week.loadLine', { done: formatNumber(50), projected: formatNumber(700) }),
+    )
+  })
+
+  it('say what was done this week when this week gives neither a total nor a target', async () => {
+    const s = suggestion()
+    s.week.projected_km = null
+    s.week.target = null
+    const w = await mountWeek(CURRENT, s)
+
+    expect(heading(w).hint).toBe(t('week.doneHint'))
+    await showLoad(w)
+    expect(heading(w).hint).toBe(t('week.doneHint'))
+  })
+
+  it('say what was run on a past week', async () => {
+    past = pastWeek((_, i) => i !== 4)
+    const w = await mountWeek(LAST)
+
+    expect(heading(w)).toEqual({
+      value: withUnit(formatNumber(48), 'km'),
+      hint: t('week.kmDone'),
+      chart: t('week.chartKmDone'),
+    })
+    await showLoad(w)
+    expect(heading(w)).toEqual({
+      value: formatNumber(430),
+      hint: t('week.loadHint', { target: formatNumber(600) }),
+      chart: t('week.chartLoadDone'),
+    })
+    expect(w.text()).toContain(t('week.loadLineDone', { done: formatNumber(430) }))
+    expect(w.text()).not.toContain(t('week.replan'))
+  })
+
+  it('name the load done on a past week with no target', async () => {
+    past = { ...pastWeek(ALL_KEPT), week: null }
+    const w = await mountWeek(LAST)
+
+    await showLoad(w)
+    expect(heading(w).hint).toBe(t('week.loadDone'))
+  })
+
+  it('give the next week the totals of the server, as planned', async () => {
+    const w = await mountWeek(NEXT)
+
+    expect(heading(w)).toEqual({
+      value: `≈\u00a0${withUnit(formatNumber(47), 'km')}`,
+      hint: t('week.kmAhead'),
+      chart: t('week.chartKmAhead'),
+    })
+    await showLoad(w)
+    expect(heading(w)).toEqual({
+      value: `≈\u00a0${formatNumber(610)}`,
+      hint: t('week.loadAheadHint', { target: formatNumber(650) }),
+      chart: t('week.chartLoadAhead'),
+    })
+    expect(w.text()).toContain(t('week.loadLineAhead', { projected: formatNumber(610) }))
+    expect(w.text()).not.toContain(t('week.replan'))
+  })
+})
+
+describe('a later week, by its shape alone', () => {
+  it('writes no figure but the dates, the days of the month and the week of the block', async () => {
+    const w = await mountWeek(OUTLINED)
+
+    const rows = dayRows(w)
+    expect(rows).toHaveLength(7)
+    expect(rows[0]!.text()).toContain(t('today.titles.rest'))
+    expect(rows[1]!.text()).toContain(t('today.titles.quality'))
+    expect(rows[6]!.text()).toContain(t('today.titles.long'))
+    expect(rows[5]!.text()).toContain(t('week.optional'))
+    const badge = t('today.week.block', { block: t('today.week.blocks.vo2max'), week: 2 })
+    expect(w.text()).toContain(badge)
+    expect(w.text()).toContain(t('week.forecast'))
+    expect(w.findComponent(WeekChart).exists()).toBe(false)
+    expect(w.findAllComponents(MoveMenu)).toHaveLength(0)
+    expect(w.text()).not.toContain(t('week.modes.light'))
+
+    // Left out: the range of dates in the pager, each row's weekday and day of the month, the block's week.
+    for (const el of w.findAll('nav, [data-test="day-label"]')) el.element.remove()
+    expect(w.findAll('[data-test="day-label"]')).toHaveLength(0)
+    const text = w.text().replace(badge, '')
+    expect(text).not.toMatch(/\d/)
+  })
+})
+
+describe('a day with neither a plan nor a run', () => {
+  it('still makes a row', () => {
+    const week: WeekModel = {
+      kind: 'next',
+      start: NEXT,
+      days: [{ day: NEXT, today: false }],
+      block: {},
+      figures: null,
+    }
+    wrapper = mount(WeekBody, {
+      props: { week, suggestion: suggestion() },
+      global: { plugins: [i18n, router] },
+    })
+
+    expect(dayRows(wrapper)).toHaveLength(1)
+    expect(dayRows(wrapper)[0]!.text()).toContain(t('week.nothing'))
+  })
+})

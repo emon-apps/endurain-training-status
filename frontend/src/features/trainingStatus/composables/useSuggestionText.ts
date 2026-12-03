@@ -23,6 +23,9 @@ import {
   withUnit,
 } from '@/features/trainingStatus/utils/format'
 
+/** A planned day, or a day of an outlined week, which has its kind alone. */
+type TitledDay = Pick<SuggestedDay, 'kind' | 'optional'> & { session?: SuggestedSession | null }
+
 /** How the suggestion is worded on every screen that shows it. */
 export function useSuggestionText() {
   const { t, locale } = useI18n()
@@ -66,7 +69,7 @@ export function useSuggestionText() {
   }
 
   /** Short title of a day, the figures going on the line below. */
-  function title(day: SuggestedDay): string {
+  function title(day: TitledDay): string {
     if ((day.kind === 'quality' || day.kind === 'long') && day.session)
       return sessionTitle(day.session)
     if (day.kind === 'easy' && day.optional) return t('trainingStatus.today.titles.easyOptional')
@@ -145,7 +148,10 @@ export function useSuggestionText() {
   // The race's own sessions run in these phases, instead of the cycle's blocks.
   const RACE_WEEKS: GoalPhase[] = ['specific', 'taper', 'race', 'recovery']
 
-  function block(w: SuggestionWeek, goal?: SuggestionGoal | null): string | null {
+  function block(
+    w: Pick<SuggestionWeek, 'block' | 'block_week'>,
+    goal?: SuggestionGoal | null,
+  ): string | null {
     if (goal && RACE_WEEKS.includes(goal.phase)) return capital(phase(goal))
     if (!w.block || !w.block_week) return null
     return t('trainingStatus.today.week.block', {

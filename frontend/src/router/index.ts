@@ -1,4 +1,9 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+  type RouterScrollBehavior,
+} from 'vue-router'
 
 import type { FeatureFlags } from '@/features/config/types'
 import type { User } from '@/features/auth/types'
@@ -27,14 +32,27 @@ declare module 'vue-router' {
   }
 }
 
+/**
+ * Restores the saved position on back/forward, then the element a link names by its hash, otherwise
+ * scrolls to top so a new view never opens halfway down the page. Turning a week of the training
+ * status (`?week=`) stays where the reader is: the pager sits below the top.
+ */
+export const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
+  if (savedPosition) return savedPosition
+  if (onlyWeekChanged(to, from)) return false
+  return to.hash ? { el: to.hash } : { top: 0 }
+}
+
+function onlyWeekChanged(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
+  if (to.path !== from.path || to.hash !== from.hash) return false
+  const keys = new Set([...Object.keys(to.query), ...Object.keys(from.query)])
+  keys.delete('week')
+  return [...keys].every((key) => String(to.query[key]) === String(from.query[key]))
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  // Restore the saved position on back/forward, then the element a link names
-  // by its hash, otherwise scroll to top so a new view never opens halfway down
-  // the page.
-  scrollBehavior(to, _from, savedPosition) {
-    return savedPosition ?? (to.hash ? { el: to.hash } : { top: 0 })
-  },
+  scrollBehavior,
   routes: [
     {
       path: '/',

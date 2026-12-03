@@ -25,8 +25,8 @@ const PATCHES: Array<{ file: string; find: string; replace: string }> = [
   // hash history: the app is served from files, deep paths do not exist
   {
     file: 'src/router/index.ts',
-    find: 'import { createRouter, createWebHistory,',
-    replace: 'import { createRouter, createWebHashHistory,',
+    find: '  createWebHistory,\n',
+    replace: '  createWebHashHistory,\n',
   },
   {
     file: 'src/router/index.ts',

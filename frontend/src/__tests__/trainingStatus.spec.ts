@@ -47,6 +47,7 @@ import {
   sessionPhases,
   sessionProfile,
   weekDays,
+  weekFromSuggestion,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import {
@@ -335,7 +336,7 @@ describe('the day and the week as the engine sent them', () => {
       ],
       done_today: { load: 70, minutes: 60, km: 11, hard: false },
     } as unknown as Suggestion
-    expect(weekTotals(suggestion)).toEqual({
+    expect(weekTotals(weekFromSuggestion(suggestion))).toEqual({
       doneKm: 25,
       doneLoad: 170,
       projectedKm: 42,

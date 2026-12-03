@@ -5,9 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { type DayTone, type WeekDay, dayTone } from '@/features/trainingStatus/utils/suggestion'
 import { formatNumber } from '@/features/trainingStatus/utils/format'
 
-const props = defineProps<{ days: WeekDay[]; metric: 'km' | 'load' }>()
+const props = defineProps<{ days: WeekDay[]; metric: 'km' | 'load'; label: string }>()
 
-const { t, locale } = useI18n()
+const { locale } = useI18n()
 
 const DONE: Record<DayTone, string> = {
   easy: 'bg-brand',
@@ -51,10 +51,6 @@ const bars = computed(() =>
           : PLANNED[tone],
     }
   }),
-)
-
-const label = computed(() =>
-  t(props.metric === 'km' ? 'trainingStatus.week.chartKm' : 'trainingStatus.week.chartLoad'),
 )
 </script>
 

@@ -1,5 +1,7 @@
 import type {
   Move,
+  OutlineDay,
+  PastWeek,
   SessionRole,
   StrengthReason,
   StrengthSession,
@@ -7,6 +9,7 @@ import type {
   SuggestedSession,
   Suggestion,
   SuggestionDoneDay,
+  SuggestionWeek,
 } from '@/features/trainingStatus/types'
 
 export type PhaseKind = 'warmup' | 'work' | 'recovery' | 'cooldown'
@@ -75,7 +78,34 @@ export interface WeekDay {
   today: boolean
   done?: SuggestionDoneDay
   plan?: SuggestedDay
+  /** On a past day, the suggestion kept for it: what was run sets the day, the plan only stands beside it. */
+  planned?: SuggestedDay
+  /** On a day of an outlined week, its kind alone. */
+  shape?: OutlineDay
 }
+
+/** What a week aims at, from whichever source gives it; a figure not given is absent. */
+export type WeekFigures = Omit<SuggestionWeek, 'start' | 'done_days' | 'done' | 'intent'>
+
+/** A week with figures: this one, one before it, or the next one as projected. */
+export interface FiguredWeek {
+  kind: 'past' | 'current' | 'next'
+  start: string
+  days: WeekDay[]
+  block: Pick<SuggestionWeek, 'block' | 'block_week'>
+  /** Null on a past week no suggestion was kept for. */
+  figures: WeekFigures | null
+}
+
+/** A later week by the kind of its days and its block alone: its figures are too uncertain to give. */
+export interface OutlinedWeek {
+  kind: 'outline'
+  start: string
+  days: WeekDay[]
+  block: Pick<SuggestionWeek, 'block' | 'block_week'>
+}
+
+export type WeekModel = FiguredWeek | OutlinedWeek
 
 /**
  * Monday to Sunday: what was recorded on the days behind, what is suggested from today on. A run already
@@ -93,6 +123,54 @@ export function weekDays(suggestion: Suggestion): WeekDay[] {
   ]
 }
 
+export function weekFromSuggestion(suggestion: Suggestion): FiguredWeek {
+  const w = suggestion.week
+  return { kind: 'current', start: w.start, days: weekDays(suggestion), block: w, figures: w }
+}
+
+export function weekFromPast(past: PastWeek): FiguredWeek {
+  return {
+    kind: 'past',
+    start: past.start_date,
+    days: past.days.map(({ date, done, planned }) => ({
+      day: date,
+      today: false,
+      done,
+      ...(planned ? { planned } : {}),
+    })),
+    block: past.week ?? {},
+    figures: past.week,
+  }
+}
+
+/** One of the weeks after this one the suggestion carries, the next in full, the later ones by shape. */
+export function weekAhead(suggestion: Suggestion, start: string): WeekModel | null {
+  const next = suggestion.ahead?.next
+  if (next?.week.start === start) {
+    const days = next.days.map((plan) => ({ day: plan.day, today: false, plan }))
+    return { kind: 'next', start, days, block: next.week, figures: next.week }
+  }
+  const outline = suggestion.ahead?.outline?.find((w) => w.start === start)
+  if (!outline) return null
+  return {
+    kind: 'outline',
+    start,
+    days: outline.days.map((shape) => ({ day: shape.day, today: false, shape })),
+    block: { block: outline.block, block_week: outline.block_week },
+  }
+}
+
+/** What the plans of the days come to, optional days left out of the km as the engine counts them. */
+export function plannedTotals(days: WeekDay[]): { km: number; load: number } | null {
+  const plans = days.flatMap((d) => d.plan ?? d.planned ?? [])
+  // A sum over the days that kept a plan would be a plan that never was.
+  if (plans.length < days.length) return null
+  return {
+    km: plans.reduce((sum, p) => sum + (p.optional ? 0 : (p.km ?? 0)), 0),
+    load: plans.reduce((sum, p) => sum + p.load, 0),
+  }
+}
+
 /** Whether a run with distance was recorded on the day, today included. */
 export function isDayRun(d: WeekDay): boolean {
   return d.done != null && d.done.km > 0
@@ -102,9 +180,9 @@ export type DayTone = 'easy' | 'quality' | 'long' | 'race' | 'none'
 
 /** Colour family of a day, from what it holds; the race day keeps its own once run. */
 export function dayTone(d: WeekDay): DayTone {
-  if (d.plan?.kind === 'race') return 'race'
+  const kind = (d.plan ?? d.planned ?? d.shape)?.kind
+  if (kind === 'race') return 'race'
   if (d.done) return isDayRun(d) ? (d.done.hard ? 'quality' : 'easy') : 'none'
-  const kind = d.plan?.kind
   return kind === 'quality' || kind === 'long' || kind === 'easy' ? kind : 'none'
 }
 
@@ -115,21 +193,36 @@ export interface WeekTotals {
   projectedLoad: number | null
 }
 
-/** Done and projected figures of the week, a run recorded today taking the place of today's suggestion. */
-export function weekTotals(suggestion: Suggestion): WeekTotals {
-  const w = suggestion.week
-  const days = weekDays(suggestion)
-  const doneKm = days.reduce((sum, d) => sum + (d.done?.km ?? 0), 0)
-  const doneLoad = days.reduce((sum, d) => sum + (d.done?.load ?? 0), 0)
-  const today = days.find((d) => d.today && d.done)?.plan
+/**
+ * Done and projected figures of the week. This week and the next project from the engine's figures, a run
+ * recorded today taking the place of today's suggestion; a past week, which the server gives no projection
+ * for, from the plans kept for its days.
+ */
+export function weekTotals(week: FiguredWeek): WeekTotals {
+  const doneKm = week.days.reduce((sum, d) => sum + (d.done?.km ?? 0), 0)
+  const doneLoad = week.days.reduce((sum, d) => sum + (d.done?.load ?? 0), 0)
+  if (week.kind === 'past') {
+    const planned = plannedTotals(week.days)
+    return {
+      doneKm,
+      doneLoad,
+      projectedKm: planned?.km ?? null,
+      projectedLoad: planned?.load ?? null,
+    }
+  }
+  const today = week.days.find((d) => d.today && d.done)
   const swap = (projected: number | null | undefined, planned: number, done: number) =>
-    projected == null ? null : projected - (today ? planned : 0) + (today ? done : 0)
-  const ran = suggestion.done_today
+    projected == null ? null : projected - planned + done
+  const plan = today?.plan
   return {
     doneKm,
     doneLoad,
-    projectedKm: swap(w.projected_km, today?.optional ? 0 : (today?.km ?? 0), ran?.km ?? 0),
-    projectedLoad: swap(w.projected, today?.load ?? 0, ran?.load ?? 0),
+    projectedKm: swap(
+      week.figures?.projected_km,
+      plan?.optional ? 0 : (plan?.km ?? 0),
+      today?.done?.km ?? 0,
+    ),
+    projectedLoad: swap(week.figures?.projected, plan?.load ?? 0, today?.done?.load ?? 0),
   }
 }
 

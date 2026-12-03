@@ -405,6 +405,28 @@ def save_suggestion(user_id: uuid.UUID, day: date, suggestion: dict[str, Any], d
     )
 
 
+def get_suggestions(user_id: uuid.UUID, first: date, last: date, db: Session) -> dict[date, dict[str, Any]]:
+    """Return the suggestions kept for a user from one day to another.
+
+    Args:
+        user_id: The athlete.
+        first: First day, included.
+        last: Last day, included.
+        db: Database session.
+
+    Returns:
+        Each suggestion, as the route sent it, by the day it is for.
+    """
+    rows = db.execute(
+        select(ts_models.TrainingStatusSuggestion).where(
+            ts_models.TrainingStatusSuggestion.user_id == user_id,
+            ts_models.TrainingStatusSuggestion.day >= first,
+            ts_models.TrainingStatusSuggestion.day <= last,
+        )
+    ).scalars()
+    return {row.day: row.suggestion for row in rows}
+
+
 def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
     """Stage the removal of a move.
 
