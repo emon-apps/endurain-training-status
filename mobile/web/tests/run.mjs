@@ -1,5 +1,10 @@
 // End-to-end checks at phone size against tests/mock-server.mjs.
 // Run inside the Playwright image, see README ("Checks").
+// TESTS_SELECTION, a JavaScript regular expression, plays only the checks whose name matches, after
+// the login ones. The checks are not independent: they share the session, the offline cache, the
+// mock server's memory and the zoom. Those that say "never opened", those of the home cache and those
+// that chain versions mean something only after what ran before them: select their whole family with
+// a wider pattern. A selection is never the suite.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -14,7 +19,28 @@ mkdirSync(SHOTS, { recursive: true })
 const results = []
 let failed = false
 
+// the login every other check runs behind, played whatever the selection
+const PREAMBLE = new Set([
+  'first launch asks for the server',
+  'a valid server leads to the login screen',
+  'login reaches home with activities',
+])
+let selection = null
+if (process.env.TESTS_SELECTION) {
+  try {
+    selection = new RegExp(process.env.TESTS_SELECTION)
+  } catch (error) {
+    console.log(`-- TESTS_SELECTION is not a JavaScript regular expression: ${error.message}`)
+    process.exit(4)
+  }
+}
+let selected = 0
+
 async function check(name, fn) {
+  if (selection && !PREAMBLE.has(name)) {
+    if (!selection.test(name)) return
+    selected += 1
+  }
   const started = Date.now()
   try {
     await fn()
@@ -2653,4 +2679,12 @@ try {
 
 console.log('\n' + results.join('\n'))
 if (consoleErrors.length) console.log('\npage errors:\n' + [...new Set(consoleErrors)].join('\n'))
+if (selection) {
+  console.log(`\n-- selection ${selection}: ${selected} check(s) played besides the login`)
+  // exit 4 is "no verdict" for scripts/tests.sh, not a red, even when the login failed
+  if (!selected) {
+    console.log('-- the selection matched no check name')
+    process.exit(4)
+  }
+}
 process.exit(failed ? 1 : 0)

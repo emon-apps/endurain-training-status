@@ -16,4 +16,5 @@ exec $LOCK docker run --rm --ipc=host \
   -v "$WEB:$WEB" -v "$PW:/pw:ro" -v "$FIXTURE:/fixtures/status.json:ro" \
   ${E2E_NETWORK:+--network "$E2E_NETWORK"} \
   -e BACKEND="${BACKEND:-}" -e E2E_USER="${E2E_USER:-}" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
+  -e TESTS_SELECTION="${TESTS_SELECTION:-}" \
   -w "$WEB" mcr.microsoft.com/playwright:v1.49.0-noble node "${E2E_SCRIPT:-tests/run.mjs}"

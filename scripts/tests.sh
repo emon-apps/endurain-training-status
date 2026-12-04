@@ -6,25 +6,34 @@
 #   scripts/tests.sh backend frontend    a subset
 #   TESTS_SELECTION='tests/x/test_y.py -k z' scripts/tests.sh backend
 #                                        pytest on that selection only, paths from backend/: no ruff,
-#                                        import-linter, mypy, ty nor coverage floor, so a pass is NOT
-#                                        a green suite
+#                                        import-linter, mypy, ty nor coverage floor
+#   TESTS_SELECTION='src/__tests__/x.spec.ts -t z' scripts/tests.sh frontend
+#                                        vitest on that selection only, paths from frontend/: no
+#                                        type-check, lint nor format
+#   TESTS_SELECTION='^week page: ' scripts/tests.sh mobile
+#                                        the Playwright checks whose name matches that JavaScript
+#                                        regular expression, after the three login ones: no
+#                                        type-check; the build still runs
+#
+# A selection names exactly one suite. Its pass is not a green suite.
 #
 # backend   ruff, import-linter, pytest (with a disposable PostgreSQL), mypy, ty
 # frontend  npm run check (type-check, lint, format, unit tests)
 # mobile    type-check and build of the app's web layer, then its Playwright checks
 #
 # Exit: 0 every check passed · 1 a check failed · 2 usage · 4 a tool could not start, or the
-#       selection collected no test
+#       selection ran no test
 set -uo pipefail
 
 TREE=$(cd "$(dirname "$0")/.." && pwd)
 MAIN=$(cd "$(git -C "$TREE" rev-parse --git-common-dir)/.." && pwd)   # the main checkout, for what git does not hold
+SELECTION="${TESTS_SELECTION:-}"
+if [ -n "$SELECTION" ]; then
+  [ $# -eq 1 ] || {
+    printf 'TESTS_SELECTION needs exactly one suite (backend, frontend or mobile), not: %s\n' "${*:-all three}" >&2; exit 2; }
+fi
 SUITES=("$@")
 [ ${#SUITES[@]} -gt 0 ] || SUITES=(backend frontend mobile)
-SELECTION="${TESTS_SELECTION:-}"
-if [ -n "$SELECTION" ] && [ "${SUITES[*]}" != backend ]; then
-  printf 'TESTS_SELECTION is for the backend suite alone, not: %s\n' "${SUITES[*]}" >&2; exit 2
-fi
 FAILED=()
 
 say() { printf '\n== %s\n' "$*"; }
@@ -82,9 +91,26 @@ frontend() {
   docker run --rm -v "$modules":/app/node_modules node:24-slim chown "$(id -u):$(id -g)" /app/node_modules ||
     unusable "cannot prepare $modules"
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$TREE/frontend":/app -v "$modules":/app/node_modules \
-    -w /app node:24-slim sh -c '
+    -e TESTS_SELECTION="$SELECTION" -w /app node:24-slim sh -c '
       set -e
       npm ls >/dev/null 2>&1 || npm ci --no-audit --no-fund
+      if [ -n "$TESTS_SELECTION" ]; then
+        # split into vitest arguments, never globbed nor evaluated
+        set +e -f; echo "-- vitest run $TESTS_SELECTION"
+        report=/tmp/vitest-selection.json
+        npx vitest run --passWithNoTests --reporter=default --reporter=json --outputFile.json="$report" \
+          $TESTS_SELECTION
+        code=$?
+        # --passWithNoTests turns "no file matched" into exit 0: only the report tells it from a pass
+        [ -f "$report" ] || { echo "-- vitest wrote no report (exit $code)"; exit 4; }
+        ran=$(node -p "r = require(process.argv.at(-1));
+          r.numFailedTestSuites + r.numFailedTests > 0 ? 1 : r.numPassedTests === 0 ? 4 : 0" "$report") || exit 4
+        case $ran in
+          1) exit 1 ;;
+          4) echo "-- the selection ran no test (wrong path, nothing matched)"; exit 4 ;;
+          *) [ "$code" = 0 ] || exit 1; exit 0 ;;
+        esac
+      fi
       npm run check'
 }
 
@@ -97,9 +123,9 @@ mobile() {
   fi
   local fixture="${TRAINING_STATUS_FIXTURE:-$MAIN/research/coach_status.json}"
   [ -f "$fixture" ] || unusable "no training status fixture at $fixture"
-  "$web/scripts/dx.sh" npm run type-check &&
-    "$web/scripts/dx.sh" npm run build &&
-    TRAINING_STATUS_FIXTURE="$fixture" "$web/scripts/e2e.sh"
+  if [ -z "$SELECTION" ]; then "$web/scripts/dx.sh" npm run type-check || return 1; fi
+  "$web/scripts/dx.sh" npm run build &&
+    TRAINING_STATUS_FIXTURE="$fixture" TESTS_SELECTION="$SELECTION" "$web/scripts/e2e.sh"
 }
 
 for suite in "${SUITES[@]}"; do
@@ -118,7 +144,7 @@ if [ ${#FAILED[@]} -gt 0 ]; then
   exit 1
 fi
 if [ -n "$SELECTION" ]; then
-  printf '\n✅ passed: backend selection only (%s), not the suite\n' "$SELECTION"
+  printf '\n✅ passed: %s selection only (%s), not the suite\n' "${SUITES[0]}" "$SELECTION"
   exit 0
 fi
 printf '\n✅ passed: %s\n' "${SUITES[*]}"
