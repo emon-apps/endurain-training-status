@@ -52,7 +52,7 @@ def test_a_vo2max_session_keeps_its_pace_range():
         kind="quality",
         name="VO2max: 6 × 1 min 30",
         steps=[
-            ts_contracts.PlannedStep(kind="warmup", seconds=1110),
+            ts_contracts.PlannedStep(kind="warmup", seconds=1110, until_lap=True),
             ts_contracts.PlannedRepeat(
                 times=6,
                 steps=[
@@ -63,6 +63,19 @@ def test_a_vo2max_session_keeps_its_pace_range():
             ts_contracts.PlannedStep(kind="cooldown", seconds=600),
         ],
     )
+
+
+def test_only_the_warmup_of_a_quality_session_ends_on_the_lap_button():
+    run = ts_planned_run_utils.planned_run(suggestion("quality", session=session("vo2max")), "en")
+
+    steps = [run.steps[0], *run.steps[1].steps, run.steps[2]]
+    assert [(s.kind, s.until_lap) for s in steps] == [
+        ("warmup", True),
+        ("interval", False),
+        ("recovery", False),
+        ("cooldown", False),
+    ]
+    assert run.steps[0].seconds == 1110
 
 
 def test_a_threshold_pace_becomes_a_band_around_it():
@@ -145,6 +158,7 @@ def test_a_long_run_with_blocks_runs_easy_then_the_blocks_then_easy_to_its_dista
             ts_contracts.PlannedStep(kind="run", metres=5400),
         ],
     )
+    assert not run.steps[0].until_lap
 
 
 def test_the_easy_end_of_a_long_run_with_blocks_is_rounded_to_100_m():

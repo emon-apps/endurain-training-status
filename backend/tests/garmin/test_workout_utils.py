@@ -11,13 +11,15 @@ DAY = date(2026, 11, 27)
 Step = ts_contracts.PlannedStep
 
 
-def intervals(slow: float | None = 214, fast: float | None = 205) -> ts_contracts.PlannedRun:
+def intervals(
+    slow: float | None = 214, fast: float | None = 205, *, until_lap: bool = False
+) -> ts_contracts.PlannedRun:
     return ts_contracts.PlannedRun(
         day=DAY,
         kind="quality",
         name="VO2max: 6 × 1 min 30",
         steps=[
-            Step(kind="warmup", seconds=1110),
+            Step(kind="warmup", seconds=1110, until_lap=until_lap),
             ts_contracts.PlannedRepeat(
                 times=6,
                 steps=[
@@ -50,6 +52,33 @@ def test_a_session_becomes_warmup_repeat_and_cooldown_with_their_durations():
     ]
     # warm-up, six repetitions, five recoveries, cool-down
     assert workout["estimatedDurationInSecs"] == 1110 + 6 * 90 + 5 * 90 + 600
+
+
+def test_a_warmup_ended_by_the_lap_button_has_no_duration_on_the_watch_but_still_counts_in_the_estimate():
+    workout = garmin_workout_utils.to_running_workout(intervals(until_lap=True)).to_dict()
+
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    warmup, repeat, cooldown = steps
+    assert warmup["stepType"]["stepTypeKey"] == "warmup"
+    assert (warmup["endCondition"]["conditionTypeId"], warmup["endCondition"]["conditionTypeKey"]) == (1, "lap.button")
+    assert "endConditionValue" not in warmup
+    assert [s["endCondition"]["conditionTypeKey"] for s in (*repeat["workoutSteps"], cooldown)] == [
+        "time",
+        "time",
+        "time",
+    ]
+    assert workout["estimatedDurationInSecs"] == 1110 + 6 * 90 + 5 * 90 + 600
+
+
+def test_any_step_flagged_until_lap_ends_on_the_lap_button_whatever_its_kind():
+    run = ts_contracts.PlannedRun(
+        day=DAY, kind="easy", name="Easy run", steps=[Step(kind="run", seconds=1200, until_lap=True)]
+    )
+
+    step = garmin_workout_utils.to_running_workout(run).to_dict()["workoutSegments"][0]["workoutSteps"][0]
+
+    assert step["endCondition"]["conditionTypeKey"] == "lap.button"
+    assert "endConditionValue" not in step
 
 
 def test_the_pace_range_is_in_metres_per_second_with_the_slower_pace_first():

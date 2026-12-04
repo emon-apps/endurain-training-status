@@ -47,7 +47,23 @@ def _duration(step: ts_contracts.PlannedStep) -> int:
     return step.seconds
 
 
+_LAP_BUTTON = {
+    "conditionTypeId": garmin_workout.ConditionType.LAP_BUTTON,
+    "conditionTypeKey": "lap.button",
+    "displayOrder": 1,
+    "displayable": True,
+}
+
+
 def _step(step: ts_contracts.PlannedStep, order: int) -> garmin_workout.ExecutableStep:
+    built = _timed_step(step, order)
+    if step.until_lap:
+        # `to_dict` drops None, so the step goes up without a value to end on.
+        return built.model_copy(update={"endCondition": _LAP_BUTTON, "endConditionValue": None})
+    return built
+
+
+def _timed_step(step: ts_contracts.PlannedStep, order: int) -> garmin_workout.ExecutableStep:
     if step.kind == "warmup":
         return garmin_workout.create_warmup_step(_duration(step), order)
     if step.kind == "cooldown":

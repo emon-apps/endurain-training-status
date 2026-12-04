@@ -54,7 +54,7 @@ def _repeat(session: dict[str, Any]) -> ts_contracts.PlannedRepeat:
 
 def _quality(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
     steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
-        ts_contracts.PlannedStep(kind="warmup", seconds=session["warmup_seconds"]),
+        ts_contracts.PlannedStep(kind="warmup", seconds=session["warmup_seconds"], until_lap=True),
         _repeat(session),
         ts_contracts.PlannedStep(kind="cooldown", seconds=session["cooldown_seconds"]),
     ]

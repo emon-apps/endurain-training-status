@@ -7,14 +7,16 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class PlannedStep(BaseModel):
-    """One step of a planned run, ended by a duration or a distance.
+    """One step of a planned run, ended by a duration, a distance or the lap button.
 
     Attributes:
         kind: What the step is for.
-        seconds: Duration of the step; null when it ends on a distance.
+        seconds: Duration of the step; null when it ends on a distance. Its estimated duration when it ends on
+            the lap button.
         metres: Distance of the step; null when it ends on a duration.
         pace_slow: Slower end of the target pace, seconds per kilometre; null when run by feel.
         pace_fast: Faster end of the target pace, seconds per kilometre.
+        until_lap: Whether the step ends when the runner presses the lap button.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -24,6 +26,7 @@ class PlannedStep(BaseModel):
     metres: int | None = Field(default=None, gt=0)
     pace_slow: float | None = Field(default=None, gt=0)
     pace_fast: float | None = Field(default=None, gt=0)
+    until_lap: bool = False
 
 
 class PlannedRepeat(BaseModel):

@@ -13,6 +13,7 @@ import uuid
 import pytest
 from jasil.event_versioning import VersionedPayload
 
+import modules.garmin.events as garmin_events
 import modules.training_status.contracts as ts_contracts
 
 _MODULES_ROOT = pathlib.Path("app/modules")
@@ -29,7 +30,7 @@ _SCALAR_SAMPLES: dict[typing.Any, typing.Any] = {
         kind="quality",
         name="Endurain 6x1:30",
         steps=[
-            ts_contracts.PlannedStep(kind="warmup", seconds=600),
+            ts_contracts.PlannedStep(kind="warmup", seconds=600, until_lap=True),
             ts_contracts.PlannedRepeat(
                 times=6, steps=[ts_contracts.PlannedStep(kind="interval", seconds=90, pace_slow=214, pace_fast=205)]
             ),
@@ -108,3 +109,22 @@ def test_payload_round_trips_through_json(cls: type[VersionedPayload]) -> None:
     instance = cls(**values)
     encoded = json.dumps(instance.model_dump(mode="json"))
     assert cls.model_validate(json.loads(encoded)) == instance
+
+
+def test_a_run_queued_before_steps_could_end_on_the_lap_button_still_reads() -> None:
+    """A payload whose steps carry no ``until_lap`` validates, each step ending as it did."""
+    old = {
+        "user_id": str(uuid.uuid4()),
+        "job_id": str(uuid.uuid4()),
+        "run": {
+            "day": "2026-01-02",
+            "kind": "quality",
+            "name": "Endurain 6x1:30",
+            "steps": [{"kind": "warmup", "seconds": 600}, {"kind": "cooldown", "seconds": 600}],
+        },
+    }
+
+    payload = garmin_events.WorkoutSendRequestedPayload.model_validate(old)
+
+    assert payload.run is not None
+    assert [step.until_lap for step in payload.run.steps] == [False, False]
