@@ -7,8 +7,8 @@ import { Flag } from '@lucide/vue'
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DRAGGABLE_ROW, useDragToMove } from '@/features/trainingStatus/composables/useDragToMove'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
@@ -31,6 +31,12 @@ import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/for
 
 const props = defineProps<{ week: WeekModel; suggestion: Suggestion }>()
 const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
+const metricTab = computed<string>({
+  get: () => metric.value,
+  set: (value) => {
+    if (value === 'km' || value === 'load') metric.value = value
+  },
+})
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
@@ -60,8 +66,12 @@ const forecast = computed(() => props.week.kind === 'next' || props.week.kind ==
 const past = computed(() => props.week.kind === 'past')
 const notKept = computed(() => past.value && !props.week.days.some((d) => d.planned))
 
-function headline(totals: WeekTotals): { value: string; hint: string } {
-  const km = metric.value === 'km'
+const heads = computed(() =>
+  metric.value === 'km' ? (['km', 'load'] as const) : (['load', 'km'] as const),
+)
+
+function headline(totals: WeekTotals, shown: 'km' | 'load'): { value: string; hint: string } {
+  const km = shown === 'km'
   if (props.week.kind === 'next') {
     const value = km ? text.km(totals.projectedKm ?? 0) : formatNumber(totals.projectedLoad ?? 0)
     return {
@@ -216,31 +226,30 @@ function row(d: WeekDay) {
   </div>
 
   <Card v-if="figured && totals" class="flex flex-col gap-4">
+    <!-- Both figures share one cell, so its height and its narrowest width are the larger figure's in either view:
+         the tabs go down a line when that figure does not fit beside them, and nothing moves on a switch. -->
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-0.5">
-        <span class="text-display font-medium leading-none tabular-nums text-foreground">
-          {{ headline(totals).value }}
-        </span>
-        <span class="text-body">{{ headline(totals).hint }}</span>
-      </div>
-      <div class="flex rounded-input bg-muted p-0.5" role="group">
-        <Button
-          size="sm"
-          :variant="metric === 'km' ? 'outline' : 'ghost'"
-          :aria-pressed="metric === 'km'"
-          @click="metric = 'km'"
+      <div class="grid flex-1">
+        <div
+          v-for="shown in heads"
+          :key="shown"
+          class="col-start-1 row-start-1 flex flex-col gap-0.5"
+          :class="{ invisible: shown !== metric }"
         >
-          {{ t('trainingStatus.week.km') }}
-        </Button>
-        <Button
-          size="sm"
-          :variant="metric === 'load' ? 'outline' : 'ghost'"
-          :aria-pressed="metric === 'load'"
-          @click="metric = 'load'"
-        >
-          {{ t('trainingStatus.week.load') }}
-        </Button>
+          <span
+            class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
+          >
+            {{ headline(totals, shown).value }}
+          </span>
+          <span class="text-body">{{ headline(totals, shown).hint }}</span>
+        </div>
       </div>
+      <Tabs v-model="metricTab" class="ml-auto shrink-0">
+        <TabsList>
+          <TabsTrigger value="km">{{ t('trainingStatus.week.km') }}</TabsTrigger>
+          <TabsTrigger value="load">{{ t('trainingStatus.week.load') }}</TabsTrigger>
+        </TabsList>
+      </Tabs>
     </div>
 
     <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
@@ -271,7 +280,7 @@ function row(d: WeekDay) {
 
   <Card v-if="loadBar" class="flex flex-col gap-3">
     <div class="flex items-baseline justify-between gap-2">
-      <span class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</span>
+      <h3 class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
       <span class="text-body tabular-nums">
         {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
       </span>
@@ -294,7 +303,6 @@ function row(d: WeekDay) {
     >
       <p>{{ text.targetWhy(suggestion.week) }}</p>
       <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
-      <p>{{ t('trainingStatus.today.disclaimer') }}</p>
     </MoreInfo>
   </Card>
 
@@ -351,6 +359,5 @@ function row(d: WeekDay) {
       </li>
     </ol>
     <p v-if="notKept" class="text-hint">{{ t('trainingStatus.week.notKept') }}</p>
-    <p v-if="current" class="text-hint">{{ t('trainingStatus.week.replan') }}</p>
   </section>
 </template>

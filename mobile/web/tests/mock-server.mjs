@@ -98,6 +98,9 @@ const strengthSent = new Set()
 let workoutJobHeld = false
 // The weeks after this one, as /__mock/ahead sets it: four of them, or none during a pause.
 let ahead = 'weeks'
+// /__mock/heavy?on=1 triples the kilometres and quadruples the load of every week: the widest figures a week shows.
+let heavy = false
+const heavier = (figures) => (heavy ? { ...figures, km: figures.km * 3, load: figures.load * 4 } : figures)
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
 const log = []
@@ -473,7 +476,7 @@ function qualityRun(day) {
 // Monday to Sunday: easy, threshold, rest, easy, rest, easy, long.
 function planOf(start) {
   const kinds = [easyRun, qualityRun, restDay, easyRun, restDay, easyRun, (day) => longRun(day, false)]
-  return kinds.map((plan, index) => plan(addDays(start, index)))
+  return kinds.map((plan, index) => heavier(plan(addDays(start, index))))
 }
 
 // The server's `SuggestionAhead`: the next week in full, the three after it by the kind of their days alone.
@@ -557,6 +560,12 @@ function trainingStatus() {
       // the mock does not plan: the week carries the state of mind stored, its target stays the fixture's
       if (status.suggestion.week) status.suggestion.week.intent = versioned.intent.intent
       status.suggestion.ahead = aheadOf(status.suggestion.week)
+      if (heavy) {
+        const week = status.suggestion.week
+        week.done_days = week.done_days.map(heavier)
+        if (week.projected_km != null) week.projected_km *= 3
+        if (week.projected != null) week.projected *= 4
+      }
     }
     if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
@@ -796,6 +805,11 @@ function handle(req, res) {
     strengthB = url.searchParams.get('day') ?? 'fixture'
     strengthSent.clear()
     res.end(strengthB)
+    return
+  }
+  if (url.pathname === '/__mock/heavy') {
+    heavy = url.searchParams.get('on') === '1'
+    res.end(String(heavy))
     return
   }
   if (url.pathname === '/__mock/ahead') {

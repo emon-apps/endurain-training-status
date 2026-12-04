@@ -74,7 +74,7 @@ const error = computed(() => {
 <template>
   <Card v-if="query.data.value" class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <span class="text-item-title">{{ t('trainingStatus.strengthSettings.title') }}</span>
+      <h3 class="text-item-title">{{ t('trainingStatus.strengthSettings.title') }}</h3>
       <p class="text-body">{{ t('trainingStatus.strengthSettings.hint') }}</p>
     </div>
     <div class="flex flex-col gap-2">

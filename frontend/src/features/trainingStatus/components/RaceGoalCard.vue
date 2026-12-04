@@ -120,10 +120,7 @@ const official = computed(() => {
 
 <template>
   <Card id="race" class="flex scroll-mt-4 flex-col gap-3">
-    <div class="flex flex-col gap-1">
-      <span class="text-item-title">{{ t('trainingStatus.raceGoal.title') }}</span>
-      <p class="text-body">{{ t('trainingStatus.raceGoal.hint') }}</p>
-    </div>
+    <h3 class="text-item-title">{{ t('trainingStatus.raceGoal.title') }}</h3>
 
     <template v-if="goal && !open">
       <p class="text-body text-foreground">{{ summary }}</p>

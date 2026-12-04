@@ -84,7 +84,7 @@ const dots = computed(() =>
         ? DOT[tone]
         : d.plan?.optional
           ? 'border-dashed border-brand/60'
-          : `${RING[tone]} ${d.today ? 'border-[3px]' : ''}`,
+          : `${RING[tone]} ${d.today ? 'border-4' : ''}`,
     }
   }),
 )
@@ -171,7 +171,7 @@ const weekKm = computed(() => {
 
     <div class="flex flex-col gap-3 border-t border-border pt-4">
       <div class="flex items-baseline justify-between gap-2">
-        <span class="text-item-title">{{ t('trainingStatus.week.title') }}</span>
+        <h3 class="text-item-title">{{ t('trainingStatus.week.title') }}</h3>
         <span class="text-body tabular-nums">{{ weekKm }}</span>
       </div>
       <ol class="grid grid-cols-7 gap-1.5">
@@ -215,7 +215,6 @@ const weekKm = computed(() => {
       </Button>
     </div>
     <div v-else-if="asking" class="flex flex-col gap-2">
-      <p class="text-body">{{ t('trainingStatus.today.pause.explain') }}</p>
       <div class="flex flex-wrap gap-2">
         <Button size="sm" :disabled="startPause.isPending.value" @click="confirmPause">
           {{ t('trainingStatus.today.pause.confirm') }}

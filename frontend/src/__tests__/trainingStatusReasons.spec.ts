@@ -47,8 +47,7 @@ describe('the VO2max session kept for an enduring profile', () => {
     const text = suggestionText()
 
     expect(text.reason({ code: 'profile_upkeep', block: 'hills' })).toBe(
-      'You lose less pace than an average runner as the distance grows. So the week keeps its ' +
-        'VO2max session during the Speed and hills block, in place of the threshold one.',
+      'Your pace holds well over distance: the VO2max session stays during the Speed and hills block.',
     )
   })
 
@@ -59,8 +58,7 @@ describe('the VO2max session kept for an enduring profile', () => {
       const text = suggestionText()
 
       expect(text.reason({ code: 'profile_upkeep', block: 'hills' })).toBe(
-        "Vous perdez moins d'allure qu'un coureur moyen quand la distance s'allonge. La semaine " +
-          'garde donc sa séance de VMA pendant le bloc vitesse et côtes, à la place du seuil.',
+        'Votre allure tient bien sur la distance : la séance de VMA reste pendant le bloc vitesse et côtes.',
       )
     } finally {
       i18n.global.locale.value = 'en'

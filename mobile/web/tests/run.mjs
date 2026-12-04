@@ -465,6 +465,106 @@ try {
     if (await weekPager().getByText('Prévu :').count()) throw new Error('a week whose plan was not kept shows "Prévu"')
   })
 
+  await check('week: switching between km and load moves neither the tabs nor the chart, at 360 and 411 px', async () => {
+    try {
+      for (const width of [360, 411]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.goto(`${BASE}/index.html#/training-status/week`)
+        await weekShown(null, 'this week')
+        const tabs = weekPager().getByRole('tablist')
+        const chart = weekPager().locator('figure')
+        await tabs.waitFor({ timeout: 10_000 })
+        await page.evaluate(() => window.scrollTo(0, 0))
+        const places = async (selected) => {
+          await tabs.getByRole('tab', { name: selected, selected: true }).waitFor({ timeout: 3000 })
+          const [t, c] = [await tabs.boundingBox(), await chart.boundingBox()]
+          return { tabs: [t.x, t.y], chart: [c.x, c.y] }
+        }
+        const km = await places('km')
+        await tabs.getByRole('tab', { name: 'Charge' }).tap()
+        const load = await places('Charge')
+        await tabs.getByRole('tab', { name: 'km' }).tap()
+        const back = await places('km')
+        for (const [what, seen] of [['load', load], ['km again', back]]) {
+          for (const part of ['tabs', 'chart']) {
+            const moved = seen[part].some((v, i) => Math.abs(v - km[part][i]) > 1)
+            if (moved) {
+              throw new Error(`at ${width}px the ${part} moved from (${km[part]}) to (${seen[part]}) on ${what}`)
+            }
+          }
+        }
+      }
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+  })
+
+  await check('week: the widest head figure stays on one line clear of the tabs, at 360 and 411 px', async () => {
+    await fetch(`${BASE}/__mock/heavy?on=1`)
+    try {
+      // the status stays fresh for 60 s, and the phone shows its copy until then
+      await sleep(61_000)
+      for (const width of [360, 411]) {
+        await page.setViewportSize({ width, height: 844 })
+        for (const [week, label] of [[null, 'this week'], [weekOf(1), 'next week'], [weekOf(-1), 'last week']]) {
+          await page.goto(`${BASE}/index.html#/training-status/week${week ? `?week=${week}` : ''}`)
+          await page.reload()
+          await weekShown(week, label)
+          const tabs = weekPager().getByRole('tablist')
+          await tabs.waitFor({ timeout: 10_000 })
+          await page.evaluate(() => window.scrollTo(0, 0))
+          let tabsAtKm = null
+          for (const [name, widest] of [['km', /\d{3}\s?km/], ['Charge', /\d[\s ]?\d{3}/]]) {
+            await tabs.getByRole('tab', { name, exact: true }).tap()
+            await tabs.getByRole('tab', { name, selected: true }).waitFor({ timeout: 3000 })
+            // The span is stretched to its cell, which hides the overflow: the text's own boxes are measured.
+            const measure = () =>
+              tabs.evaluate((list) => {
+                const cell = list.parentElement.parentElement.firstElementChild
+                const item = [...cell.children].find((c) => getComputedStyle(c).visibility !== 'hidden')
+                const figure = item.firstElementChild
+                const range = document.createRange()
+                range.selectNodeContents(figure)
+                const boxes = [...range.getClientRects()]
+                const box = list.getBoundingClientRect()
+                return {
+                  text: figure.textContent.trim(),
+                  right: Math.max(...boxes.map((b) => b.right)),
+                  bottom: Math.max(...boxes.map((b) => b.bottom)),
+                  lines: new Set(boxes.map((b) => Math.round(b.top))).size,
+                  tabs: { left: box.left, top: box.top, x: box.x, y: box.y },
+                }
+              })
+            const started = Date.now()
+            let seen = await measure()
+            while (!widest.test(seen.text)) {
+              if (Date.now() - started > 8000) throw new Error(`${label} at ${width}px shows "${seen.text}" in ${name}, not the widest figure`)
+              await sleep(200)
+              seen = await measure()
+            }
+            const where = `${label} at ${width}px in ${name}, "${seen.text}"`
+            if (seen.lines !== 1) throw new Error(`${where} runs over ${seen.lines} lines`)
+            const beside = seen.right < seen.tabs.left
+            const above = seen.bottom <= seen.tabs.top
+            if (!beside && !above) {
+              throw new Error(`${where} ends at ${seen.right} and ${seen.bottom}, under the tabs at ${seen.tabs.left} and ${seen.tabs.top}`)
+            }
+            if (tabsAtKm && (Math.abs(seen.tabs.x - tabsAtKm.x) > 1 || Math.abs(seen.tabs.y - tabsAtKm.y) > 1)) {
+              throw new Error(`${label} at ${width}px: the tabs moved from (${tabsAtKm.x}, ${tabsAtKm.y}) to (${seen.tabs.x}, ${seen.tabs.y}) in ${name}`)
+            }
+            tabsAtKm ??= seen.tabs
+          }
+        }
+      }
+    } finally {
+      await fetch(`${BASE}/__mock/heavy?on=0`)
+      await page.setViewportSize({ width: 390, height: 844 })
+      // the checks after this one read the fixture's own figures
+      await sleep(61_000)
+      await page.reload()
+    }
+  })
+
   await check('week: the back button leaves the week in one press after three swipes', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     const link = page.locator('a[href$="#/training-status/week"]').first()

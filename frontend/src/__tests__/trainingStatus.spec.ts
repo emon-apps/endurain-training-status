@@ -585,6 +585,19 @@ describe('the session page', () => {
     expect(page.text()).not.toContain('Cool-down')
   })
 
+  it('heads its outline and its reasons as titles of their cards', () => {
+    const day = planned('2026-12-03', {
+      kind: 'quality',
+      session: VO2MAX,
+      reasons: [{ code: 'after_long' }],
+    })
+    const headings = sessionPage(day)
+      .findAll('h3')
+      .map((h) => h.text())
+    expect(headings).toContain(i18n.global.t('trainingStatus.session.profileTitle'))
+    expect(headings).toContain(i18n.global.t('trainingStatus.session.why'))
+  })
+
   it('keeps the warm-up and cool-down of a quality session', () => {
     const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: VO2MAX }))
     expect(stepTitles(page)[0]).toBe('Warm-up')
@@ -823,7 +836,27 @@ const FOLDED_AWAY = [
   'activity.boutsHint',
   'activity.boutsMore',
   'activity.title',
+  'today.disclaimer',
+  'today.load',
+  'today.pause.explain',
+  'week.replan',
+  'raceGoal.hint',
 ]
+
+function holds(catalogue: unknown, key: string): boolean {
+  let node = catalogue
+  for (const part of key.split('.')) {
+    if (typeof node !== 'object' || node === null || !(part in node)) return false
+    node = (node as Record<string, unknown>)[part]
+  }
+  return true
+}
+
+function unlabelledFolds(source: string): string[] {
+  return [...source.matchAll(/<MoreInfo\b[^>]*>/g)]
+    .map((tag) => tag[0])
+    .filter((tag) => !/\s:label=/.test(tag))
+}
 
 describe('the training status screens carry no how-it-works text', () => {
   const LOCALES = join(process.cwd(), 'src/i18n/locales')
@@ -837,7 +870,7 @@ describe('the training status screens carry no how-it-works text', () => {
   it.each(readdirSync(LOCALES))('keeps no method sentences in the %s catalogue', (locale) => {
     const catalogue = JSON.parse(readFileSync(join(LOCALES, locale, 'trainingStatus.json'), 'utf8'))
     expect(catalogue).not.toHaveProperty('method')
-    for (const key of FOLDED_AWAY) expect(catalogue).not.toHaveProperty(key)
+    expect(FOLDED_AWAY.filter((key) => holds(catalogue, key))).toEqual([])
   })
 
   it.each(['Load', 'Fitness', 'Predictions', 'Recovery', 'Activity'])(
@@ -854,6 +887,25 @@ describe('the training status screens carry no how-it-works text', () => {
   it('needs every fold-out to say what it holds', () => {
     const english = JSON.parse(readFileSync(join(LOCALES, 'en', 'trainingStatus.json'), 'utf8'))
     expect(english).not.toHaveProperty('more')
+  })
+
+  it('tells a fold-out without a label from one with a label', () => {
+    expect(unlabelledFolds('<MoreInfo v-if="shown">')).toEqual(['<MoreInfo v-if="shown">'])
+    const labelled = '<MoreInfo\n  v-if="shown"\n  :label="why"\n>'
+    expect(unlabelledFolds(labelled)).toEqual([])
+  })
+
+  it('offers no fold-out without a label and no "learn more" on its screens', () => {
+    const dir = join(process.cwd(), 'src/features/trainingStatus')
+    const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.(vue|ts)$/.test(file))
+      .map((file) => ({ file, source: readFileSync(join(dir, file), 'utf8') }))
+    expect(sources.length).toBeGreaterThan(0)
+    const unlabelled = sources.filter(({ source }) => unlabelledFolds(source).length > 0)
+    expect(unlabelled.map(({ file }) => file)).toEqual([])
+    const english = readFileSync(join(LOCALES, 'en', 'trainingStatus.json'), 'utf8')
+    const said = [english, ...sources.map(({ source }) => source)]
+    expect(said.filter((text) => /learn more/i.test(text))).toEqual([])
   })
 })
 

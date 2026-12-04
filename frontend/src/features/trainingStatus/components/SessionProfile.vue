@@ -75,7 +75,7 @@ const label = computed(() => {
   <div class="flex gap-2" role="img" :aria-label="label">
     <div
       class="relative shrink-0 text-right tabular-nums text-muted-foreground"
-      :class="compact ? 'w-16 text-[11px]' : 'w-24 text-hint'"
+      :class="compact ? 'w-16 text-micro' : 'w-24 text-hint'"
       aria-hidden="true"
     >
       <span

@@ -256,8 +256,8 @@ function heading(w: ReturnType<typeof mount>) {
 }
 
 async function showLoad(w: ReturnType<typeof mount>) {
-  const button = w.findAll('button').find((b) => b.text() === t('week.load'))
-  await button!.trigger('click')
+  const tab = w.findAll('[role="tab"]').find((b) => b.text() === t('week.load'))
+  await tab!.trigger('mousedown', { button: 0 })
   await flushPromises()
 }
 
@@ -373,7 +373,6 @@ describe('a past week', () => {
     expect(rows[2]!.text()).not.toContain(PLANNED_PREFIX)
     expect(w.findComponent(WeekChart).props('days')).toHaveLength(7)
     expect(w.findAllComponents(MoveMenu)).toHaveLength(0)
-    expect(w.text()).not.toContain(t('week.replan'))
     expect(w.text()).not.toContain(t('week.notKept'))
     expect(w.text()).not.toContain(t('week.forecast'))
     expect(w.find('session-days-card-stub').exists()).toBe(false)
@@ -414,7 +413,6 @@ describe('the next week', () => {
     expect(w.findAll('a').filter((a) => a.attributes('href') === '/session')).toHaveLength(0)
     const tags = w.findAllComponents(DayTag).map((tag) => tag.props('label'))
     expect(tags).not.toContain(t('today.title'))
-    expect(w.text()).not.toContain(t('week.replan'))
     expect(w.find('session-days-card-stub').exists()).toBe(false)
     expect(w.find('strength-settings-card-stub').exists()).toBe(false)
     expect(w.find('intent-card-stub').exists()).toBe(false)
@@ -432,6 +430,29 @@ describe('the next week', () => {
   })
 })
 
+describe('the choice between km and load', () => {
+  it('is a pair of tabs that switches the chart', async () => {
+    const w = await mountWeek(CURRENT)
+    const tabs = () =>
+      w.findAll('[role="tab"]').map((tab) => [tab.text(), tab.attributes('aria-selected')])
+
+    expect(tabs()).toEqual([
+      [t('week.km'), 'true'],
+      [t('week.load'), 'false'],
+    ])
+    expect(w.findComponent(WeekChart).props('metric')).toBe('km')
+
+    await w.findAll('[role="tab"]')[1]!.trigger('mousedown', { button: 0 })
+    await flushPromises()
+
+    expect(tabs()).toEqual([
+      [t('week.km'), 'false'],
+      [t('week.load'), 'true'],
+    ])
+    expect(w.findComponent(WeekChart).props('metric')).toBe('load')
+  })
+})
+
 describe('the lines of each kind of week', () => {
   it('speak of this week and of the rest of it on this week alone', async () => {
     const w = await mountWeek(CURRENT)
@@ -441,7 +462,6 @@ describe('the lines of each kind of week', () => {
       hint: t('week.kmHint', { planned: withUnit(formatNumber(60), 'km') }),
       chart: t('week.chartKm'),
     })
-    expect(w.text()).toContain(t('week.replan'))
     await showLoad(w)
     expect(heading(w)).toEqual({
       value: formatNumber(50),
@@ -480,7 +500,6 @@ describe('the lines of each kind of week', () => {
       chart: t('week.chartLoadDone'),
     })
     expect(w.text()).toContain(t('week.loadLineDone', { done: formatNumber(430) }))
-    expect(w.text()).not.toContain(t('week.replan'))
   })
 
   it('name the load done on a past week with no target', async () => {
@@ -506,7 +525,6 @@ describe('the lines of each kind of week', () => {
       chart: t('week.chartLoadAhead'),
     })
     expect(w.text()).toContain(t('week.loadLineAhead', { projected: formatNumber(610) }))
-    expect(w.text()).not.toContain(t('week.replan'))
   })
 })
 

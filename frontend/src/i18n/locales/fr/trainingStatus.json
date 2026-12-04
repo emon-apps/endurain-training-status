@@ -420,7 +420,6 @@
     "title": "Aujourd'hui",
     "recovery": "{duration} de récupération entre les répétitions",
     "recoveryDown": "retour tranquille en descente entre les répétitions",
-    "load": "charge prévue {load}",
     "provisional": "L'allure de VMA est provisoire, tant que vos séances ne l'ont pas confirmée.",
     "done": "Fait aujourd'hui : {minutes}, {km}",
     "doneHard": "Séance faite aujourd'hui : {minutes}, {km}",
@@ -441,7 +440,7 @@
       "day_after_signals": "Encore un jour facile après hier : {signals}.",
       "block_main": "Séance principale du bloc {block}.",
       "block_upkeep": "Séance d'entretien pendant le bloc {block}.",
-      "profile_upkeep": "Vous perdez moins d'allure qu'un coureur moyen quand la distance s'allonge. La semaine garde donc sa séance de VMA pendant le bloc {block}, à la place du seuil.",
+      "profile_upkeep": "Votre allure tient bien sur la distance : la séance de VMA reste pendant le bloc {block}.",
       "after_session": "Lendemain de séance.",
       "long_basis": "Vos dernières sorties longues font {recent} en moyenne ; pas plus de {cap} cette semaine, soit 10 % de plus que la plus longue des 30 derniers jours.",
       "long_shortened": "Raccourcie : {signals}.",
@@ -491,13 +490,11 @@
         "hills": "vitesse et côtes"
       }
     },
-    "disclaimer": "Des repères d'entraîneur tirés de vos données, pas un plan optimal : aucun essai ne dit quelle est la semaine idéale. Une séance non faite n'est pas rattrapée.",
     "pause": {
       "start": "Faire une pause",
-      "explain": "Blessure, maladie ou vacances : plus aucune séance n'est proposée et la forme n'est pas jugée sur ces jours. La pause s'arrête d'elle-même à votre prochaine sortie de course.",
       "confirm": "Commencer la pause",
       "cancel": "Annuler",
-      "since": "Depuis le {day}. La pause s'arrête d'elle-même à votre prochaine sortie de course.",
+      "since": "Depuis le {day}.",
       "end": "Je reprends aujourd'hui",
       "error": "La pause n'a pas pu être enregistrée. Réessayez."
     },
@@ -562,7 +559,6 @@
       "light": "Semaine allégée",
       "restart": "Reprise"
     },
-    "replan": "Le plan se recalcule chaque matin d'après ce que vous avez fait. Une séance non faite glisse ou disparaît : rien à rattraper.",
     "move": "Déplacer à…",
     "moveNamed": "Déplacer {name} à…",
     "moveBack": "Remettre à sa place",
@@ -581,7 +577,7 @@
     "loadAheadHint": "de charge prévue · objectif {target}",
     "loadLineDone": "{done} faits.",
     "loadLineAhead": "≈ {projected} prévus.",
-    "forecast": "C'est une prévision : elle suppose les séances d'ici là faites, et changera avec elles et avec votre récupération.",
+    "forecast": "C'est une prévision.",
     "notKept": "Le plan de cette semaine n'a pas été gardé.",
     "pastOffline": "Cette semaine n'a pas encore été chargée. Réessayez quand le réseau sera revenu."
   },
@@ -645,7 +641,6 @@
   },
   "raceGoal": {
     "title": "Votre course",
-    "hint": "Les semaines qui la précèdent y mènent : des séances à l'allure de course, puis moins de course à pied les derniers jours. Sans course, le plan suit votre cycle habituel.",
     "set": "Fixer une course",
     "change": "Modifier",
     "remove": "Retirer la course",
@@ -736,7 +731,7 @@
       "lead_in": "Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séance d'apprentissage, celle-ci comprise. | Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séances d'apprentissage, celle-ci comprise.",
       "return": "Reprise après une coupure : encore {left} séance légère, celle-ci comprise, puis la progression reprend. | Reprise après une coupure : encore {left} séances légères, celle-ci comprise, puis la progression reprend.",
       "light_week": "Semaine allégée : moins de séries et de sauts.",
-      "no_heavy_load": "Sans barre ni haltères lourds, la séance s'appuie sur les sauts. L'effet est réel, plus modeste qu'avec du lourd."
+      "no_heavy_load": "Sans barre ni haltères lourds, la séance s'appuie sur les sauts."
     },
     "state": {
       "done": "Fait",

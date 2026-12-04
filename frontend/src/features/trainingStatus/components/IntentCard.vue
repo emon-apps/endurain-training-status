@@ -35,7 +35,7 @@ function pick(intent: Intent['intent']): void {
 
 <template>
   <Card v-if="query.data.value || !query.isError.value" class="flex flex-col gap-3">
-    <span class="text-item-title">{{ t('trainingStatus.intent.title') }}</span>
+    <h3 class="text-item-title">{{ t('trainingStatus.intent.title') }}</h3>
     <div
       class="flex self-start rounded-input bg-muted p-0.5"
       role="group"

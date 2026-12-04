@@ -97,14 +97,16 @@ function distance(day: SuggestedDay): string {
           <h3 class="text-card-heading">{{ text.title(data.suggestion.days[0]) }}</h3>
         </header>
 
-        <p
+        <Card
           v-if="text.done(data.suggestion)"
-          class="flex items-center gap-2 rounded-card bg-card p-3.5 text-item-title"
+          as="p"
+          padding="sm"
+          class="flex items-center gap-2 text-item-title"
           role="status"
         >
           <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
           {{ text.done(data.suggestion) }}
-        </p>
+        </Card>
 
         <div
           v-if="!['pause', 'rest', 'race'].includes(data.suggestion.days[0].kind)"
@@ -130,7 +132,7 @@ function distance(day: SuggestedDay): string {
 
         <template v-if="data.suggestion.days[0].session">
           <Card class="flex flex-col gap-2">
-            <span class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</span>
+            <h3 class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</h3>
             <SessionProfile
               :session="data.suggestion.days[0].session"
               :easy-pace="data.suggestion.paces.easy"
@@ -156,10 +158,12 @@ function distance(day: SuggestedDay): string {
           </Card>
 
           <ol class="flex flex-col gap-2">
-            <li
+            <Card
               v-for="step in steps(data.suggestion.days[0], data.suggestion.days[0].session)"
               :key="step.key"
-              class="flex gap-3 rounded-card bg-card p-3.5"
+              as="li"
+              padding="sm"
+              class="flex gap-3"
             >
               <span class="w-2 shrink-0 rounded-full" :class="step.look" aria-hidden="true" />
               <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -170,7 +174,7 @@ function distance(day: SuggestedDay): string {
                 <span v-if="step.what" class="text-body text-foreground">{{ step.what }}</span>
                 <span v-if="step.more" class="text-body">{{ step.more }}</span>
               </div>
-            </li>
+            </Card>
           </ol>
           <p v-if="data.suggestion.days[0].kind === 'long'" class="text-body">
             {{ t('trainingStatus.session.longByFeel') }}
@@ -178,7 +182,7 @@ function distance(day: SuggestedDay): string {
         </template>
 
         <Card v-if="data.suggestion.days[0].reasons.length" class="flex flex-col gap-2">
-          <span class="text-item-title">{{ t('trainingStatus.session.why') }}</span>
+          <h3 class="text-item-title">{{ t('trainingStatus.session.why') }}</h3>
           <ul class="flex flex-col gap-1 text-body text-foreground">
             <li v-for="r in data.suggestion.days[0].reasons" :key="r.code">
               {{ text.reason(r) }}

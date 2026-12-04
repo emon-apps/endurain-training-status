@@ -73,14 +73,16 @@ function details(e: StrengthExercise): string[] {
           </p>
         </header>
 
-        <p
+        <Card
           v-if="session.is_done"
-          class="flex items-center gap-2 rounded-card bg-card p-3.5 text-item-title"
+          as="p"
+          padding="sm"
+          class="flex items-center gap-2 text-item-title"
           role="status"
         >
           <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
           {{ t('trainingStatus.strength.page.done') }}
-        </p>
+        </Card>
 
         <p v-if="session.reasons.some((r) => r.code === 'no_heavy_load')" class="text-body">
           {{ t('trainingStatus.strength.reasons.no_heavy_load') }}

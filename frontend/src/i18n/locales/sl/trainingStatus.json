@@ -420,7 +420,6 @@
     "title": "Today",
     "recovery": "{duration} between repetitions",
     "recoveryDown": "easy back down between repetitions",
-    "load": "expected load {load}",
     "provisional": "The VO2max pace is provisional until your sessions confirm it.",
     "done": "Done today: {minutes}, {km}",
     "doneHard": "Session done today: {minutes}, {km}",
@@ -441,7 +440,7 @@
       "day_after_signals": "One more easy day after yesterday: {signals}.",
       "block_main": "Main session of the {block} block.",
       "block_upkeep": "Upkeep session during the {block} block.",
-      "profile_upkeep": "You lose less pace than an average runner as the distance grows. So the week keeps its VO2max session during the {block} block, in place of the threshold one.",
+      "profile_upkeep": "Your pace holds well over distance: the VO2max session stays during the {block} block.",
       "after_session": "The day after a session.",
       "long_basis": "Your recent long runs average {recent}; no more than {cap} this week, 10 % above the longest of the last 30 days.",
       "long_shortened": "Shortened: {signals}.",
@@ -491,13 +490,11 @@
         "hills": "Speed and hills"
       }
     },
-    "disclaimer": "A coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is. A session you did not run is not caught up.",
     "pause": {
       "start": "Take a break",
-      "explain": "Injury, illness or holidays: no run is suggested and your form is not judged on these days. The break ends by itself with your next run.",
       "confirm": "Start the break",
       "cancel": "Cancel",
-      "since": "Since {day}. The break ends by itself with your next run.",
+      "since": "Since {day}.",
       "end": "I'm back today",
       "error": "The break could not be saved. Try again."
     },
@@ -562,7 +559,6 @@
       "light": "Lighter week",
       "restart": "Coming back"
     },
-    "replan": "The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.",
     "move": "Move to…",
     "moveNamed": "Move {name} to…",
     "moveBack": "Put back",
@@ -581,7 +577,7 @@
     "loadAheadHint": "load planned · target {target}",
     "loadLineDone": "{done} done.",
     "loadLineAhead": "≈ {projected} planned.",
-    "forecast": "A forecast: it assumes the sessions until then are run, and will change with them and with your recovery.",
+    "forecast": "A forecast.",
     "notKept": "The plan of this week was not kept.",
     "pastOffline": "This week has not been loaded yet. Try again once the network is back."
   },
@@ -645,7 +641,6 @@
   },
   "raceGoal": {
     "title": "Your race",
-    "hint": "The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, the plan follows your usual cycle.",
     "set": "Set a race",
     "change": "Change",
     "remove": "Remove the race",
@@ -736,7 +731,7 @@
       "lead_in": "Learning session: light loads, learning the movements. {left} learning session left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included.",
       "return": "Back after a break: {left} light session left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes.",
       "light_week": "Lighter week: fewer sets and jumps.",
-      "no_heavy_load": "Without a barbell or heavy dumbbells, the session relies on jumps. The effect is real, more modest than with heavy loads."
+      "no_heavy_load": "Without a barbell or heavy dumbbells, the session relies on jumps."
     },
     "state": {
       "done": "Done",
