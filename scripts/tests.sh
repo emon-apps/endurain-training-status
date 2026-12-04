@@ -10,6 +10,9 @@
 #   TESTS_SELECTION='src/__tests__/x.spec.ts -t z' scripts/tests.sh frontend
 #                                        vitest on that selection only, paths from frontend/: no
 #                                        type-check, lint nor format
+#   TS_WRITE_EXPECTED=1 TESTS_SELECTION='tests/training_status' scripts/tests.sh backend
+#                                        writes the frozen outputs into a new set, stores it and points
+#                                        frozen.lock at it; backend alone, never over TS_FIXTURES
 #   TESTS_SELECTION='^week page: ' scripts/tests.sh mobile
 #                                        the Playwright checks whose name matches that JavaScript
 #                                        regular expression, after the three login ones: no
@@ -21,8 +24,23 @@
 # frontend  npm run check (type-check, lint, format, unit tests)
 # mobile    type-check and build of the app's web layer, then its Playwright checks
 #
-# Exit: 0 every check passed · 1 a check failed · 2 usage · 4 a tool could not start, or the
-#       selection ran no test
+# The training status tests compare against frozen outputs of real recordings, out of git. Each set
+# is a full folder in the main checkout's research/audit/fixtures-sets/<id>/, never modified once
+# stored. <id> is set_id below: the first 16 hex of the sha256 of `sha256sum` over every file, by
+# relative name sorted under LC_ALL=C; names and bytes only, no mtime. backend/tests/training_status/
+# frozen.lock names the set a tree is checked against, so a branch that freezes new outputs reddens
+# no other. TS_FIXTURES set by hand overrides it. Without research/audit those tests skip; with it, a
+# pointer that names no stored set is exit 4, never a skip.
+#
+# An ordinary pass mounts the set read-only; writing is the explicit TS_WRITE_EXPECTED. It works on a copy
+# of the current set made inside the store (same file system, so storing it is one rename), keeps it only
+# on a green pass, and rewrites frozen.lock last: a red or interrupted write leaves the pointer as it was.
+# Two branches that change the outputs collide on frozen.lock at rebase. Resolve it by writing a set again
+# on the rebased code and explaining the differences, never by taking one side: either side names a set
+# the other's code does not produce.
+#
+# Exit: 0 every check passed · 1 a check failed · 2 usage · 4 a tool could not start, the frozen
+#       set cannot be found, or the selection ran no test
 set -uo pipefail
 
 TREE=$(cd "$(dirname "$0")/.." && pwd)
@@ -51,6 +69,11 @@ starttime() {
 export ENDURAIN_TESTS_LABEL="endurain-tests.owner=$$:$(starttime $$)"
 NET="endurain-tests-$$"
 CLIENT=
+WRITE="${TS_WRITE_EXPECTED:+1}"
+STORE="$MAIN/research/audit/fixtures-sets"
+LOCK="$TREE/backend/tests/training_status/frozen.lock"
+DRAFT=        # the set being written, removed on any exit that did not store it
+LOCK_DRAFT=
 
 # Bash runs a trap only once the foreground command returns: each client runs in the background and is
 # waited on, so a signal does not wait for a client to finish. setsid makes it a group, killed whole: dx.sh
@@ -85,6 +108,9 @@ on_exit() {
   trap '' TERM INT HUP PIPE
   [ -z "$CLIENT" ] || kill -KILL -- "-$CLIENT" 2>/dev/null
   release
+  # after release: the container writes into the draft until it is gone; sealed before its rename, hence u+w
+  { [ -z "$DRAFT" ] || { chmod -R u+w "$DRAFT"; rm -rf -- "$DRAFT"; }
+    [ -z "$LOCK_DRAFT" ] || rm -f -- "$LOCK_DRAFT"; } >/dev/null 2>&1
   exit $code
 }
 trap on_exit EXIT
@@ -112,6 +138,74 @@ sweep() {
   [ ${#gone[@]} -eq 0 ] || say "removed what a killed pass left: ${gone[*]}"
 }
 
+set_id() {
+  (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) | sha256sum | cut -c1-16
+}
+
+# Leaves FIXTURES empty for no mount. Called before any container: a missing set is exit 4 with nothing started.
+resolve_fixtures() {
+  if [ -n "${TS_FIXTURES:-}" ]; then
+    [ -d "$TS_FIXTURES" ] && FIXTURES=$TS_FIXTURES
+    return 0
+  fi
+  [ -d "$MAIN/research/audit" ] || return 0
+  local lock=$LOCK id=
+  [ -f "$lock" ] || unusable "no frozen set pointer at $lock"
+  id=$(<"$lock")
+  # the pattern also keeps an empty id from mounting the whole store
+  [[ $id =~ ^[0-9a-f]{16}$ ]] || unusable "$lock does not hold one 16-hex set id: '$id'"
+  local set="$STORE/$id"
+  [ -d "$set" ] || unusable "frozen set $id not found at $set"
+  [ "$(set_id "$set")" = "$id" ] || unusable "frozen set $id at $set no longer matches its id: it was modified"
+  FIXTURES=$set
+}
+
+# The current set, copied into a writable draft that FIXTURES then names.
+open_draft() {
+  DRAFT=$(mktemp -d "$STORE/.tmp-$$-XXXXXX") || unusable "cannot create a draft set in $STORE"
+  chmod 755 "$DRAFT" && cp -a "$FIXTURES/." "$DRAFT/" && chmod -R u+w "$DRAFT" ||
+    unusable "cannot copy $FIXTURES into $DRAFT"
+  BASE_SET=$FIXTURES
+  FIXTURES=$DRAFT
+}
+
+# Names only: the files hold health data.
+changed_files() {
+  (cd "$1" && find . -type f; cd "$2" && find . -type f) | LC_ALL=C sort -u | while read -r name; do
+    cmp -s "$1/$name" "$2/$name" || printf '  %s\n' "${name#./}"
+  done
+}
+
+# A stored set is never modified: an id already in the store keeps its folder and the draft is dropped.
+store_draft() {
+  local old new
+  old=$(basename "$BASE_SET")
+  new=$(set_id "$DRAFT")
+  say "frozen set: $old -> $new"
+  if [ "$new" = "$old" ]; then
+    printf '  no output changed\n'
+  else
+    printf '  changed:\n'; changed_files "$BASE_SET" "$DRAFT"
+  fi
+  if [ -d "$STORE/$new" ]; then
+    # the pointer would name outputs this code did not produce; the draft goes with on_exit
+    [ "$(set_id "$STORE/$new")" = "$new" ] ||
+      unusable "stored set $new at $STORE/$new no longer matches its id: it was modified"
+    chmod -R u+w "$DRAFT" && rm -rf -- "$DRAFT" && DRAFT=
+    printf '  %s already stored, kept as it is\n' "$new"
+  else
+    # sealed first: renaming a read-only folder within its parent is allowed. -T: never into an existing set.
+    chmod -R a-w "$DRAFT" && mv -T "$DRAFT" "$STORE/$new" || unusable "cannot store the set as $STORE/$new"
+    DRAFT=
+    printf '  stored as %s\n' "$STORE/$new"
+  fi
+  [ "$new" = "$(<"$LOCK")" ] && return 0
+  LOCK_DRAFT="$LOCK.tmp-$$"
+  printf '%s\n' "$new" > "$LOCK_DRAFT" && mv -f "$LOCK_DRAFT" "$LOCK" || unusable "cannot rewrite $LOCK"
+  LOCK_DRAFT=
+  printf '  %s now names %s\n' "${LOCK#"$TREE"/}" "$new"
+}
+
 backend() {
   local image=endurain-tests:1 db="endurain-tests-pg-$$"
   docker image inspect "$image" >/dev/null 2>&1 ||
@@ -121,9 +215,12 @@ backend() {
   run docker run -d --rm --label "$ENDURAIN_TESTS_LABEL" --name "$db" --network "$NET" -e POSTGRES_USER=endurain \
     -e POSTGRES_PASSWORD=test -e POSTGRES_DB=endurain_test postgres:18 >/dev/null || unusable "cannot start PostgreSQL"
   for _ in $(seq 1 30); do docker exec "$db" pg_isready -q -U endurain -d endurain_test && break; sleep 1; done
-  # frozen real recordings, kept out of git in the main checkout; their tests skip without them
-  local fixtures="${TS_FIXTURES:-$MAIN/research/audit/fixtures}" mounts=()
-  [ -d "$fixtures" ] && mounts=(-v "$fixtures":/fixtures:ro -e TS_FIXTURES=/fixtures)
+  local mounts=()
+  if [ -n "$WRITE" ]; then
+    mounts=(-v "$FIXTURES":/fixtures -e TS_FIXTURES=/fixtures -e TS_WRITE_EXPECTED=1)
+  elif [ -n "$FIXTURES" ]; then
+    mounts=(-v "$FIXTURES":/fixtures:ro -e TS_FIXTURES=/fixtures)
+  fi
   # as the calling user: tests of unreadable folders mean nothing to root
   run docker run --rm --label "$ENDURAIN_TESTS_LABEL" -v endurain-tests-cache:/cache "$image" \
     chown -R "$(id -u):$(id -g)" /cache ||
@@ -209,6 +306,14 @@ for suite in "${SUITES[@]}"; do
     *) printf 'unknown suite: %s (backend, frontend, mobile)\n' "$suite" >&2; exit 2 ;;
   esac
 done
+if [ -n "$WRITE" ]; then
+  [ "${SUITES[*]}" = backend ] || { printf 'TS_WRITE_EXPECTED needs the backend suite alone, not: %s\n' "${SUITES[*]}" >&2; exit 2; }
+  [ -z "${TS_FIXTURES:-}" ] || { printf 'TS_WRITE_EXPECTED writes a new set from frozen.lock; unset TS_FIXTURES\n' >&2; exit 2; }
+  [ -d "$MAIN/research/audit" ] || unusable "TS_WRITE_EXPECTED: no $MAIN/research/audit to write a set into"
+fi
+FIXTURES=
+[[ " ${SUITES[*]} " != *" backend "* ]] || resolve_fixtures
+[ -z "$WRITE" ] || open_draft
 sweep
 
 for suite in "${SUITES[@]}"; do
@@ -222,6 +327,7 @@ if [ ${#FAILED[@]} -gt 0 ]; then
   printf '\n⛔ failed: %s\n' "${FAILED[*]}"
   exit 1
 fi
+[ -z "$WRITE" ] || store_draft
 if [ -n "$SELECTION" ]; then
   printf '\n✅ passed: %s selection only (%s), not the suite\n' "${SUITES[0]}" "$SELECTION"
   exit 0
