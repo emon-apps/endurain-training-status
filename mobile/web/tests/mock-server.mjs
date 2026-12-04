@@ -62,7 +62,7 @@ const givenEasyHr = fixtureStatus?.balance?.easy_hr_given ?? null
 const versioned = {
   settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 },
   goal: { day: null, kind: null, distance_m: null, ascent_m: null, version: 0 },
-  'strength-settings': { equipment: [], day_a: null, day_b: null, version: 0 },
+  'strength-settings': { enabled: true, equipment: [], day_a: null, day_b: null, version: 0 },
   // a missing row reads as normal at version 0
   intent: { intent: 'normal', version: 0 },
 }

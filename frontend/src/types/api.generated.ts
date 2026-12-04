@@ -4293,7 +4293,8 @@ export interface paths {
          *
          *     A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
          *     (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
-         *     `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move.
+         *     `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move; it is refused while
+         *     strength training is turned off in the strength settings.
          */
         post: operations["create_move"];
         delete?: never;
@@ -15075,6 +15076,7 @@ export interface components {
          * @description What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
          *
          *     Attributes:
+         *         enabled: Whether strength sessions are suggested; off, the equipment and the days are kept.
          *         equipment: The equipment at hand, each once and sorted; empty for body weight alone.
          *         day_a: Weekday picked for session A, null for none.
          *         day_b: Weekday picked for session B, null for none.
@@ -15090,6 +15092,11 @@ export interface components {
              * @description Weekday picked for session B, null for none
              */
             day_b: number | null;
+            /**
+             * Enabled
+             * @description Whether strength sessions are suggested; off, the equipment and the days are kept
+             */
+            enabled: boolean;
             /**
              * Equipment
              * @description The equipment at hand, each once and sorted; empty for body weight alone
@@ -15114,6 +15121,11 @@ export interface components {
              * @description Weekday picked for session B, null for none
              */
             day_b: number | null;
+            /**
+             * Enabled
+             * @description Whether strength sessions are suggested; off, the equipment and the days are kept
+             */
+            enabled: boolean;
             /**
              * Equipment
              * @description The equipment at hand, each once and sorted; empty for body weight alone

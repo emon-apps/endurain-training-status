@@ -1560,6 +1560,7 @@ def build(
     goal: Goal | None = None,
     races: dict[str, dict[str, float]] | None = None,
     *,
+    strength_enabled: bool = True,
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
     long_marathon_band: tuple[float, float] | None = None,
@@ -1572,8 +1573,9 @@ def build(
     It is drawn from what was recorded before that day, so that it does not change once the athlete has
     run; what was run today is given beside it. comp: the status computation, read for the recovery
     markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads.
-    strength_equipment and strength_days: what the athlete has for strength work, and the weekday picked
-    for session a or b. The strength sessions are given beside the days, which hold runs only.
+    strength_enabled: whether strength sessions are suggested at all. strength_equipment and strength_days:
+    what the athlete has for strength work, and the weekday picked for session a or b. The strength sessions
+    are given beside the days, which hold runs only.
     long_marathon_band: today's marathon pace, slow and fast ends, for the blocks of a long run.
     intent: the state of mind, which sets how far a usual week is raised.
     long_end_strong: what `predict.long_end_strong` says this week.
@@ -1619,6 +1621,7 @@ def build(
         (start - CYCLE_START).days // 7,
         week.get("mode", "normal"),
         today in view.paused,
+        strength_enabled,
         bool(view.signals or view.held),
         {d: s.kind for d, s in suggestions.items()},
         strength_equipment,

@@ -398,6 +398,7 @@ def week(
     cycle_week: int,
     mode: str,
     paused: bool,
+    enabled: bool,
     held: bool,
     kinds: dict[date, str],
     equipment: Collection[str],
@@ -412,9 +413,10 @@ def week(
     session ("strength_a" or "strength_b") was moved to this week. history_days: how far back a session counts.
     The n-th session done this week, whatever its day, is the n-th of the order. A session not done keeps its
     move to a day from today to Sunday whatever that day holds, else its preferred day unless past or already
-    holding a session done.
+    holding a session done. enabled: false when the athlete turned strength training off, which empties the
+    week as a pause does.
     """
-    if paused:
+    if paused or not enabled:
         return {"sessions": []}
     start = today - timedelta(days=today.weekday())
     sunday = start + timedelta(days=6)

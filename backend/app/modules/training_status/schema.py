@@ -1333,6 +1333,7 @@ class StrengthSettings(BaseModel):
     """What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
 
     Attributes:
+        enabled: Whether strength sessions are suggested; off, the equipment and the days are kept.
         equipment: The equipment at hand, each once and sorted; empty for body weight alone.
         day_a: Weekday picked for session A, null for none.
         day_b: Weekday picked for session B, null for none.
@@ -1340,6 +1341,11 @@ class StrengthSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    # Required with no default: an app that does not know the field gets a 422 instead of switching strength
+    # training back on unnoticed when it saves the equipment.
+    enabled: bool = Field(
+        description="Whether strength sessions are suggested; off, the equipment and the days are kept"
+    )
     equipment: list[EquipmentItem] = Field(
         description="The equipment at hand, each once and sorted; empty for body weight alone"
     )

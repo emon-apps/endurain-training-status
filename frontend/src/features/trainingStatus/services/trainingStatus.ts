@@ -138,8 +138,13 @@ export function saveSessionDays(days: SessionDays): Promise<SessionDays> {
   })
 }
 
-export function fetchStrengthSettings(signal?: AbortSignal): Promise<StrengthSettings> {
-  return apiFetch<StrengthSettings>('/training_status/strength-settings', { signal })
+export async function fetchStrengthSettings(signal?: AbortSignal): Promise<StrengthSettings> {
+  const settings = await apiFetch<StrengthSettings>('/training_status/strength-settings', {
+    signal,
+  })
+  // An older body has no switch, as in `fetchTrainingStatus`; the server reads a missing one as on.
+  settings.enabled ??= true
+  return settings
 }
 
 /** Replaces the strength settings the caller read; a stale copy is refused with 412. */

@@ -85,6 +85,7 @@ class _Recorder:
         moves=None,
         goal=None,
         *,
+        strength_enabled=True,
         strength_equipment=(),
         strength_days=None,
         intent="normal",
@@ -103,6 +104,7 @@ class _Recorder:
                 preferred=preferred,
                 moves=moves,
                 goal=goal,
+                strength_enabled=strength_enabled,
                 strength_equipment=strength_equipment,
                 strength_days=strength_days,
                 intent=intent,
@@ -412,10 +414,13 @@ def test_the_status_hands_a_moved_strength_session_to_the_week(pg_factory, scene
 def test_the_status_reads_the_strength_settings_of_the_athlete_alone(pg_factory, scene, recorder):
     with pg_factory() as db:
         ts_crud.save_strength_settings(
-            _USER, ts_schema.StrengthSettings(equipment=["dumbbells", "bench"], day_a=None, day_b=3), '"0"', db
+            _USER,
+            ts_schema.StrengthSettings(enabled=True, equipment=["dumbbells", "bench"], day_a=None, day_b=3),
+            '"0"',
+            db,
         )
         ts_crud.save_strength_settings(
-            _OTHER, ts_schema.StrengthSettings(equipment=["barbell"], day_a=1, day_b=5), '"0"', db
+            _OTHER, ts_schema.StrengthSettings(enabled=True, equipment=["barbell"], day_a=1, day_b=5), '"0"', db
         )
         db.commit()
 
@@ -432,6 +437,25 @@ def test_a_status_without_strength_settings_is_built_with_no_equipment_and_no_da
     (call,) = recorder.calls
     assert list(call.strength_equipment) == []
     assert not call.strength_days
+    assert call.strength_enabled is True
+
+
+def test_strength_switched_off_is_read_back_and_handed_to_the_status(pg_factory, scene, recorder):
+    with pg_factory() as db:
+        ts_service.set_strength_settings(
+            _USER,
+            ts_schema.StrengthSettings(enabled=False, equipment=["bands"], day_a=1, day_b=None),
+            db,
+            if_match='"0"',
+        )
+    with pg_factory() as db:
+        read = ts_service.read_strength_settings(_USER, db)
+
+    _build(pg_factory)
+
+    assert (read.enabled, read.equipment, read.day_a, read.version) == (False, ["bands"], 1, 1)
+    (call,) = recorder.calls
+    assert call.strength_enabled is False
 
 
 def test_the_next_status_carries_the_strength_settings_saved_without_the_invalidation(pg_factory, scene, recorder):
@@ -439,7 +463,10 @@ def test_the_next_status_carries_the_strength_settings_saved_without_the_invalid
 
     with patch.object(ts_service, "invalidate"), pg_factory() as db:
         ts_service.set_strength_settings(
-            _USER, ts_schema.StrengthSettings(equipment=["kettlebell"], day_a=2, day_b=None), db, if_match='"0"'
+            _USER,
+            ts_schema.StrengthSettings(enabled=True, equipment=["kettlebell"], day_a=2, day_b=None),
+            db,
+            if_match='"0"',
         )
     _status(pg_factory)
 
@@ -525,7 +552,7 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
         _USER, suggest.monday(date.today()), "main", date.today(), db
     ),
     "the strength settings": lambda db, scene: ts_crud.save_strength_settings(
-        _USER, ts_schema.StrengthSettings(equipment=["bands"], day_a=None, day_b=None), '"0"', db
+        _USER, ts_schema.StrengthSettings(enabled=True, equipment=["bands"], day_a=None, day_b=None), '"0"', db
     ),
     # the same day, so that only the version tells the two goals apart
     "the goal": lambda db, scene: ts_crud.save_goal(
@@ -709,7 +736,10 @@ def test_the_strength_session_sent_to_the_watch_uses_the_saved_equipment_and_the
         db.get_one(users_models.Users, _USER).preferred_language = "fr"
         db.commit()
         ts_service.set_strength_settings(
-            _USER, ts_schema.StrengthSettings(equipment=["bench"], day_a=None, day_b=None), db, if_match='"0"'
+            _USER,
+            ts_schema.StrengthSettings(enabled=True, equipment=["bench"], day_a=None, day_b=None),
+            db,
+            if_match='"0"',
         )
     today = date.today().isoformat()
     lifting = {"slot": "a", "is_done": False, **strength.content("a", 8, ["bench"], "threshold", False), "day": today}

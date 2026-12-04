@@ -171,14 +171,20 @@ def _strength_settings_row(user_id: uuid.UUID, db: Session) -> ts_models.Trainin
 
 def _strength_settings_read(row: ts_models.TrainingStatusStrengthSettings | None) -> ts_schema.StrengthSettingsRead:
     if row is None:
-        return ts_schema.StrengthSettingsRead(equipment=[], day_a=None, day_b=None, version=0)
+        return ts_schema.StrengthSettingsRead(enabled=True, equipment=[], day_a=None, day_b=None, version=0)
     return ts_schema.StrengthSettingsRead.model_validate(
-        {"equipment": row.equipment, "day_a": row.day_a, "day_b": row.day_b, "version": row.version}
+        {
+            "enabled": row.enabled,
+            "equipment": row.equipment,
+            "day_a": row.day_a,
+            "day_b": row.day_b,
+            "version": row.version,
+        }
     )
 
 
 def get_strength_settings(user_id: uuid.UUID, db: Session) -> ts_schema.StrengthSettingsRead:
-    """Return the strength settings of a user, no equipment and no day at version 0 until first saved.
+    """Return the strength settings of a user, switched on with no equipment and no day at version 0 until first saved.
 
     Args:
         user_id: The athlete.
@@ -212,6 +218,7 @@ def save_strength_settings(
     if row is None:
         row = ts_models.TrainingStatusStrengthSettings(user_id=user_id)
         db.add(row)
+    row.enabled = settings.enabled
     row.equipment, row.day_a, row.day_b = list[str](settings.equipment), settings.day_a, settings.day_b
     try:
         db.flush()

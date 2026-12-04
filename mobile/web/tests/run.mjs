@@ -1697,7 +1697,7 @@ try {
     for (const box of await card.getByRole('switch').all()) {
       if (await box.isChecked()) on.push(await box.getAttribute('aria-label') ?? await box.evaluate((e) => e.labels?.[0]?.textContent?.trim()))
     }
-    if (on.join() !== 'Élastiques') throw new Error(`after the conflict the card has ${on.join(', ') || 'nothing'} on, not the bands alone`)
+    if (on.join() !== 'Proposer le renfo,Élastiques') throw new Error(`after the conflict the card has ${on.join(', ') || 'nothing'} on, not the bands alone`)
     const inView = await alert.evaluate((e) => {
       const r = e.getBoundingClientRect()
       return r.top >= 0 && r.bottom <= window.innerHeight

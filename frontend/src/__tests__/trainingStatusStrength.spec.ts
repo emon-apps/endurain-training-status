@@ -16,6 +16,7 @@ import { queryKeys } from '@/services/queryKeys'
 import { useStrengthSettingsMutation } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
 import {
+  fetchStrengthSettings,
   fetchTrainingStatus,
   saveStrengthSettings,
 } from '@/features/trainingStatus/services/trainingStatus'
@@ -89,22 +90,63 @@ describe('the strength sessions of the week', () => {
 })
 
 describe('the strength settings', () => {
-  it('saves all three settings against the version read, which stays out of the body', async () => {
+  it('reads settings without the switch, as an older server or the offline copy holds them, as on', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+      equipment: ['bands'],
+      day_a: 2,
+      day_b: null,
+      version: 3,
+    })
+
+    expect(await fetchStrengthSettings()).toEqual({
+      enabled: true,
+      equipment: ['bands'],
+      day_a: 2,
+      day_b: null,
+      version: 3,
+    })
+  })
+
+  it('keeps the switch as the server holds it', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({
+      enabled: false,
+      equipment: [],
+      day_a: null,
+      day_b: null,
+      version: 1,
+    })
+
+    expect((await fetchStrengthSettings()).enabled).toBe(false)
+  })
+
+  it('saves all four settings against the version read, which stays out of the body', async () => {
     vi.mocked(apiFetch).mockResolvedValue(undefined)
 
-    await saveStrengthSettings({ equipment: [], day_a: null, day_b: null, version: 4 })
+    await saveStrengthSettings({
+      enabled: false,
+      equipment: [],
+      day_a: null,
+      day_b: null,
+      version: 4,
+    })
 
     const [path, init] = vi.mocked(apiFetch).mock.calls[0]!
     expect(path).toBe('/training_status/strength-settings')
     expect(init?.method).toBe('PUT')
     expect(init?.headers).toEqual({ 'If-Match': '"4"' })
-    expect(JSON.parse(String(init?.body))).toEqual({ equipment: [], day_a: null, day_b: null })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      enabled: false,
+      equipment: [],
+      day_a: null,
+      day_b: null,
+    })
   })
 
   it('makes a second change against the version the first one answered', async () => {
     const client = new QueryClient()
     const key = queryKeys.trainingStatus.strengthSettings()
     client.setQueryData<StrengthSettings>(key, {
+      enabled: true,
       equipment: [],
       day_a: null,
       day_b: null,
@@ -123,7 +165,12 @@ describe('the strength settings', () => {
 
     const second = vi.mocked(apiFetch).mock.calls[1]![1]
     expect(second?.headers).toEqual({ 'If-Match': '"1"' })
-    expect(JSON.parse(String(second?.body))).toEqual({ equipment: [], day_a: 1, day_b: 4 })
+    expect(JSON.parse(String(second?.body))).toEqual({
+      enabled: true,
+      equipment: [],
+      day_a: 1,
+      day_b: 4,
+    })
   })
 })
 

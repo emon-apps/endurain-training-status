@@ -690,6 +690,7 @@
   },
   "strengthSettings": {
     "title": "My strength training",
+    "enabled": "Propune antrenamentul de forță",
     "hint": "The days of your two strength sessions and the equipment you have.",
     "days": {
       "day_a": "Session A",

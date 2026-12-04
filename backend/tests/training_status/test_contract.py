@@ -149,7 +149,7 @@ def test_every_strength_week_fits_the_schema(equipment, mode):
         for block in suggest.BLOCKS:
             for moves, preferred in (({}, {}), ({"strength_b": tuesday + timedelta(days=5)}, {"a": 4})):
                 week = strength.week(
-                    lifted, tuesday, block, 0, mode, False, False, kinds, equipment, preferred, moves, 400
+                    lifted, tuesday, block, 0, mode, False, True, False, kinds, equipment, preferred, moves, 400
                 )
                 assert week["sessions"]
                 sent(schema.StrengthWeek, week)

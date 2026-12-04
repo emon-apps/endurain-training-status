@@ -61,7 +61,9 @@ def _rows(factory, user_id: uuid.UUID = _USER) -> list[tuple]:
 
 
 def _settings(equipment: list[str], day_a: int | None = None, day_b: int | None = None) -> "ts_schema.StrengthSettings":
-    return ts_schema.StrengthSettings.model_validate({"equipment": equipment, "day_a": day_a, "day_b": day_b})
+    return ts_schema.StrengthSettings.model_validate(
+        {"enabled": True, "equipment": equipment, "day_a": day_a, "day_b": day_b}
+    )
 
 
 def test_the_read_carries_the_version_as_etag_from_0_without_a_row(pg_factory):
@@ -70,12 +72,12 @@ def test_the_read_carries_the_version_as_etag_from_0_without_a_row(pg_factory):
 
     empty = client.get(_PATH)
     assert (empty.status_code, empty.headers["ETag"]) == (200, '"0"')
-    assert empty.json() == {"equipment": [], "day_a": None, "day_b": None, "version": 0}
+    assert empty.json() == {"enabled": True, "equipment": [], "day_a": None, "day_b": None, "version": 0}
 
-    body = {"equipment": ["bench", "bench", "bands"], "day_a": 0, "day_b": 3}
+    body = {"enabled": False, "equipment": ["bench", "bench", "bands"], "day_a": 0, "day_b": 3}
     saved = client.put(_PATH, json=body, headers={"If-Match": '"0"'})
     assert (saved.status_code, saved.headers["ETag"]) == (200, '"1"')
-    assert saved.json() == {"equipment": ["bands", "bench"], "day_a": 0, "day_b": 3, "version": 1}
+    assert saved.json() == {"enabled": False, "equipment": ["bands", "bench"], "day_a": 0, "day_b": 3, "version": 1}
 
     read = client.get(_PATH)
     assert (read.headers["ETag"], read.json()) == ('"1"', saved.json())
@@ -85,7 +87,7 @@ def test_the_read_carries_the_version_as_etag_from_0_without_a_row(pg_factory):
 def test_a_write_at_the_current_version_passes_and_the_same_write_again_is_refused(pg_factory):
     ensure_user(pg_factory, _USER)
     client = _client(pg_factory)
-    body = {"equipment": ["dumbbells"], "day_a": 1, "day_b": None}
+    body = {"enabled": True, "equipment": ["dumbbells"], "day_a": 1, "day_b": None}
 
     first = client.put(_PATH, json=body, headers={"If-Match": '"0"'})
     again = client.put(_PATH, json=body, headers={"If-Match": '"0"'})
@@ -119,15 +121,16 @@ def test_the_settings_of_someone_else_are_neither_read_nor_touched(pg_factory):
     client = _client(pg_factory)
 
     read = client.get(_PATH)
-    assert read.json() == {"equipment": [], "day_a": None, "day_b": None, "version": 0}
+    assert read.json() == {"enabled": True, "equipment": [], "day_a": None, "day_b": None, "version": 0}
 
     for equipment, version in ((["bands"], '"0"'), ([], '"1"')):
-        body = {"equipment": equipment, "day_a": None, "day_b": 6}
+        body = {"enabled": True, "equipment": equipment, "day_a": None, "day_b": 6}
         assert client.put(_PATH, json=body, headers={"If-Match": version}).status_code == 200
 
     assert _rows(pg_factory) == [([], None, 6, 2)]
     assert _rows(pg_factory, _OTHER) == [(["barbell", "bench"], 2, 5, 1)]
     assert _client(pg_factory, _OTHER).get(_PATH).json() == {
+        "enabled": True,
         "equipment": ["barbell", "bench"],
         "day_a": 2,
         "day_b": 5,
@@ -192,8 +195,9 @@ def test_the_second_of_two_concurrent_updates_at_the_same_version_is_refused(pg_
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param({"equipment": ["bands"], "day_a": 1}, id="without day_b"),
-        pytest.param({"equipment": ["mat"], "day_a": None, "day_b": None}, id="an unknown code"),
+        pytest.param({"enabled": True, "equipment": ["bands"], "day_a": 1}, id="without day_b"),
+        pytest.param({"enabled": True, "equipment": ["mat"], "day_a": None, "day_b": None}, id="an unknown code"),
+        pytest.param({"equipment": ["bands"], "day_a": None, "day_b": None}, id="without enabled"),
     ],
 )
 def test_a_body_that_does_not_match_writes_nothing(pg_factory, body):

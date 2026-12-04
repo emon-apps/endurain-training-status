@@ -301,7 +301,8 @@ def create_move(
 
     A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
     (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
-    `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move.
+    `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move; it is refused while
+    strength training is turned off in the strength settings.
     """
     return ts_service.create_move(token_user_id, payload, db)
 

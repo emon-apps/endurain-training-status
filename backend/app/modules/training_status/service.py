@@ -574,6 +574,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         preferred=preferred,
         moves={m.role: m.day for m in moves},
         goal=goal,
+        strength_enabled=lifting.enabled,
         strength_equipment=lifting.equipment,
         strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
         intent=ts_crud.get_intent(user_id, db).intent,
@@ -742,7 +743,7 @@ def read_strength_settings(user_id: uuid.UUID, db: Session) -> ts_schema.Strengt
         db: Database session.
 
     Returns:
-        The strength settings, no equipment and no day at version 0 until first saved.
+        The strength settings, switched on with no equipment and no day at version 0 until first saved.
     """
     return ts_crud.get_strength_settings(user_id, db)
 
@@ -856,12 +857,15 @@ def create_move(user_id: uuid.UUID, move: ts_schema.MoveCreate, db: Session) -> 
         The move.
 
     Raises:
-        InvalidInputError: The day is not between today and Sunday.
+        InvalidInputError: The day is not between today and Sunday, or the session is a strength session while
+            strength training is turned off.
     """
     today = date.today()
     start = suggest.monday(today)
     if not today <= move.day <= start + timedelta(days=6):
         raise core_exceptions.InvalidInputError("A session can only move to a day from today to Sunday")
+    if move.role in ("strength_a", "strength_b") and not ts_crud.get_strength_settings(user_id, db).enabled:
+        raise core_exceptions.InvalidInputError("Strength training is turned off")
     saved = ts_crud.replace_move(user_id, start, move.role, move.day, db)
     db.commit()
     invalidate(user_id)
@@ -1047,6 +1051,7 @@ def compute_status(
     moves: dict[str, date] | None = None,
     goal: suggest.Goal | None = None,
     *,
+    strength_enabled: bool = True,
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
     intent: suggest.StateOfMind = "normal",
@@ -1067,6 +1072,7 @@ def compute_status(
         preferred: Weekday of each kind of session the athlete prefers.
         moves: Day each session was moved to this week.
         goal: The race aimed at, which moves the suggested weeks toward its date.
+        strength_enabled: Whether strength sessions are suggested at all.
         strength_equipment: What the athlete has for strength work.
         strength_days: Weekday the athlete picked for strength session a or b.
         intent: The state of mind, which sets how far a usual week is raised.
@@ -1429,6 +1435,7 @@ def compute_status(
         moves,
         goal,
         races,
+        strength_enabled=strength_enabled,
         strength_equipment=strength_equipment,
         strength_days=strength_days,
         long_marathon_band=(

@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -185,7 +186,7 @@ class TrainingStatusSessionDays(Base):
 
 
 class TrainingStatusStrengthSettings(Base):
-    """What the athlete has for strength work and the weekday they picked for each of the two sessions."""
+    """Whether strength sessions are suggested, what the athlete has for them and the weekday picked for each."""
 
     __tablename__ = "training_status_strength_settings"
 
@@ -202,6 +203,13 @@ class TrainingStatusStrengthSettings(Base):
     )
     day_a: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
     day_b: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Whether strength sessions are suggested",
+    )
     version: Mapped[int] = mapped_column(
         nullable=False,
         server_default="1",

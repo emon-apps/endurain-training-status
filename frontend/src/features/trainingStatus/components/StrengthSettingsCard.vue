@@ -36,10 +36,14 @@ const EQUIPMENT: Equipment[] = [
   'jump_rope',
 ]
 
-/** The server replaces the whole settings, so every change sends all three fields. */
+/** The server replaces the whole settings, so every change sends all four fields. */
 function store(next: StrengthSettings) {
-  const { equipment, day_a, day_b, version } = next
-  save.mutate({ equipment, day_a, day_b, version })
+  const { enabled, equipment, day_a, day_b, version } = next
+  save.mutate({ enabled, equipment, day_a, day_b, version })
+}
+
+function turn(settings: StrengthSettings, on: boolean) {
+  store({ ...settings, enabled: on })
 }
 
 function toggle(settings: StrengthSettings, item: Equipment, on: boolean) {
@@ -75,9 +79,18 @@ const error = computed(() => {
   <Card v-if="query.data.value" class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
       <h3 class="text-item-title">{{ t('trainingStatus.strengthSettings.title') }}</h3>
-      <p class="text-body">{{ t('trainingStatus.strengthSettings.hint') }}</p>
+      <p v-if="query.data.value.enabled" class="text-body">
+        {{ t('trainingStatus.strengthSettings.hint') }}
+      </p>
     </div>
-    <div class="flex flex-col gap-2">
+    <Switch
+      :model-value="query.data.value.enabled"
+      :disabled="save.isPending.value"
+      @update:model-value="(on: boolean) => turn(query.data.value!, on)"
+    >
+      {{ t('trainingStatus.strengthSettings.enabled') }}
+    </Switch>
+    <div v-if="query.data.value.enabled" class="flex flex-col gap-2">
       <label v-for="slot in SLOTS" :key="slot" class="flex items-center justify-between gap-3">
         <span class="text-body text-foreground">
           {{ t(`trainingStatus.strengthSettings.days.${slot}`) }}
@@ -100,7 +113,7 @@ const error = computed(() => {
         </Select>
       </label>
     </div>
-    <div class="flex flex-col gap-1">
+    <div v-if="query.data.value.enabled" class="flex flex-col gap-1">
       <span class="text-body text-foreground">
         {{ t('trainingStatus.strengthSettings.equipmentTitle') }}
       </span>

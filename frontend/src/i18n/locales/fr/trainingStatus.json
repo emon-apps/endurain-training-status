@@ -690,6 +690,7 @@
   },
   "strengthSettings": {
     "title": "Mon renfo",
+    "enabled": "Proposer le renfo",
     "hint": "Les jours de vos deux séances de renfo et le matériel dont vous disposez.",
     "days": {
       "day_a": "Séance A",

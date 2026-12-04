@@ -45,6 +45,7 @@ def plan(today: date, activities: list | None = None, **more) -> list[dict[str, 
         "cycle_week": (start - suggest.CYCLE_START).days // 7,
         "mode": "normal",
         "paused": False,
+        "enabled": True,
         "held": False,
         "kinds": kinds(today),
         "equipment": (),
@@ -434,6 +435,12 @@ def test_a_pause_empties_the_week():
     assert plan(MONDAY, heavy_history(), paused=True) == []
 
 
+def test_strength_switched_off_empties_the_week_whatever_the_day_picked_or_the_move():
+    args = {"preferred": {"a": 3}, "moves": {"strength_b": MONDAY + timedelta(days=5)}}
+    assert len(plan(MONDAY, heavy_history(), **args)) == 2
+    assert plan(MONDAY, heavy_history(), enabled=False, **args) == []
+
+
 def test_the_same_morning_gives_the_same_week():
     args = {"moves": {"strength_b": MONDAY + timedelta(days=5)}, "equipment": ["bands", "dumbbells"]}
     assert plan(MONDAY, heavy_history(), **args) == plan(MONDAY, heavy_history(), **args)
@@ -540,6 +547,22 @@ def test_the_status_hands_the_equipment_and_the_preferred_days_to_the_week():
     sessions = by_slot(body["suggestion"]["strength"]["sessions"])
     assert (sessions["b"]["day"], codes(sessions["b"])[0]) == ((monday + timedelta(days=3)).isoformat(), "preferred")
     assert exercises(sessions["b"], "strength")[0]["load"] == "barbell"
+
+
+def test_the_status_hands_strength_switched_off_to_the_week():
+    monday = histories.END
+    runs = histories.until(histories.constant(race_days_ago=100), monday)
+    health = histories.health(monday)
+    days = {"a": 1, "b": 3}
+
+    on = service.compute_status(runs, health, 190.0, "profile", "male", monday, strength_days=days)[0]
+    off = service.compute_status(
+        runs, health, 190.0, "profile", "male", monday, strength_enabled=False, strength_days=days
+    )[0]
+
+    assert len(on["suggestion"]["strength"]["sessions"]) == 2
+    assert off["suggestion"]["strength"] == {"sessions": []}
+    assert off["suggestion"]["days"] == on["suggestion"]["days"]
 
 
 def suggestion(**plan) -> dict[str, Any]:
