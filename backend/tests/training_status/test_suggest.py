@@ -1011,3 +1011,220 @@ def test_the_upkeep_follows_the_profile_only_outside_a_goal_week_and_where_it_ch
     name, goal_week, strong, expected
 ):
     assert suggest.upkeep_type(name, goal_week, strong) == expected
+
+
+# Running days set by the athlete. The usual week of `routine` runs six days: Monday to Friday and Sunday.
+
+
+def planned(p: dict) -> list[int]:
+    """Weekdays given a run rest would not do for."""
+    return [d.weekday() for d, s in p.items() if s.kind in ("easy", "quality", "long") and not s.optional]
+
+
+@pytest.mark.parametrize("n", [3, 4, 5, 6, 7])
+def test_a_set_number_of_running_days_is_the_number_planned(n):
+    plan, _ = suggest.plan(view(MONDAY, runs_per_week=n))
+
+    assert len(planned(plan)) == n
+    assert plan[MONDAY + timedelta(days=6)].kind == "long"
+
+
+def test_three_running_days_hold_one_session_the_long_run_and_an_easy_run():
+    plan, _ = suggest.plan(view(MONDAY, runs_per_week=3))
+
+    assert sorted(s.kind for s in plan.values() if not s.optional) == ["easy", "long", "quality"]
+    (main,) = [s for s in plan.values() if s.kind == "quality"]
+    assert main.session["main"]
+
+
+def test_four_running_days_still_hold_two_sessions():
+    plan, _ = suggest.plan(view(MONDAY, runs_per_week=4))
+
+    assert sum(1 for s in plan.values() if s.kind == "quality") == 2
+
+
+def test_seven_running_days_add_the_saturday_rarely_run():
+    plan, _ = suggest.plan(view(MONDAY, runs_per_week=7))
+
+    assert planned(plan) == [0, 1, 2, 3, 4, 5, 6]
+    assert plan[MONDAY + timedelta(days=5)].kind == "easy"
+
+
+def test_a_set_number_of_days_brings_a_long_run_without_a_weekend_habit():
+    days = {d: x for d, x in routine(MONDAY).items() if d.weekday() != 6}
+    sunday = MONDAY + timedelta(days=6)
+
+    assert suggest.plan(view(MONDAY, days))[0][sunday].kind != "long"
+    plan, _ = suggest.plan(view(MONDAY, days, runs_per_week=4))
+    assert plan[sunday].kind == "long"
+    assert len(planned(plan)) == 4
+
+
+def test_the_days_kept_are_the_days_run_then_the_long_run_and_the_sessions_then_the_habit():
+    week = [MONDAY + timedelta(days=i) for i in range(7)]
+    mon, tue, wed, thu, fri, sat, sun = week
+    usual = dict.fromkeys(week, 1.0) | {sat: 0.0}
+
+    assert suggest.running_days(4, [mon, tue], [sun, thu, fri], usual) == {mon, tue, sun, thu}
+    assert suggest.running_days(2, [mon, tue, wed], [sun], usual) == {mon, tue}
+    # Between days run as often, the one away from the days kept, then the earlier one.
+    assert suggest.running_days(4, [], [sun], usual) == {sun, mon, wed, fri}
+    assert suggest.running_days(5, [], [sun], usual) == {sun, mon, wed, fri, tue}
+
+
+@pytest.mark.parametrize(
+    "pinned",
+    [
+        {"moves": {"main": MONDAY + timedelta(days=3), "upkeep": MONDAY + timedelta(days=4)}},
+        {"moves": {"main": MONDAY + timedelta(days=3)}, "preferred": {"threshold": 4}},
+    ],
+)
+def test_a_session_on_a_day_past_the_number_set_is_not_placed_there(pinned):
+    wednesday, friday = MONDAY + timedelta(days=2), MONDAY + timedelta(days=4)
+    days = routine(MONDAY + timedelta(days=7))
+    plan, _ = suggest.plan(view(wednesday, days, runs_per_week=4, **pinned))
+
+    assert planned(plan) == [3, 6], "Monday and Tuesday run, then Thursday and the long run: four days"
+    assert plan[friday].kind == "easy" and plan[friday].optional
+    assert sessions(plan) == {3: "threshold"}
+
+
+def test_a_set_number_of_days_already_run_leaves_nothing_more_to_plan():
+    thursday = MONDAY + timedelta(days=3)
+    days = routine(MONDAY + timedelta(days=7))
+    plan, _ = suggest.plan(view(thursday, days, runs_per_week=3))
+
+    assert planned(plan) == []
+    assert not [s for s in plan.values() if s.kind == "long"]
+
+
+def test_the_days_a_big_day_asks_for_stay_easy_with_every_day_set():
+    days = routine(MONDAY)
+    race = MONDAY - timedelta(days=1)
+    days[race] = Day(race, 204.0, 202.0, 1200.0, 67.0, 204.0, 17.0, 17.0)
+    plan, _ = suggest.plan(view(MONDAY, days, runs_per_week=7))
+
+    owed = [plan[MONDAY + timedelta(days=i)] for i in range(3)]
+    assert all(s.kind == "easy" and s.minutes <= suggest.GAP_EASY_MINUTES for s in owed)
+    assert len(planned(plan)) == 7
+
+
+def test_a_day_kept_but_not_run_is_not_made_up_later_in_the_week():
+    thursday, saturday = MONDAY + timedelta(days=3), MONDAY + timedelta(days=5)
+    plan, _ = suggest.plan(view(thursday, routine(MONDAY), runs_per_week=4))
+
+    assert planned(plan) == [4, 6], "Sunday, Monday, Wednesday and Friday were kept: Monday and Wednesday are lost"
+    assert plan[thursday].optional and plan[saturday].optional
+
+
+def test_a_usual_day_left_out_by_the_number_set_is_not_called_rarely_run():
+    plan, _ = suggest.plan(view(MONDAY, runs_per_week=3))
+
+    tuesday = plan[MONDAY + timedelta(days=1)]
+    assert tuesday.optional and tuesday.load == 0.0
+    assert "rare_day" not in codes(tuesday)
+    no_weekend = {d: x for d, x in routine(MONDAY).items() if d.weekday() != 6}
+    assert "rare_day" in codes(suggest.plan(view(MONDAY, no_weekend))[0][MONDAY + timedelta(days=5)])
+
+
+def test_a_return_from_a_stop_adds_no_day_past_the_number_set_and_keeps_the_days_kept_easy():
+    tuesday, wednesday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=2)
+    days = {d: x for d, x in routine(MONDAY).items() if (tuesday - d).days > 9}
+    plan, week = suggest.plan(view(tuesday, days, runs_per_week=3))
+
+    assert week["mode"] == "restart"
+    assert plan[tuesday].optional, "Tuesday is not among Sunday, Monday and Wednesday"
+    assert plan[wednesday].kind == "easy" and not plan[wednesday].optional
+    assert plan[wednesday].minutes <= suggest.GAP_EASY_MINUTES
+    assert set(planned(plan)) <= {2, 6}
+
+
+@pytest.mark.parametrize(("n", "sunday_planned"), [(5, True), (4, False)])
+def test_a_long_run_done_on_saturday_leaves_sunday_to_the_number_set(n, sunday_planned):
+    sunday = MONDAY + timedelta(days=6)
+    days = routine(MONDAY + timedelta(days=7))
+    for weekday in (1, 3):
+        days.pop(MONDAY + timedelta(days=weekday))
+    saturday = MONDAY + timedelta(days=5)
+    days[saturday] = Day(saturday, 100.0, 0.0, 0.0, LONG_KM * 5.2, 100.0, LONG_KM, LONG_KM, LONG_KM * 5.2)
+    plan, _ = suggest.plan(view(sunday, days, runs_per_week=n))
+
+    assert plan[sunday].kind == "easy"
+    assert plan[sunday].optional is not sunday_planned
+
+
+def test_a_declared_pause_suggests_nothing_whatever_the_number_set():
+    pause = frozenset(MONDAY + timedelta(days=i) for i in range(7))
+    plan, _ = suggest.plan(view(MONDAY, paused=pause, runs_per_week=5))
+
+    assert {s.kind for s in plan.values()} == {"pause"}
+
+
+def test_a_run_done_today_counts_among_the_days_set():
+    friday = MONDAY + timedelta(days=4)
+    days = routine(MONDAY + timedelta(days=7))
+    plan, _ = suggest.plan(view(friday, days, runs_per_week=5, ran_today=days[friday]))
+
+    assert [w for w in planned(plan) if w > 4] == [], "Monday to Friday run: five days"
+    assert not [s for s in plan.values() if s.kind == "long"]
+
+
+def after_today(p: dict, today: date) -> set[date]:
+    """Days after today given a run rest would not do for."""
+    return {d for d, s in p.items() if d > today and s.kind in ("easy", "quality", "long") and not s.optional}
+
+
+def test_a_run_done_today_short_of_the_days_set_counts_once():
+    wednesday = MONDAY + timedelta(days=2)
+    days = {d: x for d, x in routine(MONDAY + timedelta(days=7)).items() if d.weekday() != 2}
+    days[wednesday] = Day(wednesday, 45.0, 0.0, 0.0, 45.0, 45.0, 8.0, 8.0, 45.0)
+    without, _ = suggest.plan(view(wednesday, days, runs_per_week=5))
+    plan, _ = suggest.plan(view(wednesday, days, runs_per_week=5, ran_today=days[wednesday]))
+
+    assert plan[wednesday] == without[wednesday]
+    assert len({MONDAY, MONDAY + timedelta(days=1), wednesday} | after_today(plan, wednesday)) == 5
+
+
+def test_a_run_done_today_leaves_today_as_it_was_suggested():
+    thursday, friday = MONDAY + timedelta(days=3), MONDAY + timedelta(days=4)
+    days = {d: x for d, x in routine(MONDAY + timedelta(days=7)).items() if d != MONDAY + timedelta(days=1)}
+    without, _ = suggest.plan(view(thursday, days, runs_per_week=4))
+    assert without[friday].kind == "quality", "Tuesday missed: Monday, Wednesday, Friday and Sunday are kept"
+    plan, _ = suggest.plan(view(thursday, days, runs_per_week=4, ran_today=days[thursday]))
+
+    assert (plan[thursday].kind, plan[thursday].reasons) == (without[thursday].kind, without[thursday].reasons)
+    assert len({MONDAY, MONDAY + timedelta(days=2), thursday} | after_today(plan, thursday)) == 4
+
+
+def test_a_ride_today_is_not_a_running_day():
+    friday = MONDAY + timedelta(days=4)
+    days = routine(MONDAY + timedelta(days=7))
+    ride = Day(friday, 150.0, 60.0)
+    assert not ride.ran
+    without, _ = suggest.plan(view(friday, days, runs_per_week=5))
+
+    assert suggest.plan(view(friday, days, runs_per_week=5, ran_today=ride))[0] == without
+
+
+def test_a_session_moved_to_a_day_past_the_days_set_gives_no_reason_to_stay_easy():
+    friday = MONDAY + timedelta(days=4)
+    days = routine(MONDAY + timedelta(days=7))
+    v = view(friday, days, runs_per_week=4, moves={"upkeep": friday}, ran_today=days[friday])
+    plan, _ = suggest.plan(v)
+
+    assert [s.day for s in plan.values() if "move_blocked" in codes(s)] == []
+
+
+def test_a_run_recorded_today_reaches_the_days_set_through_the_page():
+    friday = MONDAY + timedelta(days=4)
+    runs = [
+        (i, friday - timedelta(days=i), "running", 45.0)
+        for i in range(0, 120)
+        if (friday - timedelta(days=i)).weekday() != 5
+    ]
+    activities, parts = outings(*runs)
+    comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, friday, runs_per_week=5)
+
+    later = [d for d in out["days"] if d["day"] > friday.isoformat()]
+    assert later and all(d["optional"] for d in later), "Monday to Friday run: five days"

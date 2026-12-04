@@ -621,6 +621,8 @@
     "title": "Mes jours de séance",
     "hint": "Le jour où vous avez une piste ou une côte : la séance y est placée quand c'est possible.",
     "none": "Pas de préférence",
+    "runsPerWeek": "Jours de course par semaine",
+    "runsPerWeekAuto": "Automatique",
     "stale": "Modifié depuis un autre appareil : voici la dernière version, choisissez à nouveau.",
     "error": "Pas enregistré. Réessayez."
   },

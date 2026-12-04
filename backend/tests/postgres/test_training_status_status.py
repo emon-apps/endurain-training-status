@@ -90,6 +90,7 @@ class _Recorder:
         strength_days=None,
         intent="normal",
         recorded_roles=None,
+        runs_per_week=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -109,6 +110,7 @@ class _Recorder:
                 strength_days=strength_days,
                 intent=intent,
                 recorded_roles=recorded_roles,
+                runs_per_week=runs_per_week,
             )
         )
         summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}
@@ -252,7 +254,9 @@ def scene(pg_factory) -> SimpleNamespace:
         db.commit()
     with pg_factory() as db:
         pause = ts_crud.create_pause(_USER, _day(2), db)
-        ts_crud.save_session_days(_USER, ts_schema.SessionDays(vo2max=2, threshold=None, hills=4), '"0"', db)
+        ts_crud.save_session_days(
+            _USER, ts_schema.SessionDays(vo2max=2, threshold=None, hills=4, runs_per_week=None), '"0"', db
+        )
         ts_crud.save_goal(_USER, _scene_goal(), '"0"', db)
         move = ts_crud.replace_move(_USER, suggest.monday(date.today()), "long", date.today(), db)
         db.commit()
@@ -458,6 +462,19 @@ def test_strength_switched_off_is_read_back_and_handed_to_the_status(pg_factory,
     assert call.strength_enabled is False
 
 
+def test_the_running_days_set_are_handed_to_the_status(pg_factory, scene, recorder):
+    _build(pg_factory)
+    with pg_factory() as db:
+        ts_service.set_session_days(
+            _USER, ts_schema.SessionDays(vo2max=2, threshold=None, hills=4, runs_per_week=5), db, if_match='"1"'
+        )
+
+    _build(pg_factory)
+
+    first, second = recorder.calls
+    assert (first.runs_per_week, second.runs_per_week) == (None, 5)
+
+
 def test_the_next_status_carries_the_strength_settings_saved_without_the_invalidation(pg_factory, scene, recorder):
     _status(pg_factory)
 
@@ -546,7 +563,7 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the gender": _set_user(gender="male"),
     "a pause": _add(lambda: ts_models.TrainingStatusPause(user_id=_USER, first_day=_day(30), last_day=_day(28))),
     "the preferred days": lambda db, scene: ts_crud.save_session_days(
-        _USER, ts_schema.SessionDays(vo2max=None, threshold=None, hills=None), '"1"', db
+        _USER, ts_schema.SessionDays(vo2max=None, threshold=None, hills=None, runs_per_week=None), '"1"', db
     ),
     "a moved session": lambda db, scene: ts_crud.replace_move(
         _USER, suggest.monday(date.today()), "main", date.today(), db

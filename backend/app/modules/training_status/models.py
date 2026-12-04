@@ -160,7 +160,7 @@ class TrainingStatusPause(Base):
 
 
 class TrainingStatusSessionDays(Base):
-    """The weekday the athlete prefers for each kind of session, such as the day they can use a track."""
+    """The weekday the athlete prefers for each kind of session, and the running days a week they set."""
 
     __tablename__ = "training_status_session_days"
 
@@ -175,6 +175,11 @@ class TrainingStatusSessionDays(Base):
     vo2max_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
     threshold_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
     hills_day: Mapped[int | None] = mapped_column(SmallInteger, nullable=True, comment="0 Monday to 6 Sunday")
+    runs_per_week: Mapped[int | None] = mapped_column(
+        SmallInteger,
+        nullable=True,
+        comment="Running days a week set by the athlete, 3 to 7; null to follow their habits",
+    )
     version: Mapped[int] = mapped_column(
         nullable=False,
         server_default="1",

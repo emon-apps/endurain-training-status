@@ -129,6 +129,19 @@ def test_a_day_run_as_proposed_leaves_the_rest_of_its_week_as_it_was(today):
         assert_same({d: run_of(after[d]) for d in rest}, {d: run_of(before[d]) for d in rest}, m.day)
 
 
+@pytest.mark.parametrize("n", [3, 4, 5, 7])
+def test_the_running_days_set_hold_in_every_week_projected_and_as_each_day_is_run(n):
+    v = view(MONDAY, runs_per_week=n)
+    weeks = projected(v)
+    assert len(weeks) == ahead.AHEAD_WEEKS
+    for days, info in weeks:
+        planned = [s for s in days.values() if s.kind in ("easy", "quality", "long") and not s.optional]
+        assert len(planned) == n, info["start"]
+    for (m, (before, _)), (_, (after, _)) in itertools.pairwise(mornings(v)):
+        rest = [d for d in before if d > m.day]
+        assert_same({d: run_of(after[d]) for d in rest}, {d: run_of(before[d]) for d in rest}, m.day)
+
+
 @pytest.mark.parametrize("today", [MONDAY + timedelta(days=k) for k in range(7)])
 def test_a_regular_history_projects_no_return_from_a_stop(today):
     weeks = projected(view(today))

@@ -273,6 +273,8 @@ class View:
     long_end_strong: bool = False  # what `predict.long_end_strong` says this week
     # past day of this week: the role its recorded suggestion gave it, `main`, `upkeep` or `long`
     recorded_roles: dict[date, str] = field(default_factory=dict)
+    runs_per_week: int | None = None  # set by the athlete; None follows their habits
+    ran_today: Day | None = None  # what was recorded today, outside `days`; counted by the running days set
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -997,6 +999,36 @@ def lengthened(view: View, start: date, c: Countdown, long_km: float, cap_km: fl
     return max(long_km, wanted)
 
 
+def running_days(n: int, ran: list[date], first: list[date], share: dict[date, float]) -> set[date]:
+    """The `n` days of a week that hold a run, when the athlete set how many.
+
+    The days already run come first, then `first` (the race, the long run's day, then the sessions' days), then the
+    other days of the week by how often they were run; between two run as often, the one next to no day already
+    ranked, then the earlier one. The ranking leaves out the days run, so that a day run as planned does not move
+    the days left. A past day kept and not run keeps its place: a missed run is not made up later in the week.
+
+    Args:
+        n: The running days set.
+        ran: The days of the week already run.
+        first: The days to keep before the habit, in order.
+        share: Each day of the week and the share of weeks it was run.
+
+    Returns:
+        The days kept.
+    """
+    ranked = list(dict.fromkeys(first))
+    rest = [d for d in share if d not in ranked]
+    while rest:
+        best = max(
+            rest,
+            key=lambda d: (share[d], not any(abs((d - k).days) == 1 for k in ranked), -d.toordinal()),
+        )
+        ranked.append(best)
+        rest.remove(best)
+    kept = list(dict.fromkeys([*ran, *ranked]))
+    return set(kept[:n])
+
+
 def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     """Suggestions from this morning to Sunday, and the figures of the week."""
     today = view.day
@@ -1025,9 +1057,6 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
     done_load = sum(d.load for d in done)
     info.update(target=target, target_why=target_why, block=name, block_week=week + 1, done=done_load)
-
-    def has_slot(d: date) -> bool:
-        return slot[d.weekday()][0] >= SLOT_SHARE
 
     # Days that must stay easy: the return from a stop, what recent big days still ask for, this morning's signs.
     forced: dict[date, tuple[str, dict[str, Any]]] = {}
@@ -1120,22 +1149,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         d.day.weekday() == 5 and d.longest_km >= LONG_DONE_SHARE * long_km and (c is None or d.day != c.goal.day)
         for d in done
     )
-    # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
-    plan_long = (
-        weekend >= SLOT_SHARE
-        and not long_done
-        and long_day in days
-        and forced.get(long_day, ("signal",))[0] == "signal"
-        and long_day not in no_quality
-        and not (c is not None and c.phase == "race")
-    )
-    for cut in cuts:
-        long_km *= cut
-    if long_km < LONG_MIN * usual_km and not taper:
-        plan_long = False  # too short to be called a long run: an ordinary easy run instead
-    info.update(long_km=long_km)
-
-    needed = max(0, QUALITY_PER_WEEK - sum(1 for d in done if d.hard))
+    # Judgement: a week of three running days holds one session, the long run and an easy run.
+    needed = max(0, (1 if view.runs_per_week == 3 else QUALITY_PER_WEEK) - sum(1 for d in done if d.hard))
     kinds = {"main": name, "upkeep": other}
     main_spec: Reps | None = None
     upkeep_spec: Reps | Kept | None = None
@@ -1158,8 +1173,55 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         weekday = weekday_of[role]
         return view.moves.get(role) or (start + timedelta(days=weekday) if weekday is not None else None)
 
-    # A session run on the day it was moved to, or on its preferred day, is the one already done.
     pins = {role: pinned(role) for role in ("main", "upkeep")}
+
+    def habit(d: date) -> bool:
+        return slot[d.weekday()][0] >= SLOT_SHARE
+
+    # The number set says the week wanted, recovery the week possible: the guards on forced days, races, signs and
+    # the taper still decide, and the number is then a ceiling, never a count to fill.
+    retained: set[date] | None = None
+    if view.runs_per_week is not None:
+        week_dates = [start + timedelta(days=i) for i in range(7)]
+        first = [c.goal.day] if c is not None and c.goal.day in week_dates else []
+        if not long_done and not (c is not None and c.phase == "race"):
+            first.append(long_day)
+        first += [d for d in (pins["main"], pins["upkeep"]) if d is not None and d in week_dates]
+        usual = {d: slot[d.weekday()][0] for d in week_dates}
+        run = [d.day for d in done if d.ran]
+        before_run = running_days(view.runs_per_week, run, first, usual)
+        # Checked against the day: the weeks `ahead` projects copy the view with a later one.
+        if view.ran_today is not None and view.ran_today.day == today and view.ran_today.ran:
+            run.append(today)
+        retained = running_days(view.runs_per_week, run, first, usual)
+        # A day kept only because it was run today counts against the number but plans nothing: today's
+        # suggestion stays the one given before the run, never a session the athlete did not run.
+        if today not in before_run:
+            retained.discard(today)
+
+    def has_slot(d: date) -> bool:
+        return habit(d) if retained is None else d in retained
+
+    def beyond(d: date) -> bool:
+        """Whether a day falls outside the running days set."""
+        return retained is not None and d not in retained
+
+    # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
+    plan_long = (
+        (weekend >= SLOT_SHARE if retained is None else long_day in retained)
+        and not long_done
+        and long_day in days
+        and forced.get(long_day, ("signal",))[0] == "signal"
+        and long_day not in no_quality
+        and not (c is not None and c.phase == "race")
+    )
+    for cut in cuts:
+        long_km *= cut
+    if long_km < LONG_MIN * usual_km and not taper:
+        plan_long = False  # too short to be called a long run: an ordinary easy run instead
+    info.update(long_km=long_km)
+
+    # A session run on the day it was moved to, or on its preferred day, is the one already done.
     ran = {role for role, d in pins.items() if d and d < today and view.get(d).hard}
     for d in [x.day for x in done if x.hard and x.day not in pins.values()]:
         # No role recorded for that day: `main`, the session the plan keeps first, so the likeliest one it offered.
@@ -1188,7 +1250,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         if moved_day is None or moved_day not in days or moved_day in placed.values():
             continue
         outside = c is not None and c.phase == "race" and moved_day not in order
-        if moved_day in forced or (plan_long and moved_day == long_day) or moved_day in no_quality or outside:
+        if (
+            moved_day in forced
+            or (plan_long and moved_day == long_day)
+            or moved_day in no_quality
+            or outside
+            or beyond(moved_day)
+        ):
             blocked.add(moved_day)
             continue
         placed[role], how[moved_day] = moved_day, "moved"
@@ -1205,6 +1273,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             and not near_hard(d, placed.values())
             and d not in no_quality
             and in_window
+            and not beyond(d)
         ):
             placed[role], how[d] = d, "preferred_day"
         elif d in days:
@@ -1233,7 +1302,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     for d in days:
         share, minutes = slot[d.weekday()]
         why = [forced[d][1]] if d in forced and not (plan_long and d == long_day) else []
-        if d in blocked:
+        # A day left out by the running days set only drops the move: "must stay easy" would be false there.
+        if d in blocked and not beyond(d):
             why.append({"code": "move_blocked"})
         if c is not None and d == race_day:
             # No session: a road race's time and range are in `goal_of`, a trail has none; `minutes` is the
@@ -1298,20 +1368,20 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             )
         elif plan_long and moved_long == long_day and d == long_day + timedelta(days=1):
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "after_long"}], optional=True)
-        elif d == long_day and long_done:
+        elif d == long_day and long_done and not (retained is not None and d in retained):
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [{"code": "long_done"}], optional=True)
         elif has_slot(d):
             if d - timedelta(days=1) in chosen:
                 why.append({"code": "after_session"})
             out[d] = Suggestion(d, "easy", minutes or OPTIONAL_MINUTES, (minutes or OPTIONAL_MINUTES) * easy_rate, why)
-        elif back and d == today:
+        elif back and d == today and retained is None:
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, OPTIONAL_MINUTES * easy_rate, why)
         elif d.weekday() == 5 and plan_long and long_day.weekday() == 6:
             out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "or_long_run"}], optional=True)
         else:
-            out[d] = Suggestion(
-                d, "easy", OPTIONAL_MINUTES, 0.0, [*why, {"code": "rare_day", "share": share}], optional=True
-            )
+            # A usual day left out by the running days set is not a day rarely run.
+            rare = [{"code": "rare_day", "share": share}] if retained is None else []
+            out[d] = Suggestion(d, "easy", OPTIONAL_MINUTES, 0.0, [*why, *rare], optional=True)
 
     if "possible_illness" in view.signals and out[today].kind in ("easy", "long"):
         out[today] = Suggestion(today, "rest", reasons=[{"code": "possible_illness"}])
@@ -1567,6 +1637,7 @@ def build(
     intent: StateOfMind = "normal",
     long_end_strong: bool = False,
     recorded_roles: dict[date, str] | None = None,
+    runs_per_week: int | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1580,6 +1651,7 @@ def build(
     intent: the state of mind, which sets how far a usual week is raised.
     long_end_strong: what `predict.long_end_strong` says this week.
     recorded_roles: the role the recorded suggestion gave each past day of the week.
+    runs_per_week: the running days a week the athlete set; None follows their habits.
     """
 
     def signals(day: date) -> list[str]:
@@ -1593,6 +1665,7 @@ def build(
     held = [] if now else [s for s in signals(today - timedelta(days=1)) if s in HELD_SIGNALS]
     paces = vo2max_paces(pace_30, gamma)
     days = gather(activities, parts, today)
+    ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     view = View(
         today,
         days,
@@ -1611,6 +1684,8 @@ def build(
         intent=intent,
         long_end_strong=long_end_strong,
         recorded_roles=recorded_roles or {},
+        runs_per_week=runs_per_week,
+        ran_today=ran,
     )
     suggestions, week = plan(view)
     start = monday(today)
@@ -1629,7 +1704,6 @@ def build(
         view.moves,
         HISTORY_DAYS,
     )
-    ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     from . import ahead  # `ahead` imports this module, so it can only be imported once this one is loaded
 
     shown_ahead = weeks_ahead(ahead.project(view, suggestions, ran))

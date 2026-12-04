@@ -23,10 +23,13 @@ vi.mock('@/services/http', async (importOriginal) => ({
 let stored: SessionDays
 
 beforeEach(() => {
-  stored = { vo2max: null, threshold: 2, hills: null, version: 3 }
+  stored = { vo2max: null, threshold: 2, hills: null, runs_per_week: null, version: 3 }
   vi.mocked(apiFetch).mockReset()
-  vi.mocked(apiFetch).mockImplementation(async (path) => {
+  vi.mocked(apiFetch).mockImplementation(async (path, init) => {
     if (path !== '/training_status/session-days') throw new Error(`unexpected call to ${path}`)
+    if (init?.method === 'PUT') {
+      stored = { ...JSON.parse(String(init.body)), version: stored.version + 1 }
+    }
     return structuredClone(stored)
   })
 })
@@ -38,15 +41,33 @@ afterEach(() => {
   wrapper = undefined
 })
 
+async function settle() {
+  for (let i = 0; i < 5; i++) await flushPromises()
+}
+
+async function mountCard() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  wrapper = mount(SessionDaysCard, {
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  })
+  await settle()
+  return wrapper
+}
+
+function bodies() {
+  return vi
+    .mocked(apiFetch)
+    .mock.calls.filter(([, init]) => init?.method === 'PUT')
+    .map(([, init]) => JSON.parse(String(init!.body)))
+}
+
 describe('the preferred days card', () => {
   it('names the days Monday to Sunday, as the server counts them from 0', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    wrapper = mount(SessionDaysCard, {
-      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
-    })
-    for (let i = 0; i < 5; i++) await flushPromises()
+    const w = await mountCard()
 
-    const [vo2max, threshold] = wrapper.findAll('select')
+    const [vo2max, threshold] = w.findAll('select')
     expect(
       vo2max!.findAll<HTMLOptionElement>('option').map((o) => [o.text(), o.element.value]),
     ).toEqual([
@@ -60,5 +81,48 @@ describe('the preferred days card', () => {
       ['Sunday', '6'],
     ])
     expect((threshold!.element as HTMLSelectElement).selectedOptions[0]!.text).toBe('Wednesday')
+  })
+
+  it('offers automatic or three to seven running days a week, automatic when none is set', async () => {
+    const w = await mountCard()
+
+    const runs = w.find<HTMLSelectElement>('select[name="runs-per-week"]')
+    expect(w.text()).toContain('Running days a week')
+    expect(
+      runs.findAll<HTMLOptionElement>('option').map((o) => [o.text(), o.element.value]),
+    ).toEqual([
+      ['Automatic', ''],
+      ['3', '3'],
+      ['4', '4'],
+      ['5', '5'],
+      ['6', '6'],
+      ['7', '7'],
+    ])
+    expect(runs.element.value).toBe('')
+  })
+
+  it('saves the number of running days with the three preferred days, and automatic as null', async () => {
+    const w = await mountCard()
+
+    await w.find('select[name="runs-per-week"]').setValue('4')
+    await settle()
+    await w.find('select[name="runs-per-week"]').setValue('')
+    await settle()
+
+    expect(bodies()).toEqual([
+      { vo2max: null, threshold: 2, hills: null, runs_per_week: 4 },
+      { vo2max: null, threshold: 2, hills: null, runs_per_week: null },
+    ])
+  })
+
+  it('keeps the number of running days when a preferred day changes', async () => {
+    stored = { vo2max: null, threshold: 2, hills: null, runs_per_week: 5, version: 3 }
+    const w = await mountCard()
+
+    await w.findAll('select')[0]!.setValue('1')
+    await settle()
+
+    expect(bodies()).toEqual([{ vo2max: 1, threshold: 2, hills: null, runs_per_week: 5 }])
+    expect(w.find<HTMLSelectElement>('select[name="runs-per-week"]').element.value).toBe('5')
   })
 })

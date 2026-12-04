@@ -18,25 +18,36 @@ def test_preferred_days_start_empty_and_follow_their_version(pg_factory):
     ensure_user(pg_factory, _USER)
     with pg_factory() as db:
         assert ts_service.read_session_days(_USER, db) == ts_schema.SessionDaysRead(
-            vo2max=None, threshold=None, hills=None, version=0
+            vo2max=None, threshold=None, hills=None, runs_per_week=None, version=0
         )
 
     with pg_factory() as db:
         saved = ts_service.set_session_days(
-            _USER, ts_schema.SessionDays(vo2max=1, threshold=None, hills=3), db, if_match='"0"'
+            _USER, ts_schema.SessionDays(vo2max=1, threshold=None, hills=3, runs_per_week=5), db, if_match='"0"'
         )
-    assert (saved.vo2max, saved.threshold, saved.hills, saved.version) == (1, None, 3, 1)
+    assert (saved.vo2max, saved.threshold, saved.hills, saved.runs_per_week, saved.version) == (1, None, 3, 5, 1)
+    with pg_factory() as db:
+        assert ts_service.read_session_days(_USER, db).runs_per_week == 5
 
     with pg_factory() as db, pytest.raises(core_exceptions.PreconditionFailedError):
         ts_service.set_session_days(
-            _USER, ts_schema.SessionDays(vo2max=None, threshold=None, hills=None), db, if_match='"0"'
+            _USER,
+            ts_schema.SessionDays(vo2max=None, threshold=None, hills=None, runs_per_week=None),
+            db,
+            if_match='"0"',
         )
 
     with pg_factory() as db:
         cleared = ts_service.set_session_days(
-            _USER, ts_schema.SessionDays(vo2max=None, threshold=4, hills=None), db, if_match='"1"'
+            _USER, ts_schema.SessionDays(vo2max=None, threshold=4, hills=None, runs_per_week=None), db, if_match='"1"'
         )
-    assert (cleared.vo2max, cleared.threshold, cleared.hills, cleared.version) == (None, 4, None, 2)
+    assert (cleared.vo2max, cleared.threshold, cleared.hills, cleared.runs_per_week, cleared.version) == (
+        None,
+        4,
+        None,
+        None,
+        2,
+    )
 
 
 def test_a_second_move_of_a_session_replaces_the_first(pg_factory):

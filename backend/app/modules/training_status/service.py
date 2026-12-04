@@ -579,6 +579,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         strength_days={slot: day for slot, day in (("a", lifting.day_a), ("b", lifting.day_b)) if day is not None},
         intent=ts_crud.get_intent(user_id, db).intent,
         recorded_roles=recorded_roles,
+        runs_per_week=session_days.runs_per_week,
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -1056,6 +1057,7 @@ def compute_status(
     strength_days: dict[str, int] | None = None,
     intent: suggest.StateOfMind = "normal",
     recorded_roles: dict[date, str] | None = None,
+    runs_per_week: int | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1077,6 +1079,7 @@ def compute_status(
         strength_days: Weekday the athlete picked for strength session a or b.
         intent: The state of mind, which sets how far a usual week is raised.
         recorded_roles: The role the recorded suggestion gave each past day of the week.
+        runs_per_week: The running days a week the athlete set; None follows their habits.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1445,6 +1448,7 @@ def compute_status(
         intent=intent,
         long_end_strong=predict.long_end_strong(history, today.toordinal()),
         recorded_roles=recorded_roles,
+        runs_per_week=runs_per_week,
     )
     return body, summaries, context
 

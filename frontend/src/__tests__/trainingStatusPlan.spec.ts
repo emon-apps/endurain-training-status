@@ -43,12 +43,12 @@ describe('the week plan the athlete arranges', () => {
   })
 
   it('saves the preferred days against the version it read, which stays out of the body', async () => {
-    await saveSessionDays({ vo2max: 1, threshold: null, hills: 3, version: 0 })
+    await saveSessionDays({ vo2max: 1, threshold: null, hills: 3, runs_per_week: 4, version: 0 })
 
     expect(apiFetch).toHaveBeenCalledWith('/training_status/session-days', {
       method: 'PUT',
       headers: { 'If-Match': '"0"' },
-      body: JSON.stringify({ vo2max: 1, threshold: null, hills: 3 }),
+      body: JSON.stringify({ vo2max: 1, threshold: null, hills: 3, runs_per_week: 4 }),
     })
   })
 

@@ -621,6 +621,8 @@
     "title": "My session days",
     "hint": "The day you have a track or a hill: the session goes there when it can.",
     "none": "No preference",
+    "runsPerWeek": "Futónapok hetente",
+    "runsPerWeekAuto": "Automatikus",
     "stale": "Changed on another device: here is the latest version, pick again.",
     "error": "Not saved. Try again."
   },

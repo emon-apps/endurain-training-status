@@ -416,6 +416,45 @@ def test_a_taper_week_keeps_its_outings_when_dropping_them_would_not_bring_it_un
     assert week["projected_km"] > km, "the sessions alone hold the week over: the outings are kept"
 
 
+def test_a_taper_keeps_its_share_of_the_running_days_set_not_of_the_usual_ones():
+    start = RACE_WEEK - timedelta(weeks=1)
+    plan, _ = suggest.plan(morning(start, goal("marathon"), runs_per_week=5))
+
+    assert outings(plan) == 4, "four of five days, where the six usual days would keep five"
+    assert sum(1 for s in plan.values() if codes(s) == ["taper_rest"]) == 1
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_a_taper_never_plans_more_days_than_set(n):
+    for start in (RACE_WEEK - timedelta(weeks=2), RACE_WEEK - timedelta(weeks=1), RACE_WEEK):
+        plan, _ = suggest.plan(morning(start, goal("marathon"), runs_per_week=n))
+        assert outings(plan) <= n, start
+
+
+def test_a_saturday_race_counts_among_the_running_days_set():
+    race = goal("10k", day=RACE - timedelta(days=1))
+    plan, _ = suggest.plan(morning(RACE_WEEK, race, runs_per_week=3))
+
+    runs = [d for d, s in plan.items() if s.kind in ("easy", "quality", "long", "race") and not s.optional]
+    assert race.day in runs
+    assert len(runs) <= 3
+
+
+def test_the_status_hands_the_running_days_set_to_the_week():
+    monday = histories.END
+    runs = histories.until(histories.constant(race_days_ago=100), monday)
+    health = histories.health(monday)
+
+    usual = service.compute_status(runs, health, 190.0, "profile", "male", monday)[0]
+    three = service.compute_status(runs, health, 190.0, "profile", "male", monday, runs_per_week=3)[0]
+
+    def runs_planned(body: dict) -> int:
+        return sum(1 for d in body["suggestion"]["days"] if d["kind"] != "rest" and not d["optional"])
+
+    assert runs_planned(usual) != 3
+    assert runs_planned(three) == 3
+
+
 def race_time(g: dict | None) -> tuple[float | None, float | None, float | None]:
     assert g is not None
     return g["expected_seconds"], g["low_seconds"], g["high_seconds"]

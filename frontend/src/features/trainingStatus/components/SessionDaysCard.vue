@@ -14,6 +14,7 @@ import { useWeekdays } from '@/features/trainingStatus/composables/useWeekdays'
 import { isStaleWrite } from '@/services/ifMatch'
 
 type Kind = 'vo2max' | 'threshold' | 'hills'
+type Field = Kind | 'runs_per_week'
 
 const { t } = useI18n()
 const { capital, weekdays } = useWeekdays()
@@ -21,14 +22,15 @@ const query = useSessionDaysQuery()
 const save = useSessionDaysMutation()
 
 const KINDS: Kind[] = ['vo2max', 'threshold', 'hills']
+const RUNS_PER_WEEK = [3, 4, 5, 6, 7]
 
-function value(days: SessionDays, kind: Kind): string {
-  const day = days[kind]
-  return day == null ? '' : String(day)
+function value(days: SessionDays, field: Field): string {
+  const picked = days[field]
+  return picked == null ? '' : String(picked)
 }
 
-function change(days: SessionDays, kind: Kind, picked: string) {
-  save.mutate({ ...days, [kind]: picked === '' ? null : Number(picked) })
+function change(days: SessionDays, field: Field, picked: string) {
+  save.mutate({ ...days, [field]: picked === '' ? null : Number(picked) })
 }
 
 const error = computed(() => {
@@ -58,6 +60,23 @@ const error = computed(() => {
         >
           <option value="">{{ t('trainingStatus.sessionDays.none') }}</option>
           <option v-for="(name, i) in weekdays" :key="i" :value="String(i)">{{ name }}</option>
+        </Select>
+      </label>
+      <label class="flex items-center justify-between gap-3">
+        <span class="text-body text-foreground">{{
+          t('trainingStatus.sessionDays.runsPerWeek')
+        }}</span>
+        <Select
+          class="w-52 shrink-0"
+          name="runs-per-week"
+          :model-value="value(query.data.value, 'runs_per_week')"
+          :disabled="save.isPending.value"
+          @update:model-value="
+            (picked: string) => change(query.data.value!, 'runs_per_week', picked)
+          "
+        >
+          <option value="">{{ t('trainingStatus.sessionDays.runsPerWeekAuto') }}</option>
+          <option v-for="n in RUNS_PER_WEEK" :key="n" :value="String(n)">{{ n }}</option>
         </Select>
       </label>
     </div>

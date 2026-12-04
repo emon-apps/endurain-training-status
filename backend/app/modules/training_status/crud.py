@@ -109,9 +109,13 @@ def _session_days_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStat
 
 def _session_days_read(row: ts_models.TrainingStatusSessionDays | None) -> ts_schema.SessionDaysRead:
     if row is None:
-        return ts_schema.SessionDaysRead(vo2max=None, threshold=None, hills=None, version=0)
+        return ts_schema.SessionDaysRead(vo2max=None, threshold=None, hills=None, runs_per_week=None, version=0)
     return ts_schema.SessionDaysRead(
-        vo2max=row.vo2max_day, threshold=row.threshold_day, hills=row.hills_day, version=row.version
+        vo2max=row.vo2max_day,
+        threshold=row.threshold_day,
+        hills=row.hills_day,
+        runs_per_week=row.runs_per_week,
+        version=row.version,
     )
 
 
@@ -151,6 +155,7 @@ def save_session_days(
         row = ts_models.TrainingStatusSessionDays(user_id=user_id)
         db.add(row)
     row.vo2max_day, row.threshold_day, row.hills_day = days.vo2max, days.threshold, days.hills
+    row.runs_per_week = days.runs_per_week
     try:
         db.flush()
     except IntegrityError as err:

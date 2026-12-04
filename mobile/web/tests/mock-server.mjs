@@ -53,7 +53,7 @@ let refreshToken = 'rt-1'
 let tokenCount = 1
 let pendingChallenge = null
 let workoutSent = false
-let sessionDays = { vo2max: null, threshold: null, hills: null, version: 0 }
+let sessionDays = { vo2max: null, threshold: null, hills: null, runs_per_week: null, version: 0 }
 const fixtureStatus = FIXTURE && existsSync(FIXTURE) ? JSON.parse(readFileSync(FIXTURE, 'utf8')) : null
 // The versioned records the fake API keeps, by the name /__mock/advance takes. The setting starts as the
 // fixture's status reports it; a stored value means a row, so version 1.
