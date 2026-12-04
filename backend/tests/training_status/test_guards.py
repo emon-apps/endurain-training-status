@@ -36,6 +36,7 @@ CALCULATION = (
     "hrspeed.py",
     "laps.py",
     "load.py",
+    "past_week.py",
     "predict.py",
     "quality.py",
     "signal.py",

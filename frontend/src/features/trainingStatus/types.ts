@@ -568,6 +568,7 @@ export type FatigueRating = Schemas['FatigueRatingRead']
 /** The race aimed at and where the week stands on the way to it; no time for a trail nor once it is past. */
 export type SuggestionGoal = Schemas['SuggestionGoal']
 export type PastWeek = Schemas['PastWeek']
+export type PastWeekReview = Schemas['PastWeekReview']
 /** The kind of a day of a later week, which carries no figure. */
 export type OutlineDay = Schemas['SuggestionOutlineDay']
 /** The race the athlete aims at as stored, with its version: every field null at version 0 without one. */

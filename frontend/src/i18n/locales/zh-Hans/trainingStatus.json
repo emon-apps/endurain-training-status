@@ -570,7 +570,13 @@
     "thisWeek": "This week",
     "pastError": "Week unavailable",
     "kmDone": "run",
-    "kmPlannedHint": "run · {planned} planned",
+    "review": {
+      "run": "Run",
+      "planned": "Planned on Monday",
+      "km": "Kilometres",
+      "sessions": "Sessions",
+      "longest": "Longest run"
+    },
     "loadDone": "load done",
     "kmAhead": "planned",
     "loadAhead": "load planned",

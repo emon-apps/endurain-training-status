@@ -34,7 +34,7 @@ import modules.training_status.schema as ts_schema
 import modules.users.users.integration_service as users_integration
 import modules.users.users.schema as users_schema
 from core.database import SessionLocal
-from modules.training_status import analysis, efforts, laps, load, predict, status, suggest, track
+from modules.training_status import analysis, efforts, laps, load, past_week, predict, status, suggest, track
 
 # Endurain activity type to (sport, sub sport)
 logger = core_logger.get_logger(__name__)
@@ -539,8 +539,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     easy_hr = ts_crud.get_easy_hr(user_id, db)
     today = date.today()
     pauses = ts_crud.get_pauses(user_id, db)
-    run_days = {a.day for a in activities if a.sport == "running" and a.minutes >= suggest.RUN_MINUTES}
-    paused = suggest.paused_days([(p.first_day, p.last_day) for p in pauses], run_days, today)
+    paused = _paused_days(pauses, activities, today)
     session_days = ts_crud.get_session_days(user_id, db)
     preferred = {
         kind: day
@@ -590,6 +589,12 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     if current:
         out["pause"] = current.model_dump(mode="json")
     return out
+
+
+def _paused_days(pauses: list[ts_schema.Pause], activities: list[status.Activity], today: date) -> frozenset[date]:
+    """Days of the declared pauses; one not ended by hand ends on the eve of the next run."""
+    run_days = {a.day for a in activities if a.sport == "running" and a.minutes >= suggest.RUN_MINUTES}
+    return suggest.paused_days([(p.first_day, p.last_day) for p in pauses], run_days, today)
 
 
 def publish(
@@ -1595,7 +1600,7 @@ def search_runs(
 
 
 def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.PastWeek:
-    """Return a week before this one: what was recorded each day, and what was suggested that day.
+    """Return a week before this one: each day as recorded and as suggested, and the week beside its Monday.
 
     Args:
         user_id: The athlete.
@@ -1618,15 +1623,21 @@ def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Pa
     end = start + timedelta(days=7)
     # The same reading of a day as the week in progress, so that a session counts alike in both.
     done = suggest.gather(activities, context["summaries"], end, days=7)
+    ran = [done.get(day) or suggest.Day(day) for day in (start + timedelta(days=i) for i in range(7))]
     kept = ts_crud.get_suggestions(user_id, start, end - timedelta(days=1), db)
     days = []
     week = None
-    for day in (start + timedelta(days=i) for i in range(7)):
+    for d in ran:
+        day = d.day
         row = kept.get(day)
         planned = None
         if row is not None:
             planned = ts_schema.SuggestedDay.model_validate(row["days"][0])
             figures = ts_schema.SuggestionWeek.model_validate(row["week"])
+            # The review reads every day of the Monday row, not only the first.
+            if day == start:
+                for suggested in row["days"][1:]:
+                    ts_schema.SuggestedDay.model_validate(suggested)
             # A pause keeps only the start of the week: what the week aimed at is the last suggestion before it.
             if planned.kind != "pause":
                 week = ts_schema.PastWeekFigures.model_validate(
@@ -1635,15 +1646,18 @@ def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Pa
         days.append(
             ts_schema.PastWeekDay(
                 date=day,
-                done=ts_schema.SuggestionDoneDay.model_validate(suggest.done_day(done.get(day) or suggest.Day(day))),
+                done=ts_schema.SuggestionDoneDay.model_validate(suggest.done_day(d)),
                 planned=planned,
             )
         )
+    paused = _paused_days(ts_crud.get_pauses(user_id, db), activities, date.today())
+    review = past_week.review(kept.get(start), ran, paused)
     return ts_schema.PastWeek(
         start_date=start,
         previous_start_date=start - timedelta(days=7) if start > first else None,
         days=days,
         week=week,
+        review=None if review is None else ts_schema.PastWeekReview.model_validate(review),
     )
 
 

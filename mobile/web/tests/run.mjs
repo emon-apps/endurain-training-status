@@ -465,6 +465,32 @@ try {
     if (await weekPager().getByText('Prévu :').count()) throw new Error('a week whose plan was not kept shows "Prévu"')
   })
 
+  await check('week: a past week shows what was run beside what its Monday planned, in three rows', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-1)}`)
+    await weekShown(weekOf(-1), 'last week')
+    await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
+    const table = weekPager().locator('table')
+    await table.waitFor({ timeout: 4000 }).catch(() => {
+      throw new Error('last week shows no table of what was run beside what was planned')
+    })
+    const heads = (await table.locator('thead th').allTextContents()).map((h) => h.trim()).join(' | ')
+    if (heads !== 'Couru | Prévu lundi') throw new Error(`the table's columns are "${heads}"`)
+    const rows = await table.locator('tbody tr').evaluateAll((all) =>
+      all.map((row) => [...row.children].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())),
+    )
+    const labels = rows.map(([label]) => label).join(' | ')
+    if (labels !== 'Kilomètres | Séances | Plus longue sortie') throw new Error(`the table's rows are "${labels}"`)
+    const empty = rows.find((row) => row.slice(1).some((cell) => !/\d/.test(cell)))
+    if (empty) throw new Error(`a row has no figure: ${empty.join(' | ')}`)
+  })
+
+  await check('week: a week without its Monday line shows no table', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-2)}`)
+    await weekShown(weekOf(-2), 'two weeks ago')
+    await weekPager().getByText("Le plan de cette semaine n'a pas été gardé.").waitFor({ timeout: 8000 })
+    if (await weekPager().locator('table').count()) throw new Error('a week whose plan was not kept shows the table')
+  })
+
   await check('week: switching between km and load moves neither the tabs nor the chart, at 360 and 411 px', async () => {
     try {
       for (const width of [360, 411]) {
@@ -607,6 +633,50 @@ try {
       await weekShown(weekOf(-2), 'the next arrow offline')
       await weekPager().getByText("Le plan de cette semaine n'a pas été gardé.").waitFor({ timeout: 8000 })
     } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  await check('offline: a past week cached before its review was sent shows without a table and without an error', async () => {
+    // `cachedGet` keeps one answer per path: a week read from a server that did not send the review yet stays
+    // as it was, without the key, until a read online refreshes it. A week no other check opens, so nothing cached it with one.
+    const week = weekOf(-4)
+    const isWeek = (url) => url.pathname.endsWith(`/training_status/weeks/${week}`)
+    let keylessServed
+    const served = new Promise((resolve) => (keylessServed = resolve))
+    const keyless = async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      delete json.review
+      await route.fulfill({ response, json })
+      keylessServed(true)
+    }
+    const errorsBefore = consoleErrors.length
+    await page.route(isWeek, keyless)
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/week?week=${week}`)
+      if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) throw new Error(`the week ${week} was not asked`)
+      // shown online, so stored on the phone before the server goes
+      await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
+      await page.unroute(isWeek, keyless)
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the week cached without its review')
+        throw new Error(`the week cached without its review shows no "Prévu"; it shows: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
+      })
+      const planned = await weekPager().getByText('Prévu :').count()
+      if (planned !== 7) throw new Error(`the week cached without its review shows ${planned} "Prévu" lines, not one a day`)
+      await pageRendered('the week cached without its review')
+      if (await weekPager().locator('table').count()) throw new Error('the week cached without its review shows a table')
+      // the server out of reach is logged as an error by the app itself, at every read offline
+      const errors = consoleErrors.slice(errorsBefore).filter((error) => !/OfflineError/.test(error))
+      if (errors.length) throw new Error(`page errors: ${errors.join(' / ').slice(0, 300)}`)
+    } finally {
+      await page.unroute(isWeek, keyless)
       await setMode('ok')
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
@@ -2464,28 +2534,37 @@ try {
     if (faults.length) throw new Error(faults.join('; '))
   })
 
-  // last: the app keeps the language it switched to
-  await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
-    let englishServed
-    const served = new Promise((resolve) => (englishServed = resolve))
+  /** Serves the profile in `language`, opens `hash` once the app has taken it, then runs `body`. */
+  async function inLanguage(language, hash, body) {
+    let languageServed
+    const served = new Promise((resolve) => (languageServed = resolve))
     const isProfile = (url) => url.pathname.endsWith('/api/v1/profile')
-    const english = async (route) => {
+    const serve = async (route) => {
       const response = await route.fetch()
-      await route.fulfill({ response, json: { ...(await response.json()), preferred_language: 'en' } })
-      englishServed(true)
+      await route.fulfill({ response, json: { ...(await response.json()), preferred_language: language } })
+      languageServed(true)
     }
-    await page.route(isProfile, english)
+    await page.route(isProfile, serve)
     try {
       // the phone asks for the profile again only once its copy is 20 s old; an earlier check may have just renewed it
       await sleep(21_000)
       // the profile is shown from the phone's cache and revalidated behind: the language changes on the next start
-      await page.goto(`${BASE}/index.html#/training-status/recovery`)
+      await page.goto(`${BASE}/index.html${hash}`)
       await page.reload()
       if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) {
         throw new Error('the profile was not asked again')
       }
       await sleep(1000)
       await page.reload()
+      await body()
+    } finally {
+      await page.unroute(isProfile, serve)
+    }
+  }
+
+  // last two: the app keeps the language it switched to
+  await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
+    await inLanguage('en', '#/training-status/recovery', async () => {
       const buttons = page.locator('[data-test="fatigue-levels"] button')
       try {
         await buttons.getByText('Exhausted', { exact: true }).waitFor({ timeout: 10_000 })
@@ -2529,9 +2608,43 @@ try {
       if (faults.length) throw new Error(faults.join('; '))
       await noSideScroll('fatigue 360 en')
       await page.locator('[data-test="fatigue-levels"]').screenshot({ path: `${SHOTS}19-fatigue-360-en.png` })
-    } finally {
-      await page.unroute(isProfile, english)
-    }
+    })
+  })
+
+  await check('week at 360 px in German: a past week and its table of what was run do not scroll sideways', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('de', `#/training-status/week?week=${weekOf(-1)}`, async () => {
+      // the row of weeks is named "Weeks" here: `weekPager` looks for its French name
+      await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
+        throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+      })
+      const table = page.locator('main table')
+      await table.waitFor({ timeout: 8000 }).catch(async () => {
+        throw new Error(`last week in German shows no table; it shows: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
+      })
+      const rows = await table.locator('tbody tr').count()
+      if (rows !== 3) throw new Error(`the table has ${rows} rows, not 3`)
+      // the card hides what passes its edge: `noSideScroll` cannot see a table wider than its card
+      const fit = await table.evaluate((el) => {
+        const card = el.parentElement.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        const cells = [...el.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth)
+        return { table: Math.round(box.right), card: Math.round(card.right), cut: cells.map((cell) => cell.textContent.trim()) }
+      })
+      if (fit.table > fit.card) throw new Error(`the table ends at ${fit.table}px, past its card at ${fit.card}px`)
+      if (fit.cut.length) throw new Error(`cut in their cell: ${fit.cut.join(', ')}`)
+      await noSideScroll('past week 360 de')
+      // the pinch of an earlier check survives the reloads: the capture is taken unzoomed
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+      await cdp.detach()
+      const scale = await page.evaluate(() => window.visualViewport.scale)
+      if (Math.abs(scale - 1) > 0.01) throw new Error(`the page stays zoomed at ${scale}`)
+      // above the bottom bar, which hides the last row from a mere scroll into view
+      await table.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await shot('20b-week-past-360-de')
+      await table.locator('..').screenshot({ path: `${SHOTS}20c-week-past-review-360-de.png` })
+    })
   })
 } finally {
   await browser.close()

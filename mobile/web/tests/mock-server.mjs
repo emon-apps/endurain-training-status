@@ -521,17 +521,30 @@ function pastWeek(current, start) {
   const back = Math.round((Date.parse(current) - Date.parse(start)) / (7 * 86_400_000))
   const kept = KEPT.has(back)
   const plan = planOf(start)
+  const days = plan.map((planned, index) => {
+    const ran = planned.kind !== 'rest'
+    const done = ran
+      ? { day: planned.day, load: planned.load - 5, minutes: planned.minutes - 2, km: planned.km - 0.3, hard: planned.kind === 'quality' }
+      : { day: planned.day, load: 0, minutes: 0, km: 0, hard: false }
+    return { date: addDays(start, index), done, planned: kept ? planned : null }
+  })
   return {
     start_date: start,
     previous_start_date: back < PAST_WEEKS ? addDays(start, -7) : null,
-    days: plan.map((planned, index) => {
-      const ran = planned.kind !== 'rest'
-      const done = ran
-        ? { day: planned.day, load: planned.load - 5, minutes: planned.minutes - 2, km: planned.km - 0.3, hard: planned.kind === 'quality' }
-        : { day: planned.day, load: 0, minutes: 0, km: 0, hard: false }
-      return { date: addDays(start, index), done, planned: kept ? planned : null }
-    }),
+    days,
     week: kept ? { target: 470, target_why: { code: 'usual', usual: 470, raised: 0 }, block: 'vo2max', block_week: 5 - back, mode: 'normal', long_km: 16 } : null,
+    review: kept ? reviewOf(days) : null,
+  }
+}
+
+// The server's `PastWeekReview`, from the same days: the Monday's plan beside what was run.
+function reviewOf(days) {
+  const sum = (pick) => days.reduce((total, day) => total + pick(day), 0)
+  const long = days.find((day) => day.planned.kind === 'long')
+  return {
+    km: { planned: sum((day) => day.planned.km), done: sum((day) => day.done.km) },
+    sessions: { planned: days.filter((day) => day.planned.kind === 'quality').length, done: days.filter((day) => day.done.hard).length },
+    longest_km: { planned: long.planned.km, done: Math.max(...days.map((day) => day.done.km)) },
   }
 }
 

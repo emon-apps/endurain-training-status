@@ -1690,6 +1690,46 @@ class PastWeekDay(BaseModel):
     )
 
 
+class PastWeekDistance(BaseModel):
+    """A distance of a past week, as suggested on its Monday and as run.
+
+    Attributes:
+        planned: As suggested on the Monday, in kilometres.
+        done: As run, in kilometres.
+    """
+
+    planned: float = Field(description="As suggested on the Monday, in kilometres")
+    done: float = Field(description="As run, in kilometres")
+
+
+class PastWeekSessions(BaseModel):
+    """The quality sessions of a past week, as suggested on its Monday and as run.
+
+    Attributes:
+        planned: Sessions suggested on the Monday.
+        done: Days run as a session, the long run left out.
+    """
+
+    planned: int = Field(description="Sessions suggested on the Monday")
+    done: int = Field(description="Days run as a session, the long run left out")
+
+
+class PastWeekReview(BaseModel):
+    """A past week beside what was suggested on its Monday.
+
+    Attributes:
+        km: Kilometres of the week.
+        sessions: Quality sessions of the week.
+        longest_km: Longest run of the week, in kilometres; null when the Monday suggested no long run.
+    """
+
+    km: PastWeekDistance = Field(description="Kilometres of the week")
+    sessions: PastWeekSessions = Field(description="Quality sessions of the week")
+    longest_km: PastWeekDistance | None = Field(
+        description="Longest run of the week, in kilometres; null when the Monday suggested no long run"
+    )
+
+
 class PastWeek(BaseModel):
     """A week before this one, Monday to Sunday.
 
@@ -1698,6 +1738,8 @@ class PastWeek(BaseModel):
         previous_start_date: Monday of the week before; null for the week of the first activity.
         days: The seven days of the week.
         week: What the week aimed at, as last suggested in it outside a pause; null without such a suggestion.
+        review: The week beside what was suggested on its Monday; null when nothing was kept on the Monday, when
+            the Monday was paused, or when the week was mostly paused.
     """
 
     start_date: datetime_date
@@ -1707,6 +1749,12 @@ class PastWeek(BaseModel):
     days: list[PastWeekDay] = Field(description="The seven days of the week")
     week: PastWeekFigures | None = Field(
         description="What the week aimed at, as last suggested in it outside a pause; null without such a suggestion"
+    )
+    review: PastWeekReview | None = Field(
+        description=(
+            "The week beside what was suggested on its Monday; null when nothing was kept on the Monday, when the"
+            " Monday was paused, or when the week was mostly paused"
+        )
     )
 
 

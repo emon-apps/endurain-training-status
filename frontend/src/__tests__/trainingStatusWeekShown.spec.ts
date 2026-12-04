@@ -22,7 +22,6 @@ import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStat
 import {
   type FiguredWeek,
   type WeekModel,
-  plannedTotals,
   weekAhead,
   weekDays,
   weekFromPast,
@@ -189,6 +188,7 @@ function pastWeek(kept: (day: SuggestedDay, i: number) => boolean): PastWeek {
       planned: kept(p, i) ? p : null,
     })),
     week: { target: 600, block: 'threshold', block_week: 2, mode: 'normal' },
+    review: null,
   }
 }
 
@@ -333,28 +333,113 @@ describe('the week on show, from its four sources', () => {
   })
 })
 
-describe('the planned total of a past week', () => {
-  it('is given only when all seven days kept their plan, optional days left out of the km', () => {
-    expect(plannedTotals(weekFromPast(pastWeek(ALL_KEPT)).days)).toEqual({
-      km: 43,
-      load: 430,
-    })
-    expect(plannedTotals(weekFromPast(pastWeek((_, i) => i !== 4)).days)).toBeNull()
+describe('a past week beside its Monday', () => {
+  const REVIEW = {
+    km: { planned: 52, done: 48.2 },
+    sessions: { planned: 3, done: 2 },
+    longest_km: { planned: 20, done: 21.5 },
+  }
+  const km = (value: number, digits = 0) => withUnit(formatNumber(value, digits), 'km')
+
+  /** A past week whose runs, Monday first, are the given km, as the server rounds each day. */
+  function ran(kms: number[]): PastWeek {
+    const week = pastWeek(ALL_KEPT)
+    return {
+      ...week,
+      days: week.days.map((d, i) => ({ ...d, done: { ...d.done, km: kms[i] ?? 0 } })),
+    }
+  }
+
+  /** The table's cells, row by row, its head first. */
+  function review(w: ReturnType<typeof mount>) {
+    return w.findAll('table tr').map((tr) => tr.findAll('th, td').map((c) => c.text()))
+  }
+
+  /** The head of a past week gives the km run, and no planned total beside them. */
+  function expectRunAlone(w: ReturnType<typeof mount>) {
+    expect(heading(w).value).toBe(km(48))
+    expect(heading(w).hint).toBe(t('week.kmDone'))
+  }
+
+  it('sets what was run beside what Monday planned, rounded as the week rounds km', async () => {
+    past = { ...pastWeek(ALL_KEPT), review: REVIEW }
+    const w = await mountWeek(LAST)
+
+    expect(review(w)).toEqual([
+      ['', t('week.review.run'), t('week.review.planned')],
+      [t('week.review.km'), formatNumber(48), formatNumber(52)],
+      [t('week.review.sessions'), formatNumber(2), formatNumber(3)],
+      [t('week.review.longest'), km(22), km(20)],
+    ])
+    expectRunAlone(w)
   })
 
-  it('shows beside the km run at seven days kept, and not at six', async () => {
-    const plannedHint = t('week.kmPlannedHint', { planned: withUnit(formatNumber(43), 'km') })
+  it('gives the km run as the head does, not the raw sum the review carries', async () => {
+    // Six runs of 7.94 km: 47.64 raw, but 7.9 a day as the days show them, 47.4 in all.
+    past = {
+      ...ran([7.9, 7.9, 7.9, 0, 7.9, 7.9, 7.9]),
+      review: { ...REVIEW, km: { planned: 52, done: 47.64 } },
+    }
+    const w = await mountWeek(LAST)
 
+    expect(review(w)[1]).toEqual([t('week.review.km'), formatNumber(47), formatNumber(52)])
+    expect(heading(w).value).toBe(km(47))
+  })
+
+  it('gives a tenth of a km under ten, as the rest of the week does', async () => {
+    past = {
+      ...ran([0, 8.2]),
+      review: {
+        km: { planned: 9.5, done: 8.24 },
+        sessions: { planned: 1, done: 0 },
+        longest_km: { planned: 7.5, done: 8.24 },
+      },
+    }
+    const w = await mountWeek(LAST)
+
+    expect(review(w).slice(1)).toEqual([
+      [t('week.review.km'), formatNumber(8.2, 1), formatNumber(9.5, 1)],
+      [t('week.review.sessions'), formatNumber(0), formatNumber(1)],
+      [t('week.review.longest'), km(8.2, 1), km(7.5, 1)],
+    ])
+  })
+
+  it('holds figures and nothing else, with no colour to grade them', async () => {
+    past = { ...pastWeek(ALL_KEPT), review: REVIEW }
+    const w = await mountWeek(LAST)
+
+    const table = w.find('table')
+    expect(table.element.parentElement!.textContent).toBe(table.element.textContent)
+    const cells = table.findAll('td').flatMap((c) => c.classes())
+    expect(cells.filter((c) => /^text-(?!end$|foreground$)/.test(c))).toEqual([])
+  })
+
+  it('leaves the longest run out when Monday planned none', async () => {
+    past = { ...pastWeek(ALL_KEPT), review: { ...REVIEW, longest_km: null } }
+    const w = await mountWeek(LAST)
+
+    expect(review(w).map((cells) => cells[0])).toEqual([
+      '',
+      t('week.review.km'),
+      t('week.review.sessions'),
+    ])
+    expect(w.text()).not.toContain(t('week.review.longest'))
+    expectRunAlone(w)
+  })
+
+  it('shows no table without a review, nor from a cached answer that predates it', async () => {
     past = pastWeek(ALL_KEPT)
-    expect((await mountWeek(LAST)).text()).toContain(plannedHint)
+    const none = await mountWeek(LAST)
+    expect(none.find('table').exists()).toBe(false)
+    expect(none.text()).not.toContain(t('week.review.planned'))
+    expectRunAlone(none)
     wrapper!.unmount()
 
-    past = pastWeek((_, i) => i !== 4)
-    const six = await mountWeek(LAST)
-    expect(dayRows(six)).toHaveLength(7)
-    expect(six.text()).toContain(withUnit(formatNumber(48), 'km'))
-    expect(six.text()).not.toContain(plannedHint)
-    expect(six.text()).not.toContain(withUnit(formatNumber(43), 'km'))
+    const { review: _, ...cached } = pastWeek(ALL_KEPT)
+    past = cached as PastWeek
+    const old = await mountWeek(LAST)
+    expect(old.find('table').exists()).toBe(false)
+    expectRunAlone(old)
   })
 })
 

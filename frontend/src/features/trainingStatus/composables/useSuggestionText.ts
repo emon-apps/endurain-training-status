@@ -30,8 +30,13 @@ type TitledDay = Pick<SuggestedDay, 'kind' | 'optional'> & { session?: Suggested
 export function useSuggestionText() {
   const { t, locale } = useI18n()
 
+  /** Kilometres as the screens round them, without the unit. */
+  function kmFigure(value: number): string {
+    return formatNumber(value, value > 0 && value < 10 ? 1 : 0)
+  }
+
   function km(value: number): string {
-    return withUnit(formatNumber(value, value > 0 && value < 10 ? 1 : 0), 'km')
+    return withUnit(kmFigure(value), 'km')
   }
 
   function signals(list: SuggestionSignal[] | null | undefined): string {
@@ -198,6 +203,7 @@ export function useSuggestionText() {
 
   return {
     km,
+    kmFigure,
     duration,
     sessionTitle,
     pace,

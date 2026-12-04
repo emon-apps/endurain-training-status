@@ -66,6 +66,35 @@ const forecast = computed(() => props.week.kind === 'next' || props.week.kind ==
 const past = computed(() => props.week.kind === 'past')
 const notKept = computed(() => past.value && !props.week.days.some((d) => d.planned))
 
+// The screen states what was run beside what Monday planned and grades nothing: the athlete
+// decides for their own body.
+const review = computed(() => {
+  const r = figured.value?.review
+  if (r == null || !totals.value) return null
+  const rows = [
+    {
+      label: t('trainingStatus.week.review.km'),
+      // The head's figure, summed from days the server rounds: the review's raw sum can round
+      // apart from it on the same screen.
+      done: text.kmFigure(totals.value.doneKm),
+      planned: text.kmFigure(r.km.planned),
+    },
+    {
+      label: t('trainingStatus.week.review.sessions'),
+      done: formatNumber(r.sessions.done),
+      planned: formatNumber(r.sessions.planned),
+    },
+  ]
+  if (r.longest_km != null) {
+    rows.push({
+      label: t('trainingStatus.week.review.longest'),
+      done: text.km(r.longest_km.done),
+      planned: text.km(r.longest_km.planned),
+    })
+  }
+  return rows
+})
+
 const heads = computed(() =>
   metric.value === 'km' ? (['km', 'load'] as const) : (['load', 'km'] as const),
 )
@@ -91,9 +120,7 @@ function headline(totals: WeekTotals, shown: 'km' | 'load'): { value: string; hi
         ? planned
           ? t('trainingStatus.week.kmHint', { planned })
           : t('trainingStatus.week.doneHint')
-        : planned
-          ? t('trainingStatus.week.kmPlannedHint', { planned })
-          : t('trainingStatus.week.kmDone'),
+        : t('trainingStatus.week.kmDone'),
     }
   }
   return {
@@ -276,6 +303,31 @@ function row(d: WeekDay) {
         {{ t('trainingStatus.week.legend.planned') }}
       </li>
     </ul>
+  </Card>
+
+  <Card v-if="review" padding="none" class="overflow-hidden">
+    <table class="w-full text-body">
+      <thead>
+        <tr class="border-b border-border text-caption">
+          <td class="px-4 py-2" />
+          <th scope="col" class="px-3 py-2 text-end align-bottom font-medium">
+            {{ t('trainingStatus.week.review.run') }}
+          </th>
+          <th scope="col" class="px-4 py-2 text-end align-bottom font-medium">
+            {{ t('trainingStatus.week.review.planned') }}
+          </th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-border">
+        <tr v-for="r in review" :key="r.label">
+          <th scope="row" class="px-4 py-2 text-start font-normal">{{ r.label }}</th>
+          <td class="px-3 py-2 text-end whitespace-nowrap tabular-nums text-foreground">
+            {{ r.done }}
+          </td>
+          <td class="px-4 py-2 text-end whitespace-nowrap tabular-nums">{{ r.planned }}</td>
+        </tr>
+      </tbody>
+    </table>
   </Card>
 
   <Card v-if="loadBar" class="flex flex-col gap-3">

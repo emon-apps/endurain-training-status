@@ -570,7 +570,13 @@
     "thisWeek": "Cette semaine",
     "pastError": "Semaine indisponible",
     "kmDone": "parcourus",
-    "kmPlannedHint": "parcourus · {planned} prévus",
+    "review": {
+      "run": "Couru",
+      "planned": "Prévu lundi",
+      "km": "Kilomètres",
+      "sessions": "Séances",
+      "longest": "Plus longue sortie"
+    },
     "loadDone": "de charge faite",
     "kmAhead": "prévus",
     "loadAhead": "de charge prévue",

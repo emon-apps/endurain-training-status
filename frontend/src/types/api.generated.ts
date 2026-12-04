@@ -12976,6 +12976,8 @@ export interface components {
          *         previous_start_date: Monday of the week before; null for the week of the first activity.
          *         days: The seven days of the week.
          *         week: What the week aimed at, as last suggested in it outside a pause; null without such a suggestion.
+         *         review: The week beside what was suggested on its Monday; null when nothing was kept on the Monday, when
+         *             the Monday was paused, or when the week was mostly paused.
          */
         PastWeek: {
             /**
@@ -12988,6 +12990,8 @@ export interface components {
              * @description Monday of the week before; null for the week of the first activity
              */
             previous_start_date: string | null;
+            /** @description The week beside what was suggested on its Monday; null when nothing was kept on the Monday, when the Monday was paused, or when the week was mostly paused */
+            review: components["schemas"]["PastWeekReview"] | null;
             /**
              * Start Date
              * Format: date
@@ -13017,6 +13021,26 @@ export interface components {
             planned: components["schemas"]["SuggestedDay"] | null;
         };
         /**
+         * PastWeekDistance
+         * @description A distance of a past week, as suggested on its Monday and as run.
+         *
+         *     Attributes:
+         *         planned: As suggested on the Monday, in kilometres.
+         *         done: As run, in kilometres.
+         */
+        PastWeekDistance: {
+            /**
+             * Done
+             * @description As run, in kilometres
+             */
+            done: number;
+            /**
+             * Planned
+             * @description As suggested on the Monday, in kilometres
+             */
+            planned: number;
+        };
+        /**
          * PastWeekFigures
          * @description What a past week aimed at, as last suggested in it outside a pause. Only the figures suggested are present.
          *
@@ -13040,6 +13064,43 @@ export interface components {
             /** Target */
             target?: number | null;
             target_why?: components["schemas"]["SuggestionWeekReason"] | null;
+        };
+        /**
+         * PastWeekReview
+         * @description A past week beside what was suggested on its Monday.
+         *
+         *     Attributes:
+         *         km: Kilometres of the week.
+         *         sessions: Quality sessions of the week.
+         *         longest_km: Longest run of the week, in kilometres; null when the Monday suggested no long run.
+         */
+        PastWeekReview: {
+            /** @description Kilometres of the week */
+            km: components["schemas"]["PastWeekDistance"];
+            /** @description Longest run of the week, in kilometres; null when the Monday suggested no long run */
+            longest_km: components["schemas"]["PastWeekDistance"] | null;
+            /** @description Quality sessions of the week */
+            sessions: components["schemas"]["PastWeekSessions"];
+        };
+        /**
+         * PastWeekSessions
+         * @description The quality sessions of a past week, as suggested on its Monday and as run.
+         *
+         *     Attributes:
+         *         planned: Sessions suggested on the Monday.
+         *         done: Days run as a session, the long run left out.
+         */
+        PastWeekSessions: {
+            /**
+             * Done
+             * @description Days run as a session, the long run left out
+             */
+            done: number;
+            /**
+             * Planned
+             * @description Sessions suggested on the Monday
+             */
+            planned: number;
         };
         /**
          * Pause

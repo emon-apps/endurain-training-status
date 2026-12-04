@@ -75,9 +75,15 @@ class _Clock(date):
 
 
 @pytest.fixture
-def week():
+def pauses() -> dict[uuid.UUID, list[ts_schema.Pause]]:
+    """The declared pauses by user, none to begin with."""
+    return {}
+
+
+@pytest.fixture
+def week(pauses):
     """Publish the status built on the Sunday of the week shown; return a getter of the route, the kept rows by
-    user and the calls made to read them."""
+    user and the users whose rows or pauses were read."""
     app = FastAPI()
     core_exceptions.register_exception_handlers(app)
     app.include_router(ts_router.router, prefix="/training_status")
@@ -92,6 +98,10 @@ def week():
         readers.append(user_id)
         return {day: row for day, row in rows.get(user_id, {}).items() if first <= day <= last}
 
+    def declared(user_id: uuid.UUID, db: Any) -> list[ts_schema.Pause]:
+        readers.append(user_id)
+        return pauses.get(user_id, [])
+
     def get(start: date | str) -> Any:
         return client.get(f"/training_status/weeks/{start}")
 
@@ -100,6 +110,7 @@ def week():
         patch.object(ts_service, "get_status"),
         patch.object(ts_service, "date", _Clock),
         patch.object(ts_service.ts_crud, "get_suggestions", kept),
+        patch.object(ts_service.ts_crud, "get_pauses", declared),
         patch.dict(ts_service._summaries),
         patch.dict(ts_service._context),
     ):
@@ -279,10 +290,12 @@ def test_the_weeks_of_another_user_are_not_read(week):
     get, rows, readers = week
     other = uuid.UUID("00000000-0000-4000-8000-000000000002")
     rows[other] = {day: _row(day) for day in _days()}
+    rows[other][WEEK] = _monday(USUAL)
 
     body = get(WEEK).json()
 
     assert set(readers) == {MOCK_USER_ID}
+    assert body["review"] is None
     assert body["week"] is None
     assert [d["planned"] for d in body["days"]] == [None] * 7
 
@@ -308,8 +321,9 @@ def test_the_activities_of_another_user_are_not_read(week):
         (lambda row: row.update(week={}), ValidationError),
         (lambda row: row.pop("days"), KeyError),
         (lambda row: row.update(days=[]), IndexError),
+        (lambda row: row["days"][3].update(kind="sprint"), ValidationError),
     ],
-    ids=["kind of day", "reason of the week", "empty week", "no days", "empty days"],
+    ids=["kind of day", "reason of the week", "empty week", "no days", "empty days", "kind of a later day"],
 )
 def test_an_unreadable_kept_row_is_a_fault(week, spoil, fault):
     _, rows, _ = week
@@ -319,3 +333,98 @@ def test_an_unreadable_kept_row_is_a_fault(week, spoil, fault):
 
     with pytest.raises(fault):
         ts_service.read_past_week(MOCK_USER_ID, WEEK, MagicMock())
+
+
+# kind and distance_km of each day of the week, as a Monday row lists them
+USUAL = [
+    ("easy", None),
+    ("quality", None),
+    ("easy", None),
+    ("rest", None),
+    ("quality", None),
+    ("easy", None),
+    ("long", 20.0),
+]
+PROJECTED_KM = 45.0
+
+
+def _monday(days: list[tuple[str, float | None]], projected_km: float = PROJECTED_KM) -> dict[str, Any]:
+    """The row kept on the Monday of the week shown, with the days and the kilometres it suggested."""
+    row = copy.deepcopy(_row(WEEK))
+    for suggested, (kind, distance_km) in zip(row["days"], days, strict=True):
+        suggested.update(kind=kind, distance_km=distance_km)
+    row["week"]["projected_km"] = projected_km
+    return row
+
+
+def _tempo_km() -> float:
+    return histories.tempo(date(2026, 5, 29), 0).distance / 1000
+
+
+def test_a_week_whose_monday_was_kept_is_weighed_against_it(week):
+    get, rows, _ = week
+    rows[MOCK_USER_ID][WEEK] = _monday(USUAL)
+
+    body = get(WEEK).json()
+
+    # Runs on Monday, Wednesday (twice), Friday (the tempo) and Sunday; the ride on Thursday is not running.
+    tempo = _tempo_km()
+    assert tempo > 9.6
+    assert body.get("review") is not None, body["days"]
+    review = body["review"]
+    assert review["km"] == {"planned": PROJECTED_KM, "done": pytest.approx(9.6 + 9.6 + 3.84 + tempo + 9.6)}
+    assert review["sessions"] == {"planned": 2, "done": 1}
+    assert review["longest_km"] == {"planned": 20.0, "done": pytest.approx(tempo)}
+
+
+def test_a_week_whose_monday_kept_no_long_run_has_no_longest_run(week):
+    get, rows, _ = week
+    rows[MOCK_USER_ID][WEEK] = _monday([(k, None) if k != "long" else ("easy", None) for k, _ in USUAL])
+
+    review = get(WEEK).json()["review"]
+
+    assert review["longest_km"] is None
+    assert review["sessions"]["planned"] == 2
+
+
+def test_a_week_without_its_monday_row_has_no_review(week):
+    get, rows, _ = week
+    later = _days()[1:]
+    rows[MOCK_USER_ID].update({day: _row(day) for day in later})
+    assert rows[MOCK_USER_ID][later[0]]["week"].get("projected_km") is not None
+
+    body = get(WEEK).json()
+
+    assert body["review"] is None
+    assert [d["planned"] for d in body["days"]] == [None] + [_row(day)["days"][0] for day in later]
+
+
+def test_a_week_paused_on_its_monday_has_no_review(week):
+    get, rows, _ = week
+    rows[MOCK_USER_ID].update({day: _paused(day) for day in _days()})
+
+    assert get(WEEK).json()["review"] is None
+
+
+def test_a_session_offered_again_on_the_days_after_it_was_skipped_counts_once(week):
+    get, rows, _ = week
+    # Planned on Tuesday, skipped, offered again on Wednesday and Thursday, run on Friday.
+    offered = ["easy", "quality", "quality", "quality", "quality", "easy", "long"]
+    rows[MOCK_USER_ID].update({day: copy.deepcopy(_row(day)) for day in _days()[1:]})
+    for day, kind in zip(_days()[1:], offered[1:], strict=True):
+        rows[MOCK_USER_ID][day]["days"][0]["kind"] = kind
+    rows[MOCK_USER_ID][WEEK] = _monday(USUAL)
+
+    review = get(WEEK).json()["review"]
+
+    assert review["sessions"]["planned"] == 2
+
+
+def test_a_week_mostly_paused_after_a_usual_monday_has_no_review(week, pauses):
+    get, rows, _ = week
+    rows[MOCK_USER_ID][WEEK] = _monday(USUAL)
+    pauses[MOCK_USER_ID] = [
+        ts_schema.Pause(id=uuid.uuid4(), first_day=WEEK + timedelta(days=2), last_day=SUNDAY),
+    ]
+
+    assert get(WEEK).json()["review"] is None

@@ -45,7 +45,13 @@ function suggestion(ahead: Suggestion['ahead']): Suggestion {
 }
 
 function pastWeek(previous: string | null): PastWeek {
-  return { start_date: LAST_WEEK, previous_start_date: previous, days: [], week: null }
+  return {
+    start_date: LAST_WEEK,
+    previous_start_date: previous,
+    days: [],
+    week: null,
+    review: null,
+  }
 }
 
 const NOT_FOUND = new HttpError(404, 'Not Found', null, 'urn:endurain:error:not-found')

@@ -164,6 +164,7 @@ TAPER_KEEP_RUNS = 0.80
 RACE_EVE_MINUTES = 30.0  # judgement: the two days before the race
 RACE_WEEK_SESSION_DAYS = (4, 3, 5)  # convention: the last hard session 3 to 5 days before, in this order
 RACE_DONE_SHARE = 0.8  # judgement: a warm-up does not mark the race day done, most of the distance does
+LONG_DONE_SHARE = 0.85  # judgement: a long run cut a little short is still the week's long run
 
 
 @dataclass(frozen=True)
@@ -596,6 +597,11 @@ def paused_days(pauses: list[tuple[date, date | None]], run_days: set[date], tod
     return frozenset(out)
 
 
+def mostly_paused(start: date, paused: Collection[date]) -> bool:
+    """Whether the calendar week starting on a Monday was mostly spent in a declared pause."""
+    return sum(1 for i in range(7) if start + timedelta(days=i) in paused) >= 3
+
+
 def past_weeks(view: View, before: date, weeks: int, excluded: Collection[date] = ()) -> list[list[Day]]:
     """Complete calendar weeks before a Monday, oldest first, without those mostly spent in a declared pause.
 
@@ -606,7 +612,7 @@ def past_weeks(view: View, before: date, weeks: int, excluded: Collection[date] 
         start = before - timedelta(days=7 * k)
         if start in excluded:
             continue
-        if sum(1 for i in range(7) if start + timedelta(days=i) in view.paused) < 3:
+        if not mostly_paused(start, view.paused):
             out.append(week_days(view, start))
     return out
 
@@ -1111,7 +1117,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     long_km = bounded(long_km) if held is None else held
     # Only Saturday's run can stand in for Sunday's, and a race run on a Saturday is not the week's long run.
     long_done = any(
-        d.day.weekday() == 5 and d.longest_km >= 0.85 * long_km and (c is None or d.day != c.goal.day) for d in done
+        d.day.weekday() == 5 and d.longest_km >= LONG_DONE_SHARE * long_km and (c is None or d.day != c.goal.day)
+        for d in done
     )
     # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
     plan_long = (

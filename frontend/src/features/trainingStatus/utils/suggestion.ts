@@ -2,6 +2,7 @@ import type {
   Move,
   OutlineDay,
   PastWeek,
+  PastWeekReview,
   SessionRole,
   StrengthReason,
   StrengthSession,
@@ -95,6 +96,8 @@ export interface FiguredWeek {
   block: Pick<SuggestionWeek, 'block' | 'block_week'>
   /** Null on a past week no suggestion was kept for. */
   figures: WeekFigures | null
+  /** On a past week, what was run beside what its Monday planned; null when the server gives none. */
+  review?: PastWeekReview | null
 }
 
 /** A later week by the kind of its days and its block alone: its figures are too uncertain to give. */
@@ -140,6 +143,8 @@ export function weekFromPast(past: PastWeek): FiguredWeek {
     })),
     block: past.week ?? {},
     figures: past.week,
+    // An answer cached before the server sent a review has no such key.
+    review: past.review ?? null,
   }
 }
 
@@ -157,17 +162,6 @@ export function weekAhead(suggestion: Suggestion, start: string): WeekModel | nu
     start,
     days: outline.days.map((shape) => ({ day: shape.day, today: false, shape })),
     block: { block: outline.block, block_week: outline.block_week },
-  }
-}
-
-/** What the plans of the days come to, optional days left out of the km as the engine counts them. */
-export function plannedTotals(days: WeekDay[]): { km: number; load: number } | null {
-  const plans = days.flatMap((d) => d.plan ?? d.planned ?? [])
-  // A sum over the days that kept a plan would be a plan that never was.
-  if (plans.length < days.length) return null
-  return {
-    km: plans.reduce((sum, p) => sum + (p.optional ? 0 : (p.km ?? 0)), 0),
-    load: plans.reduce((sum, p) => sum + p.load, 0),
   }
 }
 
@@ -195,21 +189,13 @@ export interface WeekTotals {
 
 /**
  * Done and projected figures of the week. This week and the next project from the engine's figures, a run
- * recorded today taking the place of today's suggestion; a past week, which the server gives no projection
- * for, from the plans kept for its days.
+ * recorded today taking the place of today's suggestion; a past week projects nothing, its review standing
+ * for what was planned.
  */
 export function weekTotals(week: FiguredWeek): WeekTotals {
   const doneKm = week.days.reduce((sum, d) => sum + (d.done?.km ?? 0), 0)
   const doneLoad = week.days.reduce((sum, d) => sum + (d.done?.load ?? 0), 0)
-  if (week.kind === 'past') {
-    const planned = plannedTotals(week.days)
-    return {
-      doneKm,
-      doneLoad,
-      projectedKm: planned?.km ?? null,
-      projectedLoad: planned?.load ?? null,
-    }
-  }
+  if (week.kind === 'past') return { doneKm, doneLoad, projectedKm: null, projectedLoad: null }
   const today = week.days.find((d) => d.today && d.done)
   const swap = (projected: number | null | undefined, planned: number, done: number) =>
     projected == null ? null : projected - planned + done
