@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Flag } from '@lucide/vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { Flag } from '@lucide/vue'
 
 import type { ActivityDetail } from '@/features/trainingStatus/types'
 
@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
+import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
 import {
   useActivityDetailQuery,
   useRaceFlagMutation,
@@ -32,13 +33,6 @@ import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
 const route = useRoute()
-const router = useRouter()
-
-// Return to wherever the reader came from; the data page is the fallback on a direct visit.
-function back(): void {
-  if (window.history.state?.back) router.back()
-  else router.push({ name: 'training-status-data' })
-}
 const activityId = computed(() => String(route.params.id))
 const query = useActivityDetailQuery(activityId)
 const raceFlag = useRaceFlagMutation()
@@ -63,10 +57,7 @@ function share(detail: ActivityDetail, value: number): string {
 
 <template>
   <section class="flex min-w-0 flex-col gap-3">
-    <Button variant="ghost" size="sm" class="self-start" @click="back">
-      <ArrowLeft class="size-4" aria-hidden="true" />
-      {{ t('trainingStatus.activity.back') }}
-    </Button>
+    <SubPageHeader :title="query.data.value?.name" />
 
     <div v-if="query.isPending.value" class="flex flex-col gap-3" aria-busy="true">
       <Skeleton class="h-24 w-full" />
@@ -84,7 +75,6 @@ function share(detail: ActivityDetail, value: number): string {
     </ErrorState>
     <template v-else>
       <header class="flex flex-col gap-1">
-        <h2 class="text-page-title">{{ query.data.value.name }}</h2>
         <p class="text-body tabular-nums">
           {{ formatDay(query.data.value.day, locale, true) }} ·
           {{ t(`trainingStatus.sports.${query.data.value.sport}`, query.data.value.sport) }} ·

@@ -1,6 +1,6 @@
 # Training status
 
-Training status reads your own activities and nights and gives you load, form and race predictions drawn from your data. It has six pages: **Overview**, **Load**, **Predictions**, **Fitness**, **Recovery** and **Data**, plus **Today** and **My week** for the suggested sessions.
+Training status reads your own activities and nights and gives you load, form and race predictions drawn from your data. It has five pages: **Today**, **My week**, **Load**, **Predictions** and **Fitness**. Your nights are on the **Fitness** page, and a link at its foot opens **Data**.
 
 Everything it shows is a landmark drawn from your data, not a diagnosis. Overtraining can only be established from a measured drop in performance once other causes are ruled out.
 
@@ -45,7 +45,7 @@ The status comes with a confidence level, set by how much data it rests on over 
 
 ## The verdict
 
-The **Overview** opens on one verdict about where your training stands today. There are eleven.
+The **Today** page opens on one verdict about where your training stands today. There are eleven.
 
 | Verdict | What it means | What it calls for |
 | ------- | ------------- | ------------ |
@@ -222,6 +222,30 @@ Your resting heart rate is the median of your last **28 nights**. Without night 
 
 A faster pace at the same heart rate usually means better fitness, but heat, fatigue and terrain move it too. Look at the trend over several months. This index follows your form between hard efforts but does not set the race predictions: it drifts by several percent with season and conditions.
 
+### Recovery
+
+The **Fitness** page also shows your nights, under **Recovery**, to read alongside your load. Each marker is read as an average over the last seven nights and needs at least three of them.
+
+- **HRV (heart rate variability)**: the seven-night average is compared with your own range, drawn from the **60 nights** that end a week before (about two months), once at least 14 of them are recorded. A single night says little. Only a value below the range counts as a sign of fatigue; a value above it only counts when another marker is unusual too. On the HRV chart, the band is that range.
+- **Resting pulse**: compared with your usual, drawn from the four weeks that end a week before. It is a good marker of illness and a poor marker of chronic overload.
+- **Sleep**: only total duration is used. Watches measure it acceptably but are unreliable for sleep stages, so stages and sleep scores are ignored. Sleep counts as below usual when the seven-night average is more than **45 minutes** under your usual night; it is flagged as short under **7 hours**.
+
+#### How you feel
+
+Your own feeling is the most sensitive marker according to research, ahead of any sensor. It is optional and nothing breaks without it.
+
+Rate before training, thinking of your legs and energy rather than your mood. Tapping the same level again clears it.
+
+| Level | Label | Description |
+| ----- | ----- | ----------- |
+| 1 | **Fresh** | Rested, legs light, eager to train. |
+| 2 | **Good** | Normal energy, no heaviness. |
+| 3 | **Average** | Some tiredness that fades once warmed up. |
+| 4 | **Tired** | Heavy legs, low drive, sessions feel harder than they should. |
+| 5 | **Exhausted** | Drained since waking, or sore enough to change how you move. |
+
+A rating of **4** or more, today or on average over the last three days, calls for easy days. When your load is also well above your usual, it is enough to show **Watch your fatigue**.
+
 ## Race-time predictions
 
 The **Predictions** page gives what you could run today over 5 km, 10 km, half marathon and marathon, on a flat course in cool weather.
@@ -274,33 +298,9 @@ The **Prediction over time** chart shows the prediction and the range of likely 
 
 From **three** confirmed races, the page gives how far the prediction of the day before was from the time you ran, on average over those races, and whether it was usually too slow or too fast.
 
-## Recovery
-
-The **Recovery** page shows your nights, to read alongside your load. Each marker is read as an average over the last seven nights and needs at least three of them.
-
-- **HRV (heart rate variability)**: the seven-night average is compared with your own range, drawn from the **60 nights** that end a week before (about two months), once at least 14 of them are recorded. A single night says little. Only a value below the range counts as a sign of fatigue; a value above it only counts when another marker is unusual too. On the HRV chart, the band is that range.
-- **Resting pulse**: compared with your usual, drawn from the four weeks that end a week before. It is a good marker of illness and a poor marker of chronic overload.
-- **Sleep**: only total duration is used. Watches measure it acceptably but are unreliable for sleep stages, so stages and sleep scores are ignored. Sleep counts as below usual when the seven-night average is more than **45 minutes** under your usual night; it is flagged as short under **7 hours**.
-
-### How you feel
-
-Your own feeling is the most sensitive marker according to research, ahead of any sensor. It is optional and nothing breaks without it.
-
-Rate before training, thinking of your legs and energy rather than your mood. Tapping the same level again clears it.
-
-| Level | Label | Description |
-| ----- | ----- | ----------- |
-| 1 | **Fresh** | Rested, legs light, eager to train. |
-| 2 | **Good** | Normal energy, no heaviness. |
-| 3 | **Average** | Some tiredness that fades once warmed up. |
-| 4 | **Tired** | Heavy legs, low drive, sessions feel harder than they should. |
-| 5 | **Exhausted** | Drained since waking, or sore enough to change how you move. |
-
-A rating of **4** or more, today or on average over the last three days, calls for easy days. When your load is also well above your usual, it is enough to show **Watch your fatigue**.
-
 ## Today's session and the week
 
-**Today** suggests a session, and **My week** shows what is done and what is planned until Sunday.
+The **Today** page suggests a session under its verdict, and **My week** shows what is done and what is planned until Sunday.
 
 - These are a coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is.
 - The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.

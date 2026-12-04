@@ -135,7 +135,7 @@ function action(status: StatusLabel): string | null {
           :hint="t('trainingStatus.overview.longLoadHint')"
         />
         <RouterLink
-          :to="{ name: 'training-status-recovery' }"
+          :to="{ name: 'training-status-fitness', hash: '#recovery' }"
           class="col-span-2 min-w-0 sm:col-span-1"
         >
           <StatTile

@@ -4,12 +4,12 @@
   "pending": "Analyse de vos activités : {done} sur {total}. Les chiffres se stabiliseront une fois toutes traitées.",
   "nav": {
     "label": "Sections de l'état d'entraînement",
-    "overview": "Vue d'ensemble",
+    "overview": "Aujourd'hui",
     "load": "Charge",
     "predictions": "Prédictions",
     "fitness": "Forme",
-    "recovery": "Récupération",
-    "data": "Données"
+    "data": "Données",
+    "back": "Retour"
   },
   "error": {
     "title": "État d'entraînement indisponible",
@@ -74,7 +74,7 @@
     }
   },
   "overview": {
-    "title": "Vue d'ensemble",
+    "title": "Aujourd'hui",
     "subtitle": "Où en est votre entraînement aujourd'hui",
     "why": "Pourquoi ?",
     "cautionAction": "Un signe de fatigue est apparu : gardez les prochains jours faciles.",
@@ -242,7 +242,6 @@
   },
   "recovery": {
     "title": "Récupération",
-    "subtitle": "Vos nuits, à lire en regard de votre charge",
     "nightly": "Nuit isolée",
     "mean7": "Moyenne sur 7 nuits",
     "hrv": "VFC, 7 nuits",
@@ -389,7 +388,6 @@
     }
   },
   "activity": {
-    "back": "Retour",
     "open": "Ouvrir l'activité",
     "analyse": "Analyse",
     "load": "Charge",
@@ -525,7 +523,6 @@
   "week": {
     "title": "Ma semaine",
     "subtitle": "Ce qui a été fait et ce qui est prévu, semaine après semaine.",
-    "back": "Vue d'ensemble",
     "range": "du {start} au {end}",
     "km": "km",
     "load": "Charge",

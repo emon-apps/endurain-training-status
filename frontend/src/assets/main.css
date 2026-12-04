@@ -73,6 +73,11 @@
   top: calc(env(safe-area-inset-top) + 3.5rem + 0.75rem);
 }
 
+/* The same clearance for an anchor the router scrolls to, so its heading lands below the navbar. */
+@utility scroll-mt-safe-nav {
+  scroll-margin-top: calc(env(safe-area-inset-top) + 3.5rem + 0.75rem);
+}
+
 /*
  * Semantic typography scale — single source of truth for the recurring text
  * roles across screens. See devdocs/UX_INCREMENTAL_MIGRATION_PLAN.md § 12.

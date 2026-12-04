@@ -1,10 +1,28 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterView } from 'vue-router'
+import { onBeforeRouteLeave, RouterView, useRoute } from 'vue-router'
 
 import TrainingStatusNav from '@/features/trainingStatus/components/TrainingStatusNav.vue'
+import { useTrainingStatusTabStore } from '@/features/trainingStatus/stores/trainingStatusTab'
+import { TRAINING_STATUS_ZONES } from '@/features/trainingStatus/trainingStatusNav'
 
 const { t } = useI18n()
+const route = useRoute()
+const tabs = useTrainingStatusTabStore()
+
+// Kept in a store so that a shell drawn again inside the module keeps the tab.
+watch(
+  () => route.name,
+  (name) => {
+    const tab = TRAINING_STATUS_ZONES.find((zone) => zone.name === name)
+    if (tab) tabs.openedFrom = tab.name
+  },
+  { immediate: true },
+)
+onBeforeRouteLeave(() => {
+  tabs.openedFrom = null
+})
 </script>
 
 <template>

@@ -873,16 +873,16 @@ describe('the training status screens carry no how-it-works text', () => {
     expect(FOLDED_AWAY.filter((key) => holds(catalogue, key))).toEqual([])
   })
 
-  it.each(['Load', 'Fitness', 'Predictions', 'Recovery', 'Activity'])(
-    'folds nothing away on the %s page',
-    (view) => {
-      const source = readFileSync(
-        join(process.cwd(), `src/features/trainingStatus/views/TrainingStatus${view}View.vue`),
-        'utf8',
-      )
-      expect(source).not.toContain('<MoreInfo')
-    },
-  )
+  it.each([
+    'views/TrainingStatusLoadView.vue',
+    'views/TrainingStatusFitnessView.vue',
+    'views/TrainingStatusPredictionsView.vue',
+    'components/RecoverySection.vue',
+    'views/TrainingStatusActivityView.vue',
+  ])('folds nothing away in %s', (file) => {
+    const source = readFileSync(join(process.cwd(), 'src/features/trainingStatus', file), 'utf8')
+    expect(source).not.toContain('<MoreInfo')
+  })
 
   it('needs every fold-out to say what it holds', () => {
     const english = JSON.parse(readFileSync(join(LOCALES, 'en', 'trainingStatus.json'), 'utf8'))

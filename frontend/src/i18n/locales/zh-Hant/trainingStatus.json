@@ -4,12 +4,12 @@
   "pending": "Analysing your activities: {done} of {total} done. Figures will settle once all are processed.",
   "nav": {
     "label": "Training status sections",
-    "overview": "Overview",
+    "overview": "Today",
     "load": "Load",
     "predictions": "Predictions",
     "fitness": "Fitness",
-    "recovery": "Recovery",
-    "data": "Data"
+    "data": "Data",
+    "back": "Back"
   },
   "error": {
     "title": "Training status unavailable",
@@ -74,7 +74,7 @@
     }
   },
   "overview": {
-    "title": "Overview",
+    "title": "Today",
     "subtitle": "Where your training stands today",
     "why": "Why?",
     "cautionAction": "One sign of fatigue has appeared: keep the next few days easy.",
@@ -242,7 +242,6 @@
   },
   "recovery": {
     "title": "Recovery",
-    "subtitle": "Your nights, to read alongside your load",
     "nightly": "Single night",
     "mean7": "7-night average",
     "hrv": "HRV, 7 nights",
@@ -389,7 +388,6 @@
     }
   },
   "activity": {
-    "back": "Back",
     "open": "Open activity",
     "analyse": "Analysis",
     "load": "Load",
@@ -525,7 +523,6 @@
   "week": {
     "title": "My week",
     "subtitle": "What was run and what is planned, week by week.",
-    "back": "Overview",
     "range": "{start} to {end}",
     "km": "km",
     "load": "Load",

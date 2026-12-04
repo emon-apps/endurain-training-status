@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type {
@@ -219,6 +220,7 @@ afterEach(() => {
 
 async function mountPage(slot: string, suggestion: Suggestion | null) {
   status = { activities_pending: 0, load: {}, suggestion } as unknown as TrainingStatus
+  setActivePinia(createPinia())
   await router.push({ name: 'training-status-strength', params: { slot } })
   wrapper = mount(TrainingStatusStrengthView, {
     global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
@@ -390,8 +392,10 @@ describe('the strength session page', () => {
       const w = await mountPage(slot, suggestion)
 
       expect(w.text()).toContain('No strength session to come this week')
-      expect(w.find('a[href="/week"]').exists()).toBe(true)
       expect(w.find('h3').exists()).toBe(false)
+      await w.get('button[aria-label="Back"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('training-status-week')
       w.unmount()
     }
     wrapper = undefined

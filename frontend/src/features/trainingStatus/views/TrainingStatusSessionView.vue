@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
-import { ArrowLeft, Check } from '@lucide/vue'
+import { Check } from '@lucide/vue'
 
 import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
 
@@ -78,17 +77,10 @@ function distance(day: SuggestedDay): string {
   <StatusGate
     :title="t('trainingStatus.session.title')"
     :subtitle="t('trainingStatus.session.subtitle')"
+    sub-page
   >
     <template #default="{ data }">
       <template v-if="data.suggestion?.days[0]">
-        <RouterLink
-          :to="{ name: 'training-status-overview' }"
-          class="flex items-center gap-1.5 self-start text-hint hover:underline"
-        >
-          <ArrowLeft class="size-4" aria-hidden="true" />
-          {{ t('trainingStatus.week.back') }}
-        </RouterLink>
-
         <header class="flex flex-col gap-1">
           <span class="text-caption">
             {{ t('trainingStatus.today.title') }} ·

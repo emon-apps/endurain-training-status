@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
 import i18n from '@/i18n'
@@ -32,6 +33,7 @@ function detailReads() {
 describe('the training status page of one activity', () => {
   beforeEach(() => {
     vi.mocked(apiFetch).mockReset()
+    setActivePinia(createPinia())
   })
 
   it('offers to try again when the activity cannot be read, and reads it again', async () => {

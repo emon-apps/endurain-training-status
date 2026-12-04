@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
 import { Select } from '@/components/ui/select'
+import RecoverySection from '@/features/trainingStatus/components/RecoverySection.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
@@ -200,6 +202,15 @@ function latest(data: TrainingStatus) {
         />
         <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
       </Card>
+
+      <RecoverySection :data="data" />
+
+      <RouterLink
+        :to="{ name: 'training-status-data' }"
+        class="self-start text-caption text-primary hover:underline"
+      >
+        {{ t('trainingStatus.nav.data') }}
+      </RouterLink>
     </template>
   </StatusGate>
 </template>

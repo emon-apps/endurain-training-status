@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
-import { ArrowLeft, Check } from '@lucide/vue'
+import { useRoute } from 'vue-router'
+import { Check } from '@lucide/vue'
 
 import type { StrengthExercise } from '@/features/trainingStatus/types'
 
@@ -52,16 +52,9 @@ function details(e: StrengthExercise): string[] {
   <StatusGate
     :title="t('trainingStatus.strength.page.title')"
     :subtitle="t('trainingStatus.strength.page.subtitle')"
+    sub-page
   >
     <template #default>
-      <RouterLink
-        :to="{ name: 'training-status-week' }"
-        class="flex items-center gap-1.5 self-start text-hint hover:underline"
-      >
-        <ArrowLeft class="size-4" aria-hidden="true" />
-        {{ t('trainingStatus.today.openWeek') }}
-      </RouterLink>
-
       <template v-if="session">
         <header class="flex flex-col gap-1">
           <span class="text-caption tabular-nums" data-test="when">

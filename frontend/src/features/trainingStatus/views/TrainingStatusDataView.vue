@@ -44,7 +44,11 @@ function total(data: TrainingStatus): number {
 </script>
 
 <template>
-  <StatusGate :title="t('trainingStatus.data.title')" :subtitle="t('trainingStatus.data.subtitle')">
+  <StatusGate
+    :title="t('trainingStatus.data.title')"
+    :subtitle="t('trainingStatus.data.subtitle')"
+    sub-page
+  >
     <template #default="{ data }">
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile

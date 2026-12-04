@@ -1,55 +1,183 @@
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createPinia, type Pinia } from 'pinia'
+import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
 
 import i18n from '@/i18n'
 import appRouter from '@/router'
 import TrainingStatusNav from '@/features/trainingStatus/components/TrainingStatusNav.vue'
-import { trainingStatusPageFor } from '@/features/trainingStatus/trainingStatusNav'
+import TrainingStatusView from '@/features/trainingStatus/views/TrainingStatusView.vue'
+import { TRAINING_STATUS_ZONES } from '@/features/trainingStatus/trainingStatusNav'
 
-// The module's pages as the app declares them; the redirect to the overview is not a page.
+const STUB = { template: '<div />' }
+
+// The module's routes as the app declares them, each page on a stub and each redirect kept.
 const moduleRoute = appRouter.options.routes.find((r) => r.path === '/training-status')
-const PAGES = (moduleRoute?.children ?? [])
-  .filter((child) => typeof child.name === 'string' && !child.redirect)
-  .map((child) => ({ name: child.name as string, path: `/${child.path}` }))
+function stubbed(child: RouteRecordRaw): RouteRecordRaw {
+  if (child.redirect) return { path: child.path, name: child.name, redirect: child.redirect }
+  return { path: child.path, name: child.name, component: STUB }
+}
+const CHILDREN = (moduleRoute?.children ?? []).map(stubbed)
 
-async function triggerText(name: string): Promise<string> {
-  const router = createRouter({
+function moduleRouter() {
+  return createRouter({
     history: createMemoryHistory(),
-    routes: PAGES.map((page) => ({ ...page, component: { template: '<div />' } })),
+    routes: [{ path: '/training-status', component: STUB, children: CHILDREN }],
   })
-  const page = PAGES.find((p) => p.name === name)
-  expect(page, `no route named ${name}`).toBeDefined()
-  await router.push(page!.path.replace(/:\w+/g, 'x'))
-  const wrapper = mount(TrainingStatusNav, { global: { plugins: [i18n, router] } })
-  await flushPromises()
-  // The desktop list is rendered too in jsdom: only the menu trigger is read.
-  const trigger = wrapper.find('button[aria-haspopup="menu"]')
-  expect(trigger.exists(), 'no menu trigger on small screens').toBe(true)
-  return trigger.text()
 }
 
-describe('the training status menu on small screens', () => {
-  const t = i18n.global.t
-
-  it('has a page to name for every page of the module', () => {
-    expect(PAGES.length).toBeGreaterThan(6)
-    const unnamed = PAGES.filter((page) => trainingStatusPageFor(page.name) === null)
-    expect(unnamed).toEqual([])
+describe('the training status tabs', () => {
+  it('are the five pages, in order, the week among them', () => {
+    expect(TRAINING_STATUS_ZONES.map((zone) => zone.name)).toEqual([
+      'training-status-overview',
+      'training-status-week',
+      'training-status-load',
+      'training-status-predictions',
+      'training-status-fitness',
+    ])
   })
 
-  it('names the section that is open', async () => {
-    expect(await triggerText('training-status-overview')).toBe(t('trainingStatus.nav.overview'))
-    expect(await triggerText('training-status-recovery')).toBe(t('trainingStatus.nav.recovery'))
+  it('show five links on small screens, and no menu to open', async () => {
+    const router = moduleRouter()
+    await router.push('/training-status/overview')
+    const wrapper = mount(TrainingStatusNav, {
+      global: { plugins: [i18n, router, createPinia()] },
+    })
+    await flushPromises()
+
+    // The desktop list is rendered too in jsdom: the small-screen row comes first.
+    const row = wrapper.findAll('nav')[0]!
+    expect(row.findAll('a').map((link) => link.text())).toEqual([
+      'Today',
+      'My week',
+      'Load',
+      'Predictions',
+      'Fitness',
+    ])
+    expect(wrapper.find('button[aria-haspopup="menu"]').exists()).toBe(false)
   })
 
-  it('names the week page after itself', async () => {
-    expect(await triggerText('training-status-week')).toBe(t('trainingStatus.week.title'))
+  it('name the first page as its title does', () => {
+    expect(i18n.global.t(TRAINING_STATUS_ZONES[0]!.labelKey)).toBe(
+      i18n.global.t('trainingStatus.overview.title'),
+    )
+  })
+})
+
+describe('an address of the recovery page', () => {
+  it('opens the fitness page at its recovery section', async () => {
+    const router = moduleRouter()
+    await router.push('/training-status/recovery')
+
+    expect(router.currentRoute.value.name).toBe('training-status-fitness')
+    expect(router.currentRoute.value.hash).toBe('#recovery')
+  })
+})
+
+// The module inside the app's shell, so that leaving it is a real navigation.
+function appWithModule() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/training-status', component: TrainingStatusView, children: CHILDREN },
+      { path: '/elsewhere', name: 'elsewhere', component: STUB },
+    ],
+  })
+}
+
+const APP = { render: () => h(RouterView) }
+
+function mountApp(router: ReturnType<typeof appWithModule>, pinia: Pinia) {
+  return mount(APP, { global: { plugins: [i18n, router, pinia] } })
+}
+
+async function visit(router: ReturnType<typeof appWithModule>, ...paths: string[]) {
+  for (const path of paths) await router.push(path)
+  await flushPromises()
+}
+
+/** The `aria-current` of each tab: the small-screen row first, then the side card. */
+function marks(wrapper: ReturnType<typeof mountApp>) {
+  const navs = wrapper.findAll('nav')
+  expect(navs).toHaveLength(2)
+  return navs.map((nav) => nav.findAll('a').map((link) => link.attributes('aria-current') ?? '-'))
+}
+
+function lit(index: number, mark: 'page' | 'true') {
+  const row = ['-', '-', '-', '-', '-']
+  row[index] = mark
+  return [row, row]
+}
+
+describe('the tab marked', () => {
+  it('is the page shown, in the row and in the side card', async () => {
+    const router = appWithModule()
+    await visit(router, '/training-status/week')
+    const wrapper = mountApp(router, createPinia())
+    await flushPromises()
+
+    expect(marks(wrapper)).toEqual(lit(1, 'page'))
   })
 
-  it('names the section a session, a strength session or an activity is opened from', async () => {
-    expect(await triggerText('training-status-session')).toBe(t('trainingStatus.nav.overview'))
-    expect(await triggerText('training-status-strength')).toBe(t('trainingStatus.nav.overview'))
-    expect(await triggerText('training-status-activity')).toBe(t('trainingStatus.nav.data'))
+  it('on a page without a tab, is the tab it was opened from', async () => {
+    const OPENED: [string[], number][] = [
+      [['/training-status/week', '/training-status/session'], 1],
+      [['/training-status/overview', '/training-status/strength/a'], 0],
+      [['/training-status/load', '/training-status/activity/a1'], 2],
+      [['/training-status/predictions', '/training-status/activity/a1'], 3],
+      [['/training-status/load', '/training-status/data'], 2],
+      [['/training-status/fitness', '/training-status/data', '/training-status/activity/a1'], 4],
+    ]
+    for (const [[from, ...then], tab] of OPENED) {
+      const router = appWithModule()
+      await visit(router, from!)
+      const wrapper = mountApp(router, createPinia())
+      await visit(router, ...then)
+
+      const path = [from, ...then].join(' > ')
+      expect({ path, marks: marks(wrapper) }).toEqual({ path, marks: lit(tab, 'true') })
+      wrapper.unmount()
+    }
+  })
+
+  it('on a page without a tab opened directly, is the tab it belongs to', async () => {
+    const DIRECT: [string, number][] = [
+      ['/training-status/session', 0],
+      ['/training-status/strength/a', 1],
+      ['/training-status/activity/a1', 2],
+      ['/training-status/data', 4],
+    ]
+    for (const [path, tab] of DIRECT) {
+      const router = appWithModule()
+      await visit(router, path)
+      const wrapper = mountApp(router, createPinia())
+      await flushPromises()
+
+      expect({ path, marks: marks(wrapper) }).toEqual({ path, marks: lit(tab, 'true') })
+      wrapper.unmount()
+    }
+  })
+
+  it('is kept when the module is drawn again', async () => {
+    const router = appWithModule()
+    const pinia = createPinia()
+    await visit(router, '/training-status/week')
+    const first = mountApp(router, pinia)
+    await visit(router, '/training-status/session')
+    first.unmount()
+    const wrapper = mountApp(router, pinia)
+    await flushPromises()
+
+    expect(marks(wrapper)).toEqual(lit(1, 'true'))
+  })
+
+  it('is forgotten once the module is left', async () => {
+    const router = appWithModule()
+    await visit(router, '/training-status/week')
+    const wrapper = mountApp(router, createPinia())
+    await visit(router, '/elsewhere', '/training-status/session')
+
+    expect(marks(wrapper)).toEqual(lit(0, 'true'))
   })
 })

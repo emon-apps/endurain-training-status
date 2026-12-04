@@ -321,6 +321,12 @@ describe('scrollBehavior', () => {
   const at = (path: string, query: Record<string, string> = {}) =>
     routeTo({}, path, query) as RouteLocationNormalizedLoaded
   const week = (query: Record<string, string> = {}) => at('/training-status/week', query)
+  const anchor = routeTo(
+    {},
+    '/training-status/fitness',
+    {},
+    '#recovery',
+  ) as RouteLocationNormalizedLoaded
 
   it('keeps the position when only the week of the training status changes', async () => {
     expect(await scrollBehavior(week({ week: '2026-11-23' }), week(), null)).toBe(false)
@@ -337,5 +343,31 @@ describe('scrollBehavior', () => {
   it('restores the saved position first', async () => {
     const saved = { left: 0, top: 640 }
     expect(await scrollBehavior(week({ week: '2026-11-23' }), week(), saved)).toEqual(saved)
+  })
+
+  it("offsets an anchor by the scroll margin of its element, which the router's scroll ignores", async () => {
+    // set by a stylesheet, as the utility class does, so only the computed style sees it
+    const style = document.createElement('style')
+    style.textContent = '#recovery { scroll-margin-top: 72px }'
+    const section = document.createElement('section')
+    section.id = 'recovery'
+    document.head.append(style)
+    document.body.append(section)
+    try {
+      expect(await scrollBehavior(anchor, at('/training-status/overview'), null)).toEqual({
+        el: '#recovery',
+        top: 72,
+      })
+    } finally {
+      section.remove()
+      style.remove()
+    }
+  })
+
+  it('does not offset an anchor whose element is not on the page', async () => {
+    expect(await scrollBehavior(anchor, at('/training-status/overview'), null)).toEqual({
+      el: '#recovery',
+      top: 0,
+    })
   })
 })

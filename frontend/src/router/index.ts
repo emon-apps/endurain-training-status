@@ -35,12 +35,18 @@ declare module 'vue-router' {
 /**
  * Restores the saved position on back/forward, then the element a link names by its hash, otherwise
  * scrolls to top so a new view never opens halfway down the page. Turning a week of the training
- * status (`?week=`) stays where the reader is: the pager sits below the top.
+ * status (`?week=`) stays where the reader is: the pager sits below the top. The element is offset
+ * by its own `scroll-margin-top`, which the router's `window.scrollTo` would otherwise ignore.
  */
 export const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
   if (savedPosition) return savedPosition
   if (onlyWeekChanged(to, from)) return false
-  return to.hash ? { el: to.hash } : { top: 0 }
+  return to.hash ? { el: to.hash, top: scrollMarginTop(to.hash) } : { top: 0 }
+}
+
+function scrollMarginTop(hash: string): number {
+  const el = document.getElementById(hash.slice(1))
+  return el ? parseFloat(getComputedStyle(el).scrollMarginTop) || 0 : 0
 }
 
 function onlyWeekChanged(to: RouteLocationNormalized, from: RouteLocationNormalized): boolean {
@@ -197,7 +203,7 @@ const router = createRouter({
         {
           path: 'recovery',
           name: 'training-status-recovery',
-          component: () => import('@/features/trainingStatus/views/TrainingStatusRecoveryView.vue'),
+          redirect: { name: 'training-status-fitness', hash: '#recovery' },
         },
         {
           path: 'activity/:id',

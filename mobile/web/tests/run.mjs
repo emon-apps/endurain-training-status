@@ -223,6 +223,82 @@ const thisMonday = (() => {
 const weekOf = (n) => addDays(thisMonday, 7 * n)
 const setAhead = (m) => fetch(`${BASE}/__mock/ahead?m=${m}`).then((r) => r.text())
 
+// Each box's last child: on how many lines it is laid; and each of its words: on how many lines, and whether it leaves
+// the box's content.
+function labelWords(boxes) {
+  return boxes.evaluateAll((all) =>
+    all.map((box) => {
+      const rect = box.getBoundingClientRect()
+      const style = getComputedStyle(box)
+      const left = rect.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+      const right = rect.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+      const node = box.lastElementChild.firstChild
+      const words = [...node.data.matchAll(/\S+/g)].map((match) => {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const rects = [...range.getClientRects()]
+        return {
+          word: match[0],
+          lines: new Set(rects.map((r) => Math.round(r.top))).size,
+          width: Math.round(range.getBoundingClientRect().width),
+          outside: rects.some((r) => r.left < left - 0.5 || r.right > right + 0.5),
+        }
+      })
+      const whole = document.createRange()
+      whole.selectNodeContents(node)
+      const lines = new Set([...whole.getClientRects()].map((r) => Math.round(r.top))).size
+      return { text: node.data.trim(), room: Math.round(right - left), lines, words }
+    }),
+  )
+}
+
+function cutWords(boxes) {
+  const faults = []
+  for (const box of boxes) {
+    for (const w of box.words) {
+      if (w.lines > 1) faults.push(`"${w.word}" on ${w.lines} lines (${w.width}px in ${box.room}px)`)
+      else if (w.outside) faults.push(`"${w.word}" leaves its box (${w.width}px in ${box.room}px)`)
+    }
+  }
+  return faults
+}
+
+// The training status tabs on a small screen, with each tab lit in turn: these labels, side by side on one row
+// inside the screen, each on one line, no word cut, and a row whose height does not change with the lit tab.
+async function tabsFit(labels, label) {
+  await page.goto(`${BASE}/index.html#/training-status/overview`)
+  const tabs = page.locator('main nav[aria-label]').first().locator('a')
+  await tabs.first().waitFor({ timeout: 10_000 }).catch(() => {})
+  await page.evaluate(() => document.fonts.ready)
+  const heights = []
+  for (const [lit, litLabel] of labels.entries()) {
+    const where = `${label}, "${litLabel}" lit`
+    await tabs.nth(lit).click()
+    const litTab = page.locator('main nav[aria-label]').first().locator('a[aria-current="page"]', { hasText: litLabel })
+    await litTab.waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`${where}: the tab is not lit after a tap`)
+    })
+    await page.evaluate(() => document.fonts.ready)
+    const shown = await labelWords(tabs)
+    const texts = shown.map((tab) => tab.text)
+    if (texts.join('|') !== labels.join('|')) throw new Error(`${where}: tabs [${texts.join(', ')}], not [${labels.join(', ')}]`)
+    const boxes = await tabs.evaluateAll((all) => all.map((a) => a.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), left: r.left, right: r.right })))
+    const viewport = page.viewportSize().width
+    const faults = cutWords(shown)
+    for (const tab of shown) if (tab.lines > 1) faults.push(`"${tab.text}" on ${tab.lines} lines (${tab.room}px)`)
+    if (new Set(boxes.map((b) => b.top)).size > 1) faults.push(`tabs at top ${boxes.map((b) => b.top).join('/')}px`)
+    const outside = boxes.findIndex((b) => b.left < 0 || b.right > viewport + 0.5)
+    if (outside >= 0) faults.push(`"${texts[outside]}" outside the ${viewport}px screen`)
+    if (faults.length) throw new Error(`${where}: ${faults.join('; ')}`)
+    await noSideScroll(where)
+    heights.push(await page.locator('main nav[aria-label]').first().evaluate((nav) => Math.round(nav.getBoundingClientRect().height)))
+  }
+  if (new Set(heights).size > 1) {
+    throw new Error(`${label}: the row is ${heights.map((h, i) => `${h}px with "${labels[i]}" lit`).join(', ')}`)
+  }
+}
+
 async function noSideScroll(label) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   const viewport = page.viewportSize().width
@@ -619,7 +695,7 @@ try {
 
   await check('week: the back button leaves the week in one press after three swipes', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
-    const link = page.locator('a[href$="#/training-status/week"]').first()
+    const link = page.locator(':not(nav) > a[href$="#/training-status/week"]').first()
     await link.waitFor({ timeout: 10_000 })
     await link.tap()
     await weekShown(null, 'the week opened')
@@ -1932,6 +2008,8 @@ try {
 
   async function fatigueCard({ offline }) {
     await page.goto(`${BASE}/index.html#/training-status/recovery`)
+    // a recovery address kept from before opens the fitness page at the recovery section
+    await page.waitForURL(/#\/training-status\/fitness#recovery$/, { timeout: 8000 })
     // reloaded, the app starts away from the server; online it keeps the reachability it has
     if (offline) await page.reload()
     const banner = page.getByTestId('offline-banner')
@@ -2325,7 +2403,7 @@ try {
     await page.setViewportSize({ width: 360, height: 760 })
     const week = '#/training-status/week'
     // the mock does not analyse one activity: its training status page is only seen in its error state
-    const trainingPages = ['overview', 'load', 'fitness', 'recovery', 'data', 'activity/0b7a0c1e-0000-4000-8000-000000000103']
+    const trainingPages = ['overview', 'load', 'fitness', 'data', 'activity/0b7a0c1e-0000-4000-8000-000000000103']
     for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', ...trainingPages.map((p) => `#/training-status/${p}`), week, '#/health/dashboard', '#/gears', '#/menu']) {
       await page.goto(`${BASE}/index.html${route}`)
       await sleep(1200)
@@ -2336,11 +2414,50 @@ try {
         await shot('15a-week-intent-360-dark')
       }
       await noSideScroll(route)
-      if (route.endsWith('/recovery') || route.endsWith('/fitness')) {
+      if (route.endsWith('/fitness')) {
         await page.screenshot({ path: `${SHOTS}15-${route.split('/').at(-1)}-360-dark.png`, fullPage: true })
       }
     }
     await shot('15-menu-360-dark')
+  })
+
+  await check('training status tabs at 360 px: five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await tabsFit(["Aujourd'hui", 'Ma semaine', 'Charge', 'Prédictions', 'Forme'], 'tabs 360 fr')
+    await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-fr.png` })
+  })
+
+  await check('Today at 360 px: the recovery tile opens fitness with the recovery title below the top bar', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    const tile = page.locator('main a[href$="fitness#recovery"]')
+    await tile.waitFor({ timeout: 10_000 })
+    await tile.click()
+    await page.waitForURL(/fitness#recovery$/, { timeout: 10_000 })
+    const title = page.locator('#recovery').locator('h2, h3').first()
+    await title.waitFor({ timeout: 10_000 })
+    const place = () =>
+      page.evaluate(() => ({
+        bar: Math.round(document.querySelector('header.sticky').getBoundingClientRect().bottom),
+        title: Math.round(document.querySelector('#recovery').querySelector('h2, h3').getBoundingClientRect().top),
+        scrolled: Math.round(window.scrollY),
+        end: Math.round(document.documentElement.scrollHeight - window.innerHeight),
+      }))
+    await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 3000 }).catch(async () => {
+      throw new Error(`the page did not scroll to the section (title at ${(await place()).title}px)`)
+    })
+    // the jump is made once the route has resolved: wait for the page to stop moving
+    let seen = await place()
+    for (const started = Date.now(); Date.now() - started < 3000; ) {
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const now = await place()
+      if (now.title === seen.title && now.scrolled === seen.scrolled) break
+      seen = now
+    }
+    await shot('20d-fitness-recovery-360')
+    if (seen.title < seen.bar) throw new Error(`the recovery title starts at ${seen.title}px, under the top bar ending at ${seen.bar}px`)
+    // at the end of the page the title cannot come higher
+    if (seen.title > seen.bar + 48 && seen.scrolled < seen.end - 1) throw new Error(`the recovery title starts at ${seen.title}px, far below the top bar ending at ${seen.bar}px`)
   })
 
   await check('strength at 360 px: week, strength page and "Mon renfo" without sideways scroll', async () => {
@@ -2599,37 +2716,10 @@ try {
         throw new Error(`the page is not in English (lang "${lang}")`)
       }
       await page.evaluate(() => document.fonts.ready)
-      const levels = await buttons.evaluateAll((all) =>
-        all.map((button) => {
-          const [number, label] = button.children
-          const box = button.getBoundingClientRect()
-          const style = getComputedStyle(button)
-          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
-          const right = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
-          const node = label.firstChild
-          const words = [...node.data.matchAll(/\S+/g)].map((match) => {
-            const range = document.createRange()
-            range.setStart(node, match.index)
-            range.setEnd(node, match.index + match[0].length)
-            const rects = [...range.getClientRects()]
-            return {
-              word: match[0],
-              lines: new Set(rects.map((rect) => Math.round(rect.top))).size,
-              width: Math.round(range.getBoundingClientRect().width),
-              outside: rects.some((rect) => rect.left < left - 0.5 || rect.right > right + 0.5),
-            }
-          })
-          return { number: Math.round(number.getBoundingClientRect().top), room: Math.round(right - left), words }
-        }),
+      const faults = cutWords(await labelWords(buttons))
+      const tops = await buttons.evaluateAll((all) =>
+        all.map((button) => Math.round(button.firstElementChild.getBoundingClientRect().top)),
       )
-      const faults = []
-      for (const level of levels) {
-        for (const w of level.words) {
-          if (w.lines > 1) faults.push(`"${w.word}" on ${w.lines} lines (${w.width}px in ${level.room}px)`)
-          else if (w.outside) faults.push(`"${w.word}" leaves its button (${w.width}px in ${level.room}px)`)
-        }
-      }
-      const tops = levels.map((level) => level.number)
       if (new Set(tops).size > 1) faults.push(`numbers at top ${tops.join('/')}px`)
       if (faults.length) throw new Error(faults.join('; '))
       await noSideScroll('fatigue 360 en')
@@ -2671,6 +2761,13 @@ try {
       await shot('20b-week-past-360-de')
       await table.locator('..').screenshot({ path: `${SHOTS}20c-week-past-review-360-de.png` })
     })
+  })
+
+  // after the check above: the app is in English
+  await check('training status tabs at 360 px in English: five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await tabsFit(['Today', 'My week', 'Load', 'Predictions', 'Fitness'], 'tabs 360 en')
+    await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-en.png` })
   })
 } finally {
   await browser.close()
