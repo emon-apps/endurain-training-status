@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, CloudOff } from '@lucide/vue'
@@ -10,13 +10,9 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useSwipe } from '@/features/trainingStatus/composables/useSwipe'
 import { usePastWeekQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { formatDay } from '@/features/trainingStatus/utils/format'
-import {
-  type SwipeTrace,
-  startsInField,
-  swipeDirection,
-} from '@/features/trainingStatus/utils/swipe'
 import { type WeekModel, weekAhead, weekFromPast } from '@/features/trainingStatus/utils/suggestion'
 import {
   addDays,
@@ -64,53 +60,15 @@ function go(week: string | null) {
   })
 }
 
-let trace: (SwipeTrace & { id: number }) | null = null
-
-// Listened to on `window`: the second finger of a pinch may land outside the week.
-function onOtherDown(e: PointerEvent) {
-  if (trace && e.pointerId !== trace.id) trace.pointers += 1
-}
-
-function stop() {
-  trace = null
-  window.removeEventListener('pointerdown', onOtherDown, true)
-}
-
-// A mouse or a stylus selects text, and a drag in a field moves its caret: the swipe is a finger's, elsewhere.
-function onDown(e: PointerEvent) {
-  if (e.pointerType !== 'touch' || !e.isPrimary || startsInField(e.target)) return
-  stop()
-  trace = {
-    id: e.pointerId,
-    points: [{ x: e.clientX, y: e.clientY }],
-    width: window.innerWidth,
-    pointers: 1,
-  }
-  window.addEventListener('pointerdown', onOtherDown, true)
-}
-
-function onMove(e: PointerEvent) {
-  if (trace?.id === e.pointerId) trace.points.push({ x: e.clientX, y: e.clientY })
-}
-
-function onUp(e: PointerEvent) {
-  if (trace?.id !== e.pointerId) return
-  // A row lifted by this pointer still carries `data-lifted` here: its drag ends on `window`, after us.
-  if (e.target instanceof Element && e.target.closest('[data-lifted]')) return stop()
-  trace.points.push({ x: e.clientX, y: e.clientY })
-  const direction = swipeDirection(trace)
-  stop()
-  const week = direction === 'next' ? next.value : direction ? previous.value : null
-  // `go(null)` means this week: at either end a swipe does nothing, as the disabled arrow.
-  if (week !== null) go(week)
-}
-
-// The browser took the finger, to scroll or to zoom: no pointerup follows.
-function onCancel(e: PointerEvent) {
-  if (trace?.id === e.pointerId) stop()
-}
-
-onBeforeUnmount(stop)
+// Only the row of weeks and the chart of its days turn the week: elsewhere a swipe changes the tab.
+const swipe = useSwipe(
+  (start) => start.closest('[data-swipe="week"]') !== null,
+  (direction) => {
+    const week = direction === 'next' ? next.value : previous.value
+    // `go(null)` means this week: at either end a swipe does nothing, as the disabled arrow.
+    if (week !== null) go(week)
+  },
+)
 
 // An address naming a week that cannot be shown loses it, as any turn of the week does.
 watch(
@@ -131,15 +89,19 @@ watch(query.error, (error) => {
 <template>
   <div
     class="flex min-w-0 [touch-action:pan-y_pinch-zoom] flex-col gap-3"
-    @pointerdown="onDown"
-    @pointermove="onMove"
-    @pointerup="onUp"
-    @pointercancel="onCancel"
+    @pointerdown="swipe.onDown"
+    @pointermove="swipe.onMove"
+    @pointerup="swipe.onUp"
+    @pointercancel="swipe.onCancel"
   >
     <!-- `pan-y pinch-zoom` leaves scroll and zoom to the browser, which cancels the pointer when it takes it. -->
     <!-- Literal: on WebView 113 the composed touch utilities computed `auto`, and no swipe got through. -->
     <!-- Arrows hold both ends: a button showing beside one would slide it under a quick tap. -->
-    <nav class="flex items-start gap-1" :aria-label="t('trainingStatus.week.pager')">
+    <nav
+      class="flex items-start gap-1"
+      data-swipe="week"
+      :aria-label="t('trainingStatus.week.pager')"
+    >
       <Button
         variant="ghost"
         size="icon"

@@ -1,0 +1,204 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
+
+import i18n from '@/i18n'
+import appRouter from '@/router'
+import TrainingStatusView from '@/features/trainingStatus/views/TrainingStatusView.vue'
+
+// Every page shows the same places a finger may start from.
+const PAGE = {
+  template: `<div>
+    <p data-test="plain">a card</p>
+    <input data-test="text-box" />
+    <textarea data-test="text-area"></textarea>
+    <select data-test="list"><option>1</option></select>
+    <div data-test="editable" contenteditable="true"><span>draft</span></div>
+    <div data-swipe="chart"><svg data-test="chart"></svg></div>
+    <nav data-swipe="week"><span data-test="week">this week</span></nav>
+    <ol><li data-test="row">a session</li></ol>
+  </div>`,
+}
+
+// The module's routes as the app declares them, each page on the stub and each redirect kept.
+const moduleRoute = appRouter.options.routes.find((r) => r.path === '/training-status')
+function stubbed(child: RouteRecordRaw): RouteRecordRaw {
+  if (child.redirect) return { path: child.path, name: child.name, redirect: child.redirect }
+  return { path: child.path, name: child.name, component: PAGE }
+}
+
+type Mounted = ReturnType<typeof mount>
+const mounted: Mounted[] = []
+
+afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount())
+})
+
+async function shell(path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/training-status',
+        component: TrainingStatusView,
+        children: (moduleRoute?.children ?? []).map(stubbed),
+      },
+    ],
+  })
+  await router.push(path)
+  const wrapper = mount(
+    { render: () => h(RouterView) },
+    { global: { plugins: [i18n, router, createPinia()] }, attachTo: document.body },
+  )
+  mounted.push(wrapper)
+  await flushPromises()
+  const replace = vi.spyOn(router, 'replace')
+  const push = vi.spyOn(router, 'push')
+  return { wrapper, router, replace, push }
+}
+
+interface Stroke {
+  pointerType?: string
+  /** Where the finger goes down: the `data-test` of an element of the page. */
+  on?: string
+  /** Run with the finger halfway, before it comes up. */
+  midway?: (target: Element) => void
+}
+
+/** A finger `dx` pixels across from mid-screen; jsdom is 1024 pixels wide. */
+async function swipe(w: Mounted, dx: number, stroke: Stroke = {}) {
+  const { pointerType = 'touch', on = 'plain' } = stroke
+  const found = w.find(`[data-test="${on}"]`).element
+  const target = found.firstElementChild ?? found
+  function at(type: string, x: number) {
+    const init = { bubbles: true, pointerId: 1, isPrimary: true, pointerType }
+    target.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: 300 }))
+  }
+  at('pointerdown', 500)
+  at('pointermove', 500 + dx / 2)
+  stroke.midway?.(target)
+  at('pointerup', 500 + dx)
+  await flushPromises()
+}
+
+describe('swiping the tabs', () => {
+  it('opens the next tab to the left and the previous one to the right, in place of the page', async () => {
+    const { wrapper, router, replace, push } = await shell('/training-status/week')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    await swipe(wrapper, 120)
+    await swipe(wrapper, 120)
+    expect(router.currentRoute.value.name).toBe('training-status-overview')
+
+    expect(replace).toHaveBeenCalledTimes(3)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('does nothing to the right of the first tab', async () => {
+    const { wrapper, router, replace } = await shell('/training-status/overview')
+
+    await swipe(wrapper, 120)
+    expect(router.currentRoute.value.name).toBe('training-status-overview')
+    expect(replace).not.toHaveBeenCalled()
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+  })
+
+  it('does nothing to the left of the last tab', async () => {
+    const { wrapper, router, replace } = await shell('/training-status/fitness')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-fitness')
+    expect(replace).not.toHaveBeenCalled()
+    await swipe(wrapper, 120)
+    expect(router.currentRoute.value.name).toBe('training-status-predictions')
+  })
+
+  it.each([
+    ['the session', '/training-status/session', 'training-status-session'],
+    ['a strength session', '/training-status/strength/a', 'training-status-strength'],
+    ['an activity', '/training-status/activity/7', 'training-status-activity'],
+    ['the data', '/training-status/data', 'training-status-data'],
+  ])('does nothing on %s, a page without a tab, either way', async (_what, path, name) => {
+    const { wrapper, router, replace, push } = await shell(path)
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe(name)
+    await swipe(wrapper, 120)
+    expect(router.currentRoute.value.name).toBe(name)
+
+    expect(replace).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a text box', 'text-box'],
+    ['a text area', 'text-area'],
+    ['a list', 'list'],
+    ['an editable block', 'editable'],
+    ['a chart with a cursor', 'chart'],
+    ['the week', 'week'],
+  ])('leaves a drag that starts in %s to it', async (_what, on) => {
+    const { wrapper, router } = await shell('/training-status/week')
+
+    await swipe(wrapper, -120, { on })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+
+  it.each(['mouse', 'pen'])('leaves a %s drag to text selection', async (pointerType) => {
+    const { wrapper, router } = await shell('/training-status/week')
+
+    await swipe(wrapper, -120, { pointerType })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+
+  it('does not change tab when another finger goes down outside the page meanwhile', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    const second = () => {
+      const init = { bubbles: true, pointerId: 2, isPrimary: false, pointerType: 'touch' }
+      document.body.dispatchEvent(new PointerEvent('pointerdown', init))
+      document.body.dispatchEvent(new PointerEvent('pointerup', init))
+    }
+
+    await swipe(wrapper, -120, { midway: second })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+
+  it('drops a trace the browser cancelled, even if the same finger comes up after', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    const cancel = (target: Element) =>
+      target.dispatchEvent(
+        new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
+      )
+
+    await swipe(wrapper, -120, { midway: cancel })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+
+  it('does not change tab under a row the finger lifted', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    const lift = (target: Element) => target.setAttribute('data-lifted', '')
+
+    await swipe(wrapper, -120, { on: 'row', midway: lift })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+
+    wrapper.find('[data-test="row"]').element.removeAttribute('data-lifted')
+    await swipe(wrapper, -120, { on: 'row' })
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+})

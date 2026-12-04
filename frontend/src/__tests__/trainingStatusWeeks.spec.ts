@@ -456,9 +456,13 @@ describe('swiping the week', () => {
   it('stops watching for other fingers when the trace ends and when the week leaves', async () => {
     const add = vi.spyOn(window, 'addEventListener')
     const remove = vi.spyOn(window, 'removeEventListener')
-    const watchers = () => add.mock.calls.filter(([type]) => type === 'pointerdown')
+    // In capture both ways: a listener added in one phase is only removed in the same phase.
+    const watchers = () =>
+      add.mock.calls.filter(([type, , capture]) => type === 'pointerdown' && capture === true)
     const released = (listener: unknown) =>
-      remove.mock.calls.some(([type, fn]) => type === 'pointerdown' && fn === listener)
+      remove.mock.calls.some(
+        ([type, fn, capture]) => type === 'pointerdown' && fn === listener && capture === true,
+      )
     const { wrapper } = await pager(suggestion(AHEAD))
 
     await swipe(wrapper, -120)
@@ -473,16 +477,12 @@ describe('swiping the week', () => {
     remove.mockRestore()
   })
 
-  it.each([
-    ['a text box', '<input data-test="field" />'],
-    ['a text area', '<textarea data-test="field"></textarea>'],
-    ['a list', '<select data-test="field"><option>1</option></select>'],
-    ['an editable block', '<div data-test="field" contenteditable="true"><span>draft</span></div>'],
-  ])('leaves a drag that starts in %s to the field', async (_what, field) => {
-    const { wrapper, router } = await pager(suggestion(AHEAD), undefined, makeRouter(), {}, field)
+  it('leaves a swipe that starts on a day of the list to the tabs', async () => {
+    const days = '<ol><li data-test="day"><span>Monday, easy run</span></li></ol>'
+    const { wrapper, router } = await pager(suggestion(AHEAD), undefined, makeRouter(), {}, days)
 
-    const target = wrapper.find('[data-test="field"]').element
-    await swipe(wrapper, -120, { on: target.firstElementChild ?? target })
+    const day = wrapper.find('[data-test="day"]').element
+    await swipe(wrapper, -120, { on: day.firstElementChild ?? day })
 
     expect(router.currentRoute.value.query.week).toBeUndefined()
     await swipe(wrapper, -120)

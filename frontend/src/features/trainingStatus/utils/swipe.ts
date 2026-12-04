@@ -20,7 +20,7 @@ export interface SwipeTrace {
 }
 
 /**
- * Whether a trace swipes to another week, and to which one.
+ * Whether a trace is a swipe, and in which direction.
  * @param trace What the pointer did.
  * @returns `'next'` for a swipe to the left, `'previous'` for one to the right, null for anything else.
  */

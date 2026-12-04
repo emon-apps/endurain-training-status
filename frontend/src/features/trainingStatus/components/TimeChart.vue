@@ -333,6 +333,7 @@ const tooltip = computed(() => {
     <div
       ref="container"
       class="relative w-full min-w-0 touch-pan-y"
+      data-swipe="chart"
       :style="{ height: `${height}px` }"
       @pointerdown="onMove"
       @pointermove="onMove"

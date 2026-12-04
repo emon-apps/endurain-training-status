@@ -1944,6 +1944,126 @@ try {
     }
   })
 
+  // ---- the tabs, changed by a finger swiped across the page ---------------------------------
+  // After the load page's checks: one above needs a load page never opened.
+  const tabShown = async (tab, label) => {
+    const started = Date.now()
+    while (!page.url().includes(`#/training-status/${tab}`)) {
+      if (Date.now() - started > 6000) throw new Error(`${label}: the address is ${page.url()}, not the ${tab} tab`)
+      await sleep(200)
+    }
+  }
+  // Where a swipe to the left starts: far enough from the edge to travel 200 px and stay clear of both bands.
+  const swipeX = () => Math.round(page.viewportSize().width * 0.75)
+  // A point on the page shown where a swipe may start, clear of the bars and of anything a finger already uses.
+  async function freePoint(label) {
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const point = await page.evaluate((x) => {
+      for (let y = Math.round(window.innerHeight * 0.3); y < window.innerHeight * 0.75; y += 20) {
+        const el = document.elementFromPoint(x, y)
+        const taken = 'header, nav, figure, svg, input, textarea, select, button, a, [contenteditable], li'
+        if (el?.closest('main') && !el.closest(taken)) return { x, y }
+      }
+      return null
+    }, swipeX())
+    if (!point) throw new Error(`${label}: no free point mid-screen`)
+    return point
+  }
+  // One finger from `point`, `dx` pixels across, after checking it goes down on `expected`.
+  async function swipeOn(point, dx, expected, label) {
+    const hit = await page.evaluate(
+      ({ x, y, selector }) => !!document.elementFromPoint(x, y)?.closest(selector),
+      { ...point, selector: expected },
+    )
+    if (!hit) throw new Error(`${label}: the finger would not go down on ${expected}`)
+    await gesture([{ from: [point.x, point.y], to: [point.x + dx, point.y] }])
+  }
+  // Every address the router writes in place of the current one, from now on.
+  const recordReplaced = () =>
+    page.evaluate(() => {
+      const replace = history.replaceState.bind(history)
+      window.__replaced = []
+      history.replaceState = (state, unused, url) => {
+        window.__replaced.push(String(url))
+        return replace(state, unused, url)
+      }
+    })
+
+  await check('tabs swipe: to the left Today gives way to the week, and one back leaves the tab', async () => {
+    await page.goto(`${BASE}/index.html#/`)
+    await page.locator('nav a[href="#/training-status"]').click()
+    await tabShown('overview', 'the tab opened')
+    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await sleep(800)
+    await swipeOn(await freePoint('Today'), -200, 'main', 'Today')
+    await tabShown('week', 'one swipe to the left')
+    // what the phone's back button does on a page that is not a root
+    await page.evaluate(() => window.history.back())
+    const started = Date.now()
+    while (page.url().includes('#/training-status')) {
+      if (Date.now() - started > 5000) throw new Error(`one press of back leads to ${page.url()}`)
+      await sleep(200)
+    }
+  })
+
+  await check('tabs swipe: on the week, the list of days gives way to the load without turning the week', async () => {
+    try {
+      await page.setViewportSize({ width: 390, height: 3000 })
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await dayItems().first().waitFor({ timeout: 10_000 })
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await recordReplaced()
+      const day = await centre(dayItems().last(), 'the last day of the list')
+      await swipeOn({ x: swipeX(), y: day.y }, -200, 'main section ol > li', 'the list')
+      await tabShown('load', 'a swipe on the list')
+      const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
+      if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  await check('tabs swipe: on the week, the chart of the seven days turns the week and keeps the tab', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    const chart = weekPager().locator('figure').first()
+    await chart.waitFor({ timeout: 10_000 })
+    await chart.scrollIntoViewIfNeeded()
+    const at = await centre(chart, 'the chart of the seven days')
+    await swipeOn({ x: swipeX(), y: at.y }, -200, 'figure', 'the chart')
+    await weekShown(weekOf(1), 'a swipe on the chart')
+    if (!page.url().includes('#/training-status/week')) throw new Error(`the tab changed: ${page.url()}`)
+  })
+
+  await check('tabs swipe: on the load, the chart keeps the tab and a swipe beside it does not', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/load`)
+    const chart = page.locator('main div:has(> svg[role="img"])').first()
+    await chart.waitFor({ timeout: 10_000 })
+    await chart.scrollIntoViewIfNeeded()
+    const at = await centre(chart, 'the load chart')
+    await swipeOn({ x: swipeX(), y: at.y }, -200, 'svg[role="img"]', 'the load chart')
+    await sleep(500)
+    if (!page.url().includes('#/training-status/load')) throw new Error(`a swipe on the chart changed the tab: ${page.url()}`)
+    await swipeOn(await freePoint('the load'), -200, 'main', 'the load')
+    await tabShown('predictions', 'a swipe beside the chart')
+  })
+
+  await check('tabs swipe: a session lifted then slid sideways does not change the tab, a quick swipe on it does', async () => {
+    try {
+      const { index } = await weekWithRun()
+      const row = () => dayItems().nth(index).locator(':scope > div').first()
+      const from = await centre(row(), 'the run with a move menu', 0.7)
+      const lifted = await drag(from, { x: from.x - 150, y: from.y + 4 }, { whileHeld: liftedRows })
+      await sleep(1200)
+      if (lifted !== 1) throw new Error(`${lifted} row(s) lifted while held, not 1`)
+      if (!page.url().includes('#/training-status/week')) throw new Error(`the tab changed under the lifted run: ${page.url()}`)
+      const again = await centre(row(), 'the run with a move menu')
+      await swipeOn({ x: swipeX(), y: again.y }, -200, 'main section ol > li', 'the run')
+      await tabShown('load', 'a quick swipe on the run')
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
   // ---- server away: connection refused ------------------------------------
   await check('offline (refused): home opens from the cache with the banner', async () => {
     await setMode('refuse')
@@ -2566,10 +2686,8 @@ try {
 
   // On the bench's WebView 113 the composed rule computed `auto` while a recent Chromium computes it right,
   // so the text of what sets the value is pinned here.
-  await check('week: its touch-action rule is literal, with no custom property', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/week`)
-    await weekNav().waitFor({ timeout: 10_000 })
-    const values = await weekPager().evaluate((el) => {
+  async function literalTouchAction(locator, what) {
+    const values = await locator.evaluate((el) => {
       const found = []
       const walk = (rules) => {
         for (const rule of rules) {
@@ -2587,10 +2705,35 @@ try {
       if (el.style.touchAction) found.push(el.style.touchAction.trim())
       return found
     })
-    if (values.length === 0) throw new Error('no rule sets touch-action on the week')
+    if (values.length === 0) throw new Error(`no rule sets touch-action on ${what}`)
     if (values.some((v) => v.replace(/\s+/g, ' ') !== 'pan-y pinch-zoom')) {
-      throw new Error(`the week's touch-action rules are ${JSON.stringify(values)}`)
+      throw new Error(`the touch-action rules of ${what} are ${JSON.stringify(values)}`)
     }
+  }
+
+  await check('week: its touch-action rule is literal, with no custom property', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    await literalTouchAction(weekPager(), 'the week')
+  })
+
+  // What holds the page shown beside the tabs, where a swipe changes the tab.
+  async function tabPage() {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    const shown = page.locator('main aside + *')
+    const count = await shown.count()
+    if (count !== 1) throw new Error(`${count} elements beside the side column, not 1`)
+    return shown
+  }
+
+  await check('tabs swipe: the browser keeps the vertical scroll and the pinch-zoom', async () => {
+    const action = await (await tabPage()).evaluate((el) => getComputedStyle(el).touchAction)
+    if (!/pan-y/.test(action) || !/pinch-zoom/.test(action)) throw new Error(`the page has touch-action "${action}"`)
+  })
+
+  await check('tabs swipe: its touch-action rule is literal, with no custom property', async () => {
+    await literalTouchAction(await tabPage(), 'the page beside the tabs')
   })
 
   await check('week: two fingers, one outside the week, do not turn it', async () => {

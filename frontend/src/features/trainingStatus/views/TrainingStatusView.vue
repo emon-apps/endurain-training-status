@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onBeforeRouteLeave, RouterView, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, RouterView, useRoute, useRouter } from 'vue-router'
 
 import TrainingStatusNav from '@/features/trainingStatus/components/TrainingStatusNav.vue'
+import { useSwipe } from '@/features/trainingStatus/composables/useSwipe'
 import { useTrainingStatusTabStore } from '@/features/trainingStatus/stores/trainingStatusTab'
 import { TRAINING_STATUS_ZONES } from '@/features/trainingStatus/trainingStatusNav'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const tabs = useTrainingStatusTabStore()
 
 // Kept in a store so that a shell drawn again inside the module keeps the tab.
@@ -23,6 +25,19 @@ watch(
 onBeforeRouteLeave(() => {
   tabs.openedFrom = null
 })
+
+// A finger that started in a field or in a `data-swipe` zone already moves something sideways there.
+const swipe = useSwipe(
+  (start) => start.closest('[data-swipe]') === null,
+  (direction) => {
+    const index = TRAINING_STATUS_ZONES.findIndex((zone) => zone.name === route.name)
+    // A page without a tab is not in the list, and `-1 + 1` would open the first tab.
+    if (index < 0) return
+    const tab = TRAINING_STATUS_ZONES[index + (direction === 'next' ? 1 : -1)]
+    // `replace`, as the weeks turn: the app's back button walks `history.back()`.
+    if (tab) void router.replace({ name: tab.name })
+  },
+)
 </script>
 
 <template>
@@ -35,7 +50,16 @@ onBeforeRouteLeave(() => {
         </header>
         <TrainingStatusNav />
       </aside>
-      <RouterView />
+      <!-- Literal, as on the week's pager. -->
+      <div
+        class="min-w-0 [touch-action:pan-y_pinch-zoom]"
+        @pointerdown="swipe.onDown"
+        @pointermove="swipe.onMove"
+        @pointerup="swipe.onUp"
+        @pointercancel="swipe.onCancel"
+      >
+        <RouterView />
+      </div>
     </div>
   </section>
 </template>
