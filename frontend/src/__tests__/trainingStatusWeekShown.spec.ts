@@ -198,7 +198,7 @@ const NONE_KEPT = () => false
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    ...['overview', 'session', 'week'].map((name) => ({
+    ...['overview', 'session', 'week', 'load'].map((name) => ({
       path: `/${name}`,
       name: `training-status-${name}`,
       component: { render: () => null },
@@ -654,5 +654,32 @@ describe('a day with neither a plan nor a run', () => {
 
     expect(dayRows(wrapper)).toHaveLength(1)
     expect(dayRows(wrapper)[0]!.text()).toContain(t('week.nothing'))
+  })
+})
+
+describe('the load card of the week', () => {
+  function loadCard(s: Suggestion) {
+    wrapper = mount(WeekBody, {
+      props: { week: weekFromSuggestion(s), suggestion: s },
+      global: { plugins: [i18n, router] },
+    })
+    return wrapper
+      .findAll('[data-slot="card"]')
+      .find((c) => c.text().includes(t('week.loadTitle')))!
+  }
+
+  it('opens the load tab, named by its title, with its why beside the link and not in it', () => {
+    const s = suggestion()
+    s.week.target_why = { code: 'usual', usual: 300, raised: 0.1 }
+    const card = loadCard(s)
+
+    const links = card.findAll('a')
+    expect(links).toHaveLength(1)
+    const link = links[0]!
+    expect(link.attributes('href')).toBe(router.resolve({ name: 'training-status-load' }).href)
+    const title = card.find(`[id="${link.attributes('aria-labelledby')}"]`)
+    expect(title.text()).toBe(t('week.loadTitle'))
+    expect(link.findAll('a, button, details, input, [tabindex]')).toHaveLength(0)
+    expect(card.find('details').exists()).toBe(true)
   })
 })

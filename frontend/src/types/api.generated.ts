@@ -15341,8 +15341,14 @@ export interface components {
          *         minutes: Minutes run.
          *         km: Kilometres run.
          *         hard: Whether it counts as a session.
+         *         activity_id: The heaviest run of the day, the first one at equal load; null without a run.
          */
         SuggestionDone: {
+            /**
+             * Activity Id
+             * @description Today's heaviest run; null without a run
+             */
+            activity_id?: string | number | null;
             /** Hard */
             hard: boolean;
             /** Km */
@@ -15362,8 +15368,14 @@ export interface components {
          *         minutes: Minutes of activity.
          *         km: Kilometres run.
          *         hard: Whether the day counts as a session.
+         *         activity_id: The heaviest run of the day, the first one at equal load; null without a run.
          */
         SuggestionDoneDay: {
+            /**
+             * Activity Id
+             * @description The day's heaviest run; null without a run
+             */
+            activity_id?: string | number | null;
             /**
              * Day
              * Format: date

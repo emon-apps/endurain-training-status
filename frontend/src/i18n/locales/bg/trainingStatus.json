@@ -585,7 +585,7 @@
     "pastOffline": "This week has not been loaded yet. Try again once the network is back."
   },
   "session": {
-    "title": "Today's session",
+    "title": "Session",
     "subtitle": "The session, phase by phase.",
     "duration": "Duration",
     "distance": "Distance",

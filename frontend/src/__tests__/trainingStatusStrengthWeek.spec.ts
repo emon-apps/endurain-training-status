@@ -136,7 +136,7 @@ function week(sessions: StrengthSession[], fields: Partial<Suggestion> = {}): Su
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    ...['', 'overview', 'session', 'week'].map((name) => ({
+    ...['', 'overview', 'session', 'week', 'load'].map((name) => ({
       path: `/${name}`,
       name: name ? `training-status-${name}` : 'home',
       component: { render: () => null },

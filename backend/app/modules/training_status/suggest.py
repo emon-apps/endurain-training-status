@@ -183,6 +183,11 @@ def ramp(value: float, low: float, high: float) -> float:
     return min(1.0, max(0.0, (value - low) / (high - low)))
 
 
+def heavier(load: float, held: float | None) -> bool:
+    """Whether a run outweighs the one a day holds so far; at equal load the first one stays."""
+    return held is None or load > held
+
+
 def session_score(high: float, fast: float, repetitions: float) -> float:
     """One or more for a session: sustained load, and fast running or labelled repetitions, whichever is more.
 
@@ -206,6 +211,8 @@ class Day:
     all_minutes: float = 0.0  # of every running outing
     rated: Rated | None = None
     repetitions: float = 0.0  # seconds of the repetitions the watch labelled
+    activity_id: uuid.UUID | None = None  # of the heaviest run, the one the day opens on
+    activity_load: float = 0.0
 
     @property
     def ran(self) -> bool:
@@ -531,10 +538,12 @@ def gather(
         d.repetitions += repetitions
         d.run_km += a.distance / 1000
         d.longest_km = max(d.longest_km, a.distance / 1000)
+        if heavier(part["load"], None if d.activity_id is None else d.activity_load):
+            d.activity_id, d.activity_load = a.activity_id, part["load"]
         # The heaviest rated run of the day carries it; a few minutes of warm-up do not, unless they were hard.
         score = session_score(max(0.0, part["high"]), fast, repetitions)
         readable = a.minutes > 0 and (a.minutes >= RUN_MINUTES or score >= 1.0)
-        if a.rpe is not None and readable and (d.rated is None or part["load"] > d.rated.load):
+        if a.rpe is not None and readable and heavier(part["load"], None if d.rated is None else d.rated.load):
             d.rated = Rated(a.rpe, part["load"], a.minutes, score, bool(a.race))
     return out
 
@@ -1540,6 +1549,7 @@ def done_day(d: Day) -> dict[str, Any]:
         "minutes": round(d.all_minutes),
         "km": round(d.run_km, 1),
         "hard": d.hard,
+        "activity_id": d.activity_id,
     }
 
 
@@ -1717,7 +1727,13 @@ def build(
         "days": [describe(s, ran, goal) for s in suggestions.values()],
         "strength": lifting,
         "ahead": shown_ahead,
-        "done_today": {"load": round(ran.load), "minutes": round(ran.run_minutes), "km": ran.run_km, "hard": ran.hard}
+        "done_today": {
+            "load": round(ran.load),
+            "minutes": round(ran.run_minutes),
+            "km": ran.run_km,
+            "hard": ran.hard,
+            "activity_id": ran.activity_id,
+        }
         if ran
         else None,
         "paces": {

@@ -1121,6 +1121,7 @@ class SuggestionDoneDay(BaseModel):
         minutes: Minutes of activity.
         km: Kilometres run.
         hard: Whether the day counts as a session.
+        activity_id: The heaviest run of the day, the first one at equal load; null without a run.
     """
 
     day: datetime_date
@@ -1128,6 +1129,8 @@ class SuggestionDoneDay(BaseModel):
     minutes: int
     km: float
     hard: bool = Field(description="Whether the day counts as a session")
+    # Optional: the suggestion rows kept before the field existed are read back with this model.
+    activity_id: uuid.UUID | int | None = Field(default=None, description="The day's heaviest run; null without a run")
 
 
 TrainingBlock = Literal["threshold", "vo2max", "hills"]
@@ -1238,12 +1241,14 @@ class SuggestionDone(BaseModel):
         minutes: Minutes run.
         km: Kilometres run.
         hard: Whether it counts as a session.
+        activity_id: The heaviest run of the day, the first one at equal load; null without a run.
     """
 
     load: int
     minutes: int
     km: float
     hard: bool
+    activity_id: uuid.UUID | int | None = Field(default=None, description="Today's heaviest run; null without a run")
 
 
 class SuggestionPaces(BaseModel):

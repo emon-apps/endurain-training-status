@@ -264,7 +264,14 @@ def test_the_week_lists_each_day_already_behind():
     v = view(thursday, days)
     behind = suggest.done_days(v)
     assert [d["day"] for d in behind] == [(MONDAY + timedelta(days=i)).isoformat() for i in range(3)]
-    assert behind[0] == {"day": MONDAY.isoformat(), "load": 50, "minutes": 35, "km": 7.0, "hard": False}
+    assert behind[0] == {
+        "day": MONDAY.isoformat(),
+        "load": 50,
+        "minutes": 35,
+        "km": 7.0,
+        "hard": False,
+        "activity_id": None,
+    }
     assert behind[1]["hard"] and behind[1]["minutes"] == 45 and behind[1]["km"] == 9.0
     assert behind[2] == {
         "day": (MONDAY + timedelta(days=2)).isoformat(),
@@ -272,6 +279,7 @@ def test_the_week_lists_each_day_already_behind():
         "minutes": 0,
         "km": 0.0,
         "hard": False,
+        "activity_id": None,
     }
     _, week = suggest.plan(v)
     assert sum(d["load"] for d in behind) == round(week["done"])
@@ -587,6 +595,55 @@ def test_nothing_is_done_today_on_a_day_of_strength_only():
     comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
     out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
     assert out["done_today"] is None
+
+
+def opened(*outings: tuple[int, int, str, float]) -> Day:
+    """MONDAY as gathered from outings given as id, hour, sport and load."""
+    out = [
+        SimpleNamespace(
+            activity_id=activity_id,
+            day=MONDAY,
+            start=datetime(2026, 11, 30, hour),
+            sport=sport,
+            minutes=40.0,
+            distance=40.0 * 180.0,
+            speed_score=1.0,
+            repetition_seconds=0.0,
+            rpe=None,
+            race=False,
+        )
+        for activity_id, hour, sport, _ in outings
+    ]
+    parts = {activity_id: {"load": load, "high": 0.0, "fast_seconds": 0.0} for activity_id, _, _, load in outings}
+    return suggest.gather(out, parts, MONDAY + timedelta(days=1)).get(MONDAY) or Day(MONDAY)
+
+
+def test_a_day_of_two_runs_opens_on_the_heavier_one():
+    assert suggest.done_day(opened((7, 8, "running", 40.0), (3, 18, "running", 70.0)))["activity_id"] == 3
+    assert suggest.done_day(opened((7, 8, "running", 70.0), (3, 18, "running", 40.0)))["activity_id"] == 7
+
+
+def test_a_day_of_two_runs_of_equal_load_opens_on_the_first_one():
+    assert suggest.done_day(opened((3, 18, "running", 50.0), (7, 8, "running", 50.0)))["activity_id"] == 7
+
+
+def test_a_day_without_a_run_opens_on_nothing():
+    ride = opened((5, 9, "cycling", 90.0))
+    strength = opened((5, 9, "strength", 90.0))
+    assert ride.load == 90.0
+    assert [suggest.done_day(d)["activity_id"] for d in (ride, strength, Day(MONDAY))] == [None, None, None]
+
+
+def test_a_ride_heavier_than_the_run_leaves_the_day_on_the_run():
+    assert suggest.done_day(opened((5, 9, "cycling", 90.0), (6, 18, "running", 30.0)))["activity_id"] == 6
+
+
+def test_today_opens_on_its_heaviest_run():
+    runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
+    activities, parts = outings(*runs, (500, MONDAY, "running", 20.0), (501, MONDAY, "running", 50.0))
+    comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    assert out["done_today"]["activity_id"] == 501
 
 
 def built(lifted: bool = True, paused: frozenset[date] = frozenset()) -> dict:

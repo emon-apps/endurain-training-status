@@ -3,8 +3,9 @@ import { join } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { mount } from '@vue/test-utils'
+import { type DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue?raw'
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
@@ -27,6 +28,7 @@ import { useSuggestionText } from '@/features/trainingStatus/composables/useSugg
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import TrainingStatusLoadView from '@/features/trainingStatus/views/TrainingStatusLoadView.vue'
+import TrainingStatusOverviewView from '@/features/trainingStatus/views/TrainingStatusOverviewView.vue'
 import TrainingStatusPredictionsView from '@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'
 import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
 
@@ -58,11 +60,14 @@ import {
 } from '@/features/trainingStatus/utils/goal'
 import { HttpError } from '@/services/http'
 
+let sessionStatus: unknown
+
 vi.mock('@/features/auth/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: true }) }),
 }))
 vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  useTrainingStatusQuery: () => ({ data: ref(sessionStatus) }),
   useRaceFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useEffortFlagMutation: () => ({ isPending: ref(false), mutate: () => {} }),
   useRunSearchQuery: () => ({ data: ref([]) }),
@@ -549,9 +554,14 @@ describe('the session page', () => {
     const data = {
       suggestion: { day: day.day, days: [day], done_today: null, paces: { easy: 330 } },
     }
+    sessionStatus = data
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => null } }],
+    })
     return mount(TrainingStatusSessionView, {
       global: {
-        plugins: [i18n],
+        plugins: [i18n, router],
         stubs: {
           StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
           RouterLink: true,
@@ -803,6 +813,116 @@ describe('the load page', () => {
         .map((p) => p.text()),
     ).toContain(line)
     expect(loadPage(0).text()).not.toContain('estimated from pace')
+  })
+})
+
+describe('the cards of today that open a tab', () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['overview', 'load', 'predictions', 'fitness'].map((name) => ({
+      path: `/${name}`,
+      name: `training-status-${name}`,
+      component: { render: () => null },
+    })),
+  })
+  const href = (name: string, hash = '') => router.resolve({ name, hash }).href
+  const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
+
+  async function today() {
+    const data = {
+      status: status({ code: 'maintaining', long_change: 0.03 }),
+      load: { days: [], previous_mean: 300, week: 330 },
+      recovery: { unusual: [], tracked: 3 },
+      balance: BALANCE,
+      predictions: {
+        races: { '5k': race, '10k': race, half: race, marathon: race },
+        evidence_day: null,
+      },
+      suggestion: null,
+    }
+    await router.push({ name: 'training-status-overview' })
+    const page = mount(TrainingStatusOverviewView, {
+      global: {
+        plugins: [i18n, router],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          TimeChart: true,
+          WhyFigures: true,
+        },
+      },
+    })
+    await flushPromises()
+    return page
+  }
+
+  /** The one link that holds this text, and what a screen reader names it. */
+  function linkHolding(page: ReturnType<typeof mount>, text: string) {
+    const links = page.findAll('a').filter((a) => a.text().includes(text))
+    expect(links).toHaveLength(1)
+    const link = links[0]!
+    const labelledBy = link.attributes('aria-labelledby')
+    const name = labelledBy ? page.find(`[id="${labelledBy}"]`).text() : link.text()
+    return { link, name }
+  }
+
+  function holdsNothingInteractive(link: DOMWrapper<Element>) {
+    expect(link.findAll('a, button, details, input, select, textarea, [tabindex]')).toHaveLength(0)
+  }
+
+  it('opens the load from the load of the week, the tile itself being the grid cell', async () => {
+    const page = await today()
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.weekLoad'))
+    expect(link.attributes('href')).toBe(href('training-status-load'))
+    expect(link.element.parentElement!.classList).toContain('grid-cols-2')
+    holdsNothingInteractive(link)
+  })
+
+  it('opens the load from the long-term load', async () => {
+    const page = await today()
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.longLoad'))
+    expect(link.attributes('href')).toBe(href('training-status-load'))
+    expect(link.element.parentElement!.classList).toContain('grid-cols-2')
+    holdsNothingInteractive(link)
+  })
+
+  it('still opens recovery on the fitness tab, across both columns at 360 dp', async () => {
+    const page = await today()
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.recovery'))
+    expect(link.attributes('href')).toBe(href('training-status-fitness', '#recovery'))
+    expect(link.classes()).toEqual(expect.arrayContaining(['col-span-2', 'sm:col-span-1']))
+  })
+
+  it('makes the whole balance card one link to the load, named by its title', async () => {
+    const page = await today()
+    const title = i18n.global.t('trainingStatus.balance.title')
+    const { link, name } = linkHolding(page, title)
+    expect(link.attributes('href')).toBe(href('training-status-load'))
+    expect(name).toBe(title)
+    expect(link.attributes('data-slot')).toBe('card')
+    expect(link.text()).toContain(i18n.global.t('trainingStatus.overview.details'))
+    holdsNothingInteractive(link)
+  })
+
+  it('makes the whole predictions card one link to the predictions, named by its title', async () => {
+    const page = await today()
+    const title = i18n.global.t('trainingStatus.predictions.title')
+    const { link, name } = linkHolding(page, title)
+    expect(link.attributes('href')).toBe(href('training-status-predictions'))
+    expect(name).toBe(title)
+    expect(link.attributes('data-slot')).toBe('card')
+    expect(link.text()).toContain(i18n.global.t('trainingStatus.overview.details'))
+    holdsNothingInteractive(link)
+  })
+
+  it('keeps the details link of the load chart, and nests no link in another', async () => {
+    const page = await today()
+    const chart = page
+      .findAll('[data-slot="card"]')
+      .find((c) => c.text().includes(i18n.global.t('trainingStatus.overview.loadChart')))!
+    const details = chart.find('a')
+    expect(details.text()).toBe(i18n.global.t('trainingStatus.overview.details'))
+    expect(details.attributes('href')).toBe(href('training-status-load'))
+    expect(page.findAll('a a')).toHaveLength(0)
   })
 })
 

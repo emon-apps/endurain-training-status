@@ -785,6 +785,97 @@ try {
     }
   })
 
+  // The mock names the run of a day by its date, as `runOf` does there.
+  const runOfDay = (day) => `0b7a0c1e-0000-4000-8000-0000${day.replaceAll('-', '')}`
+  const runLinks = () => page.locator('main section ol > li a[href*="#/training-status/activity/"]')
+
+  await check('week: a day run opens its run under "Ma semaine", and back returns to the same week', async () => {
+    for (const week of [weekOf(-1), null]) {
+      const where = week ? `week ${week}` : 'this week'
+      await page.goto(`${BASE}/index.html#/training-status/week${week ? `?week=${week}` : ''}`)
+      await weekShown(week, where)
+      const monday = week ?? thisMonday
+      const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+      await runLinks().first().waitFor({ timeout: 10_000 }).catch(() => {
+        throw new Error(`${where}: no day opens its run`)
+      })
+      let day = null
+      for (const d of days) {
+        if (await page.locator(`main section ol > li[data-day="${d}"] a[href*="#/training-status/activity/"]`).count()) {
+          day = d
+          break
+        }
+      }
+      if (!day) throw new Error(`${where}: no day of ${monday} to ${days[6]} opens its run`)
+      const link = page.locator(`main section ol > li[data-day="${day}"] a`)
+      if ((await link.count()) !== 1) throw new Error(`${where}: the row of ${day} holds ${await link.count()} links, not 1`)
+      const wanted = `#/training-status/activity/${runOfDay(day)}`
+      const href = await link.getAttribute('href')
+      if (!href.endsWith(wanted)) throw new Error(`${where}: the run of ${day} links to ${href}, not ${wanted}`)
+      await link.scrollIntoViewIfNeeded()
+      await link.tap()
+      await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 }).catch(() => {
+        throw new Error(`${where}: the tap on ${day} stayed on ${page.url()}`)
+      })
+      // a page without a tab marks the tab it was opened from as current, not as the page
+      await page
+        .locator('main nav[aria-label]')
+        .first()
+        .locator('a[aria-current="true"]', { hasText: 'Ma semaine' })
+        .waitFor({ timeout: 8000 })
+        .catch(async () => {
+          const lit = await page.locator('main nav[aria-label]').first().locator('a[aria-current]').allInnerTexts()
+          throw new Error(`${where}: the run's page lights [${lit.join(', ')}], not "Ma semaine"`)
+        })
+      await page.getByRole('button', { name: 'Retour', exact: true }).first().tap()
+      await page.waitForURL((url) => url.hash.startsWith('#/training-status/week'), { timeout: 8000 }).catch(() => {
+        throw new Error(`${where}: back from the run of ${day} leads to ${page.url()}`)
+      })
+      await weekShown(week, `${where}, back from the run of ${day}`)
+    }
+  })
+
+  await check('offline: a past week cached before its days named their run shows them, none of them a link', async () => {
+    // A week no other check opens, so nothing cached it with the field.
+    const week = weekOf(-3)
+    const isWeek = (url) => url.pathname.endsWith(`/training_status/weeks/${week}`)
+    let unnamedServed
+    const served = new Promise((resolve) => (unnamedServed = resolve))
+    const unnamed = async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      for (const day of json.days ?? []) delete day.done.activity_id
+      await route.fulfill({ response, json })
+      unnamedServed(true)
+    }
+    const errorsBefore = consoleErrors.length
+    await page.route(isWeek, unnamed)
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/week?week=${week}`)
+      if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) throw new Error(`the week ${week} was not asked`)
+      const done = weekPager().getByText('Fait', { exact: true })
+      await done.first().waitFor({ timeout: 8000 })
+      await page.unroute(isWeek, unnamed)
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await done.first().waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the week cached without the runs named')
+        throw new Error(`the week cached without the runs named shows no day run; it shows: ${(await page.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 160)}`)
+      })
+      await pageRendered('the week cached without the runs named')
+      const opened = await runLinks().count()
+      if (opened) throw new Error(`the week cached without the runs named shows ${opened} link(s) to a run`)
+      const errors = consoleErrors.slice(errorsBefore).filter((error) => !/OfflineError/.test(error))
+      if (errors.length) throw new Error(`page errors: ${errors.join(' / ').slice(0, 300)}`)
+    } finally {
+      await page.unroute(isWeek, unnamed)
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
   // ---- a Sunday long run as today's plan, with or without blocks ------------------------
   const setTodayRun = (kind) => fetch(`${BASE}/__mock/today-run?kind=${kind}`).then((r) => r.text())
   const spaced = (value) => value.replace(/\s+/g, ' ').trim()
@@ -1137,6 +1228,10 @@ try {
     const file = process.env.TRAINING_STATUS_FIXTURE ?? ''
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).suggestion.week.done_days.length : 0
   })()
+  const fixtureToday = (() => {
+    const file = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).suggestion.day : null
+  })()
   const dayItems = () => page.locator('main section ol > li')
   const liftedRows = () => page.locator('[data-lifted]').count()
   const movesSince = async (since) =>
@@ -1333,15 +1428,62 @@ try {
 
   // right after a drop, without reading the page again: the click a drag swallows is only the one it causes
   await check('week page: a short tap on the day of the session opens it', async () => {
-    const link = page.locator('main section ol a[href$="#/training-status/session"]')
-    if ((await link.count()) !== 1) throw new Error(`${await link.count()} day row(s) link to the session, not 1`)
+    const menu = page.locator('button[aria-label^="Déplacer à"]').first()
+    const link = dayItems().filter({ has: menu }).locator(':scope > div > a[href*="#/training-status/session"]')
+    if ((await link.count()) !== 1) throw new Error(`the run with a move menu has ${await link.count()} link(s) to its session, not 1`)
+    const href = await link.getAttribute('href')
+    const wanted = href.slice(href.indexOf('#'))
     await link.scrollIntoViewIfNeeded()
     const at = await centre(link, 'the day of the session', 0.35)
     await page.touchscreen.tap(at.x, at.y)
     try {
-      await page.waitForURL(/#\/training-status\/session$/, { timeout: 8000 })
+      await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 })
     } catch {
-      throw new Error(`the tap stayed on ${page.url()}`)
+      throw new Error(`the tap stayed on ${page.url()}, not ${wanted}`)
+    }
+  })
+
+  // A run planned after today: a row that is both a link and held by a long press.
+  await check('week page: a session ahead lifts on a long press, and a tap opens its own page without the watch', async () => {
+    try {
+      await weekWithRun()
+      const index = await dayItems().evaluateAll(
+        (items, today) => items.findIndex((li) => li.dataset.day > today && li.querySelector(':scope > div[data-move-role]')),
+        fixtureToday,
+      )
+      if (index < 0) throw new Error(`no run with a move menu after ${fixtureToday}`)
+      const day = weekOrder[index]
+      const row = dayItems().nth(index).locator(':scope > div').first()
+      const link = row.locator(':scope > a')
+      if ((await link.count()) !== 1) throw new Error(`the run of ${day} is not a link`)
+      const href = await link.getAttribute('href')
+      if (!href.endsWith(`#/training-status/session?day=${day}`)) throw new Error(`the run of ${day} links to ${href}`)
+      const title = spaced(await link.locator('.text-item-title').innerText())
+      const from = await centre(row, `the run of ${day}`, 0.35)
+      const started = Date.now()
+      const held = await drag(from, { x: from.x, y: from.y + 20 }, { whileHeld: liftedRows })
+      if (held !== 1) throw new Error(`${held} row(s) lifted by a long press on the run of ${day}, not 1`)
+      await sleep(1200)
+      if (!page.url().endsWith('#/training-status/week')) throw new Error(`putting the run down opened ${page.url()}`)
+      const posts = await movesSince(started)
+      if (posts.length) throw new Error(`moved by a drop on its own day: ${posts.map((e) => e.body).join('; ')}`)
+      const at = await centre(link, `the run of ${day}`, 0.35)
+      await page.touchscreen.tap(at.x, at.y)
+      try {
+        await page.waitForURL((url) => url.hash === `#/training-status/session?day=${day}`, { timeout: 8000 })
+      } catch {
+        throw new Error(`the tap stayed on ${page.url()}`)
+      }
+      await headingIs(page.locator('main h3.text-card-heading'), title, 'the session page title')
+      await pageRendered(`session page of ${day}`)
+      const caption = spaced(await page.locator('main header .text-caption').first().innerText())
+      if (caption.includes("Aujourd'hui")) throw new Error(`the page of ${day} is dated "${caption}"`)
+      if (await page.getByRole('button', { name: /Envoyer sur ma montre/ }).count()) {
+        throw new Error(`the page of ${day} offers to send a session to the watch`)
+      }
+      await shot('05j3-session-ahead')
+    } finally {
+      await tallScreenDone()
     }
   })
 
@@ -1420,10 +1562,8 @@ try {
     const found = await strengthBMove()
     try {
       await weekWithRun()
-      const today = await dayItems().evaluateAll((items) =>
-        items.findIndex((li) => li.querySelector('a[href$="#/training-status/session"]')),
-      )
-      if (today < 0) throw new Error('no day row links to the session of the day')
+      const today = await dayItems().evaluateAll((items, day) => items.findIndex((li) => li.dataset.day === day), fixtureToday)
+      if (today < 0) throw new Error(`no day row for ${fixtureToday}`)
       const from = await centre(strengthRow('b'), 'Renfo B', 0.35)
       const started = Date.now()
       const alone = await drag(from, await centre(dayItems().nth(today), 'the day of the session'), {

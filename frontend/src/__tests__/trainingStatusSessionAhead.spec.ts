@@ -1,0 +1,311 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import type {
+  SuggestedDay,
+  SuggestedSession,
+  Suggestion,
+  TrainingStatus,
+} from '@/features/trainingStatus/types'
+
+import i18n, { loadLocaleMessages } from '@/i18n'
+import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
+import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
+import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
+import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
+import { formatDay, formatMinutes, formatWeekday } from '@/features/trainingStatus/utils/format'
+import {
+  type WeekModel,
+  weekAhead,
+  weekFromSuggestion,
+} from '@/features/trainingStatus/utils/suggestion'
+
+let status: TrainingStatus | undefined
+
+function mutation() {
+  return { mutate: vi.fn<() => void>(), isPending: ref(false), isError: ref(false) }
+}
+
+vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/trainingStatus/composables/useTrainingStatus')
+  >()),
+  useTrainingStatusQuery: () => ({
+    data: ref(status),
+    isPending: ref(false),
+    isError: ref(false),
+    refetch: vi.fn<() => void>(),
+  }),
+  useMoveSessionMutation: () => mutation(),
+  useCancelMoveMutation: () => mutation(),
+  useMovePending: () => ref(false),
+  useStartPauseMutation: () => mutation(),
+  useEndPauseMutation: () => mutation(),
+}))
+vi.mock('@/composables/useToasts', () => ({
+  useToasts: () => ({ success: vi.fn<() => void>(), error: vi.fn<() => void>() }),
+}))
+// Garmin is linked: only the day can keep the watch button away.
+vi.mock('@/features/auth/composables/useCurrentUser', () => ({
+  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: true }) }),
+}))
+
+const THRESHOLD: SuggestedSession = {
+  type: 'threshold',
+  main: true,
+  reps: 3,
+  rep_seconds: 480,
+  recovery_seconds: 120,
+  pace_slow: 236,
+  pace_fast: 228,
+  warmup_seconds: 900,
+  cooldown_seconds: 600,
+  seconds: 3000,
+}
+
+function planned(day: string, fields: Partial<SuggestedDay> = {}): SuggestedDay {
+  return {
+    day,
+    is_done: false,
+    kind: 'easy',
+    minutes: 40,
+    load: 45,
+    optional: false,
+    session: null,
+    distance_km: null,
+    km: 7,
+    reasons: [],
+    ...fields,
+  }
+}
+
+const TUESDAY = '2026-12-01'
+const WEDNESDAY = '2026-12-02'
+const THURSDAY = '2026-12-03'
+const SUNDAY = '2026-12-06'
+const NEXT = '2026-12-07'
+
+/** Tuesday 1 December: an easy run today, a threshold session on Thursday, a long run on Sunday. */
+function suggestion(fields: Partial<Suggestion> = {}): Suggestion {
+  return {
+    day: TUESDAY,
+    signals: [],
+    held: [],
+    week: { start: '2026-11-30', done_days: [], block: 'threshold', block_week: 2 },
+    days: [
+      planned(TUESDAY),
+      planned(WEDNESDAY, { kind: 'rest', minutes: 0, load: 0, km: 0 }),
+      planned(THURSDAY, {
+        kind: 'quality',
+        minutes: 50,
+        load: 110,
+        km: 9.5,
+        session: THRESHOLD,
+        reasons: [{ code: 'block_main', block: 'threshold' }],
+      }),
+      planned('2026-12-04'),
+      planned('2026-12-05', { kind: 'rest', minutes: 0, load: 0, km: 0 }),
+      planned(SUNDAY, { kind: 'long', minutes: 90, load: 130, km: 16, distance_km: 16 }),
+    ],
+    done_today: null,
+    paces: { threshold: 250, vo2max_slow: 214, vo2max_fast: 205, easy: 330 },
+    moves: [],
+    strength: { sessions: [] },
+    ahead: {
+      next: {
+        week: { start: NEXT, block: 'threshold', block_week: 3 },
+        days: [planned(NEXT), planned('2026-12-08', { kind: 'quality', session: THRESHOLD })],
+      },
+      outline: [],
+    },
+    ...fields,
+  } as Suggestion
+}
+
+function makeRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      ...['overview', 'session', 'week', 'load'].map((name) => ({
+        path: `/${name}`,
+        name: `training-status-${name}`,
+        component: { render: () => null },
+      })),
+      {
+        path: '/strength/:slot',
+        name: 'training-status-strength',
+        component: { render: () => null },
+      },
+    ],
+  })
+}
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  status = undefined
+})
+
+const t = (key: string) => i18n.global.t(`trainingStatus.${key}`)
+
+describe('the session page of a day', () => {
+  async function sessionPage(day: string | null, s: Suggestion = suggestion()) {
+    status = { activities_pending: 0, load: {}, suggestion: s } as unknown as TrainingStatus
+    const router = makeRouter()
+    await router.push({ name: 'training-status-session', query: day ? { day } : {} })
+    const replace = vi.spyOn(router, 'replace')
+    wrapper = mount(TrainingStatusSessionView, {
+      global: {
+        plugins: [i18n, router],
+        stubs: {
+          StatusGate: {
+            setup: () => ({ data: status }),
+            template: '<div><slot :data="data" /></div>',
+          },
+          SubPageHeader: true,
+          SendToWatch: true,
+        },
+      },
+    })
+    await flushPromises()
+    return { page: wrapper, router, replace }
+  }
+
+  it('shows a session ahead by its weekday and date, its outline and its reasons, with nothing to send', async () => {
+    const { page } = await sessionPage(THURSDAY)
+
+    const caption = page.find('header .text-caption').text()
+    expect(caption).toBe(formatWeekday(THURSDAY, 'en'))
+    expect(caption).not.toContain(t('today.title'))
+    expect(page.find('h3.text-card-heading').text()).toBe(`Threshold: 3 × ${formatMinutes(8)}`)
+    expect(page.findComponent(SessionProfile).props('session')).toEqual(THRESHOLD)
+    expect(page.text()).toContain(t('session.why'))
+    expect(page.find('send-to-watch-stub').exists()).toBe(false)
+  })
+
+  it("sends today's session to the watch, with or without its day in the address", async () => {
+    for (const day of [null, TUESDAY]) {
+      const { page } = await sessionPage(day)
+      expect(page.find('header .text-caption').text()).toBe(
+        `${t('today.title')} · ${formatDay(TUESDAY, 'en')}`,
+      )
+      expect(page.find('send-to-watch-stub').exists()).toBe(true)
+      wrapper?.unmount()
+      wrapper = undefined
+    }
+  })
+
+  it('says nothing of a run done today on the page of another day', async () => {
+    const s = suggestion({ done_today: { load: 50, minutes: 40, km: 8, hard: false } })
+    s.days[0] = { ...s.days[0]!, is_done: true }
+    const { page } = await sessionPage(SUNDAY, s)
+
+    expect(page.find('[role="status"]').exists()).toBe(false)
+    expect(page.find('h3.text-card-heading').text()).toBe(t('today.titles.long'))
+  })
+
+  it('goes back to the week, in place, for a day no longer planned', async () => {
+    const { router, replace } = await sessionPage('2026-11-30')
+
+    expect(replace).toHaveBeenCalledWith({ name: 'training-status-week' })
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+  })
+
+  it('is titled for any day', async () => {
+    await loadLocaleMessages('fr')
+    expect(t('session.title')).toBe('Session')
+    expect(i18n.global.t('trainingStatus.session.title', {}, { locale: 'fr' })).toBe('Séance')
+  })
+})
+
+describe('the rows of this week', () => {
+  const router = makeRouter()
+
+  function rows(s: Suggestion, week: WeekModel = weekFromSuggestion(s)) {
+    wrapper = mount(WeekBody, {
+      props: { week, suggestion: s },
+      global: { plugins: [i18n, router] },
+    })
+    return wrapper.findAll('section > ol > li')
+  }
+  const rowOf = (items: ReturnType<typeof rows>, day: string) =>
+    items.find((li) => li.attributes('data-day') === day)!
+  const hrefOf = (items: ReturnType<typeof rows>, day: string) =>
+    rowOf(items, day)
+      .findAll('a')
+      .filter((a) => a.attributes('href')?.startsWith('/session'))
+      .map((a) => a.attributes('href'))
+
+  it('open the session of each run to do, on its own day', () => {
+    const items = rows(suggestion())
+
+    expect(hrefOf(items, TUESDAY)).toEqual(['/session'])
+    expect(hrefOf(items, THURSDAY)).toEqual([`/session?day=${THURSDAY}`])
+    expect(hrefOf(items, SUNDAY)).toEqual([`/session?day=${SUNDAY}`])
+    expect(hrefOf(items, '2026-12-04')).toEqual(['/session?day=2026-12-04'])
+    expect(hrefOf(items, WEDNESDAY)).toEqual([])
+  })
+
+  it('keep a session ahead movable, its link inside the held row and its menu beside the link', () => {
+    const items = rows(suggestion())
+
+    const held = rowOf(items, THURSDAY).find('[data-move-role]')
+    expect(held.attributes('data-move-role')).toBe('main')
+    expect(held.attributes('data-move-from')).toBe(THURSDAY)
+    const link = held.find('a')
+    expect(link.attributes('href')).toBe(`/session?day=${THURSDAY}`)
+    const menu = held.findComponent(MoveMenu)
+    expect(menu.exists()).toBe(true)
+    expect(link.element.contains(menu.element)).toBe(false)
+  })
+
+  it("keep today's link after a ride alone, and lose it once a run is recorded", () => {
+    const ride = suggestion({ done_today: { load: 60, minutes: 70, km: 0, hard: false } })
+    expect(hrefOf(rows(ride), TUESDAY)).toEqual(['/session'])
+    wrapper?.unmount()
+
+    const run = suggestion({ done_today: { load: 50, minutes: 40, km: 8, hard: false } })
+    run.days[0] = { ...run.days[0]!, is_done: true }
+    expect(rowOf(rows(run), TUESDAY).find('a').exists()).toBe(false)
+  })
+
+  it('leave the days of the next week without a link', () => {
+    const s = suggestion()
+    const next = weekAhead(s, NEXT)!
+    expect(next.kind).toBe('next')
+    expect(rows(s, next).flatMap((li) => li.findAll('a'))).toHaveLength(0)
+  })
+})
+
+describe('the session of the today card', () => {
+  it('is one link over its title, its figures and its button, with nothing else to press inside', () => {
+    wrapper = mount(TodayCard, {
+      props: { suggestion: suggestion({ days: [planned(TUESDAY, { session: null })] }) },
+      global: { plugins: [i18n, makeRouter()] },
+    })
+
+    const links = wrapper.findAll('a').filter((a) => a.attributes('href') === '/session')
+    expect(links).toHaveLength(1)
+    const link = links[0]!
+    expect(link.find('.text-card-heading').text()).toBe(t('today.titles.easy'))
+    expect(link.text()).toContain(t('today.openSession'))
+    expect(link.findAll('a, button, details, input, [tabindex]')).toHaveLength(0)
+    expect(wrapper.find('a[href="/week"]').element.closest('a[href="/session"]')).toBeNull()
+  })
+
+  it('is no link on a rest day', () => {
+    wrapper = mount(TodayCard, {
+      props: { suggestion: suggestion({ days: [planned(TUESDAY, { kind: 'rest' })] }) },
+      global: { plugins: [i18n, makeRouter()] },
+    })
+
+    expect(wrapper.find('a[href^="/session"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(t('today.openSession'))
+  })
+})

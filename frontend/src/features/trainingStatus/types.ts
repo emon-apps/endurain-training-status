@@ -357,6 +357,8 @@ export interface SuggestionDoneDay {
   km: number
   /** Whether the day counts as a session. */
   hard: boolean
+  /** The heaviest run of the day; absent from an answer kept from before the server named it. */
+  activity_id?: Schemas['SuggestionDoneDay']['activity_id']
 }
 
 export interface SuggestionWeek {
@@ -392,7 +394,7 @@ export interface Suggestion {
   held: SuggestionSignal[]
   week: SuggestionWeek
   days: SuggestedDay[]
-  done_today: { load: number; minutes: number; km: number; hard: boolean } | null
+  done_today: Omit<SuggestionDoneDay, 'day'> | null
   /** Seconds per kilometre; easy is the median of the easy runs of the last eight weeks. */
   paces: { threshold: number; vo2max_slow: number; vo2max_fast: number; easy: number }
   /** Sessions moved this week, at most one per role. */

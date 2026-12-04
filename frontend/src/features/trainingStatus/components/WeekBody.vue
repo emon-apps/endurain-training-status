@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { Flag } from '@lucide/vue'
@@ -28,6 +28,7 @@ import {
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
+import { isRunDay } from '@/features/trainingStatus/utils/goal'
 
 const props = defineProps<{ week: WeekModel; suggestion: Suggestion }>()
 const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
@@ -50,6 +51,7 @@ const STRIPE: Record<DayTone, string> = {
   none: 'bg-muted',
 }
 
+const loadTitle = useId()
 // Moves, strength, the session page, the race and the replanning belong to this week alone.
 const current = computed(() => props.week.kind === 'current')
 const figured = computed(() => (props.week.kind === 'outline' ? null : props.week))
@@ -180,6 +182,22 @@ function dropTone(day: string): string {
   return l.over === day ? 'ring-2 ring-primary' : ''
 }
 
+/**
+ * Where a row of this week leads: the session of a run still to do. A ride alone leaves today's
+ * run to do. Today's row names no day, so that its address is the one of the card.
+ */
+function sessionLink(d: WeekDay) {
+  if (!current.value || !d.plan || !isRunDay(d.plan) || isDayRun(d)) return null
+  return { name: 'training-status-session', query: d.today ? {} : { day: d.day } }
+}
+
+/** Where a day run leads: its heaviest run, when the answer names it. */
+function activityLink(d: WeekDay) {
+  const id = d.done?.activity_id
+  if (id == null || !isDayRun(d)) return null
+  return { name: 'training-status-activity', params: { id } }
+}
+
 function row(d: WeekDay) {
   const date = new Date(`${d.day}T12:00:00`)
   const role = current.value ? roleOf(d) : null
@@ -189,7 +207,8 @@ function row(d: WeekDay) {
     num: date.getDate(),
     stripe: d.plan?.optional || d.shape?.optional ? 'bg-brand/40' : STRIPE[dayTone(d)],
     today: d.today,
-    session: Boolean(d.today && d.plan?.session),
+    // Exclusive: `sessionLink` is null on a day run, `activityLink` on any other.
+    link: sessionLink(d) ?? activityLink(d),
     role,
     planned: d.planned
       ? t('trainingStatus.today.planned', {
@@ -330,27 +349,35 @@ function row(d: WeekDay) {
     </table>
   </Card>
 
-  <Card v-if="loadBar" class="flex flex-col gap-3">
-    <div class="flex items-baseline justify-between gap-2">
-      <h3 class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
-      <span class="text-body tabular-nums">
-        {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
-      </span>
-    </div>
-    <div class="relative h-3.5 rounded-full bg-muted">
-      <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
-        <div class="bg-brand" :style="{ width: loadBar.done }" />
-        <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
+  <Card v-if="loadBar" padding="none" class="flex flex-col">
+    <!-- `MoreInfo` stays beside the link: a fold inside an <a> is invalid HTML. -->
+    <RouterLink
+      :to="{ name: 'training-status-load' }"
+      :aria-labelledby="loadTitle"
+      class="flex flex-col gap-3 rounded-card p-4 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      <div class="flex items-baseline justify-between gap-2">
+        <h3 :id="loadTitle" class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
+        <span class="text-body tabular-nums">
+          {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
+        </span>
       </div>
-      <div
-        class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
-        :style="{ left: loadBar.target }"
-        aria-hidden="true"
-      />
-    </div>
-    <p class="text-body text-foreground">{{ loadBar.line }}</p>
+      <div class="relative h-3.5 rounded-full bg-muted">
+        <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
+          <div class="bg-brand" :style="{ width: loadBar.done }" />
+          <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
+        </div>
+        <div
+          class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
+          :style="{ left: loadBar.target }"
+          aria-hidden="true"
+        />
+      </div>
+      <p class="text-body text-foreground">{{ loadBar.line }}</p>
+    </RouterLink>
     <MoreInfo
       v-if="current && text.targetWhy(suggestion.week)"
+      class="px-4 pb-4"
       :label="t('trainingStatus.week.why')"
     >
       <p>{{ text.targetWhy(suggestion.week) }}</p>
@@ -382,8 +409,8 @@ function row(d: WeekDay) {
           :data-move-from="r.role ? r.day : undefined"
         >
           <component
-            :is="r.session ? RouterLink : 'div'"
-            v-bind="r.session ? { to: { name: 'training-status-session' } } : {}"
+            :is="r.link ? RouterLink : 'div'"
+            v-bind="r.link ? { to: r.link } : {}"
             class="flex min-w-0 flex-1 items-center gap-3 p-3"
           >
             <div class="flex w-10 shrink-0 flex-col items-center" data-test="day-label">

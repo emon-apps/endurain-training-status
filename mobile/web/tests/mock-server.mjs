@@ -109,6 +109,8 @@ const USER_ID = '0b7a0c1e-0000-4000-8000-000000000001'
 const SESSION_ID = '0b7a0c1e-0000-4000-8000-0000000000aa'
 const DEVICE_ID = 'D'.repeat(43)
 const uuid = (n) => `0b7a0c1e-0000-4000-8000-${String(n).padStart(12, '0')}`
+// The run a day opens on, by its date: one for a day run, none for a day of nothing.
+const runOf = (done) => (done.km > 0 ? uuid(Number(done.day.replaceAll('-', ''))) : null)
 
 const today = new Date()
 const iso = (daysAgo, hour) => {
@@ -523,9 +525,10 @@ function pastWeek(current, start) {
   const plan = planOf(start)
   const days = plan.map((planned, index) => {
     const ran = planned.kind !== 'rest'
-    const done = ran
+    const figures = ran
       ? { day: planned.day, load: planned.load - 5, minutes: planned.minutes - 2, km: planned.km - 0.3, hard: planned.kind === 'quality' }
       : { day: planned.day, load: 0, minutes: 0, km: 0, hard: false }
+    const done = { ...figures, activity_id: runOf(figures) }
     return { date: addDays(start, index), done, planned: kept ? planned : null }
   })
   return {
@@ -562,6 +565,10 @@ function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
     if (status.suggestion) {
+      // a fixture saved before the server named the run of a day gets one, as the server now sends it
+      for (const done of status.suggestion.week?.done_days ?? []) done.activity_id ??= runOf(done)
+      const ranToday = status.suggestion.done_today
+      if (ranToday) ranToday.activity_id ??= runOf({ day: status.suggestion.day, ...ranToday })
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
       if (todayRun !== 'fixture') {

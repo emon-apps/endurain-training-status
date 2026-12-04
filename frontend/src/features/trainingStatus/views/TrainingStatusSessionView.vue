@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { Check } from '@lucide/vue'
 
 import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
@@ -7,6 +9,7 @@ import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/t
 import { Card } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
@@ -17,11 +20,30 @@ import {
   formatMinutes,
   formatNumber,
   formatSeconds,
+  formatWeekday,
 } from '@/features/trainingStatus/utils/format'
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
 const { data: currentUser } = useCurrentUser()
+const route = useRoute()
+const router = useRouter()
+const query = useTrainingStatusQuery()
+
+const suggestion = computed(() => query.data.value?.suggestion)
+const shown = computed(() => {
+  const s = suggestion.value
+  const wanted = typeof route.query.day === 'string' && route.query.day ? route.query.day : s?.day
+  return s?.days.find((d) => d.day === wanted)
+})
+const today = computed(() => !!shown.value && shown.value.day === suggestion.value?.day)
+// The server sends today's session alone: on another day it would go under that day's title.
+const sendable = computed(() => today.value && canSendToWatch(shown.value!))
+
+// A day past, of another week, or kept from yesterday's address is no longer planned.
+watchEffect(() => {
+  if (suggestion.value && !shown.value) void router.replace({ name: 'training-status-week' })
+})
 
 /** Marks of the time axis, one every ten minutes. */
 function ticks(s: SuggestedSession): string[] {
@@ -79,66 +101,53 @@ function distance(day: SuggestedDay): string {
     :subtitle="t('trainingStatus.session.subtitle')"
     sub-page
   >
-    <template #default="{ data }">
-      <template v-if="data.suggestion?.days[0]">
+    <template #default>
+      <template v-if="suggestion && shown">
         <header class="flex flex-col gap-1">
-          <span class="text-caption">
-            {{ t('trainingStatus.today.title') }} ·
-            {{ formatDay(data.suggestion.days[0].day, locale) }}
+          <span v-if="today" class="text-caption">
+            {{ t('trainingStatus.today.title') }} · {{ formatDay(shown.day, locale) }}
           </span>
-          <h3 class="text-card-heading">{{ text.title(data.suggestion.days[0]) }}</h3>
+          <span v-else class="text-caption">{{ formatWeekday(shown.day, locale) }}</span>
+          <h3 class="text-card-heading">{{ text.title(shown) }}</h3>
         </header>
 
         <Card
-          v-if="text.done(data.suggestion)"
+          v-if="today && text.done(suggestion)"
           as="p"
           padding="sm"
           class="flex items-center gap-2 text-item-title"
           role="status"
         >
           <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
-          {{ text.done(data.suggestion) }}
+          {{ text.done(suggestion) }}
         </Card>
 
-        <div
-          v-if="!['pause', 'rest', 'race'].includes(data.suggestion.days[0].kind)"
-          class="grid grid-cols-3 gap-3"
-        >
+        <div v-if="!['pause', 'rest', 'race'].includes(shown.kind)" class="grid grid-cols-3 gap-3">
           <StatTile
             :label="t('trainingStatus.session.duration')"
-            :value="formatMinutes(data.suggestion.days[0].minutes)"
+            :value="formatMinutes(shown.minutes)"
           />
-          <StatTile
-            :label="t('trainingStatus.session.distance')"
-            :value="distance(data.suggestion.days[0])"
-          />
+          <StatTile :label="t('trainingStatus.session.distance')" :value="distance(shown)" />
           <StatTile
             :label="t('trainingStatus.session.load')"
-            :value="data.suggestion.days[0].load ? formatNumber(data.suggestion.days[0].load) : '–'"
+            :value="shown.load ? formatNumber(shown.load) : '–'"
           />
         </div>
 
-        <SendToWatch
-          v-if="currentUser?.isGarminConnectLinked && canSendToWatch(data.suggestion.days[0])"
-        />
+        <SendToWatch v-if="currentUser?.isGarminConnectLinked && sendable" />
 
-        <template v-if="data.suggestion.days[0].session">
+        <template v-if="shown.session">
           <Card class="flex flex-col gap-2">
             <h3 class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</h3>
-            <SessionProfile
-              :session="data.suggestion.days[0].session"
-              :easy-pace="data.suggestion.paces.easy"
-            />
+            <SessionProfile :session="shown.session" :easy-pace="suggestion.paces.easy" />
             <div class="flex gap-2">
               <span class="w-24 shrink-0" aria-hidden="true" />
               <div class="relative h-4 flex-1 text-hint tabular-nums" aria-hidden="true">
                 <span
-                  v-for="tick in ticks(data.suggestion.days[0].session)"
+                  v-for="tick in ticks(shown.session)"
                   :key="tick"
                   class="absolute -translate-x-1/2 first:translate-x-0"
-                  :style="{
-                    left: `${((Number(tick) * 60) / data.suggestion.days[0].session.seconds) * 100}%`,
-                  }"
+                  :style="{ left: `${((Number(tick) * 60) / shown.session.seconds) * 100}%` }"
                   >{{ tick }}</span
                 >
               </div>
@@ -151,7 +160,7 @@ function distance(day: SuggestedDay): string {
 
           <ol class="flex flex-col gap-2">
             <Card
-              v-for="step in steps(data.suggestion.days[0], data.suggestion.days[0].session)"
+              v-for="step in steps(shown, shown.session)"
               :key="step.key"
               as="li"
               padding="sm"
@@ -168,19 +177,19 @@ function distance(day: SuggestedDay): string {
               </div>
             </Card>
           </ol>
-          <p v-if="data.suggestion.days[0].kind === 'long'" class="text-body">
+          <p v-if="shown.kind === 'long'" class="text-body">
             {{ t('trainingStatus.session.longByFeel') }}
           </p>
         </template>
 
-        <Card v-if="data.suggestion.days[0].reasons.length" class="flex flex-col gap-2">
+        <Card v-if="shown.reasons.length" class="flex flex-col gap-2">
           <h3 class="text-item-title">{{ t('trainingStatus.session.why') }}</h3>
           <ul class="flex flex-col gap-1 text-body text-foreground">
-            <li v-for="r in data.suggestion.days[0].reasons" :key="r.code">
+            <li v-for="r in shown.reasons" :key="r.code">
               {{ text.reason(r) }}
             </li>
           </ul>
-          <p v-if="data.suggestion.days[0].session?.type === 'vo2max'" class="text-body">
+          <p v-if="shown.session?.type === 'vo2max'" class="text-body">
             {{ t('trainingStatus.today.provisional') }}
           </p>
         </Card>

@@ -50,6 +50,9 @@ function confirmPause() {
 }
 
 const today = computed(() => props.suggestion.days[0])
+const opens = computed(() => today.value !== undefined && isRunDay(today.value))
+const LINK =
+  '-m-2 rounded-card p-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30'
 const strengthToday = computed(() => strengthOn(props.suggestion, props.suggestion.day))
 const block = computed(() => text.block(props.suggestion.week, props.suggestion.goal))
 const goalLine = computed(() => text.goalLine(props.suggestion.goal))
@@ -120,30 +123,43 @@ const weekKm = computed(() => {
       <span v-if="predicted" class="text-body tabular-nums">{{ predicted }}</span>
     </RouterLink>
 
-    <div v-if="done" class="flex flex-col gap-1">
-      <span class="flex items-start gap-2 text-card-heading">
-        <Check class="mt-1.5 size-5 shrink-0 text-brand" aria-hidden="true" />
-        {{ done }}
-      </span>
-      <p class="text-body">{{ t('trainingStatus.today.planned', { title: text.title(today) }) }}</p>
-    </div>
-    <div v-else class="flex flex-col gap-1">
-      <span class="text-card-heading">{{ text.title(today) }}</span>
-      <p v-if="text.figures(today)" class="text-body tabular-nums">{{ text.figures(today) }}</p>
-      <p v-if="today.session && text.pace(today.session)" class="text-body tabular-nums">
-        {{ text.pace(today.session) }}
-      </p>
-      <p v-if="pausedSince" class="text-body">
-        {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
-      </p>
-    </div>
+    <component
+      :is="opens ? RouterLink : 'div'"
+      v-bind="opens ? { to: { name: 'training-status-session' } } : {}"
+      class="flex flex-col gap-4"
+      :class="opens ? LINK : ''"
+    >
+      <div v-if="done" class="flex flex-col gap-1">
+        <span class="flex items-start gap-2 text-card-heading">
+          <Check class="mt-1.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+          {{ done }}
+        </span>
+        <p class="text-body">
+          {{ t('trainingStatus.today.planned', { title: text.title(today) }) }}
+        </p>
+      </div>
+      <div v-else class="flex flex-col gap-1">
+        <span class="text-card-heading">{{ text.title(today) }}</span>
+        <p v-if="text.figures(today)" class="text-body tabular-nums">{{ text.figures(today) }}</p>
+        <p v-if="today.session && text.pace(today.session)" class="text-body tabular-nums">
+          {{ text.pace(today.session) }}
+        </p>
+        <p v-if="pausedSince" class="text-body">
+          {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
+        </p>
+      </div>
 
-    <SessionProfile
-      v-if="today.session && !done"
-      :session="today.session"
-      :easy-pace="suggestion.paces.easy"
-      compact
-    />
+      <SessionProfile
+        v-if="today.session && !done"
+        :session="today.session"
+        :easy-pace="suggestion.paces.easy"
+        compact
+      />
+      <!-- A button's look inside the link: a second control would be two stops for one place. -->
+      <Button v-if="opens" as="span" :variant="done ? 'outline' : 'default'">
+        {{ t('trainingStatus.today.openSession') }}
+      </Button>
+    </component>
     <MoreInfo v-if="!today.session && today.reasons.length" :label="t('trainingStatus.today.why')">
       <ul class="flex flex-col gap-1">
         <li v-for="r in today.reasons" :key="r.code" class="flex gap-2">
@@ -152,11 +168,6 @@ const weekKm = computed(() => {
         </li>
       </ul>
     </MoreInfo>
-    <Button v-if="isRunDay(today)" as-child :variant="done ? 'outline' : 'default'">
-      <RouterLink :to="{ name: 'training-status-session' }">
-        {{ t('trainingStatus.today.openSession') }}
-      </RouterLink>
-    </Button>
 
     <RouterLink
       v-for="session in strengthToday"

@@ -140,7 +140,14 @@ def test_a_week_without_any_row_gives_what_was_done_alone(week):
 
     assert body["week"] is None
     assert [d["planned"] for d in body["days"]] == [None] * 7
-    assert body["days"][5]["done"] == {"day": "2026-05-30", "load": 0, "minutes": 0, "km": 0.0, "hard": False}
+    assert body["days"][5]["done"] == {
+        "day": "2026-05-30",
+        "load": 0,
+        "minutes": 0,
+        "km": 0.0,
+        "hard": False,
+        "activity_id": None,
+    }
     assert body["days"][0]["done"]["minutes"] > 0
 
 
@@ -230,6 +237,35 @@ def test_what_was_done_each_day_is_what_the_week_showed_before_today(week):
     days = get(WEEK).json()["days"]
 
     assert [d["done"] for d in days[:6]] == shown
+
+
+def test_each_day_opens_on_its_heaviest_run_alike_in_the_past_week_and_in_the_week_in_progress(week):
+    get, _, _ = week
+    shown = _built(SUNDAY)[0]["suggestion"]["week"]["done_days"]
+    # Tuesday strength alone, Wednesday a run and a shorter one, Thursday a ride alone, Saturday nothing.
+    opened = [42, None, 43, None, 44, None, 45]
+
+    days = get(WEEK).json()["days"]
+
+    assert [d["done"]["activity_id"] for d in days] == opened
+    assert [d["activity_id"] for d in shown] == opened[:6]
+    assert _built(date(2026, 5, 27))[0]["suggestion"]["done_today"]["activity_id"] == 43
+
+
+def test_a_row_kept_before_the_days_named_their_run_is_still_read(week):
+    get, rows, _ = week
+    row = copy.deepcopy(_row(WEEK + timedelta(days=3)))
+    assert [d["activity_id"] for d in row["week"]["done_days"]] == [42, None, 43]
+    for done in row["week"]["done_days"]:
+        del done["activity_id"]
+    rows[MOCK_USER_ID][WEEK + timedelta(days=3)] = row
+
+    response = get(WEEK)
+
+    assert response.status_code == 200
+    assert response.json()["days"][2]["done"]["activity_id"] == 43
+    today = ts_schema.SuggestionDone.model_validate({"load": 0, "minutes": 0, "km": 0.0, "hard": False})
+    assert today.activity_id is None
 
 
 def test_a_day_other_than_a_monday_is_refused(week):
