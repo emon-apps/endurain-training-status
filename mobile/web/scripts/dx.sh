@@ -10,6 +10,7 @@ LOCK="flock /tmp/claude-1000/heavy-build.lock"
 [ -n "$HEAVY_LOCK_HELD" ] && LOCK=""
 exec $LOCK docker run --rm \
   -u "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/npmcache \
+  ${ENDURAIN_TESTS_LABEL:+--label "$ENDURAIN_TESTS_LABEL"} \
   -e ENDURAIN_FRONTEND="$FE" \
   -v "$WEB:$WEB" -v "$FE:$FE:ro" -v "$CACHE:/npmcache" \
   -w "$WEB" node:24-slim "$@"

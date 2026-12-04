@@ -39,23 +39,97 @@ FAILED=()
 say() { printf '\n== %s\n' "$*"; }
 unusable() { printf '⛔ %s\n' "$*" >&2; exit 4; }
 
+# Field 22 of /proc/<pid>/stat, counted after the last ")": the command name may hold spaces and parentheses.
+starttime() {
+  local stat fields
+  { read -r stat < "/proc/$1/stat"; } 2>/dev/null || return 1
+  read -r -a fields <<< "${stat##*) }"
+  printf '%s' "${fields[19]}"
+}
+
+# Everything the pass starts carries this label; pid and start time, so a reused pid is not this pass.
+export ENDURAIN_TESTS_LABEL="endurain-tests.owner=$$:$(starttime $$)"
+NET="endurain-tests-$$"
+CLIENT=
+
+# Bash runs a trap only once the foreground command returns: each client runs in the background and is
+# waited on, so a signal does not wait for a client to finish. setsid makes it a group, killed whole: dx.sh
+# and e2e.sh may still be queued on flock, and would start their container after this script is gone.
+run() {
+  setsid "$@" & CLIENT=$!
+  wait "$CLIENT"; local code=$?
+  CLIENT=
+  return $code
+}
+
+# Until two readings a second apart find nothing: a killed client's create request may still land, and a
+# --rm container still being removed holds the network.
+release() {
+  local ids empty=0
+  for _ in $(seq 1 30); do
+    ids=$(docker ps -aq --filter "label=$ENDURAIN_TESTS_LABEL")
+    if [ -z "$ids" ]; then
+      empty=$((empty + 1)); [ "$empty" -ge 2 ] && break
+    else
+      empty=0
+      docker rm -fv $ids   # -v: postgres leaves an anonymous volume behind otherwise
+    fi
+    sleep 1
+  done
+  docker network rm "$NET"
+} >/dev/null 2>&1
+
+# Never writes to stdout: a closed window has killed the tee downstream.
+on_exit() {
+  local code=$?
+  trap '' TERM INT HUP PIPE
+  [ -z "$CLIENT" ] || kill -KILL -- "-$CLIENT" 2>/dev/null
+  release
+  exit $code
+}
+trap on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
+
+# A pass killed outright (SIGKILL) ran no trap: the next one removes what it left, by label only. An owner
+# still alive with the same start time is not touched (a pass started by hand, outside the lock, or this one).
+sweep() {
+  local kind id name owner gone=()
+  # by id: a pass that reused the pid may have recreated the same names, under its own label, since the listing
+  while read -r kind id name owner; do
+    [[ $owner =~ ^([0-9]+):([0-9]+)$ ]] || continue   # not a label this script wrote
+    [ "$(starttime "${BASH_REMATCH[1]}")" = "${BASH_REMATCH[2]}" ] && continue
+    if [ "$kind" = container ]; then docker rm -fv "$id"; else docker network rm "$id"; fi >/dev/null 2>&1 &&
+      gone+=("$name")
+  done < <(
+    docker ps -a --filter label=endurain-tests.owner \
+      --format 'container {{.ID}} {{.Names}} {{.Label "endurain-tests.owner"}}'
+    docker network ls --filter label=endurain-tests.owner \
+      --format 'network {{.ID}} {{.Name}} {{.Label "endurain-tests.owner"}}'
+  )
+  [ ${#gone[@]} -eq 0 ] || say "removed what a killed pass left: ${gone[*]}"
+}
+
 backend() {
-  local image=endurain-tests:1 net="endurain-tests-$$" db="endurain-tests-pg-$$"
+  local image=endurain-tests:1 db="endurain-tests-pg-$$"
   docker image inspect "$image" >/dev/null 2>&1 ||
     docker build -q -t "$image" -f "$TREE/scripts/tests.Dockerfile" "$TREE/scripts" >/dev/null ||
     unusable "cannot build $image"
-  docker network create "$net" >/dev/null || unusable "cannot create network $net"
-  docker run -d --rm --name "$db" --network "$net" -e POSTGRES_USER=endurain -e POSTGRES_PASSWORD=test \
-    -e POSTGRES_DB=endurain_test postgres:18 >/dev/null || { docker network rm "$net" >/dev/null; unusable "cannot start PostgreSQL"; }
+  docker network create --label "$ENDURAIN_TESTS_LABEL" "$NET" >/dev/null || unusable "cannot create network $NET"
+  run docker run -d --rm --label "$ENDURAIN_TESTS_LABEL" --name "$db" --network "$NET" -e POSTGRES_USER=endurain \
+    -e POSTGRES_PASSWORD=test -e POSTGRES_DB=endurain_test postgres:18 >/dev/null || unusable "cannot start PostgreSQL"
   for _ in $(seq 1 30); do docker exec "$db" pg_isready -q -U endurain -d endurain_test && break; sleep 1; done
   # frozen real recordings, kept out of git in the main checkout; their tests skip without them
   local fixtures="${TS_FIXTURES:-$MAIN/research/audit/fixtures}" mounts=()
   [ -d "$fixtures" ] && mounts=(-v "$fixtures":/fixtures:ro -e TS_FIXTURES=/fixtures)
   # as the calling user: tests of unreadable folders mean nothing to root
-  docker run --rm -v endurain-tests-cache:/cache "$image" chown -R "$(id -u):$(id -g)" /cache ||
+  run docker run --rm --label "$ENDURAIN_TESTS_LABEL" -v endurain-tests-cache:/cache "$image" \
+    chown -R "$(id -u):$(id -g)" /cache ||
     unusable "cannot prepare endurain-tests-cache"
   # the whole tree: some backend tests read docker/
-  docker run --rm --network "$net" -u "$(id -u):$(id -g)" -e HOME=/tmp \
+  run docker run --rm --label "$ENDURAIN_TESTS_LABEL" --network "$NET" -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -v endurain-tests-cache:/cache -v "$TREE":/repo:ro -w /repo/backend \
     -e TEST_DATABASE_URL="postgresql+psycopg://endurain:test@$db:5432/endurain_test" \
     -e RUFF_CACHE_DIR=/cache/ruff -e MYPY_CACHE_DIR=/cache/mypy -e COVERAGE_FILE=/cache/coverage "${mounts[@]}" \
@@ -81,17 +155,18 @@ backend() {
       step ty uv run --no-sync ty check
       [ -z "$failed" ] || { echo "-- failed:$failed"; exit 1; }'
   local code=$?
-  docker rm -fv "$db" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1
+  release
   return $code
 }
 
 frontend() {
   # node_modules in a volume named after the lock file: one install per lock, none in the tree
   local modules="endurain-fe-$(sha256sum "$TREE/frontend/package-lock.json" | cut -c1-12)"
-  docker run --rm -v "$modules":/app/node_modules node:24-slim chown "$(id -u):$(id -g)" /app/node_modules ||
+  run docker run --rm --label "$ENDURAIN_TESTS_LABEL" -v "$modules":/app/node_modules node:24-slim \
+    chown "$(id -u):$(id -g)" /app/node_modules ||
     unusable "cannot prepare $modules"
-  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$TREE/frontend":/app -v "$modules":/app/node_modules \
-    -e TESTS_SELECTION="$SELECTION" -w /app node:24-slim sh -c '
+  run docker run --rm --label "$ENDURAIN_TESTS_LABEL" -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$TREE/frontend":/app \
+    -v "$modules":/app/node_modules -e TESTS_SELECTION="$SELECTION" -w /app node:24-slim sh -c '
       set -e
       npm ls >/dev/null 2>&1 || npm ci --no-audit --no-fund
       if [ -n "$TESTS_SELECTION" ]; then
@@ -123,9 +198,9 @@ mobile() {
   fi
   local fixture="${TRAINING_STATUS_FIXTURE:-$MAIN/research/coach_status.json}"
   [ -f "$fixture" ] || unusable "no training status fixture at $fixture"
-  if [ -z "$SELECTION" ]; then "$web/scripts/dx.sh" npm run type-check || return 1; fi
-  "$web/scripts/dx.sh" npm run build &&
-    TRAINING_STATUS_FIXTURE="$fixture" TESTS_SELECTION="$SELECTION" "$web/scripts/e2e.sh"
+  if [ -z "$SELECTION" ]; then run "$web/scripts/dx.sh" npm run type-check || return 1; fi
+  run "$web/scripts/dx.sh" npm run build &&
+    run env TRAINING_STATUS_FIXTURE="$fixture" TESTS_SELECTION="$SELECTION" "$web/scripts/e2e.sh"
 }
 
 for suite in "${SUITES[@]}"; do
@@ -133,6 +208,10 @@ for suite in "${SUITES[@]}"; do
     backend|frontend|mobile) ;;
     *) printf 'unknown suite: %s (backend, frontend, mobile)\n' "$suite" >&2; exit 2 ;;
   esac
+done
+sweep
+
+for suite in "${SUITES[@]}"; do
   say "$suite"
   "$suite"; code=$?
   [ "$code" = 4 ] && { say "$suite: could not run"; exit 4; }   # not a red: no verdict at all
