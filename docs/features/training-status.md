@@ -1,6 +1,6 @@
 # Training status
 
-Training status reads your own activities and nights and gives you load, form and race predictions drawn from your data. It has five pages: **Today**, **My week**, **Load**, **Predictions** and **Fitness**. Your nights are on the **Fitness** page, and a link at its foot opens **Data**.
+Training status reads your own activities and nights and gives you load, form and race predictions drawn from your data. It has five pages: **Today**, **My week**, **Load**, **Predictions** and **Fitness**. Your nights are on the **Fitness** page, and a link at its foot opens **Data**, the data quality page. You move between the five pages with the tabs, or with a sideways swipe.
 
 Everything it shows is a landmark drawn from your data, not a diagnosis. Overtraining can only be established from a measured drop in performance once other causes are ruled out.
 
@@ -14,7 +14,7 @@ The **Data** page shows what each figure is built on:
 - **Chest strap**: activities with reference-grade heart rate.
 - **Wrist sensor**: fine for steady efforts, weaker on intervals.
 - **Load estimated**: activities whose load comes from pace or from your usual load, because heart rate was missing or unreliable.
-- **Recent activities**: the load of each one, where the measure came from, and what was set aside.
+- **Recent activities**: the load of each one and where the measure came from. **Analysis** opens the page of one activity, which also lists what was set aside in it.
 
 ### How each activity is checked
 
@@ -277,7 +277,7 @@ The times taken into account are races and runs done almost all-out.
 - A **confirmed** all-out test of **6 to 12 minutes**, on a flat course and run with no real stop, carries less weight than a race and also feeds your endurance profile. Otherwise it is ignored.
 - A run that is only **detected** counts a little less.
 - A **dismissed** run (**Not a race**) goes back to being plain training.
-- Any run can be marked as a race (**Mark as a race**) from the **Data** page, and an older race can be found by its name or date with **Add a race**.
+- Any run can be marked as a race (**Mark as a race**) from its **Analysis** page, opened from **Data**, **Load**, **Predictions** or a day already run in **My week**. An older race can be found by its name or date with **Add a race**, on **Predictions**.
 - A training session that sets your level is listed first. It can be left out (**Leave it out**) if it was badly measured (treadmill, GPS fault), and counted again later.
 
 ### The marathon
@@ -304,6 +304,9 @@ The **Today** page suggests a session under its verdict, and **My week** shows w
 
 - These are a coach's rules of thumb read from your data, not an optimal plan: no trial tells what the ideal week is.
 - The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.
+- **Opening a session**: tap today's session, or a coming day of the week, to open its page: the run part by part, with its duration, distance, load and paces, and **Why this session?**. A day already run opens the analysis of that run.
+- **Moving a session**: in **My week**, **Move to…** puts a session on another day of the week, and **Put back** undoes it. Pressing a day and dragging it does the same.
+- **Send to my watch**: with Garmin Connect linked, today's session can be sent to the Garmin Connect calendar, from the page of the session. The same goes for today's strength session.
 - When you lose less pace than an average runner as the distance grows, the week keeps its VO2max session as the upkeep session of the block, in place of the threshold one.
 - **Your race**, set in **Settings**, opened from **My week**: the weeks before it lead up to it, with sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle.
 - **Past and coming weeks**: use the arrows. A past week shows what was run each day and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery.
@@ -316,8 +319,8 @@ The **Today** page suggests a session under its verdict, and **My week** shows w
     - The run figures are counted again at each reading, so a corrected activity changes them; the planned ones stay as they were.
     - These figures are shown, never used: the plan does not correct itself from them. It already follows what you run.
 - **My session days**, set in **Settings**, opened from **My week**: the day you have a track or a hill. The session goes there when it can.
-- **Running days a week**: *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside: the days already run, then a race, then the long run, then your session days, then the days you run most often. A day kept and not run is not made up later in the week. Set to 3, a usual week holds one session instead of two. The other days stay optional easy runs. Days that must stay easy, after a hard day, a race or a break, stay easy runs among them; a taper, a race week, signs of illness and a break can plan fewer.
+- **Running days a week**, set in **Settings**: *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside: the days already run, then a race, then the long run, then your session days, then the days you run most often. A day kept and not run is not made up later in the week. Set to 3, a usual week holds one session instead of two. The other days stay optional easy runs. Days that must stay easy, after a hard day, a race or a break, stay easy runs among them; a taper, a race week, signs of illness and a break can plan fewer.
 - **State of mind**, set in **Settings**, opened from **My week**: how fast your usual week rises, for the time and energy you want to put into it. **Maintenance** does not raise it; **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it: sessions, long run and lighter weeks stay the same. In the week a taper begins, the days before the taper still follow it. These rates are a coach's rules of thumb: no study says how fast to raise the load.
-- **My strength training**, set in **Settings**, opened from **My week**: two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have; with nothing ticked, the sessions use body weight alone. Switched off, no strength session is suggested, neither in the week nor for today nor to send to the watch, and a strength session cannot be moved; your days and equipment are kept for when you switch it back on. Without a barbell or heavy dumbbells, a session relies on jumps: the effect is real, more modest than with heavy loads. The first sessions are learning sessions with light loads, and after a break a few light sessions come before progression resumes.
-- **Take a break**: for injury, illness or holidays. No run is suggested and your form is not judged on these days. The break ends by itself with your next run.
+- **My strength training**, set in **Settings**, opened from **My week**: two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have; with nothing ticked, the sessions use body weight alone. Switched off, no strength session is suggested, neither in the week nor for today nor to send to the watch, and a strength session cannot be moved; your days and equipment are kept for when you switch it back on. Without a barbell or heavy dumbbells, a session relies on jumps: the effect is real, more modest than with heavy loads. A strength session opens on its own page: its blocks, and each exercise with its dose and its cues. The first sessions are learning sessions with light loads, and after a break a few light sessions come before progression resumes.
+- **Take a break**, on the **Today** page: for injury, illness or holidays. No run is suggested and your form is not judged on these days. The break ends by itself with your next run.
 - In the outline of a **session**, dashed parts are a jog or a climb, with no set pace.

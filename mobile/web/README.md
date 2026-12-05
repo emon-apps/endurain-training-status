@@ -24,31 +24,23 @@ npm run type-check   # vue-tsc
 ```
 
 `ENDURAIN_FRONTEND` points at the upstream frontend folder (the one holding `src/` and
-`package.json`). Default: `../../frontend`, the frontend of this repository. The layer follows the v0.21 API; it no longer builds against v0.19.
+`package.json`). Default: `../../frontend`, the frontend of this repository. The layer follows the v0.21 API.
 
 ```sh
 ENDURAIN_FRONTEND=/some/other/checkout/frontend npm run build
 ```
 
-On this machine node only exists in Docker; `scripts/dx.sh` wraps that
+Without node on the host, `scripts/dx.sh` runs the same commands in Docker
 (`scripts/dx.sh npm ci`, `scripts/dx.sh npm run build`). It mounts `web/` and the
-upstream frontend at their host paths and takes the shared build lock.
+frontend at their host paths.
 
-> **`npm ci` has not been run yet.** `node_modules` was assembled by hand both times: the
-> upstream frontend's installed modules (Docker volume `endurain_fe_modules_next` for v0.21)
-> plus `npm install --prefer-offline` for Capacitor and idb-keyval. `package-lock.json` is
-> upstream's lock file rewritten by that install. `npm ci` deletes `node_modules` first, so
-> with a registry that does not answer it leaves nothing to build with. To rebuild the tree
-> without the registry:
->
-> ```sh
-> docker run --rm -v endurain_fe_modules_next:/src:ro -v "$PWD:/web" node:24-slim \
->   sh -c 'mkdir -p /web/node_modules && cp -a /src/. /web/node_modules/ && chown -R 1000:1000 /web/node_modules'
-> scripts/dx.sh npm install --offline --no-audit --no-fund
-> ```
+> **`npm ci` from the registry has not been tried.** So far `node_modules` was put together from
+> the frontend's installed modules plus an offline install of Capacitor and idb-keyval, and
+> `package-lock.json` is the frontend's lock file rewritten by that install. If `npm ci` fails
+> for you, please open an issue.
 
-`.npmrc` sets `legacy-peer-deps=true`: npm 11 refused the Capacitor peer ranges while the
-registry was unreachable. It can probably go once `npm install` runs with a healthy network.
+`.npmrc` sets `legacy-peer-deps=true`: npm 11 refused the Capacitor peer ranges during that
+offline install. It can probably go once `npm install` has run against the registry.
 
 ### How upstream is consumed
 
@@ -180,10 +172,12 @@ scripts/dx.sh npm run build
 scripts/e2e.sh          # screenshots land in web/screenshots/ (git-ignored)
 ```
 
-`playwright-core` is not a dependency of `web/`; `scripts/e2e.sh` mounts an existing
-`node_modules` that has it (`PLAYWRIGHT_MODULES`). The training-status page is fed from
-`TRAINING_STATUS_FIXTURE` (a real payload outside this repo), which is why the screenshots
-are not committed.
+These checks do not run from a fresh clone yet. `playwright-core` is not a dependency of
+`web/`: `scripts/e2e.sh` mounts a `node_modules` folder that has it, named by
+`PLAYWRIGHT_MODULES`. The training status pages are fed from the file named by
+`TRAINING_STATUS_FIXTURE`, the body of a training status answer. The one I use holds my own
+training, so it is not in the repository, and neither are the screenshots. The defaults of
+both variables in `scripts/e2e.sh` are paths on my machine: set them to yours.
 
 `tests/real.mjs` runs the same kind of flow against a real backend, reached through the
 mock server in proxy mode (so the "server away" switch still works):

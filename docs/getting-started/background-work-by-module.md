@@ -187,6 +187,7 @@ Recurring jobs are declared by each module and run by the scheduler of the API p
 | Remove staged ingestion blobs nothing reads | 24 h | yes | Cleanup |
 | Remove failed bulk-import files past `JOBS_RETENTION_DAYS` | 24 h | yes | Retention |
 | Pull the last day of Garmin Connect health data | 4 h | yes | One sync per linked user |
+| Analyse new activities for the training status | 1 min | no | Each process analyses what is new and keeps its own cache of the statuses warm |
 | Record the training status suggestion of the day | 1 min | yes | Keeps each athlete's suggestion of the day, as the training status page shows it, in `training_status_suggestions`; rewritten until a run is recorded that day, then left as it is |
 | Delete the Strava data of users who revoked access on Strava | 60 min | yes | Deletes it once the 7-day grace period has passed without a relink |
 | Remove staged profile imports and exports | 6 h each | yes | Cleanup |

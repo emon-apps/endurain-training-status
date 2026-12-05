@@ -1,14 +1,14 @@
 # What the web layer needs from the Android shell
 
-Nothing beyond the agreed plugin list, but these settings matter:
+Nothing beyond the plugin list, but these settings matter:
 
 1. **Cleartext HTTP.** The user's server may be `http://` on a LAN/VPN address.
    - `capacitor.config`: `server.androidScheme: 'https'` (origin `https://localhost`), `server.cleartext: true`.
    - `AndroidManifest.xml`: `android:usesCleartextTraffic="true"` on `<application>`.
-2. **Mixed content.** Avatars and activity photos are plain `<img src="http://server/...">`, and the
-   realtime channel is `ws://server/api/v1/ws`. From `https://localhost` both are blocked unless
-   `android.allowMixedContent: true` is set in `capacitor.config`.
-3. **CapacitorHttp enabled** (`plugins.CapacitorHttp.enabled: true`), as agreed. The web code calls
+2. **Mixed content.** The realtime channel is `ws://server/api/v1/ws`. From `https://localhost` it is
+   blocked unless `android.allowMixedContent: true` is set in `capacitor.config`. Avatars and activity
+   photos do not need it: the web code fetches them through native HTTP and shows blob URLs.
+3. **CapacitorHttp enabled** (`plugins.CapacitorHttp.enabled: true`). The web code calls
    plain `fetch`; without the native patch a cross-origin server would need CORS for `https://localhost`.
 4. **Status bar / safe areas.** The page uses `viewport-fit=cover` and `env(safe-area-inset-*)`.
    Either leave the webview below the status bar (`StatusBar.setOverlaysWebView({ overlay: false })`,

@@ -1,8 +1,17 @@
 # Endurain for Android (unofficial)
 
-A libre Android client for [Endurain](https://github.com/endurain-project/endurain),
-the self-hosted fitness tracker. You type in the address of your own Endurain
-server and the app talks to it; nothing else is contacted.
+A libre Android client for this fork of
+[Endurain](https://github.com/endurain-project/endurain), the self-hosted
+fitness tracker. You type in the address of your own server and the app talks
+to it.
+
+**The server must run this fork.** The Training status tab, the live updates
+and the lap labels on an activity page use server code that the official
+Endurain does not have.
+
+Besides your server, the app loads map tiles from the tile server set in your
+server's settings (OpenStreetMap by default), and pictures from remote storage
+when your server keeps them there. Nothing else is contacted.
 
 **This is an unofficial community client.** It is not made, sponsored or
 endorsed by the Endurain project. The official mobile app is
@@ -38,10 +47,9 @@ no Google Play Services, no Firebase, no analytics and no crash reporter.
 
 ## Building
 
-You only need Docker. The upstream Endurain sources must sit next to this
-repository (`../endurain`), because the web app reuses parts of the upstream
-frontend at build time; set `ENDURAIN_FRONTEND=/path/to/endurain/frontend` if
-they live elsewhere.
+You only need Docker. The web app reuses the `frontend/` folder of this
+repository at build time; set `ENDURAIN_FRONTEND=/path/to/frontend` to build
+against another copy.
 
 ```sh
 ./build-apk.sh
@@ -58,11 +66,9 @@ This:
    schemes v2 and v3);
 3. leaves the result in `dist/endurain-<version>.apk` and prints its SHA-256.
 
-`scripts/apk.sh debug` builds the debug APK the same way, for the test benches.
-The script never deletes an existing
-`node_modules`: see the note at the top of the Build section of
-`web/README.md` (the web dependencies were assembled without the npm registry
-on 2026-11-26, and how to put them back).
+`scripts/apk.sh debug` builds the debug APK the same way and leaves it in
+`android/app/build/outputs/apk/debug/`. The script never deletes an existing
+`node_modules`.
 
 Gradle and npm downloads are kept in the Docker volumes
 `endurain-android-gradle` and `endurain-android-npm`, so later builds are
@@ -85,14 +91,11 @@ update signed with the same key; if the key is lost, the app must be
 uninstalled (losing its local data) before a build signed with a new key can
 be installed. `ENDURAIN_KEYSTORE_DIR` points the script at another directory.
 
-The key created on the machine where this copy was first built has the
-certificate SHA-256
-`9929472aa7b78071f3e0c8f04d6942074e75a8731cd32187a8c736a62e534f92`.
 To see the fingerprint of the certificate an APK was signed with:
 
 ```sh
 docker run --rm -v "$PWD/dist":/d:ro endurain-android-build:1 \
-  apksigner verify --print-certs /d/endurain-0.1.0.apk
+  apksigner verify --print-certs /d/endurain-<version>.apk
 ```
 
 ## Installing (sideload)
@@ -139,9 +142,7 @@ lines to `emulator-out/`. It needs `/dev/kvm`.
 
 - The APK has not been published anywhere and there is no F-Droid metadata.
   The build is meant to be F-Droid friendly (sources only, no prebuilt
-  binaries apart from the standard Gradle wrapper, no non-free dependency),
-  but the web build reads the upstream frontend from outside this repository,
-  which F-Droid would need as a submodule.
+  binaries apart from the standard Gradle wrapper, no non-free dependency).
 - No byte-for-byte reproducibility check has been made.
 - The base images in `docker/Dockerfile` are referenced by tag, not by digest.
 - Release minification (R8) is off, as in Capacitor's template.

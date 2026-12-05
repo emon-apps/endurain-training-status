@@ -1,90 +1,118 @@
-> [!NOTE]
-> **Endurain is on a temporary feature freeze** - The project is not paused. The focus is shifting from new features to strengthening the foundations. More details [here](https://docs.endurain.com/blog/2026/05/23/pausing-new-features-so-endurain-can-keep-growing/)
-
 <div align="center">
-  <img src="logo/brand_logo_dark_theme.png" width="128" height="128">
+  <img src="logo/brand_logo_dark_theme.png" width="96" height="96" alt="Endurain logo">
 
-  # Endurain
+  # Endurain, with training status
 
-  <a href="https://translate.codeberg.org/engage/endurain/"><img src="https://translate.codeberg.org/widget/endurain/svg-badge.svg" alt="Translation status"></a>
-  [![License](https://img.shields.io/badge/license-AGPL%20v3-blue)](./LICENSE)
-  [![Release](https://img.shields.io/github/v/release/endurain-project/endurain?label=release&color=blue)](https://github.com/endurain-project/endurain/releases)
-  [![Stars](https://img.shields.io/github/stars/endurain-project/endurain?label=stars&logo=github)](https://github.com/endurain-project/endurain)
-  [![Trademark Policy](https://img.shields.io/badge/trademark-Endurain%E2%84%A2-blue)](./TRADEMARK.md)
-
-  **A self-hosted fitness tracking service**  
-  Visit Endurain's [Mastodon profile](https://fosstodon.org/@endurain), [Bluesky profile](https://bsky.app/profile/endurain.bsky.social), [Discord server](https://discord.gg/6VUjUq2uZR) and [LinkedIn page](https://www.linkedin.com/company/endurain).
-
-  <img src="screenshot_01.png" alt="Endurain Screenshot">
+  An unofficial fork of [Endurain](https://github.com/endurain-project/endurain).<br>
+  It adds a training status for runners and an Android app that works offline.
 </div>
 
-## 🚀 Try the Demo
+> [!IMPORTANT]
+> **This isn't the official Endurain.** It's a personal fork. The Endurain project doesn't make it, sponsor it or endorse it. If something breaks here, please open an issue in this repository, not in Endurain's.
 
-Experience Endurain without installation:
+## What this is
 
-**Demo URL:** [https://demo.endurain.com](https://demo.endurain.com)
+[Endurain](https://github.com/endurain-project/endurain) is a self-hosted fitness tracker written by João Vitória Silva. I use it every day.
 
-- **Username:** `admin`
-- **Password:** `admin`
-- **Reset Schedule:** Daily at midnight (Europe/Lisbon timezone)
+One thing I missed was a training status: a page that reads my runs and my nights, then tells me how loaded I am, how fit I am and what to run next. So I forked Endurain and added it. I also added an Android app that keeps working when the server is out of reach.
 
-> ⚠️ **Note:** The demo environment resets every day. Do not store important data.
+The rest is Endurain as João wrote it, apart from the few places where these two additions plug in.
 
-## Table of Contents
+## Screenshots
 
-- [Endurain documentation](https://docs.endurain.com)
-- [What is Endurain?](#what-is-endurain)
-- [Endurain screenshots](https://docs.endurain.com/gallery/)
-- [Sponsors](#sponsors)
-- [Contributing](#contributing)
-- [Help Translate](#help-translate)
-- [License](#license)
+| Today | My week | A session | Predictions | Recovery |
+|:---:|:---:|:---:|:---:|:---:|
+| ![The Today page](docs/assets/training-status/today.png) | ![The week](docs/assets/training-status/week.png) | ![A planned session](docs/assets/training-status/session.png) | ![Predicted race times](docs/assets/training-status/predictions.png) | ![Recovery from the nights](docs/assets/training-status/recovery.png) |
 
-## What is Endurain?
+These are the app's screens, taken in a browser at phone size. The runner is invented: the figures come from the real engine, fed with made-up training.
 
-Endurain is a self-hosted fitness tracking service designed to give users full control over their data and hosting environment. It's similar to Strava but focused on privacy and customization. Built with:
+## What the fork adds
 
-- **Frontend:** Vue.js 3 with TypeScript, Tailwind CSS and shadcn-vue components, with Pinia and TanStack Query for state management
-- **Backend:** Python FastAPI, Alembic, SQLAlchemy, stravalib and python-garminconnect for Strava and Garmin Connect integration, gpxpy, tcxreader and fitdecode for .gpx, .tcx and .fit file import respectively
-- **Database:** PostgreSQL for efficient data management
-- **Integrations:** Supports Strava and Garmin Connect. Manual upload of activities using .gpx, .tcx and .fit files are also supported
+### Training status
 
-To deploy Endurain, a Docker image is available, and a comprehensive example can be found in the "docker-compose.yml.example" file provided. Configuration is facilitated through environment variables, ensuring flexibility and ease of customization.
+It's made for runners. It reads the activities and the nights you already have in Endurain. Your runs need heart rate.
 
-For more information please see the Endurain's [documentation](https://docs.endurain.com).
+- **Today**: one verdict on your form, the figures behind it, and a session for the day.
+- **My week**: what's done and what's planned until Sunday. You can move a session to another day, and look at past and coming weeks.
+- **Sessions**: a planned run opens part by part, with its paces. With Garmin Connect linked, you can send it to your watch.
+- **Track runs**: a run on an athletics track can be laid on the lane you ran, for its distance, pace and laps.
+- **Strength training**: two sessions a week, built from the equipment you have. You can switch it off.
+- **Load**: your training load over time, all sports together, split by intensity.
+- **Predictions**: your 5 km, 10 km, half marathon and marathon times, each with a likely range.
+- **Fitness**: the pace you can hold for an hour, and your recovery from HRV, resting pulse and sleep.
+- **Settings**: a goal race, the days you have a track or a hill, how many days a week you run, and how fast you want to build up.
+- **Breaks**: for an injury, an illness or a holiday. Nothing is suggested and your form isn't judged.
 
-## Sponsors
+The [user guide](docs/features/training-status.md) explains how each figure is computed. It says when a number comes from a study and when it's only a coach's rule of thumb. None of it is medical advice.
 
-A huge thank you to the project sponsors! Your support helps keep this project going.
+The training status is in English and French. In Endurain's other languages it shows in English.
 
-Support Endurain's development on:
+### Android app
+
+- All of Endurain on your phone: feed, activities, health and gear, with the training status in its own tab.
+- It works offline. What the app has loaded stays readable without the server. You can still rate your fatigue, edit an activity or add a weight. They're sent when the server is back.
+- It talks to your server. Map tiles come from the tile server set there, OpenStreetMap by default.
+- No Google services, no analytics, no crash reporter.
+- Android 7.0 or newer. Sign-in with a password, with or without two-factor. Single sign-on isn't supported.
+- Your server has to run this fork.
+
+It isn't the official Endurain app. That one is [endurain-flutter](https://github.com/endurain-project/endurain-flutter), and both can be installed side by side.
+
+I don't publish an APK. You build it with one command, and you only need Docker. See [mobile/README.md](mobile/README.md).
+
+## Based on Endurain v0.21.0
+
+This fork sits on one Endurain release: **v0.21.0**. It doesn't follow Endurain automatically. I move it to a newer release by hand, when I have the time, so it can be behind. This section always says which release it's on.
+
+The fork changes the database for its own needs. A database created by the fork can't go back to the official Endurain.
+
+## Run it
+
+I don't publish an image. You build it from this repository:
+
+```sh
+docker build -f docker/Dockerfile -t endurain-training-status .
+```
+
+Then follow Endurain's [documentation](https://docs.endurain.com) to set it up. Start from [docker-compose.yml.example](docker-compose.yml.example) and put the image you built in place of 'ghcr.io/endurain-project/endurain:latest'.
+
+Start with an empty database. Moving an existing Endurain database to this fork isn't supported today.
+
+## How it's made
+
+The code this fork adds was written with an AI coding assistant (Claude). I didn't type it by hand, and I'd rather say so here than let you guess.
+
+I decide what gets built and how it should behave. Each change comes with automated tests. And I use it every day, with my own training and my own phone.
+
+If AI-written code isn't for you, that's fine. Now you know before you install anything.
+
+## Who it's for
+
+Everyone. The code is under the AGPL-3.0, like Endurain. I built this because I missed it, and I'm sharing it in case you miss it too. Use it, fork it, open an issue.
+
+I work on it alone, in my spare time. I can't promise a fix or a date.
+
+## Support Endurain, not me
+
+I don't take donations for this fork. Most of what you'd be running is Endurain. If you like it, support João's work:
 
 - [Buy Me a Coffee](https://buymeacoffee.com/endurain)
-- [liberapay](https://liberapay.com/endurain/)
+- [Liberapay](https://liberapay.com/endurain/)
 - [Patreon](https://patreon.com/u84745218)
-- [GitHub Sponsors using archived repo](https://github.com/endurain-project/endurain)
+- [GitHub Sponsors](https://github.com/sponsors/joaovitoriasilva)
 
-## Contributing
+A star on the [Endurain repository](https://github.com/endurain-project/endurain) helps too.
 
-Contributions are welcomed! Please open an issue to discuss any changes or improvements before submitting a PR. Check out the [Contributing Guidelines](CONTRIBUTING.md) for more details.
+## Thank you, João
 
-## Help Translate
+Endurain is a wonderful piece of work. None of this would exist without it. Thank you, João, for building it and for sharing it.
 
-Endurain has multi-language support, and you can help translate it into more languages via [Codeberg Translate](https://translate.codeberg.org/projects/endurain/). 
+## What isn't mine
 
-## License
+`CONTRIBUTING.md`, `SECURITY.md`, `ROADMAP.md`, `CODE_OF_CONDUCT.md` and most of `docs/` are Endurain's own files. I keep them unchanged so the fork stays easy to move to a new release. They describe the Endurain project, not this fork. Endurain's documentation is at [docs.endurain.com](https://docs.endurain.com).
 
-This project is licensed under the AGPL-3.0 License - see the [LICENSE](LICENSE) file for details.
+## License and trademark
 
-## Trademark Notice
+[AGPL-3.0](LICENSE), the same license as Endurain.
 
-Endurain® is a trademark of João Vitória Silva.  
-
-You are welcome to self-host Endurain and use the name and logo, including for personal, educational, research, or community (non-commercial) use.  
-Commercial use of the Endurain name or logos (such as offering paid hosting, products, or services) is **not permitted without prior written permission**.
-
-See [`TRADEMARK.md`](./TRADEMARK.md) for full details.
-
-<div align="center">
-  <sub>Built with ❤️ from Portugal | Part of the <a href="https://github.com/endurain-project">Endurain</a> ecosystem</sub>
-</div>
+Endurain® is a registered trademark of João Vitória Silva. This fork uses the name and logo under the non-commercial terms of Endurain's [trademark policy](TRADEMARK.md).
