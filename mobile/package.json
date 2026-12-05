@@ -1,6 +1,6 @@
 {
   "name": "endurain-android",
-  "version": "0.1.10",
+  "version": "0.1.15",
   "private": true,
   "description": "Unofficial libre Android client for Endurain (Capacitor shell)",
   "license": "AGPL-3.0-or-later",
