@@ -525,7 +525,7 @@ try {
       const warmed = (await mockLog()).some(
         (e) => e.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams',
       )
-      if (warmed && (await page.getByTestId('prefetch-progress').count()) === 0) break
+      if (warmed && (await page.locator('header[data-prefetching]').count()) === 0) break
       if (Date.now() - started > 60_000) throw new Error('the prefetch did not finish')
       await sleep(500)
     }
@@ -2149,11 +2149,40 @@ try {
     for (;;) {
       const log = await mockLog()
       const warmed = log.some((entry) => entry.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams')
-      const busy = await page.getByTestId('prefetch-progress').count()
+      const busy = await page.locator('header[data-prefetching]').count()
       if (warmed && busy === 0) break
       if (Date.now() - started > 60_000) throw new Error('prefetch did not reach activity 101')
       await sleep(500)
     }
+  })
+
+  await check('menu: saving for offline use keeps the top bar silent and counts in the menu', async () => {
+    await page.locator('nav a[href="#/menu"]').click()
+    const panel = page.getByTestId('app-panel')
+    await panel.waitFor({ timeout: 5000 })
+    await page.getByTestId('pending-count').waitFor({ state: 'detached', timeout: 10_000 })
+    await panel.getByRole('button', { name: 'Enregistrer pour le hors-ligne' }).click()
+    // one DOM read per sample, null once the prefetch is over: it may end between two separate locator calls
+    const read = () => {
+      if (!document.querySelector('header[data-prefetching]')) return null
+      const count = document.querySelector('[data-testid="prefetch-count"]')
+      const box = count?.getBoundingClientRect()
+      return {
+        status: document.querySelectorAll('[data-testid="sync-status"]').length,
+        count: count && box.width > 0 && box.height > 0 ? count.textContent.trim() : null,
+      }
+    }
+    // the first sample is taken in the same read that sees the signal, so at least one falls inside the pass
+    let seen = await (await page.waitForFunction(read, null, { polling: 'raf', timeout: 10_000 })).jsonValue()
+    let samples = 0
+    for (const started = Date.now(); seen; seen = await page.evaluate(read)) {
+      samples += 1
+      if (seen.status !== 0) throw new Error(`the top bar shows a status line while saving for offline use (sample ${samples})`)
+      if (!/\d+\/\d+/.test(seen.count ?? '')) throw new Error(`the menu shows no n/N count while saving for offline use: ${seen.count}`)
+      if (Date.now() - started > 60_000) throw new Error('the prefetch did not finish')
+      await sleep(100)
+    }
+    if ((await page.getByTestId('sync-status').count()) !== 0) throw new Error('the top bar shows a status line after saving for offline use')
   })
 
   // ---- the easy heart rate: a versioned setting --------------------------------

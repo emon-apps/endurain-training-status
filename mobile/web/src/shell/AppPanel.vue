@@ -114,7 +114,11 @@ const rowClass =
           </dd>
         </div>
         <p v-if="syncState.pending > 0" class="font-medium">{{ pendingText }}</p>
-        <p v-if="syncState.prefetch" class="text-muted-foreground">
+        <p
+          v-if="syncState.prefetch"
+          class="text-muted-foreground"
+          data-testid="prefetch-count"
+        >
           {{ t('mobile.status.preparing', syncState.prefetch) }}
         </p>
       </dl>

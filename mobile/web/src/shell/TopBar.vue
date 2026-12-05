@@ -71,7 +71,10 @@ defineExpose({ refresh })
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 border-b border-border bg-card pt-safe">
+  <header
+    class="sticky top-0 z-40 border-b border-border bg-card pt-safe"
+    :data-prefetching="syncState.prefetch ? '' : null"
+  >
     <div class="flex h-14 items-center gap-2 ps-3 pe-1">
       <RouterLink :to="{ name: 'home' }" class="flex min-h-11 items-center gap-2 font-medium">
         <AppLogo width="24" height="24" class="size-6" />
@@ -111,7 +114,7 @@ defineExpose({ refresh })
 
     <!-- status line: only when there is something to say -->
     <div
-      v-if="auth.isAuthenticated && (offline || syncState.pending > 0 || syncState.prefetch)"
+      v-if="auth.isAuthenticated && (offline || syncState.pending > 0)"
       class="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-border px-3 py-1.5 text-hint"
       :class="offline ? 'bg-warning/10 text-foreground' : 'bg-muted'"
       role="status"
@@ -123,9 +126,6 @@ defineExpose({ refresh })
       </span>
       <span v-if="syncState.pending > 0" class="font-medium" data-testid="pending-count">
         {{ pendingText }}
-      </span>
-      <span v-if="!offline && syncState.prefetch" data-testid="prefetch-progress">
-        {{ t('mobile.status.preparing', syncState.prefetch) }}
       </span>
     </div>
   </header>
