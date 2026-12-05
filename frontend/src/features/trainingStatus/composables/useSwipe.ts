@@ -1,30 +1,38 @@
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, readonly, ref } from 'vue'
 
 import {
   type SwipeTrace,
   startsInField,
   swipeDirection,
+  swipeOffset,
 } from '@/features/trainingStatus/utils/swipe'
 
 /**
  * Follow one finger across an element and report a swipe once it comes up.
  * @param accepts Whether a finger that went down on this element may swipe here.
- * @param onSwipe Called with the direction of a swipe recognised by `swipeDirection`.
- * @returns The pointer handlers to bind on the element.
+ * @param onSwipe Called with the direction of a swipe recognised by `swipeDirection`, while `offset` still holds the
+ * finger's travel.
+ * @returns The pointer handlers to bind on the element, and `offset`: how far a swipe in the making has gone, per
+ * `swipeOffset`, 0 the rest of the time.
  */
 export function useSwipe(
   accepts: (start: Element) => boolean,
   onSwipe: (direction: 'next' | 'previous') => void,
 ) {
   let trace: (SwipeTrace & { id: number }) | null = null
+  const offset = ref(0)
 
   // Listened to on `window`: the second finger of a pinch may land outside the element.
   function onOtherDown(e: PointerEvent) {
-    if (trace && e.pointerId !== trace.id) trace.pointers += 1
+    if (trace && e.pointerId !== trace.id) {
+      trace.pointers += 1
+      offset.value = 0
+    }
   }
 
   function stop() {
     trace = null
+    offset.value = 0
     window.removeEventListener('pointerdown', onOtherDown, true)
   }
 
@@ -43,7 +51,11 @@ export function useSwipe(
   }
 
   function onMove(e: PointerEvent) {
-    if (trace?.id === e.pointerId) trace.points.push({ x: e.clientX, y: e.clientY })
+    if (trace?.id !== e.pointerId) return
+    trace.points.push({ x: e.clientX, y: e.clientY })
+    // The finger moves the row it lifted, and leaves the page where it was.
+    const lifted = e.target instanceof Element && e.target.closest('[data-lifted]') !== null
+    offset.value = lifted ? 0 : swipeOffset(trace)
   }
 
   function onUp(e: PointerEvent) {
@@ -52,8 +64,8 @@ export function useSwipe(
     if (e.target instanceof Element && e.target.closest('[data-lifted]')) return stop()
     trace.points.push({ x: e.clientX, y: e.clientY })
     const direction = swipeDirection(trace)
-    stop()
     if (direction) onSwipe(direction)
+    stop()
   }
 
   // The browser took the finger, to scroll or to zoom: no pointerup follows.
@@ -63,5 +75,5 @@ export function useSwipe(
 
   onBeforeUnmount(stop)
 
-  return { onDown, onMove, onUp, onCancel }
+  return { onDown, onMove, onUp, onCancel, offset: readonly(offset) }
 }

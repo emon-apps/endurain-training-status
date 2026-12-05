@@ -2353,6 +2353,31 @@ try {
     }
   })
 
+  await check('tabs swipe: the page follows the finger, goes back when it lets go short, and the next tab slides in', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await sleep(800)
+    const at = await freePoint('Today')
+    const shift = () => page.getByTestId('tab-page').evaluate((el) => getComputedStyle(el).transform)
+    await touches('touchStart', [[at.x, at.y]])
+    for (let k = 1; k <= 5; k += 1) {
+      await touches('touchMove', [[at.x - 8 * k, at.y]])
+      await sleep(16)
+    }
+    const during = await shift()
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    await touches('touchEnd', [])
+    if (during !== 'matrix(1, 0, 0, 1, -40, 0)') throw new Error(`under the finger the page is drawn at ${during}, not 40 px left`)
+    if (wide) throw new Error('the page under the finger widens the screen')
+    await sleep(400)
+    if ((await shift()) !== 'none') throw new Error(`let go short, the page stays at ${await shift()}`)
+    if (!page.url().includes('#/training-status/overview')) throw new Error(`a short drag changed the tab: ${page.url()}`)
+    await swipeOn(at, -200, 'main', 'Today')
+    await tabShown('week', 'a swipe after the short drag')
+    await sleep(400)
+    if ((await shift()) !== 'none') throw new Error(`the week stays drawn at ${await shift()} once in`)
+  })
+
   await check('tabs swipe: on the week, the list of days gives way to the load without turning the week', async () => {
     try {
       await page.setViewportSize({ width: 390, height: 3000 })

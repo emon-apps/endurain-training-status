@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -26,18 +26,53 @@ onBeforeRouteLeave(() => {
   tabs.openedFrom = null
 })
 
+function neighbour(direction: 'next' | 'previous') {
+  const index = TRAINING_STATUS_ZONES.findIndex((zone) => zone.name === route.name)
+  // A page without a tab is not in the list, and `-1 + 1` would open the first tab.
+  if (index < 0) return undefined
+  return TRAINING_STATUS_ZONES[index + (direction === 'next' ? 1 : -1)]
+}
+
+// Where the page stays once the finger has let go of a swipe, until the next tab replaces it.
+const held = ref<number | null>(null)
+// The side the next tab comes in from, while it is drawn there.
+const entering = ref<'next' | 'previous' | null>(null)
+
 // A finger that started in a field or in a `data-swipe` zone already moves something sideways there.
 const swipe = useSwipe(
   (start) => start.closest('[data-swipe]') === null,
-  (direction) => {
-    const index = TRAINING_STATUS_ZONES.findIndex((zone) => zone.name === route.name)
-    // A page without a tab is not in the list, and `-1 + 1` would open the first tab.
-    if (index < 0) return
-    const tab = TRAINING_STATUS_ZONES[index + (direction === 'next' ? 1 : -1)]
-    // `replace`, as the weeks turn: the app's back button walks `history.back()`.
-    if (tab) void router.replace({ name: tab.name })
+  async (direction) => {
+    const tab = neighbour(direction)
+    if (!tab) return
+    held.value = offset.value
+    try {
+      // `replace`, as the weeks turn: the app's back button walks `history.back()`.
+      await router.replace({ name: tab.name })
+    } finally {
+      held.value = null
+    }
+    entering.value = direction
+    await nextTick()
+    // Two frames: the side position must be painted once for the slide to start from it.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        entering.value = null
+      }),
+    )
   },
 )
+
+// The page follows a finger only toward a tab it can open.
+const offset = computed(() => {
+  const dx = swipe.offset.value
+  return dx !== 0 && neighbour(dx < 0 ? 'next' : 'previous') ? dx : 0
+})
+
+const shift = computed(() => {
+  if (entering.value) return entering.value === 'next' ? '100%' : '-100%'
+  const px = held.value ?? offset.value
+  return px ? `${px}px` : null
+})
 </script>
 
 <template>
@@ -50,15 +85,25 @@ const swipe = useSwipe(
         </header>
         <TrainingStatusNav />
       </aside>
-      <!-- Literal, as on the week's pager. -->
+      <!-- Literal, as on the week's pager. The margin keeps focus rings clear of the clip a sliding page needs. -->
       <div
-        class="min-w-0 [touch-action:pan-y_pinch-zoom]"
+        class="-mx-2 min-w-0 overflow-x-clip px-2 [touch-action:pan-y_pinch-zoom]"
         @pointerdown="swipe.onDown"
         @pointermove="swipe.onMove"
         @pointerup="swipe.onUp"
         @pointercancel="swipe.onCancel"
       >
-        <RouterView />
+        <!-- Eased only on its way back to rest; no transform at rest, where it would anchor `fixed` descendants. -->
+        <div
+          data-testid="tab-page"
+          :class="{
+            'motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out':
+              !shift,
+          }"
+          :style="shift ? { transform: `translateX(${shift})` } : undefined"
+        >
+          <RouterView />
+        </div>
       </div>
     </div>
   </section>

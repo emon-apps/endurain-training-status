@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { h } from 'vue'
+import { h, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
@@ -64,11 +64,11 @@ interface Stroke {
   /** Where the finger goes down: the `data-test` of an element of the page. */
   on?: string
   /** Run with the finger halfway, before it comes up. */
-  midway?: (target: Element) => void
+  midway?: (target: Element) => void | Promise<void>
 }
 
-/** A finger `dx` pixels across from mid-screen; jsdom is 1024 pixels wide. */
-async function swipe(w: Mounted, dx: number, stroke: Stroke = {}) {
+/** A finger down mid-screen, moved and lifted `dx` pixels across from there; jsdom is 1024 pixels wide. */
+function finger(w: Mounted, stroke: Stroke = {}) {
   const { pointerType = 'touch', on = 'plain' } = stroke
   const found = w.find(`[data-test="${on}"]`).element
   const target = found.firstElementChild ?? found
@@ -77,11 +77,32 @@ async function swipe(w: Mounted, dx: number, stroke: Stroke = {}) {
     target.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: 300 }))
   }
   at('pointerdown', 500)
-  at('pointermove', 500 + dx / 2)
-  stroke.midway?.(target)
-  at('pointerup', 500 + dx)
-  await flushPromises()
+  return {
+    target,
+    async move(dx: number) {
+      at('pointermove', 500 + dx)
+      await nextTick()
+    },
+    async up(dx: number) {
+      at('pointerup', 500 + dx)
+      await flushPromises()
+    },
+  }
 }
+
+async function swipe(w: Mounted, dx: number, stroke: Stroke = {}) {
+  const f = finger(w, stroke)
+  await f.move(dx / 2)
+  await stroke.midway?.(f.target)
+  await f.up(dx)
+}
+
+/** Where the page of the tab is drawn, as far as the finger moved it. */
+function shift(w: Mounted) {
+  return (w.find('[data-testid="tab-page"]').element as HTMLElement).style.transform
+}
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 describe('swiping the tabs', () => {
   it('opens the next tab to the left and the previous one to the right, in place of the page', async () => {
@@ -178,10 +199,11 @@ describe('swiping the tabs', () => {
 
   it('drops a trace the browser cancelled, even if the same finger comes up after', async () => {
     const { wrapper, router } = await shell('/training-status/week')
-    const cancel = (target: Element) =>
+    const cancel = (target: Element) => {
       target.dispatchEvent(
         new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
       )
+    }
 
     await swipe(wrapper, -120, { midway: cancel })
     expect(router.currentRoute.value.name).toBe('training-status-week')
@@ -200,5 +222,96 @@ describe('swiping the tabs', () => {
     wrapper.find('[data-test="row"]').element.removeAttribute('data-lifted')
     await swipe(wrapper, -120, { on: 'row' })
     expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+})
+
+describe('the page under the finger', () => {
+  it('follows a finger across it, and comes back when the finger lets go short of a swipe', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+
+    const f = finger(wrapper)
+    await f.move(-5)
+    expect(shift(wrapper)).toBe('')
+    await f.move(-40)
+    expect(shift(wrapper)).toBe('translateX(-40px)')
+    await f.move(30)
+    expect(shift(wrapper)).toBe('translateX(30px)')
+    await f.up(30)
+
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(shift(wrapper)).toBe('')
+  })
+
+  it.each([
+    [-120, 'training-status-load', 'translateX(100%)'],
+    [120, 'training-status-overview', 'translateX(-100%)'],
+  ])(
+    'after a swipe of %i, brings the tab in from the side the finger left',
+    async (dx, name, from) => {
+      const { wrapper, router } = await shell('/training-status/week')
+
+      await swipe(wrapper, dx)
+
+      expect(router.currentRoute.value.name).toBe(name)
+      expect(shift(wrapper)).toBe(from)
+      await frame()
+      await frame()
+      await nextTick()
+      expect(shift(wrapper)).toBe('')
+    },
+  )
+
+  it.each([
+    ['to the right of the first tab', '/training-status/overview', 120],
+    ['to the left of the last tab', '/training-status/fitness', -120],
+    ['on a page without a tab', '/training-status/session', -120],
+  ])('stays put %s', async (_where, path, dx) => {
+    const { wrapper } = await shell(path)
+
+    await swipe(wrapper, dx, { midway: () => expect(shift(wrapper)).toBe('') })
+    expect(shift(wrapper)).toBe('')
+  })
+
+  it.each([
+    ['a text box', 'text-box'],
+    ['a chart with a cursor', 'chart'],
+    ['the week', 'week'],
+  ])('stays put under a drag that starts in %s', async (_what, on) => {
+    const { wrapper } = await shell('/training-status/week')
+
+    await swipe(wrapper, -120, { on, midway: () => expect(shift(wrapper)).toBe('') })
+  })
+
+  it('stays put once another finger goes down, and when the browser takes the finger', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    const f = finger(wrapper)
+    await f.move(-40)
+    expect(shift(wrapper)).toBe('translateX(-40px)')
+
+    const init = { bubbles: true, pointerId: 2, isPrimary: false, pointerType: 'touch' }
+    document.body.dispatchEvent(new PointerEvent('pointerdown', init))
+    await f.move(-60)
+    expect(shift(wrapper)).toBe('')
+    await f.up(-60)
+
+    const g = finger(wrapper)
+    await g.move(-40)
+    g.target.dispatchEvent(
+      new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
+    )
+    await nextTick()
+    expect(shift(wrapper)).toBe('')
+  })
+
+  it('lets go of the page under a row the finger lifts', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    const f = finger(wrapper, { on: 'row' })
+    await f.move(-40)
+    expect(shift(wrapper)).toBe('translateX(-40px)')
+
+    f.target.setAttribute('data-lifted', '')
+    await f.move(-80)
+    expect(shift(wrapper)).toBe('')
+    await f.up(-80)
   })
 })
