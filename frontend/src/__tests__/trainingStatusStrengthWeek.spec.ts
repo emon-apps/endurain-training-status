@@ -10,6 +10,7 @@ import type {
   SuggestedDay,
   SuggestedSession,
   Suggestion,
+  SuggestionGoal,
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
@@ -136,7 +137,7 @@ function week(sessions: StrengthSession[], fields: Partial<Suggestion> = {}): Su
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    ...['', 'overview', 'session', 'week', 'load'].map((name) => ({
+    ...['', 'overview', 'session', 'week', 'load', 'settings'].map((name) => ({
       path: `/${name}`,
       name: name ? `training-status-${name}` : 'home',
       component: { render: () => null },
@@ -175,17 +176,6 @@ function mountWeek(suggestion: Suggestion) {
 function dayRows(w: ReturnType<typeof mount>) {
   return w.findAll('section > ol > li')
 }
-
-describe('the strength settings in the week', () => {
-  it('puts the strength settings below the preferred days of the runs', () => {
-    const html = mountWeek(week([])).html()
-
-    const days = html.indexOf('<session-days-card-stub')
-    const settings = html.indexOf('<strength-settings-card-stub')
-    expect(days).toBeGreaterThan(-1)
-    expect(settings).toBeGreaterThan(days)
-  })
-})
 
 describe('the strength sessions in the week list', () => {
   it('puts each session under the row of its day, the week keeping its seven days', () => {
@@ -327,6 +317,40 @@ describe('the way to a strength session', () => {
     expect(line.element.compareDocumentPosition(wrapper.find('a[href="/week"]').element)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
+  })
+})
+
+describe('the way to the race from the today card', () => {
+  const RACE: SuggestionGoal = {
+    kind: 'half',
+    day: '2027-01-15',
+    days_left: 45,
+    phase: 'specific',
+    expected_seconds: 5520,
+    low_seconds: 5340,
+    high_seconds: 5760,
+  }
+
+  it('sets a race on the settings, the week opening on its own', () => {
+    wrapper = mount(TodayCard, {
+      props: { suggestion: week([], { goal: null }) },
+      global: { plugins: [i18n, router] },
+    })
+
+    const set = wrapper.findAll('a').find((a) => a.text() === 'Set a race')
+    expect(set?.attributes('href')).toBe('/settings#race')
+    expect(wrapper.find('a[href="/week"]').exists()).toBe(true)
+  })
+
+  it('opens the race set on the settings', () => {
+    wrapper = mount(TodayCard, {
+      props: { suggestion: week([], { goal: RACE }) },
+      global: { plugins: [i18n, router] },
+    })
+
+    const line = wrapper.findAll('a').find((a) => a.text().startsWith('Half'))
+    expect(line?.attributes('href')).toBe('/settings#race')
+    expect(wrapper.find('a[href="/week"]').exists()).toBe(true)
   })
 })
 

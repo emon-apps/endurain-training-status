@@ -185,6 +185,11 @@ const router = createRouter({
           component: () => import('@/features/trainingStatus/views/TrainingStatusStrengthView.vue'),
         },
         {
+          path: 'settings',
+          name: 'training-status-settings',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusSettingsView.vue'),
+        },
+        {
           path: 'load',
           name: 'training-status-load',
           component: () => import('@/features/trainingStatus/views/TrainingStatusLoadView.vue'),

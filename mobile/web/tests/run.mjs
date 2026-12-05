@@ -74,6 +74,11 @@ const context = await browser.newContext({
   colorScheme: 'light',
 })
 const page = await context.newPage()
+// every address the page showed, in-app moves included: a check that needs a page never opened reads it here
+const visited = []
+page.on('framenavigated', (frame) => {
+  if (frame === page.mainFrame()) visited.push(frame.url())
+})
 const consoleErrors = []
 page.on('pageerror', (error) => consoleErrors.push(String(error)))
 page.on('console', (message) => {
@@ -366,11 +371,27 @@ async function chooseIntent(label) {
   }
 }
 
+// a half 45 days after the status's day sits in its specific weeks, whatever the weekday
+const goalDay = (() => {
+  const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+  const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
+  if (!day) return null
+  const race = new Date(`${day}T12:00:00Z`)
+  race.setUTCDate(race.getUTCDate() + 45)
+  return race.toISOString().slice(0, 10)
+})()
+const NEVER_OPENED = 'offline: "Mon renfo", the state of mind, the session days and the race show on a settings page never opened online'
+
 try {
   // a rating another device gave today before this phone signs in: the phone learns it from the prefetch alone
   await fetch(`${BASE}/__mock/advance?key=${fatigueKey}`, { method: 'POST', body: JSON.stringify({ rating: 2 }) })
-  // the same for the state of mind, which the week page alone shows
+  // the same for the state of mind, which the settings page alone shows
   await fetch(`${BASE}/__mock/advance?key=intent`, { method: 'POST', body: JSON.stringify({ intent: 'maintain' }) })
+  // and for a race, taken off again by that check: left on, it would stand in the way of the later race checks
+  if (goalDay && (!selection || selection.test(NEVER_OPENED))) {
+    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null }
+    await fetch(`${BASE}/__mock/advance?key=goal`, { method: 'POST', body: JSON.stringify(half) })
+  }
 
   await check('first launch asks for the server', async () => {
     await page.goto(`${BASE}/index.html`)
@@ -499,8 +520,9 @@ try {
     await shot('05f-session-already')
   })
 
-  // before any visit of the week page: its cards can only come from the prefetch
-  await check('offline: "Mon renfo" and the state of mind saved show on a week page never opened online', async () => {
+  // before any visit of the week and settings pages: what they show can only come from the prefetch
+  await check(NEVER_OPENED, async () => {
+    if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
     // offline before the prefetch is done, it would not run again for 30 min
     const started = Date.now()
     for (;;) {
@@ -513,19 +535,53 @@ try {
     }
     const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status/strength-settings').length
     if (!(await intentLog('GET')).length) throw new Error('the state of mind was not prefetched (no GET /training_status/intent)')
+    const read = async (path) => (await mockLog()).filter((e) => e.method === 'GET' && e.path === path).length
+    const daysAsked = await read('/training_status/session-days')
+    const goalAsked = await read('/training_status/goal')
+    const opened = visited.filter((url) => url.includes('#/training-status/settings'))
+    if (opened.length) throw new Error(`the settings page was opened online before this check: ${opened.join(', ')}`)
     await setMode('refuse')
     try {
       await page.goto(`${BASE}/index.html#/training-status/week`)
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
       await twoStrengthRows('offline week')
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
       try {
         await renfoCard().getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
       } catch {
         throw new Error(`no "Mon renfo" card offline (GET /training_status/strength-settings seen ${asked} time(s) online)`)
       }
       await intentShows('Entretien', 'offline, the state of mind chosen elsewhere')
+      // both looked at before failing, so that each one missing from the prefetch shows on its own
+      const missing = []
+      const runsPerWeek = page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' }).locator('select[name="runs-per-week"]')
+      try {
+        await runsPerWeek.waitFor({ timeout: 8000 })
+        const value = await runsPerWeek.inputValue()
+        // the simulated server holds no number of days, which the card shows as "Automatique"
+        if (value !== '') missing.push(`the session days card shows ${value} running days a week, the server holds none`)
+      } catch {
+        missing.push(`no session days card (GET /training_status/session-days seen ${daysAsked} time(s) online)`)
+      }
+      const race = page.locator('#race')
+      const raceShown = async () =>
+        (await race.count()) > 0 &&
+        (await race.getByRole('button', { name: 'Modifier' }).count()) > 0 &&
+        (await race.locator('#training-status-race-day').count()) === 0 &&
+        (await race.innerText()).includes('Semi du')
+      const looked = Date.now()
+      while (!(await raceShown()) && Date.now() - looked < 8000) await sleep(200)
+      if (!(await raceShown())) {
+        const shown = (await race.innerText().catch(() => 'no race card')).replace(/\s+/g, ' ').slice(0, 160)
+        missing.push(`the race card does not show the half set on the server: "${shown}" (GET /training_status/goal seen ${goalAsked} time(s) online)`)
+      }
+      if (missing.length) throw new Error(missing.join('; '))
     } finally {
+      await fetch(`${BASE}/__mock/advance?key=goal`, {
+        method: 'POST',
+        body: JSON.stringify({ day: null, kind: null, distance_m: null, ascent_m: null }),
+      })
       await setMode('ok')
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
@@ -1028,7 +1084,8 @@ try {
       if (Date.now() - started > 8000) throw new Error('no POST /training_status/moves')
       await sleep(300)
     }
-    // the race card above it has a select of its own
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
+    // the race card on the same page has a select of its own
     const card = page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' })
     await card.scrollIntoViewIfNeeded()
     await card.locator('select').first().selectOption('1')
@@ -1054,23 +1111,148 @@ try {
     await sleep(800)
     if (await text('autre appareil').count()) throw new Error('the second save was refused as stale')
     if (await text('Pas enregistré').count()) throw new Error('the second save failed')
-    await noSideScroll('week with plan')
+    await noSideScroll('settings with plan')
     await page.screenshot({ path: `${SHOTS}05h-week-plan.png`, fullPage: true })
+  })
+
+  await check('settings: "Réglages" in the head of the week opens the settings, and its arrow goes back to the week', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    const link = page.locator('main header').getByRole('link', { name: 'Réglages', exact: true })
+    await link.waitFor({ timeout: 10_000 })
+    await link.click()
+    await page.waitForURL(/#\/training-status\/settings$/, { timeout: 10_000 })
+    await renfoCard().waitFor({ timeout: 10_000 })
+    await intentCard().waitFor({ timeout: 10_000 })
+    await page.locator('#race').waitFor({ timeout: 10_000 })
+    await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
+    await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 })
   })
 
   // ---- the race aimed at: a versioned record the plan reads ----------------------------
   const goalWrites = async (since) =>
     (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/goal' && e.at >= since)
-  // a half 45 days after the status's day sits in its specific weeks, whatever the weekday
-  const goalDay = (() => {
-    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
-    const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
-    if (!day) return null
-    const race = new Date(`${day}T12:00:00Z`)
-    race.setUTCDate(race.getUTCDate() + 45)
-    return race.toISOString().slice(0, 10)
-  })()
   const goalLine = /Semi du .+ · J-45 · préparation spécifique/
+
+  await check('race goal: "Fixer une course" on a first visit ends on the race once the cards above it have filled', async () => {
+    const cardPaths = ['/training_status/goal', '/training_status/intent', '/training_status/session-days', '/training_status/strength-settings']
+    const released = () => {
+      let open
+      const gate = new Promise((resolve) => (open = resolve))
+      return { gate, open }
+    }
+    // the race answers first, the three cards above it after: a single jump when #race appears cannot pass
+    const goalGate = released()
+    const aboveGate = released()
+    const passed = []
+    const hold = async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, '')
+      if (route.request().method() === 'GET') {
+        await (path === '/training_status/goal' ? goalGate : aboveGate).gate
+        passed.push(path)
+      }
+      await route.continue().catch(() => {})
+    }
+    const held = /\/api\/v1\/training_status\/(goal|intent|session-days|strength-settings)(\?|$)/
+    const answered = (path) =>
+      page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(path), { timeout: 10_000 })
+    const where = () =>
+      page.evaluate(() => {
+        const race = document.getElementById('race')
+        return {
+          race: race ? Math.round(race.getBoundingClientRect().top) : null,
+          y: Math.round(window.scrollY),
+          bar: Math.round(document.querySelector('header.sticky')?.getBoundingClientRect().bottom ?? 0),
+          nav: Math.round(document.querySelector('nav.sticky')?.getBoundingClientRect().top ?? window.innerHeight),
+          end: Math.round(document.documentElement.scrollHeight - window.innerHeight),
+        }
+      })
+    const still = async () => {
+      let seen = await where()
+      for (const started = Date.now(); Date.now() - started < 3000; ) {
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        const now = await where()
+        if (now.race === seen.race && now.y === seen.y && now.end === seen.end) return now
+        seen = now
+      }
+      return seen
+    }
+    const line = (label, at) => `${label}: #race ${at.race === null ? 'absent' : `at ${at.race}px`}, scrollY ${at.y}/${at.end}`
+    const daysCard = () => page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' })
+    await page.setViewportSize({ width: 390, height: 640 })
+    await page.route(held, hold)
+    try {
+      // a relaunch with nothing of the four cards on the phone: the query cache dies with the reload, the stored answers here
+      await page.goto(`${BASE}/index.html#/training-status/overview`)
+      await page.evaluate(
+        (paths) =>
+          new Promise((resolve, reject) => {
+            const open = indexedDB.open('endurain-responses')
+            open.onerror = () => reject(open.error)
+            open.onsuccess = () => {
+              const db = open.result
+              if (!db.objectStoreNames.contains('kv')) return resolve()
+              const tx = db.transaction('kv', 'readwrite')
+              const store = tx.objectStore('kv')
+              const keys = store.getAllKeys()
+              keys.onsuccess = () => {
+                for (const key of keys.result) if (paths.includes(String(key).split('|')[1])) store.delete(key)
+              }
+              tx.oncomplete = () => (db.close(), resolve())
+              tx.onerror = () => reject(tx.error)
+            }
+          }),
+        cardPaths,
+      )
+      await page.reload()
+      const set = page.getByRole('link', { name: 'Fixer une course' })
+      await set.waitFor({ timeout: 10_000 })
+      await set.click()
+      await page.waitForURL(/#\/training-status\/settings#race$/, { timeout: 10_000 })
+      await page.locator('main h2').first().waitFor({ timeout: 10_000 })
+      const arrival = await still()
+      if ((await daysCard().count()) || (await renfoCard().count())) {
+        throw new Error(`not a first visit: a card above the race filled while its answer was held (${line('arrival', arrival)})`)
+      }
+      const goalIn = answered('/training_status/goal')
+      goalGate.open()
+      await goalIn
+      const afterGoal = await still()
+      const aboveIn = Promise.all(cardPaths.slice(1).map(answered))
+      aboveGate.open()
+      await aboveIn
+      await daysCard().waitFor({ timeout: 10_000 })
+      await renfoCard().waitFor({ timeout: 10_000 })
+      await intentCard().locator('button:not([disabled])').first().waitFor({ timeout: 10_000 })
+      const filled = await still()
+      const trail = [line('arrival', arrival), line('race answered', afterGoal), line('all four filled', filled)].join('; ')
+      const missing = cardPaths.filter((path) => !passed.includes(path))
+      if (missing.length) throw new Error(`not read from the network: ${missing.join(', ')} (${trail})`)
+      if (filled.race === null) throw new Error(`no race card (${trail})`)
+      if (filled.race + filled.y <= filled.nav) throw new Error(`the page is too short to need a scroll to the race (${trail})`)
+      if (filled.race < 0 || filled.race > filled.nav - 120) {
+        await shot('05i-settings-race-first-visit')
+        throw new Error(`the race card is off screen, top bar ends at ${filled.bar}px, bottom bar at ${filled.nav}px (${trail})`)
+      }
+      await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
+      await page.waitForURL(/#\/training-status\/overview$/, { timeout: 10_000 }).catch(() => {
+        throw new Error(`the back arrow from the race went to ${page.url()}, not to Today`)
+      })
+
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      const settings = page.locator('main header').getByRole('link', { name: 'Réglages', exact: true })
+      await settings.waitFor({ timeout: 10_000 })
+      await settings.click()
+      await page.waitForURL(/#\/training-status\/settings$/, { timeout: 10_000 })
+      await page.locator('#race').waitFor({ timeout: 10_000 })
+      const plain = await still()
+      if (plain.y !== 0) throw new Error(`opened from the week without an anchor, the settings start at scrollY ${plain.y}, not at the top`)
+    } finally {
+      goalGate.open()
+      aboveGate.open()
+      await page.unroute(held, hold)
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+  })
 
   await check('race goal: the simulated server keeps it versioned and checked like the real one', async () => {
     const url = `${BASE}/api/v1/training_status/goal`
@@ -1095,13 +1277,13 @@ try {
     }
   })
 
-  await check('race goal: a half set from "Fixer une course" shows on the Today card and the week', async () => {
+  await check('race goal: a half set on the settings from "Fixer une course" shows on the Today card and the week', async () => {
     if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     const set = page.getByRole('link', { name: 'Fixer une course' })
     await set.waitFor({ timeout: 10_000 })
     await set.click()
-    await page.waitForURL(/#\/training-status\/week/, { timeout: 10_000 })
+    await page.waitForURL(/#\/training-status\/settings#race$/, { timeout: 10_000 })
     const card = page.locator('#race')
     const change = card.getByRole('button', { name: 'Modifier' })
     // sends the form with this kind and returns the answer, after checking the one PUT that went out
@@ -1133,18 +1315,22 @@ try {
     const day = card.locator('#training-status-race-day')
     await day.waitFor({ timeout: 10_000 })
     await day.fill(goalDay)
-    const first = await save('10k', 10000, '"0"')
-    if (first.headers()['etag'] !== '"1"') throw new Error(`the saved race came back with ETag ${first.headers()['etag'] ?? 'none'}`)
+    // the race set before sign-in and taken off since left the record past version 0
+    const { version } = await mockRecord('goal')
+    const first = await save('10k', 10000, `"${version}"`)
+    if (first.headers()['etag'] !== `"${version + 1}"`) throw new Error(`the saved race came back with ETag ${first.headers()['etag'] ?? 'none'}`)
     // changed again at once: the second write names the version the first returned
     await change.click({ timeout: 8000 })
-    const second = await save('half', 21097.5, '"1"')
-    if (second.headers()['etag'] !== '"2"') throw new Error(`the changed race came back with ETag ${second.headers()['etag'] ?? 'none'}`)
+    const second = await save('half', 21097.5, `"${version + 1}"`)
+    if (second.headers()['etag'] !== `"${version + 2}"`) throw new Error(`the changed race came back with ETag ${second.headers()['etag'] ?? 'none'}`)
+    await change.waitFor({ timeout: 8000 })
+    await noSideScroll('settings with a race')
+    await page.goto(`${BASE}/index.html#/training-status/week`)
     try {
       await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
     } catch {
       throw new Error(`the week does not show a line like ${goalLine}`)
     }
-    await change.waitFor({ timeout: 8000 })
     await noSideScroll('week with a race')
     await page.screenshot({ path: `${SHOTS}05j-week-goal-light.png`, fullPage: true })
 
@@ -1257,6 +1443,13 @@ try {
     return { index, from: await centre(row, 'the run with a move menu', 0.35) }
   }
   const tallScreenDone = () => page.setViewportSize({ width: 390, height: 844 })
+  // The run with a move menu is the last day of the fixture's week, and that list ends the page: a check that
+  // scrolls it up the screen gets a screen of page below it, inside `main` so that both bars still stick.
+  // Returns what takes it off.
+  async function roomBelowWeek() {
+    const rule = await page.addStyleTag({ content: 'main { padding-bottom: 100vh !important; }' })
+    return () => rule.evaluate((el) => el.remove())
+  }
 
   await check('week page: a session held then dragged to another day is moved there', async () => {
     try {
@@ -1283,8 +1476,10 @@ try {
   // a frame or two at most, and the point stays over that same day.
   await check('week page: a session dropped on the top bar is not moved to the day under it', async () => {
     let down = false
+    let room
     try {
       const { index } = await weekWithRun(600)
+      room = await roomBelowWeek()
       const at = await page.evaluate((i) => {
         const items = document.querySelectorAll('main section ol > li')
         const row = items[i].querySelector(':scope > div')
@@ -1354,14 +1549,17 @@ try {
       if (after.onList || !after.inDay) throw new Error(`the page scrolled the day away from the bar before the drop: ${JSON.stringify(after)}`)
     } finally {
       if (down) await finger('touchEnd')
+      await room?.()
       await tallScreenDone()
     }
   })
 
   await check('week page: a session held still in the bottom band does not scroll the page', async () => {
     let down = false
+    let room
     try {
       const { index } = await weekWithRun(844)
+      room = await roomBelowWeek()
       const at = await page.evaluate((i) => {
         const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
         const band = innerHeight * 0.85
@@ -1406,6 +1604,7 @@ try {
       if (posts.length) throw new Error(`a POST was sent by a row held still: ${posts.map((e) => e.body).join('; ')}`)
     } finally {
       if (down) await finger('touchEnd')
+      await room?.()
       await tallScreenDone()
     }
   })
@@ -1491,19 +1690,24 @@ try {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     const menu = page.locator('button[aria-label^="Déplacer à"]').first()
     await menu.waitFor({ timeout: 10_000 })
-    const row = dayItems().filter({ has: menu }).locator(':scope > div').first()
-    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-    await sleep(300)
-    const from = await centre(row, 'the run with a move menu', 0.35)
-    const before = await page.evaluate(() => window.scrollY)
-    const started = Date.now()
-    const lifted = await drag(from, { x: from.x, y: from.y - 90 }, { hold: 0, whileHeld: liftedRows })
-    await sleep(1200)
-    const after = await page.evaluate(() => window.scrollY)
-    const posts = await movesSince(started)
-    if (lifted !== 0) throw new Error(`${lifted} row(s) lifted by a finger that did not hold`)
-    if (posts.length) throw new Error(`moved by a scroll: ${posts.map((e) => e.body).join('; ')}`)
-    if (after <= before) throw new Error(`the page did not scroll (scrollY ${before} -> ${after})`)
+    const room = await roomBelowWeek()
+    try {
+      const row = dayItems().filter({ has: menu }).locator(':scope > div').first()
+      await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await sleep(300)
+      const from = await centre(row, 'the run with a move menu', 0.35)
+      const before = await page.evaluate(() => window.scrollY)
+      const started = Date.now()
+      const lifted = await drag(from, { x: from.x, y: from.y - 90 }, { hold: 0, whileHeld: liftedRows })
+      await sleep(1200)
+      const after = await page.evaluate(() => window.scrollY)
+      const posts = await movesSince(started)
+      if (lifted !== 0) throw new Error(`${lifted} row(s) lifted by a finger that did not hold`)
+      if (posts.length) throw new Error(`moved by a scroll: ${posts.map((e) => e.body).join('; ')}`)
+      if (after <= before) throw new Error(`the page did not scroll (scrollY ${before} -> ${after})`)
+    } finally {
+      await room()
+    }
   })
 
   await check('week page: a session dragged down from the top of the page does not pull to refresh', async () => {
@@ -1592,8 +1796,10 @@ try {
   // the finger holds it, and the last day the run can take, brought back by the top band, takes it.
   await check('week page: a session held at the bottom of a 360 dp screen scrolls the page to its end and no further', async () => {
     let down = false
+    let room
     try {
       const { index } = await weekWithRun(640, 360)
+      room = await roomBelowWeek()
       const start = await page.evaluate((i) => {
         const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
         const box = row.getBoundingClientRect()
@@ -1699,6 +1905,7 @@ try {
       if (sent.role !== 'long' || sent.day !== target.day) throw new Error(`unexpected move ${post.body}, wanted long on ${target.day}`)
     } finally {
       if (down) await finger('touchCancel')
+      await room?.()
       await tallScreenDone()
     }
   })
@@ -1769,7 +1976,7 @@ try {
   })
 
   await check('"Mon renfo": an equipment then a day are saved, each at the version it found', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
     const card = renfoCard()
     await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 10_000 })
     await card.scrollIntoViewIfNeeded()
@@ -2461,11 +2668,24 @@ try {
     try {
       // A write online does not store its answer in the phone's cache, and the epoch that makes the next read
       // ask the server again is lost when the app restarts: offline, the card would then show the race as read
-      // before the save. Known defect, not wanted; the week is read once online so that this check tests the
-      // refusal alone.
+      // before the save. Known defect, not wanted; the race is read once from the server so that this check tests
+      // the refusal alone. That read goes out only once the app's copy (30 s from the save) and the phone's (20 s from
+      // the last read) are both stale, which no earlier check guarantees.
       const card = page.locator('#race')
       const change = card.getByRole('button', { name: 'Modifier' })
-      await page.goto(`${BASE}/index.html#/training-status/week`)
+      const goalSeen = (await mockLog()).filter((e) => e.path === '/training_status/goal').map((e) => e.at)
+      await sleep(Math.max(0, Math.max(0, ...goalSeen) + 31_000 - Date.now()))
+      const read = page.waitForResponse(
+        (r) => r.request().method() === 'GET' && r.url().endsWith('/training_status/goal'),
+        { timeout: 10_000 },
+      )
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
+      await page.reload()
+      try {
+        await read
+      } catch {
+        throw new Error('the settings did not read the race from the server before going offline')
+      }
       await change.waitFor({ timeout: 10_000 })
       await setMode('refuse')
       await page.reload()
@@ -2520,7 +2740,7 @@ try {
       await twoStrengthRows('offline week')
       await page.goto(`${BASE}/index.html#/training-status/strength/b`)
       await strengthPageShown('offline strength page')
-      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
       const card = renfoCard()
       await card.getByText('Kettlebell', { exact: true }).waitFor({ timeout: 8000 })
       await card.scrollIntoViewIfNeeded()
@@ -2553,8 +2773,8 @@ try {
     }
   })
 
-  await check('week page: the state of mind is saved at its version and holds after a reload', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/week`)
+  await check('settings page: the state of mind is saved at its version and holds after a reload', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
     await intentShows('Entretien', 'before the choice')
     const { version } = await fetch(`${BASE}/__mock/record?key=intent`).then((r) => r.json())
     const sent = await chooseIntent('Performance')
@@ -2572,11 +2792,11 @@ try {
     await page.reload()
     await intentShows('Performance', 'after a reload')
     if (!(await intentLog('GET', reloaded)).length) throw new Error('the reloaded page did not ask the server')
-    await noSideScroll('week with the state of mind')
+    await noSideScroll('settings with the state of mind')
     await shot('10e-week-intent-saved')
   })
 
-  await check('week page: a state of mind changed elsewhere shows the message, then the one the server holds', async () => {
+  await check('settings page: a state of mind changed elsewhere shows the message, then the one the server holds', async () => {
     await fetch(`${BASE}/__mock/advance?key=intent`, { method: 'POST', body: JSON.stringify({ intent: 'maintain' }) })
     const sent = await chooseIntent('Normal')
     if (sent.status !== 412) throw new Error(`a choice after another device's answered ${sent.status} (If-Match ${sent.ifMatch})`)
@@ -2588,7 +2808,7 @@ try {
   await check('offline: choosing a state of mind needs the server, nothing is queued nor sent on return', async () => {
     const started = Date.now()
     try {
-      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
       await intentCard().waitFor({ timeout: 10_000 })
       await setMode('refuse')
       await page.reload()
@@ -2646,7 +2866,7 @@ try {
     await setMode('ok')
   })
 
-  await check('dark theme: the race on the Today card and the week', async () => {
+  await check('dark theme: the race on the Today card, the week and the settings', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     await page.reload()
     await page.getByRole('link', { name: goalLine }).waitFor({ timeout: 10_000 })
@@ -2654,24 +2874,29 @@ try {
     await shot('12b-today-goal-dark')
     await page.goto(`${BASE}/index.html#/training-status/week`)
     await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
-    await page.locator('#race').scrollIntoViewIfNeeded()
     await sleep(300)
     await shot('12c-week-goal-dark')
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
+    await page.locator('#race').scrollIntoViewIfNeeded()
+    await sleep(300)
+    await shot('12d-settings-goal-dark')
   })
 
   await check('no sideways scroll at 360 px', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     const week = '#/training-status/week'
+    const settings = '#/training-status/settings'
     // the mock does not analyse one activity: its training status page is only seen in its error state
     const trainingPages = ['overview', 'load', 'fitness', 'data', 'activity/0b7a0c1e-0000-4000-8000-000000000103']
-    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', ...trainingPages.map((p) => `#/training-status/${p}`), week, '#/health/dashboard', '#/gears', '#/menu']) {
+    for (const route of ['#/', '#/activity/0b7a0c1e-0000-4000-8000-000000000103', ...trainingPages.map((p) => `#/training-status/${p}`), week, settings, '#/health/dashboard', '#/gears', '#/menu']) {
       await page.goto(`${BASE}/index.html${route}`)
       await sleep(1200)
       await pageRendered(route)
-      // the week is checked with its state of mind card on screen
-      if (route === week) {
+      if (route === week) await page.locator('main header').getByRole('link', { name: 'Réglages', exact: true }).waitFor({ timeout: 8000 })
+      // the settings are checked with the state of mind card on screen
+      if (route === settings) {
         await intentCard().scrollIntoViewIfNeeded({ timeout: 8000 })
-        await shot('15a-week-intent-360-dark')
+        await shot('15a-settings-intent-360-dark')
       }
       await noSideScroll(route)
       if (route.endsWith('/fitness')) {
@@ -2727,6 +2952,7 @@ try {
     await noSideScroll('week 360')
     await strengthRow('b').scrollIntoViewIfNeeded()
     await shot('16-week-strength-360')
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
     const card = renfoCard()
     await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
     const inner = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
@@ -3023,6 +3249,12 @@ try {
       })
       const rows = await table.locator('tbody tr').count()
       if (rows !== 3) throw new Error(`the table has ${rows} rows, not 3`)
+      const settings = page.locator('main header').getByRole('link', { name: 'Einstellungen', exact: true })
+      await settings.waitFor({ timeout: 8000 }).catch(() => {
+        throw new Error('the head of a past week in German has no "Einstellungen" link')
+      })
+      const edge = await settings.evaluate((el) => ({ right: Math.round(el.getBoundingClientRect().right), cut: el.scrollWidth > el.clientWidth }))
+      if (edge.right > 360 || edge.cut) throw new Error(`"Einstellungen" ends at ${edge.right}px${edge.cut ? ', cut in its link' : ''} in a 360px screen`)
       // the card hides what passes its edge: `noSideScroll` cannot see a table wider than its card
       const fit = await table.evaluate((el) => {
         const card = el.parentElement.getBoundingClientRect()

@@ -832,5 +832,8 @@
       "none": "Pas de séance de renfo à venir cette semaine",
       "today": "Aujourd'hui"
     }
+  },
+  "settings": {
+    "title": "Réglages"
   }
 }

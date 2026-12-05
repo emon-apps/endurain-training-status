@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+
+import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
+import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
+import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
+import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
+import StrengthSettingsCard from '@/features/trainingStatus/components/StrengthSettingsCard.vue'
+import {
+  useGoalQuery,
+  useIntentQuery,
+  useSessionDaysQuery,
+  useStrengthSettingsQuery,
+  useTrainingStatusQuery,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
+
+const { t } = useI18n()
+const route = useRoute()
+
+// The router scrolls to the anchor once, on arrival; cards above the race that are still loading
+// then push it off screen as they fill, so the page scrolls again once they all have. With nothing
+// loading on arrival, the router's scroll (or the position a back navigation restores) stands.
+const queries = [
+  useTrainingStatusQuery(),
+  useSessionDaysQuery(),
+  useStrengthSettingsQuery(),
+  useIntentQuery(),
+  useGoalQuery(),
+]
+const loading = computed(() => queries.some((query) => query.isPending.value))
+const GESTURES = ['touchstart', 'wheel', 'keydown'] as const
+let stopWaiting = (): void => {}
+if (route.hash && loading.value) {
+  const stopWatch = watch(
+    loading,
+    (stillLoading) => {
+      if (stillLoading) return
+      stopWaiting()
+      document.getElementById(route.hash.slice(1))?.scrollIntoView()
+    },
+    { flush: 'post' },
+  )
+  // a reader who has started to move the page keeps it where they left it
+  stopWaiting = () => {
+    stopWatch()
+    for (const gesture of GESTURES) window.removeEventListener(gesture, stopWaiting)
+  }
+  for (const gesture of GESTURES) window.addEventListener(gesture, stopWaiting, { passive: true })
+}
+onBeforeUnmount(() => stopWaiting())
+</script>
+
+<template>
+  <StatusGate :title="t('trainingStatus.settings.title')" sub-page>
+    <template #default="{ data }">
+      <template v-if="data.suggestion">
+        <SessionDaysCard />
+        <StrengthSettingsCard />
+        <IntentCard />
+        <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
+      </template>
+    </template>
+  </StatusGate>
+</template>

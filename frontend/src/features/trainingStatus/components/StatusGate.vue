@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
 import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 
-defineProps<{ title: string; subtitle: string; subPage?: boolean }>()
+defineProps<{ title: string; subtitle?: string; subPage?: boolean }>()
 
 const { t } = useI18n()
 const query = useTrainingStatusQuery()
@@ -23,9 +23,12 @@ const pending = computed(() => data.value?.activities_pending ?? 0)
 <template>
   <section class="flex min-w-0 flex-col gap-3">
     <header class="flex flex-col gap-1">
-      <SubPageHeader v-if="subPage" :title="title" />
-      <h2 v-else class="text-section-heading lg:text-page-title">{{ title }}</h2>
-      <p class="hidden text-body lg:block">{{ subtitle }}</p>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <SubPageHeader v-if="subPage" :title="title" />
+        <h2 v-else class="text-section-heading lg:text-page-title">{{ title }}</h2>
+        <slot name="header-action" />
+      </div>
+      <p v-if="subtitle" class="hidden text-body lg:block">{{ subtitle }}</p>
     </header>
 
     <Card v-if="pending > 0" padding="sm" class="flex items-center gap-2 text-hint">

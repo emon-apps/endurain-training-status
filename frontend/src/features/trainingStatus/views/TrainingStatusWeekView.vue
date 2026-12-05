@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { SlidersHorizontal } from '@lucide/vue'
 
-import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
-import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
-import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
+import { Button } from '@/components/ui/button'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
-import StrengthSettingsCard from '@/features/trainingStatus/components/StrengthSettingsCard.vue'
 import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
 import WeekPager from '@/features/trainingStatus/components/WeekPager.vue'
 import { weekFromSuggestion } from '@/features/trainingStatus/utils/suggestion'
@@ -18,6 +17,14 @@ const metric = ref<'km' | 'load'>('km')
 
 <template>
   <StatusGate :title="t('trainingStatus.week.title')" :subtitle="t('trainingStatus.week.subtitle')">
+    <template #header-action>
+      <Button as-child variant="ghost" size="sm">
+        <RouterLink :to="{ name: 'training-status-settings' }">
+          <SlidersHorizontal class="size-4" aria-hidden="true" />
+          {{ t('trainingStatus.settings.title') }}
+        </RouterLink>
+      </Button>
+    </template>
     <template #default="{ data }">
       <template v-if="data.suggestion">
         <WeekPager :suggestion="data.suggestion">
@@ -27,13 +34,6 @@ const metric = ref<'km' | 'load'>('km')
               :week="weekFromSuggestion(data.suggestion)"
               :suggestion="data.suggestion"
             />
-
-            <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
-
-            <IntentCard />
-
-            <SessionDaysCard />
-            <StrengthSettingsCard />
           </template>
           <template #other="{ week }">
             <WeekBody v-model:metric="metric" :week="week" :suggestion="data.suggestion" />

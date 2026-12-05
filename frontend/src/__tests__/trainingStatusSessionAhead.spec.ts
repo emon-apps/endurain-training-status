@@ -130,7 +130,7 @@ function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
     routes: [
-      ...['overview', 'session', 'week', 'load'].map((name) => ({
+      ...['overview', 'session', 'week', 'load', 'settings'].map((name) => ({
         path: `/${name}`,
         name: `training-status-${name}`,
         component: { render: () => null },

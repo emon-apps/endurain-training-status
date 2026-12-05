@@ -126,9 +126,9 @@ cached answers.
   only make sense with the server (integrations, import, security, users, server
   settings) are greyed out while offline.
 - **Prefetch.** After login and on each reconnect (at most every 30 min, or from
-  Menu > Application): training status, its easy heart rate setting, the strength settings
-  and today's fatigue rating, the last 75 activities in the feed, detail, streams, laps of the latest 30,
-  health, gear, profile.
+  Menu > Application): training status, its easy heart rate setting, the strength settings,
+  the state of mind, the session days, the race and today's fatigue rating, the last 75
+  activities in the feed, detail, streams, laps of the latest 30, health, gear, profile.
   One request at a time, 120 ms apart. The heavy part of an activity (streams, laps) is
   downloaded once; later it is only refreshed when the activity is opened.
 - **Storage.** Answers up to 12 MB each, 150 MB in total, least recently used and largest

@@ -113,7 +113,7 @@ const weekKm = computed(() => {
 
     <RouterLink
       v-if="goalLine"
-      :to="{ name: 'training-status-week', hash: '#race' }"
+      :to="{ name: 'training-status-settings', hash: '#race' }"
       class="flex flex-col gap-0.5 hover:underline"
     >
       <span class="flex items-center gap-2 text-body text-foreground">
@@ -207,7 +207,7 @@ const weekKm = computed(() => {
           </RouterLink>
         </Button>
         <Button v-if="!goalLine" as-child variant="ghost">
-          <RouterLink :to="{ name: 'training-status-week', hash: '#race' }">
+          <RouterLink :to="{ name: 'training-status-settings', hash: '#race' }">
             <Flag class="size-4" aria-hidden="true" />
             {{ t('trainingStatus.raceGoal.set') }}
           </RouterLink>

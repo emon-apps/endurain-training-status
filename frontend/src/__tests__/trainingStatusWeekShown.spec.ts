@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
 
 import type {
   PastWeek,
@@ -198,7 +198,7 @@ const NONE_KEPT = () => false
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
-    ...['overview', 'session', 'week', 'load'].map((name) => ({
+    ...['overview', 'session', 'week', 'load', 'settings'].map((name) => ({
       path: `/${name}`,
       name: `training-status-${name}`,
       component: { render: () => null },
@@ -330,6 +330,43 @@ describe('the week on show, from its four sources', () => {
   it('reads no week the suggestion does not carry', () => {
     expect(weekAhead(suggestion(), '2026-12-21')).toBeNull()
     expect(weekAhead({ ...suggestion(), ahead: undefined }, NEXT)).toBeNull()
+  })
+})
+
+const CARDS = [
+  'session-days-card-stub',
+  'strength-settings-card-stub',
+  'intent-card-stub',
+  'race-goal-card-stub',
+]
+
+function settingsLinks(w: ReturnType<typeof mount>) {
+  return w
+    .findAllComponents(RouterLink)
+    .filter((link) => (link.props('to') as { name?: string }).name === 'training-status-settings')
+}
+
+describe('the way to the settings', () => {
+  it('leaves the four setting cards out of this week, and opens them from its head', async () => {
+    const w = await mountWeek(CURRENT)
+
+    expect(CARDS.filter((card) => w.find(card).exists())).toEqual([])
+    const links = settingsLinks(w)
+    expect(links).toHaveLength(1)
+    expect(links[0]!.text()).toBe(i18n.global.t('trainingStatus.settings.title'))
+    expect(links[0]!.element.closest('header')).not.toBeNull()
+  })
+
+  it('keeps the way on a past week, and before the status can be shown', async () => {
+    past = pastWeek(ALL_KEPT)
+    expect(settingsLinks(await mountWeek(LAST))).toHaveLength(1)
+    wrapper!.unmount()
+
+    status = undefined
+    await router.push({ name: 'training-status-week' })
+    wrapper = mount(TrainingStatusWeekView, { global: { plugins: [i18n, router] } })
+    await flushPromises()
+    expect(settingsLinks(wrapper)).toHaveLength(1)
   })
 })
 

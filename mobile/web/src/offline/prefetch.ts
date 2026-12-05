@@ -90,6 +90,8 @@ async function run(): Promise<void> {
     () => training.fetchSettings(),
     () => training.fetchStrengthSettings(),
     () => training.fetchIntent(),
+    () => training.fetchSessionDays(),
+    () => training.fetchGoal(),
     () => training.fetchFatigueRating(todayIsoDate()),
     () => activities.fetchActivityStats(user.id, 'week'),
     () => activities.fetchActivityStats(user.id, 'month'),

@@ -8,7 +8,10 @@ import i18n from '@/i18n'
 import appRouter from '@/router'
 import TrainingStatusNav from '@/features/trainingStatus/components/TrainingStatusNav.vue'
 import TrainingStatusView from '@/features/trainingStatus/views/TrainingStatusView.vue'
-import { TRAINING_STATUS_ZONES } from '@/features/trainingStatus/trainingStatusNav'
+import {
+  TRAINING_STATUS_ZONES,
+  trainingStatusTabFor,
+} from '@/features/trainingStatus/trainingStatusNav'
 
 const STUB = { template: '<div />' }
 
@@ -62,6 +65,18 @@ describe('the training status tabs', () => {
     expect(i18n.global.t(TRAINING_STATUS_ZONES[0]!.labelKey)).toBe(
       i18n.global.t('trainingStatus.overview.title'),
     )
+  })
+})
+
+describe('the settings page', () => {
+  it('marks the week, opened from it or opened first, without a tab of its own', () => {
+    expect(trainingStatusTabFor('training-status-settings', 'training-status-week')?.name).toBe(
+      'training-status-week',
+    )
+    expect(trainingStatusTabFor('training-status-settings', null)?.name).toBe(
+      'training-status-week',
+    )
+    expect(TRAINING_STATUS_ZONES.map((zone) => zone.name)).not.toContain('training-status-settings')
   })
 })
 
@@ -127,6 +142,7 @@ describe('the tab marked', () => {
       [['/training-status/load', '/training-status/activity/a1'], 2],
       [['/training-status/predictions', '/training-status/activity/a1'], 3],
       [['/training-status/load', '/training-status/data'], 2],
+      [['/training-status/week', '/training-status/settings'], 1],
       [['/training-status/fitness', '/training-status/data', '/training-status/activity/a1'], 4],
     ]
     for (const [[from, ...then], tab] of OPENED) {
@@ -147,6 +163,7 @@ describe('the tab marked', () => {
       ['/training-status/strength/a', 1],
       ['/training-status/activity/a1', 2],
       ['/training-status/data', 4],
+      ['/training-status/settings', 1],
     ]
     for (const [path, tab] of DIRECT) {
       const router = appWithModule()

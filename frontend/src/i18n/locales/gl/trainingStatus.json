@@ -832,5 +832,8 @@
       "none": "No strength session to come this week",
       "today": "Today"
     }
+  },
+  "settings": {
+    "title": "Configuración"
   }
 }
