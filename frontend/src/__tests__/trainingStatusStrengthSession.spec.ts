@@ -92,9 +92,30 @@ function exercise(fields: Partial<StrengthExercise>): StrengthExercise {
     reserve: null,
     hold_seconds: null,
     rest_seconds: 60,
+    during_rest: null,
     ...fields,
   }
 }
+
+/** The heavy exercise of a session sent now, the calves done in its rests. */
+const HEAVY_WITH_CALVES = exercise({
+  load: 'dumbbells',
+  reps: 8,
+  seconds: 35,
+  is_per_side: true,
+  reserve: 3,
+  rest_seconds: 120,
+  during_rest: exercise({
+    code: 'single_leg_calf_raise',
+    load: 'dumbbells',
+    sets: 2,
+    reps: 8,
+    seconds: 40,
+    is_per_side: true,
+    hold_seconds: 3,
+    rest_seconds: 30,
+  }),
+})
 
 /** A whole session, its six blocks in the order they are done. */
 const BLOCKS: StrengthBlock[] = [
@@ -260,6 +281,60 @@ describe('the strength session page', () => {
       'Balance',
       'Core',
     ])
+  })
+
+  it('writes the calves done during the rests of the heavy exercise under it, with their dose', async () => {
+    const blocks: StrengthBlock[] = [{ kind: 'strength', exercises: [HEAVY_WITH_CALVES] }]
+    const w = await mountPage('a', week([strength('a', TUESDAY, { blocks })]))
+
+    expect(rows(w)).toHaveLength(1)
+    expect(parts(w, 0)).toEqual({
+      label: 'Split squat with dumbbells',
+      dose: '3 × 35\u00a0s per side · ≈ 8 reps',
+      details: ['keep 3 reps in reserve', 'rest 2\u00a0min'],
+      cue: 'Front knee over the foot, chest up.',
+    })
+    const resting = rows(w)[0]!.find('[data-test="during-rest"]')
+    expect(resting.findAll('span').map((s) => s.text())).toEqual([
+      'During the rest: Single-leg calf raise with dumbbells',
+      '2 × 40\u00a0s per side · ≈ 8 reps',
+    ])
+    expect(rows(w)[0]!.find('[data-test="during-rest-hold"]').text()).toBe(
+      'hold 3\u00a0s at the top',
+    )
+  })
+
+  it('writes the calves done during the rests in French', async () => {
+    const blocks: StrengthBlock[] = [{ kind: 'strength', exercises: [HEAVY_WITH_CALVES] }]
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      const w = await mountPage('a', week([strength('a', TUESDAY, { blocks })]))
+
+      expect(rows(w)[0]!.find('[data-test="during-rest"] span').text()).toBe(
+        'Pendant le repos : Mollets sur une jambe avec haltères',
+      )
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  })
+
+  it('still shows a copy kept offline from before, with its calves and balance blocks and no rest exercise', async () => {
+    const old = BLOCKS.map((b) => ({
+      ...b,
+      exercises: b.exercises.map((e) => {
+        const kept: Partial<StrengthExercise> = { ...e }
+        delete kept.during_rest
+        return kept
+      }),
+    })) as unknown as StrengthBlock[]
+    const w = await mountPage('a', week([strength('a', TUESDAY, { blocks: old })]))
+
+    expect(w.findAll('[data-test="block"]')).toHaveLength(6)
+    expect(rows(w)).toHaveLength(6)
+    expect(w.find('[data-test="during-rest"]').exists()).toBe(false)
+    expect(parts(w, 3)).toMatchObject({ label: 'Single-leg calf raise', dose: '3 × 8' })
+    expect(parts(w, 4).label).toBe('T balance with rotation')
   })
 
   it('names the session, says it is for tonight and how long it lasts', async () => {
@@ -467,7 +542,7 @@ describe('the strength session page', () => {
     expect(strengthVerdict(strength('a', TUESDAY, { is_heavy: false }))).toBe('normal')
   })
 
-  it('says why a session relies on jumps when there is no heavy load at hand', async () => {
+  it('says why the load stays moderate when there is no heavy load at hand', async () => {
     const w = await mountPage(
       'a',
       week([
@@ -479,10 +554,12 @@ describe('the strength session page', () => {
     )
 
     expect(w.find('[data-test="verdict"]').text()).toBe('Regular session.')
-    expect(w.text()).toContain('Without a barbell or heavy dumbbells, the session relies on jumps.')
+    expect(w.text()).toContain(
+      'Without a barbell or heavy dumbbells, the load stays moderate: the effect is real, more modest than with heavy loads.',
+    )
   })
 
-  it('says nothing of jumps for a light session the server sends without that reason', async () => {
+  it('says nothing of the load for a light session the server sends without that reason', async () => {
     const lead = strength('a', TUESDAY, {
       stage: 'lead_in',
       is_heavy: false,
@@ -490,7 +567,7 @@ describe('the strength session page', () => {
     })
     const w = await mountPage('a', week([lead]))
 
-    expect(w.text()).not.toContain('relies on jumps')
+    expect(w.text()).not.toContain('the load stays moderate')
   })
 
   it('writes the line of each reason the session falls on its day', async () => {

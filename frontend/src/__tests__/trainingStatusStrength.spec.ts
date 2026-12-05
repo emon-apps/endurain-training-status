@@ -62,6 +62,7 @@ function exercise(fields: Partial<StrengthExercise>): StrengthExercise {
     reserve: null,
     hold_seconds: null,
     rest_seconds: 90,
+    during_rest: null,
     ...fields,
   }
 }
@@ -92,7 +93,7 @@ describe('the strength sessions of the week', () => {
 describe('the strength settings', () => {
   it('reads settings without the switch, as an older server or the offline copy holds them, as on', async () => {
     vi.mocked(apiFetch).mockResolvedValue({
-      equipment: ['bands'],
+      equipment: ['bench'],
       day_a: 2,
       day_b: null,
       version: 3,
@@ -100,7 +101,7 @@ describe('the strength settings', () => {
 
     expect(await fetchStrengthSettings()).toEqual({
       enabled: true,
-      equipment: ['bands'],
+      equipment: ['bench'],
       day_a: 2,
       day_b: null,
       version: 3,
@@ -191,6 +192,32 @@ describe('the strength texts', () => {
     expect(text.dose(exercise({ reps: 8 }))).toBe('3 × 8')
     expect(text.dose(exercise({ ...held, is_per_side: true }))).toBe('2 × 30\u00a0s per side')
     expect(text.dose(exercise(held))).toBe('2 × 30\u00a0s')
+  })
+
+  it('writes a timed set with the repetitions it stands for, and a held one without', async () => {
+    await loadLocaleMessages('fr')
+    const text = withSetup(() => useStrengthText())
+
+    i18n.global.locale.value = 'fr'
+    try {
+      expect(text.dose(exercise({ reps: 6, seconds: 25, is_per_side: true }))).toBe(
+        '3 × 25 s par côté · ≈ 6 rép.',
+      )
+      expect(text.dose(exercise({ sets: 2, reps: null, seconds: 30, is_per_side: true }))).toBe(
+        '2 × 30 s par côté',
+      )
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+    expect(text.dose(exercise({ reps: 5, seconds: 10 }))).toBe('3 × 10 s · ≈ 5 reps')
+  })
+
+  it('writes a copy kept offline with repetitions and no length as it always did', () => {
+    const text = withSetup(() => useStrengthText())
+
+    expect(text.dose(exercise({ reps: 6, seconds: null, is_per_side: true }))).toBe(
+      '3 × 6 per side',
+    )
   })
 
   it('gives a reserve or a hold line only when the server sends one', () => {

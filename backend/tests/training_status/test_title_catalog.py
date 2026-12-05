@@ -18,8 +18,15 @@ _SITE_LOCALES = pathlib.Path(__file__).resolve().parents[3] / "frontend" / "src"
 _SERVER_LOCALES = pathlib.Path(core_i18n.__file__).parent / "locales"
 _SESSION_TYPES = typing.get_args(ts_schema.SuggestedSession.model_fields["type"].annotation)
 _KEYS = {f"titles.{name}" for name in (*_SESSION_TYPES, "easy", "long", "quality")}
-_STRENGTH_KEYS = {"strength.titles.a", "strength.titles.b", "strength.per_side", "strength.reserve", "strength.hold"}
-_STRENGTH_FIELDS = {"strength.reserve": {"n"}, "strength.hold": {"seconds"}}
+_STRENGTH_KEYS = {
+    "strength.titles.a",
+    "strength.titles.b",
+    "strength.per_side",
+    "strength.about_reps",
+    "strength.reserve",
+    "strength.hold",
+}
+_STRENGTH_FIELDS = {"strength.about_reps": {"n"}, "strength.reserve": {"n"}, "strength.hold": {"seconds"}}
 
 
 def _server(locale: str) -> dict[str, str]:

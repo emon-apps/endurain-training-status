@@ -115,12 +115,11 @@ function checked(w: ReturnType<typeof mount>) {
 }
 
 describe('the strength settings card', () => {
-  it('lists the switch of strength training then the nine items of equipment, each named by its label', async () => {
+  it('lists the switch of strength training then the eight items of equipment, each named by its label', async () => {
     const w = await mountCard()
 
     expect(switches(w).map((s) => s.text())).toEqual([
       'Suggest strength training',
-      'Resistance bands',
       'Dumbbells',
       'Heavy dumbbells (2 × 25 kg or more)',
       'Kettlebell',
@@ -150,7 +149,6 @@ describe('the strength settings card', () => {
 
       expect(switches(w).map((s) => s.text())).toEqual([
         'Proposer le renfo',
-        'Élastiques',
         'Haltères',
         'Haltères lourds (2 × 25 kg ou plus)',
         'Kettlebell',
@@ -287,7 +285,7 @@ describe('the strength settings card', () => {
     hold = new Promise((resolve) => (release = resolve))
     const w = await mountCard()
 
-    await item(w, 'Resistance bands').setValue(true)
+    await item(w, 'Gym ball').setValue(true)
     await settle()
     expect(switches(w).every((s) => s.find('input').element.hasAttribute('disabled'))).toBe(true)
     expect(w.findAll('select').every((s) => s.element.hasAttribute('disabled'))).toBe(true)
@@ -303,27 +301,27 @@ describe('the strength settings card', () => {
         { 'If-Match': '"4"' },
         JSON.stringify({
           enabled: true,
-          equipment: ['bands', 'barbell', 'bench'],
+          equipment: ['barbell', 'bench', 'gym_ball'],
           day_a: 1,
           day_b: null,
         }),
       ],
       [
         { 'If-Match': '"5"' },
-        JSON.stringify({ enabled: true, equipment: ['bands', 'bench'], day_a: 1, day_b: null }),
+        JSON.stringify({ enabled: true, equipment: ['bench', 'gym_ball'], day_a: 1, day_b: null }),
       ],
     ])
     expect(w.find('[role="alert"]').exists()).toBe(false)
     expect(checked(w)).toEqual([
       'Suggest strength training',
-      'Resistance bands',
       'Step, bench or sturdy chair',
+      'Gym ball',
     ])
   })
 
   it('on a change made on another device, says so and shows what the server holds, not the click', async () => {
     const w = await mountCard()
-    stored = { enabled: true, equipment: ['bands'], day_a: 2, day_b: null, version: 5 }
+    stored = { enabled: true, equipment: ['gym_ball'], day_a: 2, day_b: null, version: 5 }
 
     await item(w, 'Dumbbells').setValue(true)
     await settle()
@@ -332,7 +330,7 @@ describe('the strength settings card', () => {
     expect(w.find('[role="alert"]').text()).toBe(
       'Changed on another device: here is the latest version, change it again.',
     )
-    expect(checked(w)).toEqual(['Suggest strength training', 'Resistance bands'])
+    expect(checked(w)).toEqual(['Suggest strength training', 'Gym ball'])
     expect(item(w, 'Dumbbells').element.checked).toBe(false)
     expect((w.findAll('select')[0]!.element as HTMLSelectElement).value).toBe('2')
   })
@@ -383,7 +381,7 @@ describe('the strength settings card', () => {
   })
 
   it('switched back on, saves the four fields and shows the days and the equipment kept', async () => {
-    stored = { enabled: false, equipment: ['bands'], day_a: 2, day_b: null, version: 6 }
+    stored = { enabled: false, equipment: ['gym_ball'], day_a: 2, day_b: null, version: 6 }
     const w = await mountCard()
     expect(w.findAll('select')).toHaveLength(0)
 
@@ -393,10 +391,39 @@ describe('the strength settings card', () => {
     expect(writes().map(([, init]) => [init!.headers, init!.body])).toEqual([
       [
         { 'If-Match': '"6"' },
-        JSON.stringify({ enabled: true, equipment: ['bands'], day_a: 2, day_b: null }),
+        JSON.stringify({ enabled: true, equipment: ['gym_ball'], day_a: 2, day_b: null }),
       ],
     ])
-    expect(checked(w)).toEqual(['Suggest strength training', 'Resistance bands'])
+    expect(checked(w)).toEqual(['Suggest strength training', 'Gym ball'])
     expect((w.findAll('select')[0]!.element as HTMLSelectElement).value).toBe('2')
+  })
+
+  describe('with a band kept from before, which the server refuses', () => {
+    beforeEach(() => {
+      const kept = ['bands', 'barbell', 'bench'] as unknown as StrengthSettings['equipment']
+      stored = { enabled: true, equipment: kept, day_a: 1, day_b: null, version: 4 }
+    })
+
+    it('drops it when it saves a day', async () => {
+      const w = await mountCard()
+
+      await w.findAll('select')[1]!.setValue('4')
+      await settle()
+
+      expect(writes().map(([, init]) => init!.body)).toEqual([
+        JSON.stringify({ enabled: true, equipment: ['barbell', 'bench'], day_a: 1, day_b: 4 }),
+      ])
+    })
+
+    it('drops it when it switches strength training off', async () => {
+      const w = await mountCard()
+
+      await item(w, 'Suggest strength training').setValue(false)
+      await settle()
+
+      expect(writes().map(([, init]) => init!.body)).toEqual([
+        JSON.stringify({ enabled: false, equipment: ['barbell', 'bench'], day_a: 1, day_b: null }),
+      ])
+    })
   })
 })

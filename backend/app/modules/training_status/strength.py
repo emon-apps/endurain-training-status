@@ -12,7 +12,9 @@ from typing import Any
 
 from .status import Activity
 
-STRENGTH_MINUTES = 20.0  # judgement: the shortest planned session lasts 30 min, a lunchtime routine 10
+# Judgement: under the shortest session planned, 515 s (8 min 35 s), with half a minute to spare; that one is
+# session B at level 14 in a lighter week, with a kettlebell or dumbbells and a gym ball.
+STRENGTH_MINUTES = 8.0
 WEEK_SESSIONS = 2  # judgement: the dose of the trials in runners
 STRENGTH_TOP = 14  # judgement: seven weeks of two sessions to reach the last step of the table
 STRENGTH_RESET_DAYS = 28  # judgement: past four weeks off the level comes down; trial gains last four or five weeks
@@ -20,7 +22,6 @@ LEAD_IN_SESSIONS = 6  # judgement: three weeks of two sessions, within the two t
 RETURN_SESSIONS = 2  # judgement: one or two sessions are enough to cut the cost of a return
 SLOTS = ("a", "b")  # definition: A first in an even week counted from the cycle start, B first in an odd one
 EQUIPMENT = (  # definition: the codes the athlete picks from, validated on 2026-11-28
-    "bands",
     "dumbbells",
     "heavy_dumbbells",
     "kettlebell",
@@ -37,31 +38,30 @@ DEADLIFT_LOAD = ("barbell", "heavy_dumbbells", "dumbbells", "kettlebell")
 CALF_LOAD = ("heavy_dumbbells", "dumbbells", "kettlebell")
 
 # Judgement, from the trials of heavy training in runners: (from level, main sets and reps, reserve, rest
-# of the main exercise, secondary sets and reps, calf sets and reps, contacts with and without a heavy load).
+# of the main exercise, calf sets and reps, contacts), the contacts the same with or without a heavy load.
 DOSES = (
-    (0, (2, 12), 4, 90, (2, 12), (2, 12), (30, 40)),
-    (2, (3, 10), 3, 90, (2, 10), (2, 10), (40, 60)),
-    (4, (3, 8), 3, 120, (2, 8), (2, 8), (50, 80)),
-    (6, (3, 6), 2, 150, (3, 6), (3, 8), (50, 80)),
-    (14, (4, 5), 2, 150, (3, 6), (3, 6), (50, 80)),
+    (0, (2, 12), 4, 90, (2, 12), 30),
+    (2, (3, 10), 3, 90, (2, 10), 40),
+    (4, (3, 8), 3, 120, (2, 8), 50),
+    (6, (3, 6), 2, 150, (3, 8), 50),
+    (14, (4, 5), 2, 150, (3, 6), 50),
 )
-LIGHT_MAIN = ((3, 10), 2, 90, (2, 10))  # judgement: six reps two short of failure mean nothing at a light load
+LIGHT_MAIN = ((3, 10), 2, 90)  # judgement: six reps two short of failure mean nothing at a light load
 BODYWEIGHT_CALF = (2, 15)  # judgement
-SECONDARY_REST_S = 90  # judgement
-CALF_REST_S = 45  # judgement
+REST_AFTER_CALF_S = 30  # judgement: never less between the calves done in a rest and the next heavy set
 CALF_HOLD_S = 3  # judgement: the tendon answers to a load held at the top
-PLYO_REST_S = 20  # judgement
-PLYO_SET = 5  # judgement: contacts in a set
-ANKLE_REST_S = 15  # judgement
-CORE_REST_S = 20  # judgement
+PLYO_REST_S = 30  # judgement
+PLYO_SET = 10  # judgement: contacts in a set
 LIGHT_SHARE = 0.6  # judgement: a lighter week cuts the volume, not the load
 MIN_SETS = 2  # judgement
-# Convention of the duration: a flat warm-up, then the work and the rest of each set.
-WARMUP_MINUTES = 5
+# Convention of the tempo of a set.
 REP_S = 4
 CALF_REP_S = 5
 CONTACT_S = 2
-ROUND_MINUTES = 5
+WORK_ROUND_S = 5  # convention: the work of a set is timed to the next 5 s above its reps at their tempo
+# Judgement: with no button to press, the time to set up the next exercise and to change a loaded side.
+SETUP_S = 15
+SIDE_SWITCH_S = 5
 # Convention, not a trial: which jumps go with which block of the cycle once the lead-in is over.
 PLYO_BY_BLOCK = {
     "threshold": ("jump_squat", "lateral_leap_and_hop"),
@@ -182,13 +182,21 @@ def exercise(
     sets: int,
     *,
     reps: int | None = None,
+    tempo: int = REP_S,
     seconds: int | None = None,
     per_side: bool = False,
     reserve: int | None = None,
     hold: int | None = None,
     rest: int = 0,
+    during_rest: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One exercise as a watch step reads it: reps or a duration, the rest, and the number of sets."""
+    """One exercise as a watch step reads it: a duration, the reps it stands for, the rest and the number of sets.
+
+    A set counted in reps lasts its reps at their tempo, in seconds, rounded up to the next five; a set held for a
+    time has no reps. during_rest: the exercise done in the rests of this one, if any.
+    """
+    if seconds is None and reps is not None:
+        seconds = math.ceil(reps * tempo / WORK_ROUND_S) * WORK_ROUND_S
     return {
         "code": code,
         "load": load,
@@ -199,6 +207,7 @@ def exercise(
         "reserve": reserve,
         "hold_seconds": hold,
         "rest_seconds": rest,
+        "during_rest": during_rest,
     }
 
 
@@ -216,45 +225,24 @@ def fewer(sets: int, light: bool) -> int:
 
 def content(slot: str, value: int, equipment: Collection[str], block: str, light: bool) -> dict[str, Any]:
     """What one session holds at a level: its blocks, how long it lasts, its stage and whether it is heavy."""
-    _, main_dose, reserve, main_rest, secondary_dose, calf_dose, contacts = next(
-        row for row in reversed(DOSES) if row[0] <= value
-    )
+    _, main_dose, reserve, main_rest, calf_dose, contacts = next(row for row in reversed(DOSES) if row[0] <= value)
     heavy_stage = value >= LEAD_IN_SESSIONS
     bench = "bench" in equipment
 
     one_leg = source(equipment, ONE_LEG_LOAD)
     if slot == "a":
-        if one_leg == "bodyweight":
-            main = ("split_squat", one_leg)
-            secondary = ("single_leg_hip_raise", one_leg)
-        else:
-            dumbbell = one_leg in ("dumbbells", "heavy_dumbbells")
-            main = ("bulgarian_split_squat" if dumbbell and bench else "split_squat", one_leg)
-            secondary = ("single_leg_deadlift", one_leg)
+        dumbbell = one_leg in ("dumbbells", "heavy_dumbbells")
+        main = ("bulgarian_split_squat" if dumbbell and bench else "split_squat", one_leg)
     else:
         pull = source(equipment, DEADLIFT_LOAD)
         main = ("deadlift", pull) if pull != "bodyweight" else ("single_leg_hip_raise", pull)
-        if bench:
-            secondary = ("step_up", one_leg)
-        else:
-            secondary = ("reverse_lunge", one_leg) if one_leg != "bodyweight" else ("walking_lunge", one_leg)
     is_heavy = main[1] in HEAVY
     if heavy_stage and not is_heavy:
-        main_dose, reserve, main_rest, secondary_dose = LIGHT_MAIN
+        main_dose, reserve, main_rest = LIGHT_MAIN
 
     calf_load = source(equipment, CALF_LOAD)
     if calf_load == "bodyweight":
         calf_dose = BODYWEIGHT_CALF
-
-    warmup = [
-        exercise("leg_swings", "bodyweight", 1, reps=10, per_side=True),
-        exercise("air_squat", "bodyweight", 1, reps=12),
-        exercise("hip_raise", "bodyweight", 1, reps=12),
-    ]
-    if "bands" in equipment:
-        warmup.append(exercise("lateral_band_walk", "bands", 1, reps=12, per_side=True))
-    if "jump_rope" in equipment:
-        warmup.append(exercise("jump_rope", "bodyweight", 2, seconds=60))
 
     if value < 2:
         jumps: tuple[str, ...] = ("jump_squat",)
@@ -262,66 +250,68 @@ def content(slot: str, value: int, equipment: Collection[str], block: str, light
         jumps = ("jump_squat", "lateral_leap_and_hop")
     else:
         jumps = PLYO_BY_BLOCK[block]
-    jump_sets = contacts[0 if is_heavy else 1] // len(jumps) // PLYO_SET
+    jump_sets = contacts // PLYO_SET
     if light:
-        jump_sets = max(1, round(jump_sets * LIGHT_SHARE))
-    plyometric = [exercise(code, "bodyweight", jump_sets, reps=PLYO_SET, rest=PLYO_REST_S) for code in jumps]
+        jump_sets = max(len(jumps), round(jump_sets * LIGHT_SHARE))
+    # The sets are shared out between the jumps, the first ones taking the odd one, so that no contact is lost.
+    plyometric = [
+        exercise(
+            code,
+            "bodyweight",
+            jump_sets // len(jumps) + int(i < jump_sets % len(jumps)),
+            reps=PLYO_SET,
+            tempo=CONTACT_S,
+            rest=PLYO_REST_S,
+        )
+        for i, code in enumerate(jumps)
+    ]
 
+    main_sets = fewer(main_dose[0], light)
+    # The calves keep their own sets, in the first rests of the heavy exercise and never more than its sets.
+    calf = exercise(
+        "single_leg_calf_raise",
+        calf_load,
+        min(fewer(calf_dose[0], light), main_sets),
+        reps=calf_dose[1],
+        tempo=CALF_REP_S,
+        per_side=True,
+        hold=CALF_HOLD_S,
+    )
+    calf["rest_seconds"] = rest_after(calf, main_rest)
     strength = [
         exercise(
             main[0],
             main[1],
-            fewer(main_dose[0], light),
+            main_sets,
             reps=main_dose[1],
             per_side=main[0] != "deadlift",
             reserve=reserve,
             rest=main_rest,
-        ),
-        exercise(
-            secondary[0],
-            secondary[1],
-            fewer(secondary_dose[0], light),
-            reps=secondary_dose[1],
-            per_side=True,
-            reserve=reserve,
-            rest=SECONDARY_REST_S,
-        ),
-    ]
-    calf = [
-        exercise(
-            "single_leg_calf_raise",
-            calf_load,
-            fewer(calf_dose[0], light),
-            reps=calf_dose[1],
-            per_side=True,
-            hold=CALF_HOLD_S,
-            rest=CALF_REST_S,
+            during_rest=calf,
         )
     ]
-    balance = "runners_lunge_to_balance" if value < 2 else "t_rotation_balance"
-    ankle = [exercise(balance, "bodyweight", 2, reps=6, per_side=True, rest=ANKLE_REST_S)]
     if slot == "a":
         plank = "side_plank"
         trunk = (
-            exercise("hanging_knee_raise", "bodyweight", 2, reps=8, rest=CORE_REST_S)
+            exercise("hanging_knee_raise", "bodyweight", 1, reps=8)
             if "pull_up_bar" in equipment
-            else exercise("dead_bug", "bodyweight", 2, reps=8, per_side=True, rest=CORE_REST_S)
+            else exercise("dead_bug", "bodyweight", 1, reps=8, per_side=True)
         )
     else:
         plank = "side_plank_feet_on_bench" if bench else "side_plank"
         trunk = (
-            exercise("swiss_ball_rollout", "bodyweight", 2, reps=8, rest=CORE_REST_S)
+            exercise("swiss_ball_rollout", "bodyweight", 1, reps=8)
             if "gym_ball" in equipment
-            else exercise("quadruped_leg_lift", "bodyweight", 2, reps=8, per_side=True, rest=CORE_REST_S)
+            else exercise("quadruped_leg_lift", "bodyweight", 1, reps=8, per_side=True)
         )
-    core = [exercise(plank, "bodyweight", 2, seconds=30, per_side=True, rest=CORE_REST_S), trunk]
+    core = [exercise(plank, "bodyweight", 1, seconds=30, per_side=True), trunk]
 
-    blocks = [
-        {"kind": "warmup", "exercises": warmup},
+    blocks: list[dict[str, Any]] = []
+    if "jump_rope" in equipment:
+        blocks.append({"kind": "warmup", "exercises": [exercise("jump_rope", "bodyweight", 1, seconds=60)]})
+    blocks += [
         {"kind": "plyometric", "exercises": plyometric},
         {"kind": "strength", "exercises": strength},
-        {"kind": "calf", "exercises": calf},
-        {"kind": "ankle", "exercises": ankle},
         {"kind": "core", "exercises": core},
     ]
     return {
@@ -333,23 +323,42 @@ def content(slot: str, value: int, equipment: Collection[str], block: str, light
     }
 
 
+def setup_seconds(first: bool) -> int:
+    """Rest before an exercise to set it up: none before the first one."""
+    return 0 if first else SETUP_S
+
+
+def side_switch_seconds(item: dict[str, Any]) -> int:
+    """Rest between the two sides of a set: only a load has to change hands."""
+    return SIDE_SWITCH_S if item["is_per_side"] and item["load"] != "bodyweight" else 0
+
+
+def set_seconds(item: dict[str, Any]) -> int:
+    """Timed work of one set: on both sides with the change of sides between them when it is done on each side."""
+    sides = 2 if item["is_per_side"] else 1
+    return item["seconds"] * sides + side_switch_seconds(item)
+
+
+def rest_after(during: dict[str, Any], rest: int) -> int:
+    """What is left of the rest of a set once an exercise is set up and done in it, never under `REST_AFTER_CALF_S`."""
+    return max(rest - setup_seconds(False) - set_seconds(during), REST_AFTER_CALF_S)
+
+
 def minutes(blocks: list[dict[str, Any]]) -> int:
-    """Duration of a session, rounded up to five minutes: a flat warm-up, then the work and rest of every set."""
-    seconds = 0
-    for b in blocks:
-        if b["kind"] == "warmup":
-            continue
-        for item in b["exercises"]:
-            if item["seconds"] is not None:
-                work = item["seconds"]
-            elif b["kind"] == "plyometric":
-                work = item["reps"] * CONTACT_S
-            elif b["kind"] == "calf":
-                work = item["reps"] * CALF_REP_S
-            else:
-                work = item["reps"] * REP_S
-            seconds += item["sets"] * (work * (2 if item["is_per_side"] else 1) + item["rest_seconds"])
-    return math.ceil((WARMUP_MINUTES + seconds / 60) / ROUND_MINUTES) * ROUND_MINUTES
+    """Duration of a session as the watch runs it, rounded up to the minute.
+
+    Every exercise is set up but the first, then each set lasts its timed work and is followed by its rest but for
+    the last one. An exercise done in the rests takes the first ones: after each of its sets, set up first, comes
+    what is left of the rest, unless the set of the heavy exercise was its last.
+    """
+    total = 0
+    for i, item in enumerate(item for b in blocks for item in b["exercises"]):
+        total += setup_seconds(i == 0)
+        total += item["sets"] * set_seconds(item) + (item["sets"] - 1) * item["rest_seconds"]
+        if (during := item["during_rest"]) is not None:
+            total += during["sets"] * (setup_seconds(False) + set_seconds(during))
+            total += min(during["sets"], item["sets"] - 1) * (during["rest_seconds"] - item["rest_seconds"])
+    return math.ceil(total / 60)
 
 
 def rank(d: date, kinds: dict[date, str], today: date, held: bool, lead_in: bool) -> int:

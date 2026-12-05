@@ -122,30 +122,85 @@ def to_running_workout(run: ts_contracts.PlannedRun) -> garmin_workout.RunningWo
 
 
 def _exercise_steps(item: ts_contracts.PlannedExercise, order: int) -> list[garmin_workout.ExecutableStep]:
+    if item.seconds is not None:
+        # A watch counts no reps on a timed step: each side is a step of its own, or it would rest after the first.
+        steps = [
+            garmin_workout.create_strength_timed_step(
+                item.category, order, item.seconds, exercise_name=item.exercise_name, description=item.note
+            )
+        ]
+        if item.per_side:
+            if item.side_switch_seconds:
+                steps.append(garmin_workout.create_strength_rest_step(item.side_switch_seconds, order + len(steps)))
+            steps.append(
+                garmin_workout.create_strength_timed_step(
+                    item.category,
+                    order + len(steps),
+                    item.seconds,
+                    exercise_name=item.exercise_name,
+                    description=item.note,
+                )
+            )
+        return steps
     if item.reps is not None:
         return [
             garmin_workout.create_strength_exercise_step(
                 item.category, order, item.reps, exercise_name=item.exercise_name, description=item.note
             )
         ]
-    if item.seconds is not None:
-        # A watch counts no reps on a timed step: each side is a step of its own, or it would rest after the first.
-        sides = 2 if item.per_side else 1
-        return [
-            garmin_workout.create_strength_timed_step(
-                item.category, order + side, item.seconds, exercise_name=item.exercise_name, description=item.note
-            )
-            for side in range(sides)
-        ]
-    raise ValueError(f"{item.exercise_name} needs reps or a duration")
+    raise ValueError(f"{item.exercise_name} needs a duration or reps")
+
+
+def _set_steps(
+    item: ts_contracts.PlannedExercise, during: ts_contracts.PlannedExercise | None, order: int
+) -> list[garmin_workout.ExecutableStep]:
+    steps = _exercise_steps(item, order)
+    if during is not None:
+        if during.setup_seconds:
+            steps.append(garmin_workout.create_strength_rest_step(during.setup_seconds, order + len(steps)))
+        steps += _exercise_steps(during, order + len(steps))
+    return steps
+
+
+def _sets(
+    item: ts_contracts.PlannedExercise,
+    times: int,
+    during: ts_contracts.PlannedExercise | None,
+    rest: int,
+    last: bool,
+    order: int,
+) -> tuple[list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup], int]:
+    """`times` sets of an exercise, numbered from after `order`, and the last order they take.
+
+    last: whether the last of these sets is the last of the exercise, whose rest is skipped.
+    """
+    if times == 1:
+        steps: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = [*_set_steps(item, during, order + 1)]
+        if rest and not last:
+            steps.append(garmin_workout.create_strength_rest_step(rest, order + 1 + len(steps)))
+        return steps, order + len(steps)
+    group_order = order + 1
+    children: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = [
+        *_set_steps(item, during, group_order + 1)
+    ]
+    order = group_order + len(children)
+    if rest:
+        order += 1
+        children.append(garmin_workout.create_strength_rest_step(rest, order))
+    group = garmin_workout.create_repeat_group(times, children, group_order, skip_last_rest_step=bool(rest) and last)
+    return [group], order
 
 
 def to_strength_workout(plan: ts_contracts.PlannedStrength) -> garmin_workout.StrengthWorkout:
     """Build the Garmin Connect strength workout of a planned session.
 
-    A set held for a time on each side is two timed steps in a row. An exercise of one set is its steps alone; one
-    of several sets repeats the steps and the rest, and the rest after the last set is skipped. A rest of 0 s is no
-    step at all, and a repeat without one skips nothing. Steps are numbered in order through the repeats.
+    A set with a duration is a timed step, so the watch moves on by itself; on each side it is two timed steps,
+    with the rest between the sides if any. A set with reps alone waits for the lap button. An exercise of one set
+    is its steps alone; one of several sets repeats the steps and the rest, and the rest after the last set is
+    skipped. A rest of 0 s is no step at all, and a repeat without one skips nothing. The set-up rest of an
+    exercise comes before it, outside its repeat. An exercise done in the rests of another follows each of the
+    first sets of it, after its own set-up rest and before its own rest, which takes the place of the other's;
+    the other's remaining sets repeat with their own rest. Steps are numbered in order through the repeats.
 
     Args:
         plan: The planned session.
@@ -156,23 +211,17 @@ def to_strength_workout(plan: ts_contracts.PlannedStrength) -> garmin_workout.St
     order = 0
     steps: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = []
     for item in plan.exercises:
-        if item.sets == 1:
-            exercise = _exercise_steps(item, order + 1)
-            steps.extend(exercise)
-            order += len(exercise)
-            continue
-        order += 1
-        group_order = order
-        children: list[garmin_workout.ExecutableStep | garmin_workout.RepeatGroup] = [*_exercise_steps(item, order + 1)]
-        order += len(children)
-        if item.rest_seconds:
+        if item.setup_seconds:
             order += 1
-            children.append(garmin_workout.create_strength_rest_step(item.rest_seconds, order))
-        steps.append(
-            garmin_workout.create_repeat_group(
-                item.sets, children, group_order, skip_last_rest_step=bool(item.rest_seconds)
-            )
-        )
+            steps.append(garmin_workout.create_strength_rest_step(item.setup_seconds, order))
+        shared = 0
+        if (during := item.during_rest) is not None:
+            shared = during.sets
+            built, order = _sets(item, shared, during, during.rest_seconds, shared == item.sets, order)
+            steps += built
+        if item.sets > shared:
+            built, order = _sets(item, item.sets - shared, None, item.rest_seconds, True, order)
+            steps += built
     return garmin_workout.StrengthWorkout(
         workoutName=plan.name,
         estimatedDurationInSecs=plan.minutes * 60,

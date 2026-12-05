@@ -14950,11 +14950,12 @@ export interface components {
          *         load: What carries the load.
          *         sets: Number of sets.
          *         reps: Repetitions of a set; null for an exercise held for a time.
-         *         seconds: Duration of a set; null for an exercise counted in repetitions.
+         *         seconds: Duration of the work of a set, on one side.
          *         is_per_side: The set is done on each side, or each leg, in turn.
          *         reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
          *         hold_seconds: Seconds held at the top of each repetition; null when not held.
          *         rest_seconds: Rest after each set.
+         *         during_rest: The exercise done in the first rests of this one; null for none.
          */
         StrengthExercise: {
             /**
@@ -14963,6 +14964,8 @@ export interface components {
              * @enum {string}
              */
             code: "leg_swings" | "air_squat" | "hip_raise" | "lateral_band_walk" | "jump_rope" | "jump_squat" | "lateral_leap_and_hop" | "jump_lunge" | "bulgarian_split_squat" | "split_squat" | "step_up" | "reverse_lunge" | "walking_lunge" | "deadlift" | "single_leg_deadlift" | "single_leg_hip_raise" | "single_leg_calf_raise" | "runners_lunge_to_balance" | "t_rotation_balance" | "side_plank" | "side_plank_feet_on_bench" | "dead_bug" | "hanging_knee_raise" | "swiss_ball_rollout" | "quadruped_leg_lift";
+            /** @description The exercise done in the first rests of this one, set up after each of its sets and followed by its own rest instead, never more sets than this one; null for none */
+            during_rest: components["schemas"]["StrengthExercise"] | null;
             /**
              * Hold Seconds
              * @description Seconds held at the top of each repetition; null when not held
@@ -14996,7 +14999,7 @@ export interface components {
             rest_seconds: number;
             /**
              * Seconds
-             * @description Duration of a set, in seconds; null for an exercise counted in repetitions
+             * @description Duration of the work of a set, on one side, in seconds
              */
             seconds: number | null;
             /**
@@ -15112,7 +15115,7 @@ export interface components {
              * Equipment
              * @description The equipment at hand, each once and sorted; empty for body weight alone
              */
-            equipment: ("bands" | "dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
+            equipment: ("dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
         };
         /**
          * StrengthSettingsRead
@@ -15141,7 +15144,7 @@ export interface components {
              * Equipment
              * @description The equipment at hand, each once and sorted; empty for body weight alone
              */
-            equipment: ("bands" | "dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
+            equipment: ("dumbbells" | "heavy_dumbbells" | "kettlebell" | "barbell" | "pull_up_bar" | "bench" | "gym_ball" | "jump_rope")[];
             /**
              * Version
              * @description 0 until the settings are first saved; also sent as the ETag

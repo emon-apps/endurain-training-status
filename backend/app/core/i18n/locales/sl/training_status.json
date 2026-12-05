@@ -15,6 +15,7 @@
   "strength.titles.a": "Strength A",
   "strength.titles.b": "Strength B",
   "strength.per_side": "per side",
+  "strength.about_reps": "≈ {n} reps",
   "strength.reserve": "keep {n} reps in reserve",
   "strength.hold": "hold {seconds} at the top"
 }

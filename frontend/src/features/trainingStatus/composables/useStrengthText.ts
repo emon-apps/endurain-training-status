@@ -20,15 +20,23 @@ export function useStrengthText() {
     return t(`trainingStatus.strength.titles.${s.slot}`)
   }
 
-  /** Sets by repetitions, or sets by length for an exercise held for a time. */
+  /**
+   * Sets by length, with the repetitions they stand for when there are some. A copy kept offline
+   * with repetitions and no length gives sets by repetitions.
+   */
   function dose(e: StrengthExercise): string {
     const sets = formatNumber(e.sets)
-    if (e.reps === null) {
+    if (e.seconds !== null) {
       const key = e.is_per_side ? 'secondsPerSide' : 'seconds'
-      return t(`trainingStatus.strength.dose.${key}`, { sets, seconds: duration(e.seconds ?? 0) })
+      const timed = t(`trainingStatus.strength.dose.${key}`, { sets, seconds: duration(e.seconds) })
+      if (e.reps === null) return timed
+      return t('trainingStatus.strength.dose.aboutReps', {
+        dose: timed,
+        reps: formatNumber(e.reps),
+      })
     }
     const key = e.is_per_side ? 'repsPerSide' : 'reps'
-    return t(`trainingStatus.strength.dose.${key}`, { sets, reps: formatNumber(e.reps) })
+    return t(`trainingStatus.strength.dose.${key}`, { sets, reps: formatNumber(e.reps ?? 0) })
   }
 
   function reserve(e: StrengthExercise): string | null {

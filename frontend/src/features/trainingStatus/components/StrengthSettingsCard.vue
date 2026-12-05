@@ -25,7 +25,6 @@ const save = useStrengthSettingsMutation()
 const SLOTS: Slot[] = ['day_a', 'day_b']
 
 const EQUIPMENT: Equipment[] = [
-  'bands',
   'dumbbells',
   'heavy_dumbbells',
   'kettlebell',
@@ -36,10 +35,20 @@ const EQUIPMENT: Equipment[] = [
   'jump_rope',
 ]
 
-/** The server replaces the whole settings, so every change sends all four fields. */
+/**
+ * The server replaces the whole settings, so every change sends all four fields. A copy kept
+ * offline can still hold an item no longer offered, which the server refuses: only the items
+ * offered are sent.
+ */
 function store(next: StrengthSettings) {
   const { enabled, equipment, day_a, day_b, version } = next
-  save.mutate({ enabled, equipment, day_a, day_b, version })
+  save.mutate({
+    enabled,
+    equipment: equipment.filter((e) => EQUIPMENT.includes(e)),
+    day_a,
+    day_b,
+    version,
+  })
 }
 
 function turn(settings: StrengthSettings, on: boolean) {

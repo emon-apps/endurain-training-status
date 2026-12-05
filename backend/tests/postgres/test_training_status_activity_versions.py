@@ -138,15 +138,22 @@ def _model_types(annotation: Any) -> Iterator[type[BaseModel]]:
         yield from _model_types(argument)
 
 
-def _summary_positions(model: type[BaseModel], path: str = "") -> set[str]:
-    """The fields of a schema typed with ``ActivitySummary`` or one of its children, at any depth."""
+def _summary_positions(
+    model: type[BaseModel], path: str = "", within: frozenset[type[BaseModel]] = frozenset()
+) -> set[str]:
+    """The fields of a schema typed with ``ActivitySummary`` or one of its children, at any depth.
+
+    A model nested in itself, as `StrengthExercise.during_rest`, is walked once: its fields hold nothing more
+    the second time.
+    """
     out = set()
+    walked = within | {model}
     for name, field in model.model_fields.items():
         for kind in _model_types(field.annotation):
             if issubclass(kind, ts_schema.ActivitySummary):
                 out.add(path + name)
-            else:
-                out |= _summary_positions(kind, f"{path}{name}.")
+            elif kind not in walked:
+                out |= _summary_positions(kind, f"{path}{name}.", walked)
     return out
 
 

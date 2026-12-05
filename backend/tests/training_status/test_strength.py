@@ -82,6 +82,15 @@ def exercises(session: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     return next(b["exercises"] for b in session["blocks"] if b["kind"] == kind)
 
 
+def every_exercise(session: dict[str, Any]) -> list[dict[str, Any]]:
+    """The exercises of a session in order, each followed by the one done in its rests if any."""
+    out = []
+    for b in session["blocks"]:
+        for e in b["exercises"]:
+            out += [e] if e["during_rest"] is None else [e, e["during_rest"]]
+    return out
+
+
 def combinations(lights: tuple[bool, ...] = (False, True)) -> Iterator[tuple[list[str], dict[str, Any]]]:
     for equipment in ALL_EQUIPMENT:
         for value in range(strength.STRENGTH_TOP + 1):
@@ -94,9 +103,9 @@ def combinations(lights: tuple[bool, ...] = (False, True)) -> Iterator[tuple[lis
 # 6.1 The session counted
 
 
-def test_a_session_counts_from_twenty_minutes():
-    assert strength.counted([lift(MONDAY, minutes=19.9)], MONDAY, 300) == []
-    assert strength.counted([lift(MONDAY, minutes=20.0)], MONDAY, 300) == [MONDAY]
+def test_a_session_counts_from_eight_minutes():
+    assert strength.counted([lift(MONDAY, minutes=7.9)], MONDAY, 300) == []
+    assert strength.counted([lift(MONDAY, minutes=8.0)], MONDAY, 300) == [MONDAY]
 
 
 def test_crossfit_does_not_count():
@@ -184,30 +193,24 @@ def test_every_piece_of_equipment_changes_an_exercise():
             assert changed, (code, value)
 
 
-def main_and_secondary(slot: str, equipment: list[str]) -> list[tuple[str, str]]:
+def lifted(slot: str, equipment: list[str]) -> list[tuple[str, str]]:
     session = strength.content(slot, 8, equipment, "threshold", False)
     return [(e["code"], e["load"]) for e in exercises(session, "strength")]
 
 
 def test_the_load_comes_from_the_first_piece_in_the_written_order():
     for equipment in (["barbell", "heavy_dumbbells", "kettlebell"], ["kettlebell", "heavy_dumbbells", "barbell"]):
-        assert main_and_secondary("a", equipment) == [
-            ("split_squat", "heavy_dumbbells"),
-            ("single_leg_deadlift", "heavy_dumbbells"),
-        ]
-        assert main_and_secondary("b", equipment) == [("deadlift", "barbell"), ("reverse_lunge", "heavy_dumbbells")]
-    assert main_and_secondary("a", ["kettlebell", "dumbbells", "bench"]) == [
-        ("bulgarian_split_squat", "dumbbells"),
-        ("single_leg_deadlift", "dumbbells"),
-    ]
-    assert main_and_secondary("a", ["barbell", "bench"])[0] == ("split_squat", "barbell")
-    assert main_and_secondary("b", ["kettlebell", "bench"]) == [("deadlift", "kettlebell"), ("step_up", "kettlebell")]
-    assert main_and_secondary("a", []) == [("split_squat", "bodyweight"), ("single_leg_hip_raise", "bodyweight")]
-    assert main_and_secondary("b", []) == [("single_leg_hip_raise", "bodyweight"), ("walking_lunge", "bodyweight")]
-    calf = exercises(strength.content("a", 8, ["kettlebell", "dumbbells", "barbell"], "threshold", False), "calf")
-    assert calf[0]["load"] == "dumbbells"
-    calf = exercises(strength.content("a", 8, ["barbell", "kettlebell"], "threshold", False), "calf")
-    assert calf[0]["load"] == "kettlebell"
+        assert lifted("a", equipment) == [("split_squat", "heavy_dumbbells")]
+        assert lifted("b", equipment) == [("deadlift", "barbell")]
+    assert lifted("a", ["kettlebell", "dumbbells", "bench"]) == [("bulgarian_split_squat", "dumbbells")]
+    assert lifted("a", ["barbell", "bench"]) == [("split_squat", "barbell")]
+    assert lifted("b", ["kettlebell", "bench"]) == [("deadlift", "kettlebell")]
+    assert lifted("a", []) == [("split_squat", "bodyweight")]
+    assert lifted("b", []) == [("single_leg_hip_raise", "bodyweight")]
+    calves = ((["kettlebell", "dumbbells", "barbell"], "dumbbells"), (["barbell", "kettlebell"], "kettlebell"))
+    for equipment, load in calves:
+        (main,) = exercises(strength.content("a", 8, equipment, "threshold", False), "strength")
+        assert main["during_rest"]["load"] == load, equipment
 
 
 def test_only_a_barbell_or_heavy_dumbbells_make_a_session_heavy():
@@ -224,15 +227,14 @@ def test_every_garmin_pair_is_in_the_catalogue():
     missing = {
         (e["code"], e["load"])
         for equipment, session in combinations((False,))
-        for b in session["blocks"]
-        for e in b["exercises"]
+        for e in every_exercise(session)
         if strength.garmin_pair(e, equipment) not in catalogue
     }
     assert missing == set()
 
 
 def test_the_hip_raise_on_a_bench_is_the_catalogue_exercise_with_the_foot_on_it():
-    item = exercises(strength.content("a", 8, ["bench"], "threshold", False), "strength")[1]
+    (item,) = exercises(strength.content("b", 8, ["bench"], "threshold", False), "strength")
     assert strength.garmin_pair(item, ["bench"]) == ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH")
     assert strength.garmin_pair(item, []) == ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE")
 
@@ -242,11 +244,10 @@ def test_the_hip_raise_on_a_bench_is_the_catalogue_exercise_with_the_foot_on_it(
 
 def dose(value: int, equipment: list[str], light: bool = False, slot: str = "a") -> dict[str, Any]:
     session = strength.content(slot, value, equipment, "threshold", light)
-    main, secondary = exercises(session, "strength")
-    (calf,) = exercises(session, "calf")
+    (main,) = exercises(session, "strength")
+    calf = main["during_rest"]
     return {
         "main": (main["sets"], main["reps"], main["reserve"], main["rest_seconds"]),
-        "secondary": (secondary["sets"], secondary["reps"], secondary["reserve"], secondary["rest_seconds"]),
         "calf": (calf["sets"], calf["reps"], calf["hold_seconds"], calf["rest_seconds"]),
         "contacts": sum(e["sets"] * e["reps"] for e in exercises(session, "plyometric")),
         "stage": session["stage"],
@@ -256,36 +257,30 @@ def dose(value: int, equipment: list[str], light: bool = False, slot: str = "a")
 def test_the_dose_of_each_level():
     loaded = ["barbell", "dumbbells"]
     rows = {
-        (0, 1): ((2, 12, 4, 90), (2, 12, 4, 90), (2, 12, 3, 45), 30, 40, "lead_in"),
-        (2, 3): ((3, 10, 3, 90), (2, 10, 3, 90), (2, 10, 3, 45), 40, 60, "lead_in"),
-        (4, 5): ((3, 8, 3, 120), (2, 8, 3, 90), (2, 8, 3, 45), 50, 80, "lead_in"),
-        (6, 13): ((3, 6, 2, 150), (3, 6, 2, 90), (3, 8, 3, 45), 50, 80, "heavy"),
-        (14, 14): ((4, 5, 2, 150), (3, 6, 2, 90), (3, 6, 3, 45), 50, 80, "heavy"),
+        (0, 1): ((2, 12, 4, 90), (2, 12, 3, 30), 30, "lead_in"),
+        (2, 3): ((3, 10, 3, 90), (2, 10, 3, 30), 40, "lead_in"),
+        (4, 5): ((3, 8, 3, 120), (2, 8, 3, 30), 50, "lead_in"),
+        (6, 13): ((3, 6, 2, 150), (3, 8, 3, 50), 50, "heavy"),
+        (14, 14): ((4, 5, 2, 150), (3, 6, 3, 70), 50, "heavy"),
     }
-    for levels, (main, secondary, calf, heavy_contacts, light_contacts, stage) in rows.items():
+    for levels, (main, calf, contacts, stage) in rows.items():
         for value in levels:
-            assert dose(value, loaded) == {
-                "main": main,
-                "secondary": secondary,
-                "calf": calf,
-                "contacts": heavy_contacts,
-                "stage": stage,
-            }, value
-            assert dose(value, ["dumbbells"])["contacts"] == light_contacts, value
+            assert dose(value, loaded) == {"main": main, "calf": calf, "contacts": contacts, "stage": stage}, value
+            for equipment in (["dumbbells"], []):
+                assert dose(value, equipment)["contacts"] == contacts, (value, equipment)
 
 
-def test_without_a_heavy_load_the_heavy_stage_lifts_more_reps_and_jumps_more():
+def test_without_a_heavy_load_the_heavy_stage_lifts_more_reps_and_jumps_the_same():
     for value in (6, 14):
         got = dose(value, ["dumbbells"])
         assert got["main"] == (3, 10, 2, 90)
-        assert got["secondary"] == (2, 10, 2, 90)
-        assert got["contacts"] == 80
+        assert got["contacts"] == 50
     assert dose(4, ["dumbbells"])["main"] == (3, 8, 3, 120), "the lead-in keeps its dose"
 
 
 def test_a_calf_raise_without_a_load_is_two_sets_of_fifteen_at_every_level():
     for value in range(strength.STRENGTH_TOP + 1):
-        assert dose(value, ["barbell"])["calf"] == (2, 15, 3, 45)
+        assert dose(value, ["barbell"])["calf"] == (2, 15, 3, 30)
 
 
 def test_a_lighter_week_takes_a_set_off_both_sessions_and_says_why():
@@ -314,15 +309,15 @@ def test_a_lighter_week_takes_a_set_off_and_cuts_the_jumps():
     loaded = ["barbell", "dumbbells"]
     assert dose(8, loaded, light=True) == {
         "main": (2, 6, 2, 150),
-        "secondary": (2, 6, 2, 90),
-        "calf": (2, 8, 3, 45),
+        "calf": (2, 8, 3, 50),
         "contacts": 30,
         "stage": "heavy",
     }
     assert dose(14, loaded, light=True)["main"] == (3, 5, 2, 150)
     assert dose(0, loaded, light=True)["main"] == (2, 12, 4, 90), "never under two sets"
     assert dose(0, loaded, light=True)["contacts"] == 20
-    assert dose(8, ["dumbbells"], light=True)["contacts"] == 50
+    assert dose(2, loaded, light=True)["contacts"] == 20, "a set of each jump at least"
+    assert dose(8, ["dumbbells"], light=True)["contacts"] == 30
     assert strength.content("a", 8, loaded, "threshold", True)["is_light"]
 
 
@@ -337,26 +332,97 @@ def test_the_jumps_follow_the_lead_in_then_the_block():
     assert jumps(6, "hills") == ["jump_lunge", "lateral_leap_and_hop"]
 
 
-def test_the_session_a_of_the_top_level_with_a_barbell_only_lasts_45_minutes():
-    assert strength.content("a", 14, ["barbell"], "threshold", False)["minutes"] == 45
+def test_a_session_holds_the_jumps_one_heavy_exercise_and_the_core_after_the_rope_if_any():
+    for equipment, session in combinations():
+        kinds = [b["kind"] for b in session["blocks"]]
+        rope = "jump_rope" in equipment
+        assert kinds == ["warmup"] * rope + ["plyometric", "strength", "core"], equipment
+        assert len(exercises(session, "strength")) == 1
+        if rope:
+            (warmup,) = exercises(session, "warmup")
+            assert (warmup["code"], warmup["sets"], warmup["seconds"], warmup["reps"]) == ("jump_rope", 1, 60, None)
 
 
-def test_every_session_lasts_30_to_45_minutes():
-    outside = [
-        (equipment, session["minutes"]) for equipment, session in combinations() if not 30 <= session["minutes"] <= 45
-    ]
-    assert outside == []
+def test_the_calves_are_done_in_the_rests_of_the_heavy_exercise_and_of_no_other():
+    for equipment, session in combinations():
+        (main,) = exercises(session, "strength")
+        calf = main["during_rest"]
+        assert (calf["code"], calf["is_per_side"], calf["during_rest"]) == ("single_leg_calf_raise", True, None)
+        assert calf["sets"] <= main["sets"], equipment
+        others = [e for b in session["blocks"] if b["kind"] != "strength" for e in b["exercises"]]
+        assert all(e["during_rest"] is None for e in others), equipment
 
 
-def test_an_exercise_has_reps_or_a_duration_never_both_nor_none():
-    both_or_none = {
-        e["code"]
-        for _, session in combinations()
-        for b in session["blocks"]
-        for e in b["exercises"]
-        if (e["reps"] is None) == (e["seconds"] is None)
-    }
-    assert both_or_none == set()
+def test_the_calves_keep_their_sets_in_the_first_rests_of_a_heavy_exercise_with_more():
+    for value, equipment, light, sets in (
+        (14, ["barbell", "dumbbells"], False, (4, 3)),
+        (8, ["barbell"], False, (3, 2)),
+        (14, ["barbell"], True, (3, 2)),
+        (6, ["dumbbells"], False, (3, 3)),
+        (8, ["barbell", "dumbbells"], True, (2, 2)),
+    ):
+        (main,) = exercises(strength.content("a", value, equipment, "threshold", light), "strength")
+        assert (main["sets"], main["during_rest"]["sets"]) == sets, (value, equipment, light)
+
+
+def test_what_is_left_of_a_rest_after_the_calves_is_never_under_30_seconds():
+    def left(value: int, equipment: list[str]) -> tuple[int, int]:
+        (main,) = exercises(strength.content("a", value, equipment, "threshold", False), "strength")
+        return main["rest_seconds"], main["during_rest"]["rest_seconds"]
+
+    assert left(14, ["heavy_dumbbells"]) == (150, 70)  # 150 s - 15 s to set up - 2 x 30 s - 5 s to change hands
+    assert left(4, ["dumbbells"]) == (120, 30)  # 120 s - 15 s - 2 x 40 s - 5 s leaves 20 s
+    assert left(14, ["barbell"]) == (150, 30)  # 2 x 75 s on body weight fill the whole rest
+
+
+def test_a_session_a_lasts_15_minutes_at_the_start_without_equipment_and_19_at_the_top_with_a_barbell():
+    assert strength.content("a", 0, [], "threshold", False)["minutes"] == 15
+    assert strength.content("a", 14, ["barbell"], "threshold", False)["minutes"] == 19
+
+
+def test_a_normal_week_jumps_30_to_50_contacts_in_sets_of_ten_with_30_s_of_rest():
+    for equipment, session in combinations((False,)):
+        jumps = exercises(session, "plyometric")
+        assert 30 <= sum(e["sets"] * e["reps"] for e in jumps) <= 50, equipment
+        assert {(e["reps"], e["seconds"], e["rest_seconds"]) for e in jumps} == {(10, 20, 30)}, equipment
+
+
+def test_the_session_ends_on_one_set_of_side_plank_then_one_set_of_the_trunk_exercise():
+    trunks = {"hanging_knee_raise", "dead_bug", "swiss_ball_rollout", "quadruped_leg_lift"}
+    for equipment, session in combinations():
+        assert session["blocks"][-1]["kind"] == "core"
+        plank, trunk = exercises(session, "core")
+        assert plank["code"] in ("side_plank", "side_plank_feet_on_bench"), equipment
+        assert (plank["sets"], plank["seconds"], plank["is_per_side"]) == (1, 30, True), equipment
+        assert (trunk["code"] in trunks, trunk["sets"], trunk["reps"]) == (True, 1, 8), equipment
+
+
+def test_every_exercise_has_a_duration_and_reps_unless_it_is_held():
+    untimed = {e["code"] for _, session in combinations() for e in every_exercise(session) if e["seconds"] is None}
+    held = {e["code"] for _, session in combinations() for e in every_exercise(session) if e["reps"] is None}
+    assert untimed == set()
+    assert held <= {"side_plank", "side_plank_feet_on_bench", "jump_rope"}
+
+
+def test_every_exercise_of_the_week_has_a_duration():
+    sessions = plan(MONDAY, heavy_history(), equipment=("barbell", "dumbbells", "jump_rope", "bands"))
+
+    assert sessions
+    assert [e["code"] for s in sessions for e in every_exercise(s) if e["seconds"] is None] == []
+
+
+def test_a_set_lasts_its_reps_at_their_tempo_rounded_up_to_five_seconds():
+    session = strength.content("a", 8, ["heavy_dumbbells"], "threshold", False)
+    (main,) = exercises(session, "strength")
+    calf = main["during_rest"]
+    jump = exercises(session, "plyometric")[0]
+    plank, trunk = exercises(session, "core")
+
+    assert (main["reps"], main["seconds"]) == (6, 25)  # 6 x 4 s = 24 s
+    assert (calf["reps"], calf["seconds"]) == (8, 40)  # 8 x 5 s, the hold included
+    assert (jump["reps"], jump["seconds"]) == (10, 20)  # 10 contacts x 2 s
+    assert (trunk["reps"], trunk["seconds"]) == (8, 35)  # 8 x 4 s = 32 s
+    assert (plank["reps"], plank["seconds"]) == (None, 30)
 
 
 # 6.6 The order of the week and the day given

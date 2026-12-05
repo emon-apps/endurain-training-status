@@ -41,6 +41,10 @@ const sendable = computed(() => {
 })
 const placement = computed(() => (session.value ? strengthPlacement(session.value) : undefined))
 
+function duringRest(e: StrengthExercise): string {
+  return t('trainingStatus.strength.duringRest', { exercise: text.label(e) ?? '' })
+}
+
 function details(e: StrengthExercise): string[] {
   return [text.reserve(e), text.hold(e), text.rest(e)].filter(
     (line): line is string => line !== null,
@@ -114,6 +118,26 @@ function details(e: StrengthExercise): string[] {
                 {{ line }}
               </span>
               <span v-if="text.cue(e)" class="text-hint" data-test="cue">{{ text.cue(e) }}</span>
+              <!-- A copy kept offline from before has no `during_rest` at all. -->
+              <div
+                v-if="e.during_rest"
+                class="flex items-baseline justify-between gap-2"
+                data-test="during-rest"
+              >
+                <span class="min-w-0 text-body text-foreground">
+                  {{ duringRest(e.during_rest) }}
+                </span>
+                <span class="ms-auto shrink-0 text-body text-foreground tabular-nums">
+                  {{ text.dose(e.during_rest) }}
+                </span>
+              </div>
+              <span
+                v-if="e.during_rest && text.hold(e.during_rest)"
+                class="text-hint"
+                data-test="during-rest-hold"
+              >
+                {{ text.hold(e.during_rest) }}
+              </span>
             </li>
           </ul>
         </Card>

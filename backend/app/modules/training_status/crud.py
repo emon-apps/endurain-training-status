@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -177,10 +177,13 @@ def _strength_settings_row(user_id: uuid.UUID, db: Session) -> ts_models.Trainin
 def _strength_settings_read(row: ts_models.TrainingStatusStrengthSettings | None) -> ts_schema.StrengthSettingsRead:
     if row is None:
         return ts_schema.StrengthSettingsRead(enabled=True, equipment=[], day_a=None, day_b=None, version=0)
+    # A row may still hold a code no longer offered (the band): it is dropped here rather than rewritten, and a
+    # write that sends it back is refused by `EquipmentItem`.
+    offered = get_args(ts_schema.EquipmentItem)
     return ts_schema.StrengthSettingsRead.model_validate(
         {
             "enabled": row.enabled,
-            "equipment": row.equipment,
+            "equipment": [code for code in row.equipment if code in offered],
             "day_a": row.day_a,
             "day_b": row.day_b,
             "version": row.version,

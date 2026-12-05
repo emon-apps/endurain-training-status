@@ -15,6 +15,7 @@
   "strength.titles.a": "Renfo A",
   "strength.titles.b": "Renfo B",
   "strength.per_side": "par côté",
+  "strength.about_reps": "≈ {n} répétitions",
   "strength.reserve": "gardez {n} répétitions en réserve",
   "strength.hold": "tenez {seconds} en haut"
 }

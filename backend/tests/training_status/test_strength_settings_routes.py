@@ -57,7 +57,7 @@ def test_the_settings_never_saved_are_read_empty_at_version_0():
 def test_the_read_carries_the_version_as_etag():
     with patch.object(ts_router.ts_service, "read_strength_settings") as read:
         read.return_value = ts_schema.StrengthSettingsRead(
-            enabled=True, equipment=["bands"], day_a=1, day_b=4, version=3
+            enabled=True, equipment=["bench"], day_a=1, day_b=4, version=3
         )
         response = _client().get(_PATH)
 
@@ -67,18 +67,18 @@ def test_the_read_carries_the_version_as_etag():
 
 def test_a_write_without_if_match_is_428_and_the_service_is_not_called():
     with patch.object(ts_router.ts_service, "set_strength_settings") as save:
-        response = _client().put(_PATH, json={"enabled": True, "equipment": ["bands"], "day_a": 1, "day_b": 4})
+        response = _client().put(_PATH, json={"enabled": True, "equipment": ["bench"], "day_a": 1, "day_b": 4})
 
     assert response.status_code == 428
     save.assert_not_called()
 
 
 def test_a_write_answers_the_new_etag_and_passes_the_tag_read():
-    saved = ts_schema.StrengthSettingsRead(enabled=True, equipment=["bands"], day_a=1, day_b=None, version=1)
+    saved = ts_schema.StrengthSettingsRead(enabled=True, equipment=["bench"], day_a=1, day_b=None, version=1)
     with patch.object(ts_router.ts_service, "set_strength_settings", return_value=saved) as save:
         response = _client().put(
             _PATH,
-            json={"enabled": True, "equipment": ["bands"], "day_a": 1, "day_b": None},
+            json={"enabled": True, "equipment": ["bench"], "day_a": 1, "day_b": None},
             headers={"If-Match": '"0"'},
         )
 
@@ -90,17 +90,17 @@ def test_a_write_answers_the_new_etag_and_passes_the_tag_read():
 
 def test_the_equipment_is_given_to_the_service_once_each_and_sorted():
     saved = ts_schema.StrengthSettingsRead(
-        enabled=True, equipment=["bands", "bench"], day_a=None, day_b=None, version=1
+        enabled=True, equipment=["barbell", "bench"], day_a=None, day_b=None, version=1
     )
     with patch.object(ts_router.ts_service, "set_strength_settings", return_value=saved) as save:
         response = _client().put(
             _PATH,
-            json={"enabled": True, "equipment": ["bench", "bench", "bands"], "day_a": None, "day_b": None},
+            json={"enabled": True, "equipment": ["bench", "bench", "barbell"], "day_a": None, "day_b": None},
             headers={"If-Match": '"0"'},
         )
 
     assert response.status_code == 200
-    assert save.call_args.args[1].equipment == ["bands", "bench"]
+    assert save.call_args.args[1].equipment == ["barbell", "bench"]
 
 
 @pytest.mark.parametrize(
@@ -109,9 +109,10 @@ def test_the_equipment_is_given_to_the_service_once_each_and_sorted():
         pytest.param({"enabled": True, "equipment": [], "day_a": 1}, id="without day_b"),
         pytest.param({"enabled": True, "equipment": [], "day_b": 1}, id="without day_a"),
         pytest.param({"enabled": True, "day_a": None, "day_b": None}, id="without equipment"),
-        pytest.param({"equipment": ["bands"], "day_a": None, "day_b": None}, id="without enabled"),
+        pytest.param({"equipment": ["bench"], "day_a": None, "day_b": None}, id="without enabled"),
         pytest.param({"enabled": None, "equipment": [], "day_a": None, "day_b": None}, id="enabled null"),
         pytest.param({"enabled": True, "equipment": ["mat"], "day_a": None, "day_b": None}, id="an unknown code"),
+        pytest.param({"enabled": True, "equipment": ["bands"], "day_a": None, "day_b": None}, id="the band"),
         pytest.param({"enabled": True, "equipment": [], "day_a": 7, "day_b": None}, id="a weekday out of range"),
         pytest.param({"enabled": False, "equipment": [], "day_a": 3, "day_b": 3}, id="both sessions on the same day"),
         pytest.param(
@@ -133,16 +134,22 @@ def _db_holding(row: object | None) -> MagicMock:
     return db
 
 
+def test_a_band_stored_before_it_left_the_choices_is_read_without_it():
+    row = SimpleNamespace(equipment=["bands", "bench"], day_a=2, day_b=None, enabled=True, version=4)
+
+    assert ts_crud.get_strength_settings(MOCK_USER_ID, _db_holding(row)).equipment == ["bench"]
+
+
 def test_settings_never_saved_offer_strength_training():
     assert ts_crud.get_strength_settings(MOCK_USER_ID, _db_holding(None)).enabled is True
 
 
 def test_strength_switched_off_is_given_to_the_service_and_answered():
-    saved = ts_schema.StrengthSettingsRead(enabled=False, equipment=["bands"], day_a=1, day_b=None, version=2)
+    saved = ts_schema.StrengthSettingsRead(enabled=False, equipment=["bench"], day_a=1, day_b=None, version=2)
     with patch.object(ts_router.ts_service, "set_strength_settings", return_value=saved) as save:
         response = _client().put(
             _PATH,
-            json={"enabled": False, "equipment": ["bands"], "day_a": 1, "day_b": None},
+            json={"enabled": False, "equipment": ["bench"], "day_a": 1, "day_b": None},
             headers={"If-Match": '"1"'},
         )
 

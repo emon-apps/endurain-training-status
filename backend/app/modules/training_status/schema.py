@@ -1338,7 +1338,7 @@ class SessionDaysRead(SessionDays):
 
 
 EquipmentItem = Literal[
-    "bands", "dumbbells", "heavy_dumbbells", "kettlebell", "barbell", "pull_up_bar", "bench", "gym_ball", "jump_rope"
+    "dumbbells", "heavy_dumbbells", "kettlebell", "barbell", "pull_up_bar", "bench", "gym_ball", "jump_rope"
 ]
 
 
@@ -1544,26 +1544,29 @@ class StrengthExercise(BaseModel):
         load: What carries the load.
         sets: Number of sets.
         reps: Repetitions of a set; null for an exercise held for a time.
-        seconds: Duration of a set; null for an exercise counted in repetitions.
+        seconds: Duration of the work of a set, on one side.
         is_per_side: The set is done on each side, or each leg, in turn.
         reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
         hold_seconds: Seconds held at the top of each repetition; null when not held.
         rest_seconds: Rest after each set.
+        during_rest: The exercise done in the first rests of this one; null for none.
     """
 
     code: StrengthExerciseCode = Field(description="The exercise, one of the Garmin Connect catalogue")
     load: StrengthLoad = Field(description="What carries the load")
     sets: int = Field(description="Number of sets")
     reps: int | None = Field(description="Repetitions of a set; null for an exercise held for a time")
-    seconds: int | None = Field(
-        description="Duration of a set, in seconds; null for an exercise counted in repetitions"
-    )
+    seconds: int | None = Field(description="Duration of the work of a set, on one side, in seconds")
     is_per_side: bool = Field(description="The set is done on each side, or each leg, in turn")
     reserve: int | None = Field(
         description="Repetitions left before failure at the end of a set of the strength block; null elsewhere"
     )
     hold_seconds: int | None = Field(description="Seconds held at the top of each repetition; null when not held")
     rest_seconds: int = Field(description="Rest after each set, in seconds")
+    during_rest: "StrengthExercise | None" = Field(
+        description="The exercise done in the first rests of this one, set up after each of its sets and followed "
+        "by its own rest instead, never more sets than this one; null for none"
+    )
 
 
 class StrengthBlock(BaseModel):

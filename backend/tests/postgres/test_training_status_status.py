@@ -448,7 +448,7 @@ def test_strength_switched_off_is_read_back_and_handed_to_the_status(pg_factory,
     with pg_factory() as db:
         ts_service.set_strength_settings(
             _USER,
-            ts_schema.StrengthSettings(enabled=False, equipment=["bands"], day_a=1, day_b=None),
+            ts_schema.StrengthSettings(enabled=False, equipment=["bench"], day_a=1, day_b=None),
             db,
             if_match='"0"',
         )
@@ -457,7 +457,7 @@ def test_strength_switched_off_is_read_back_and_handed_to_the_status(pg_factory,
 
     _build(pg_factory)
 
-    assert (read.enabled, read.equipment, read.day_a, read.version) == (False, ["bands"], 1, 1)
+    assert (read.enabled, read.equipment, read.day_a, read.version) == (False, ["bench"], 1, 1)
     (call,) = recorder.calls
     assert call.strength_enabled is False
 
@@ -569,7 +569,7 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
         _USER, suggest.monday(date.today()), "main", date.today(), db
     ),
     "the strength settings": lambda db, scene: ts_crud.save_strength_settings(
-        _USER, ts_schema.StrengthSettings(enabled=True, equipment=["bands"], day_a=None, day_b=None), '"0"', db
+        _USER, ts_schema.StrengthSettings(enabled=True, equipment=["bench"], day_a=None, day_b=None), '"0"', db
     ),
     # the same day, so that only the version tells the two goals apart
     "the goal": lambda db, scene: ts_crud.save_goal(
@@ -759,14 +759,14 @@ def test_the_strength_session_sent_to_the_watch_uses_the_saved_equipment_and_the
             if_match='"0"',
         )
     today = date.today().isoformat()
-    lifting = {"slot": "a", "is_done": False, **strength.content("a", 8, ["bench"], "threshold", False), "day": today}
+    lifting = {"slot": "b", "is_done": False, **strength.content("b", 8, ["bench"], "threshold", False), "day": today}
     status = {"suggestion": {"day": today, "days": [], "strength": {"sessions": [lifting]}}}
 
     with patch.object(ts_service, "get_status", return_value=status), pg_factory() as db:
-        plan = ts_integration.todays_strength(_USER, "a", db)
+        plan = ts_integration.todays_strength(_USER, "b", db)
 
     assert plan is not None
-    assert plan.name == "Renfo A"
+    assert plan.name == "Renfo B"
     assert "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH" in [e.exercise_name for e in plan.exercises]
 
 

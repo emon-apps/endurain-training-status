@@ -62,17 +62,21 @@ class PlannedRun(BaseModel):
 
 
 class PlannedExercise(BaseModel):
-    """One exercise of a planned strength session, ended by its reps or by a duration.
+    """One exercise of a planned strength session, ended by a duration, or by its reps when it has no duration.
 
     Attributes:
         category: Category of the exercise in the Garmin Connect catalogue.
         exercise_name: The exercise in that category of the catalogue.
         sets: How many sets are done.
-        reps: Repetitions of a set; null when a set is held for a time.
-        seconds: Duration of a set; null when a set counts repetitions.
+        reps: Repetitions a set stands for; null when a set is held for a time.
+        seconds: Duration of a set, on one side; null only in a send request queued with reps alone.
         per_side: Whether a set is done once on each side.
         rest_seconds: Rest after each set but the last, 0 for none.
         note: What the app says beside the dose, in the athlete's language; null when it says nothing.
+        setup_seconds: Rest before the exercise, to set it up, 0 for none.
+        side_switch_seconds: Rest between the two sides of a set, 0 for none.
+        during_rest: The exercise done in the first rests of this one, set up after each of its sets and followed
+            by its own rest instead; never more sets than this one. Null for none.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -85,11 +89,17 @@ class PlannedExercise(BaseModel):
     per_side: bool
     rest_seconds: int = Field(ge=0)
     note: str | None = None
+    # Defaulted: a send request waiting in a durable event may carry none of them.
+    setup_seconds: int = Field(default=0, ge=0)
+    side_switch_seconds: int = Field(default=0, ge=0)
+    during_rest: "PlannedExercise | None" = None
 
     @model_validator(mode="after")
-    def _ends_once(self) -> Self:
-        if (self.reps is None) == (self.seconds is None):
-            raise ValueError("an exercise ends on its reps or on a duration, exactly one of the two")
+    def _ends(self) -> Self:
+        if self.reps is None and self.seconds is None:
+            raise ValueError("an exercise ends on a duration or on its reps")
+        if self.during_rest is not None and self.during_rest.sets > self.sets:
+            raise ValueError("an exercise done in the rests has no more sets than the one it rests in")
         return self
 
 

@@ -544,7 +544,7 @@ try {
       await twoStrengthRows('offline week')
       await page.goto(`${BASE}/index.html#/training-status/settings`)
       try {
-        await renfoCard().getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
+        await renfoCard().getByText('Haltères', { exact: true }).waitFor({ timeout: 8000 })
       } catch {
         throw new Error(`no "Mon renfo" card offline (GET /training_status/strength-settings seen ${asked} time(s) online)`)
       }
@@ -1960,7 +1960,7 @@ try {
   await check('"Mon renfo": an equipment then a day are saved, each at the version it found', async () => {
     await page.goto(`${BASE}/index.html#/training-status/settings`)
     const card = renfoCard()
-    await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 10_000 })
+    await card.getByText('Ballon de gym', { exact: true }).waitFor({ timeout: 10_000 })
     await card.scrollIntoViewIfNeeded()
     const { version } = await mockRecord('strength-settings')
     const started = Date.now()
@@ -1970,7 +1970,7 @@ try {
         { timeout: 8000 },
       )
     const first = answer()
-    await card.getByText('Élastiques', { exact: true }).click()
+    await card.getByText('Ballon de gym', { exact: true }).click()
     const firstBody = await (await first).json()
     const second = answer()
     await card.locator('select').first().selectOption('1')
@@ -1986,8 +1986,8 @@ try {
       throw new Error(`expected two PUT answered 200 at If-Match "${version}" then "${firstBody.version}", saw ${putLine(puts)}`)
     }
     const [one, two] = puts.map((e) => JSON.parse(e.body))
-    if (!one.equipment.includes('bands') || !two.equipment.includes('bands') || two.day_a !== 1) {
-      throw new Error(`the bodies do not carry the bands then Tuesday: ${putLine(puts)}`)
+    if (!one.equipment.includes('gym_ball') || !two.equipment.includes('gym_ball') || two.day_a !== 1) {
+      throw new Error(`the bodies do not carry the gym ball then Tuesday: ${putLine(puts)}`)
     }
     const alert = await card.getByRole('alert').count()
     if (alert) throw new Error(`the card shows "${await card.getByRole('alert').innerText()}"`)
@@ -2008,7 +2008,7 @@ try {
     }
     await fetch(`${BASE}/__mock/advance?key=strength-settings`, {
       method: 'POST',
-      body: JSON.stringify({ equipment: ['bands'] }),
+      body: JSON.stringify({ equipment: ['gym_ball'] }),
     })
     const started = Date.now()
     await card.getByText('Kettlebell', { exact: true }).click()
@@ -2026,7 +2026,7 @@ try {
     for (const box of await card.getByRole('switch').all()) {
       if (await box.isChecked()) on.push(await box.getAttribute('aria-label') ?? await box.evaluate((e) => e.labels?.[0]?.textContent?.trim()))
     }
-    if (on.join() !== 'Proposer le renfo,Élastiques') throw new Error(`after the conflict the card has ${on.join(', ') || 'nothing'} on, not the bands alone`)
+    if (on.join() !== 'Proposer le renfo,Ballon de gym') throw new Error(`after the conflict the card has ${on.join(', ') || 'nothing'} on, not the gym ball alone`)
     const inView = await alert.evaluate((e) => {
       const r = e.getBoundingClientRect()
       return r.top >= 0 && r.bottom <= window.innerHeight
@@ -3045,7 +3045,7 @@ try {
     await shot('16-week-strength-360')
     await page.goto(`${BASE}/index.html#/training-status/settings`)
     const card = renfoCard()
-    await card.getByText('Élastiques', { exact: true }).waitFor({ timeout: 8000 })
+    await card.getByText('Haltères', { exact: true }).waitFor({ timeout: 8000 })
     const inner = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }))
     if (inner.scroll > inner.client) throw new Error(`"Mon renfo" is ${inner.scroll}px wide inside ${inner.client}px`)
     await card.screenshot({ path: `${SHOTS}17-strength-settings-360.png` })

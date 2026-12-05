@@ -50,7 +50,6 @@ const BLOCKS = {
 } satisfies Record<StrengthBlock['kind'], true>
 
 const EQUIPMENT = {
-  bands: true,
   dumbbells: true,
   heavy_dumbbells: true,
   kettlebell: true,
@@ -126,6 +125,7 @@ const REQUIRED = [
   ...keys('strength.loads', LOADS),
   ...keys('strength.reasons', REASONS),
   'strength.label',
+  'strength.duringRest',
 ]
 
 describe('the strength texts', () => {

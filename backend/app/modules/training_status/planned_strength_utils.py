@@ -18,8 +18,12 @@ def _text(key: str, language: str | None, **values: str) -> str:
 
 def _note(item: dict[str, Any], language: str | None) -> str | None:
     parts: list[str] = []
-    if item["is_per_side"]:
+    timed = item["seconds"] is not None
+    # A timed set on each side is already one step per side.
+    if item["is_per_side"] and not timed:
         parts.append(_text("per_side", language))
+    if timed and item["reps"] is not None:
+        parts.append(_text("about_reps", language, n=str(item["reps"])))
     if item["reserve"] is not None:
         # The catalogues hold the plural alone: no dose of `strength.DOSES` or `strength.LIGHT_MAIN` keeps one rep.
         parts.append(_text("reserve", language, n=str(item["reserve"])))
@@ -28,8 +32,11 @@ def _note(item: dict[str, Any], language: str | None) -> str | None:
     return NOTE_SEPARATOR.join(parts) or None
 
 
-def _exercise(item: dict[str, Any], equipment: Collection[str], language: str | None) -> ts_contracts.PlannedExercise:
+def _exercise(
+    item: dict[str, Any], equipment: Collection[str], language: str | None, *, first: bool
+) -> ts_contracts.PlannedExercise:
     category, exercise_name = strength.garmin_pair(item, equipment)
+    during = item["during_rest"]
     return ts_contracts.PlannedExercise(
         category=category,
         exercise_name=exercise_name,
@@ -39,6 +46,9 @@ def _exercise(item: dict[str, Any], equipment: Collection[str], language: str | 
         per_side=item["is_per_side"],
         rest_seconds=item["rest_seconds"],
         note=_note(item, language),
+        setup_seconds=strength.setup_seconds(first),
+        side_switch_seconds=strength.side_switch_seconds(item),
+        during_rest=None if during is None else _exercise(during, equipment, language, first=False),
     )
 
 
@@ -62,10 +72,11 @@ def planned_strength(
     day = date.fromisoformat(str(session["day"]))
     if day != date.fromisoformat(str(suggestion["day"])):
         return None
+    items = [item for b in session["blocks"] for item in b["exercises"]]
     return ts_contracts.PlannedStrength(
         day=day,
         slot=slot,
         name=_text(f"titles.{slot}", language),
         minutes=session["minutes"],
-        exercises=[_exercise(item, equipment, language) for b in session["blocks"] for item in b["exercises"]],
+        exercises=[_exercise(item, equipment, language, first=i == 0) for i, item in enumerate(items)],
     )

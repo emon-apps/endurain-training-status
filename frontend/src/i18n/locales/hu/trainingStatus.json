@@ -700,7 +700,6 @@
     "none": "Best fit",
     "equipmentTitle": "Equipment",
     "equipment": {
-      "bands": "Resistance bands",
       "dumbbells": "Dumbbells",
       "heavy_dumbbells": "Heavy dumbbells (2 × 25 kg or more)",
       "kettlebell": "Kettlebell",
@@ -723,11 +722,13 @@
       "reps": "{sets} × {reps}",
       "repsPerSide": "{sets} × {reps} per side",
       "seconds": "{sets} × {seconds}",
-      "secondsPerSide": "{sets} × {seconds} per side"
+      "secondsPerSide": "{sets} × {seconds} per side",
+      "aboutReps": "{dose} · ≈ {reps} reps"
     },
     "reserve": "keep {n} rep in reserve | keep {n} reps in reserve",
     "hold": "hold {seconds} at the top",
     "rest": "rest {duration}",
+    "duringRest": "During the rest: {exercise}",
     "reasons": {
       "moved": "You moved it here.",
       "preferred": "Your usual day.",
@@ -736,7 +737,7 @@
       "lead_in": "Learning session: light loads, learning the movements. {left} learning session left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included.",
       "return": "Back after a break: {left} light session left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes.",
       "light_week": "Lighter week: fewer sets and jumps.",
-      "no_heavy_load": "Without a barbell or heavy dumbbells, the session relies on jumps."
+      "no_heavy_load": "Without a barbell or heavy dumbbells, the load stays moderate: the effect is real, more modest than with heavy loads."
     },
     "state": {
       "done": "Done",

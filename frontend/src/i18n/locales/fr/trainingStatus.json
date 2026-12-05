@@ -700,7 +700,6 @@
     "none": "Au mieux",
     "equipmentTitle": "Matériel",
     "equipment": {
-      "bands": "Élastiques",
       "dumbbells": "Haltères",
       "heavy_dumbbells": "Haltères lourds (2 × 25 kg ou plus)",
       "kettlebell": "Kettlebell",
@@ -723,11 +722,13 @@
       "reps": "{sets} × {reps}",
       "repsPerSide": "{sets} × {reps} par côté",
       "seconds": "{sets} × {seconds}",
-      "secondsPerSide": "{sets} × {seconds} par côté"
+      "secondsPerSide": "{sets} × {seconds} par côté",
+      "aboutReps": "{dose} · ≈ {reps} rép."
     },
     "reserve": "gardez {n} répétition en réserve | gardez {n} répétitions en réserve",
     "hold": "tenez {seconds} en haut",
     "rest": "repos {duration}",
+    "duringRest": "Pendant le repos : {exercise}",
     "reasons": {
       "moved": "Déplacée par vous.",
       "preferred": "Votre jour habituel.",
@@ -736,7 +737,7 @@
       "lead_in": "Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séance d'apprentissage, celle-ci comprise. | Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séances d'apprentissage, celle-ci comprise.",
       "return": "Reprise après une coupure : encore {left} séance légère, celle-ci comprise, puis la progression reprend. | Reprise après une coupure : encore {left} séances légères, celle-ci comprise, puis la progression reprend.",
       "light_week": "Semaine allégée : moins de séries et de sauts.",
-      "no_heavy_load": "Sans barre ni haltères lourds, la séance s'appuie sur les sauts."
+      "no_heavy_load": "Sans barre ni haltères lourds, la charge reste modérée : l'effet est réel, plus modeste qu'avec une charge lourde."
     },
     "state": {
       "done": "Fait",

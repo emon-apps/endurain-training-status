@@ -74,14 +74,32 @@ def test_the_read_carries_the_version_as_etag_from_0_without_a_row(pg_factory):
     assert (empty.status_code, empty.headers["ETag"]) == (200, '"0"')
     assert empty.json() == {"enabled": True, "equipment": [], "day_a": None, "day_b": None, "version": 0}
 
-    body = {"enabled": False, "equipment": ["bench", "bench", "bands"], "day_a": 0, "day_b": 3}
+    body = {"enabled": False, "equipment": ["bench", "bench", "barbell"], "day_a": 0, "day_b": 3}
     saved = client.put(_PATH, json=body, headers={"If-Match": '"0"'})
     assert (saved.status_code, saved.headers["ETag"]) == (200, '"1"')
-    assert saved.json() == {"enabled": False, "equipment": ["bands", "bench"], "day_a": 0, "day_b": 3, "version": 1}
+    assert saved.json() == {"enabled": False, "equipment": ["barbell", "bench"], "day_a": 0, "day_b": 3, "version": 1}
 
     read = client.get(_PATH)
     assert (read.headers["ETag"], read.json()) == ('"1"', saved.json())
-    assert _rows(pg_factory) == [(["bands", "bench"], 0, 3, 1)]
+    assert _rows(pg_factory) == [(["barbell", "bench"], 0, 3, 1)]
+
+
+def test_a_band_stored_before_it_left_the_choices_is_served_without_it_and_saved_over(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        settings = ts_models.TrainingStatusStrengthSettings(user_id=_USER, equipment=["bands", "bench"], day_a=1)
+        db.add(settings)
+        db.commit()
+    client = _client(pg_factory)
+
+    read = client.get(_PATH)
+    assert (read.status_code, read.headers["ETag"]) == (200, '"1"')
+    assert read.json() == {"enabled": True, "equipment": ["bench"], "day_a": 1, "day_b": None, "version": 1}
+    assert _rows(pg_factory) == [(["bands", "bench"], 1, None, 1)]
+
+    body = {key: value for key, value in read.json().items() if key != "version"}
+    assert client.put(_PATH, json=body, headers={"If-Match": '"1"'}).status_code == 200
+    assert _rows(pg_factory) == [(["bench"], 1, None, 2)]
 
 
 def test_a_write_at_the_current_version_passes_and_the_same_write_again_is_refused(pg_factory):
@@ -103,7 +121,7 @@ def test_a_write_at_the_current_version_passes_and_the_same_write_again_is_refus
 def test_a_stale_version_on_an_existing_row_writes_nothing(pg_factory):
     ensure_user(pg_factory, _USER)
     with pg_factory() as db:
-        ts_service.set_strength_settings(_USER, _settings(["bands"], 1, 4), db, if_match='"0"')
+        ts_service.set_strength_settings(_USER, _settings(["bench"], 1, 4), db, if_match='"0"')
     with pg_factory() as db:
         ts_service.set_strength_settings(_USER, _settings(["barbell"], 2, 5), db, if_match='"1"')
 
@@ -123,7 +141,7 @@ def test_the_settings_of_someone_else_are_neither_read_nor_touched(pg_factory):
     read = client.get(_PATH)
     assert read.json() == {"enabled": True, "equipment": [], "day_a": None, "day_b": None, "version": 0}
 
-    for equipment, version in ((["bands"], '"0"'), ([], '"1"')):
+    for equipment, version in ((["bench"], '"0"'), ([], '"1"')):
         body = {"enabled": True, "equipment": equipment, "day_a": None, "day_b": 6}
         assert client.put(_PATH, json=body, headers={"If-Match": version}).status_code == 200
 
@@ -146,7 +164,7 @@ def test_the_second_of_two_concurrent_first_saves_is_refused(pg_factory):
     def second() -> None:
         with pg_factory() as db:
             try:
-                outcome.append(ts_service.set_strength_settings(_USER, _settings(["bands"]), db, if_match='"0"'))
+                outcome.append(ts_service.set_strength_settings(_USER, _settings(["bench"]), db, if_match='"0"'))
             except Exception as err:
                 outcome.append(err)
 
@@ -168,7 +186,7 @@ def test_the_second_of_two_concurrent_updates_at_the_same_version_is_refused(pg_
     """Both read version 1; the second update waits on the first one's row, then matches no row and answers 412."""
     ensure_user(pg_factory, _USER)
     with pg_factory() as db:
-        ts_service.set_strength_settings(_USER, _settings(["bands"]), db, if_match='"0"')
+        ts_service.set_strength_settings(_USER, _settings(["bench"]), db, if_match='"0"')
     outcome: list[object] = []
 
     def second() -> None:
@@ -195,9 +213,10 @@ def test_the_second_of_two_concurrent_updates_at_the_same_version_is_refused(pg_
 @pytest.mark.parametrize(
     "body",
     [
-        pytest.param({"enabled": True, "equipment": ["bands"], "day_a": 1}, id="without day_b"),
+        pytest.param({"enabled": True, "equipment": ["bench"], "day_a": 1}, id="without day_b"),
         pytest.param({"enabled": True, "equipment": ["mat"], "day_a": None, "day_b": None}, id="an unknown code"),
-        pytest.param({"equipment": ["bands"], "day_a": None, "day_b": None}, id="without enabled"),
+        pytest.param({"equipment": ["bench"], "day_a": None, "day_b": None}, id="without enabled"),
+        pytest.param({"enabled": True, "equipment": ["bands"], "day_a": None, "day_b": None}, id="the band"),
     ],
 )
 def test_a_body_that_does_not_match_writes_nothing(pg_factory, body):
