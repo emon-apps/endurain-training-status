@@ -16,12 +16,11 @@ const DONE: Record<DayTone, string> = {
   race: 'bg-goal',
   none: 'bg-muted',
 }
-const PLANNED: Record<DayTone, string> = {
-  easy: 'bg-brand/40',
-  quality: 'bg-effort/40',
-  long: 'bg-info/40',
-  race: 'bg-goal/40',
-  none: 'bg-muted',
+const OUTLINE: Record<Exclude<DayTone, 'none'>, string> = {
+  easy: 'border-brand',
+  quality: 'border-effort',
+  long: 'border-info',
+  race: 'border-goal',
 }
 
 function value(d: WeekDay): number {
@@ -30,13 +29,20 @@ function value(d: WeekDay): number {
   return props.metric === 'km' ? (d.plan.km ?? 0) : d.plan.load
 }
 
+/** A day holding only `planned` is a past day not run: it stays neutral, never shown as missed. */
+function look(d: WeekDay, tone: DayTone): string {
+  if (d.done) return DONE[tone]
+  if (!d.plan || tone === 'none') return 'bg-muted'
+  if (d.plan.optional) return 'border-2 border-dashed border-muted-foreground'
+  return `border-2 ${OUTLINE[tone]}`
+}
+
 const top = computed(() => Math.max(...props.days.map(value), 1))
 
 const bars = computed(() =>
   props.days.map((d) => {
     const v = value(d)
     const tone = dayTone(d)
-    const optional = Boolean(d.plan?.optional)
     const digits = props.metric === 'km' && v < 10 ? 1 : 0
     return {
       day: d.day,
@@ -44,11 +50,7 @@ const bars = computed(() =>
       label: new Date(`${d.day}T12:00:00`).toLocaleDateString(locale.value, { weekday: 'narrow' }),
       text: v > 0 ? `${d.done ? '' : '≈\u00a0'}${formatNumber(v, digits)}` : '',
       height: `${(v / top.value) * 80}%`,
-      look: optional
-        ? 'border-2 border-dashed border-brand/60 bg-transparent'
-        : d.done
-          ? DONE[tone]
-          : PLANNED[tone],
+      look: look(d, tone),
     }
   }),
 )

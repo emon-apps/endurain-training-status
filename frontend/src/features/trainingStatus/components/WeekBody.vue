@@ -205,7 +205,7 @@ function row(d: WeekDay) {
     day: d.day,
     dow: date.toLocaleDateString(locale.value, { weekday: 'short' }),
     num: date.getDate(),
-    stripe: d.plan?.optional || d.shape?.optional ? 'bg-brand/40' : STRIPE[dayTone(d)],
+    stripe: !d.done && (d.plan?.optional || d.shape?.optional) ? 'bg-brand/40' : STRIPE[dayTone(d)],
     today: d.today,
     // Exclusive: `sessionLink` is null on a day run, `activityLink` on any other.
     link: sessionLink(d) ?? activityLink(d),
@@ -316,10 +316,6 @@ function row(d: WeekDay) {
       <li v-if="week.days.some((d) => dayTone(d) === 'race')" class="flex items-center gap-1.5">
         <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
         {{ t('trainingStatus.week.legend.race') }}
-      </li>
-      <li v-if="week.kind !== 'past'" class="flex items-center gap-1.5">
-        <span class="size-3 rounded-sm bg-muted-foreground/40" aria-hidden="true" />
-        {{ t('trainingStatus.week.legend.planned') }}
       </li>
     </ul>
   </Card>

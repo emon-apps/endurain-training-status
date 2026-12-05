@@ -575,6 +575,19 @@ describe('the choice between km and load', () => {
   })
 })
 
+describe('the legend of the chart', () => {
+  it('names the kinds of run of this week and nothing else', async () => {
+    const w = await mountWeek(CURRENT)
+
+    const legend = w.findAll('ul').find((ul) => ul.text().includes(t('week.legend.easy')))
+    expect(legend!.findAll('li').map((li) => li.text())).toEqual([
+      t('week.legend.easy'),
+      t('week.legend.quality'),
+      t('week.legend.long'),
+    ])
+  })
+})
+
 describe('the lines of each kind of week', () => {
   it('speak of this week and of the rest of it on this week alone', async () => {
     const w = await mountWeek(CURRENT)
@@ -691,6 +704,31 @@ describe('a day with neither a plan nor a run', () => {
 
     expect(dayRows(wrapper)).toHaveLength(1)
     expect(dayRows(wrapper)[0]!.text()).toContain(t('week.nothing'))
+  })
+})
+
+describe('the stripe of a day', () => {
+  const stripe = (row: ReturnType<typeof dayRows>[number]) =>
+    row.find('span.w-1\\.5[aria-hidden="true"]').classes()
+
+  it.each([
+    [false, 'bg-brand'],
+    [true, 'bg-effort'],
+  ])('run today on an optional plan (hard: %s), takes its colour', async (hard, colour) => {
+    const s = suggestion()
+    s.days[0] = planned('2026-12-01', { optional: true })
+    s.done_today = { load: 50, minutes: 40, km: 8, hard }
+    const w = await mountWeek(CURRENT, s)
+
+    const classes = stripe(dayRows(w)[1]!)
+    expect(classes).toContain(colour)
+    expect(classes).not.toContain('bg-brand/40')
+  })
+
+  it('optional and not run, stays light', async () => {
+    const w = await mountWeek(CURRENT)
+
+    expect(stripe(dayRows(w)[5]!)).toContain('bg-brand/40')
   })
 })
 
