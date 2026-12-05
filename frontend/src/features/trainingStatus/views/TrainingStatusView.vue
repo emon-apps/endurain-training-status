@@ -85,7 +85,9 @@ const shift = computed(() => {
         </header>
         <TrainingStatusNav />
       </aside>
-      <!-- Literal, as on the week's pager. The margin keeps focus rings clear of the clip a sliding page needs. -->
+      <!-- `pan-y pinch-zoom` leaves scroll and zoom to the browser, which cancels the pointer when it takes it. -->
+      <!-- Literal: on WebView 113 the composed touch utilities computed `auto`, and no swipe got through. -->
+      <!-- The margin keeps focus rings clear of the clip a sliding page needs. -->
       <div
         class="-mx-2 min-w-0 overflow-x-clip px-2 [touch-action:pan-y_pinch-zoom]"
         @pointerdown="swipe.onDown"

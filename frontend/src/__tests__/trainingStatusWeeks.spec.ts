@@ -78,14 +78,13 @@ async function pager(
   week?: string,
   router: Router = makeRouter(),
   query: Record<string, string> = {},
-  slot = '<p data-test="current">this week in full</p>',
 ) {
   await router.push({ name: 'training-status-week', query: week ? { ...query, week } : query })
   // The app's retry policy: a 404 must not be asked again.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetryQuery } } })
   const wrapper = mount(WeekPager, {
     props: { suggestion: s },
-    slots: { default: slot },
+    slots: { default: '<p data-test="current">this week in full</p>' },
     global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient }]] },
   })
   mounted.push(wrapper)
@@ -364,128 +363,27 @@ describe('the week the address asks for', () => {
   })
 })
 
-describe('swiping the week', () => {
-  interface Stroke {
-    pointerType?: string
-    /** Where the finger goes down; the pager row unless given. */
-    on?: Element
-    /** Height of the finger at the start, the middle and the end. */
-    ys?: [number, number, number]
-    /** Run with the finger halfway, before it comes up. */
-    midway?: () => void
-  }
-
-  /** A finger `dx` pixels across from mid-screen; jsdom is 1024 pixels wide. */
-  async function swipe(w: Mounted, dx: number, stroke: Stroke = {}) {
-    const { pointerType = 'touch', ys = [300, 300, 300] } = stroke
-    const target = stroke.on ?? w.find('nav').element
-    function at(type: string, x: number, y: number) {
-      const init = { bubbles: true, pointerId: 1, isPrimary: true, pointerType }
-      target.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: y }))
-    }
-    at('pointerdown', 500, ys[0])
-    at('pointermove', 500 + dx / 2, ys[1])
-    stroke.midway?.()
-    at('pointerup', 500 + dx, ys[2])
-    await flushPromises()
-  }
-
-  /** A second finger, down and up again where the week does not reach. */
-  function fingerElsewhere() {
-    const init = { bubbles: true, pointerId: 2, isPrimary: false, pointerType: 'touch' }
-    document.body.dispatchEvent(new PointerEvent('pointerdown', init))
-    document.body.dispatchEvent(new PointerEvent('pointerup', init))
-  }
-
-  it('turns to the next week to the left and back to the right, through the address', async () => {
-    const { wrapper, router } = await pager(suggestion(AHEAD))
-    const replace = vi.spyOn(router, 'replace')
-
-    await swipe(wrapper, -120)
-    expect(router.currentRoute.value.query.week).toBe('2026-12-07')
-    await swipe(wrapper, 120)
-    expect(router.currentRoute.value.query.week).toBeUndefined()
-    expect(replace).toHaveBeenCalledTimes(2)
-  })
-
-  it('does nothing past the last week ahead, rather than come back to this week', async () => {
-    const { wrapper, router } = await pager(suggestion(AHEAD), '2026-12-28')
-
-    await swipe(wrapper, -120)
-
-    expect(router.currentRoute.value.query.week).toBe('2026-12-28')
-  })
-
-  it('does nothing before the first week, rather than come back to this week', async () => {
-    vi.mocked(apiFetch).mockResolvedValue(pastWeek(null))
+describe('a swipe across the week', () => {
+  it('leaves the row of weeks to the tabs, and the address as it was', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pastWeek('2026-11-16'))
     const { wrapper, router } = await pager(suggestion(AHEAD), LAST_WEEK)
+    const replace = vi.spyOn(router, 'replace')
+    const nav = wrapper.find('nav').element
+    function at(type: string, x: number) {
+      const init = { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch' }
+      nav.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: 300 }))
+    }
 
-    await swipe(wrapper, 120)
+    for (const dx of [-120, 120]) {
+      at('pointerdown', 500)
+      at('pointermove', 500 + dx / 2)
+      at('pointerup', 500 + dx)
+      await flushPromises()
+    }
 
     expect(router.currentRoute.value.query.week).toBe(LAST_WEEK)
-  })
-
-  it.each(['mouse', 'pen'])('leaves a %s drag to text selection', async (pointerType) => {
-    const { wrapper, router } = await pager(suggestion(AHEAD))
-
-    await swipe(wrapper, -120, { pointerType })
-
-    expect(router.currentRoute.value.query.week).toBeUndefined()
-  })
-
-  it('refuses a diagonal, even one that comes back to its height', async () => {
-    const { wrapper, router } = await pager(suggestion(AHEAD))
-
-    await swipe(wrapper, -120, { ys: [300, 380, 300] })
-
-    expect(router.currentRoute.value.query.week).toBeUndefined()
-    await swipe(wrapper, -120, { ys: [300, 320, 300] })
-    expect(router.currentRoute.value.query.week).toBe('2026-12-07')
-  })
-
-  it('does not turn when another finger goes down outside the week meanwhile', async () => {
-    const { wrapper, router } = await pager(suggestion(AHEAD))
-
-    await swipe(wrapper, -120, { midway: fingerElsewhere })
-
-    expect(router.currentRoute.value.query.week).toBeUndefined()
-    await swipe(wrapper, -120)
-    expect(router.currentRoute.value.query.week).toBe('2026-12-07')
-  })
-
-  it('stops watching for other fingers when the trace ends and when the week leaves', async () => {
-    const add = vi.spyOn(window, 'addEventListener')
-    const remove = vi.spyOn(window, 'removeEventListener')
-    // In capture both ways: a listener added in one phase is only removed in the same phase.
-    const watchers = () =>
-      add.mock.calls.filter(([type, , capture]) => type === 'pointerdown' && capture === true)
-    const released = (listener: unknown) =>
-      remove.mock.calls.some(
-        ([type, fn, capture]) => type === 'pointerdown' && fn === listener && capture === true,
-      )
-    const { wrapper } = await pager(suggestion(AHEAD))
-
-    await swipe(wrapper, -120)
-    expect(watchers()).toHaveLength(1)
-    expect(released(watchers()[0]![1])).toBe(true)
-
-    mounted.splice(mounted.indexOf(wrapper), 1)
-    await swipe(wrapper, -120, { midway: () => wrapper.unmount() })
-    expect(watchers()).toHaveLength(2)
-    expect(released(watchers()[1]![1])).toBe(true)
-    add.mockRestore()
-    remove.mockRestore()
-  })
-
-  it('leaves a swipe that starts on a day of the list to the tabs', async () => {
-    const days = '<ol><li data-test="day"><span>Monday, easy run</span></li></ol>'
-    const { wrapper, router } = await pager(suggestion(AHEAD), undefined, makeRouter(), {}, days)
-
-    const day = wrapper.find('[data-test="day"]').element
-    await swipe(wrapper, -120, { on: day.firstElementChild ?? day })
-
-    expect(router.currentRoute.value.query.week).toBeUndefined()
-    await swipe(wrapper, -120)
-    expect(router.currentRoute.value.query.week).toBe('2026-12-07')
+    expect(replace).not.toHaveBeenCalled()
+    // A `data-swipe` zone is one the tabs refuse to start from.
+    expect(wrapper.find('[data-swipe]').exists()).toBe(false)
   })
 })

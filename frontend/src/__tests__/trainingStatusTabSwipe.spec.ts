@@ -17,7 +17,6 @@ const PAGE = {
     <select data-test="list"><option>1</option></select>
     <div data-test="editable" contenteditable="true"><span>draft</span></div>
     <div data-swipe="chart"><svg data-test="chart"></svg></div>
-    <nav data-swipe="week"><span data-test="week">this week</span></nav>
     <ol><li data-test="row">a session</li></ol>
   </div>`,
 }
@@ -161,7 +160,6 @@ describe('swiping the tabs', () => {
     ['a list', 'list'],
     ['an editable block', 'editable'],
     ['a chart with a cursor', 'chart'],
-    ['the week', 'week'],
   ])('leaves a drag that starts in %s to it', async (_what, on) => {
     const { wrapper, router } = await shell('/training-status/week')
 
@@ -195,6 +193,30 @@ describe('swiping the tabs', () => {
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
+  })
+
+  it('stops watching for other fingers when the trace ends and when the page leaves', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    // In capture both ways: a listener added in one phase is only removed in the same phase.
+    const watchers = () =>
+      add.mock.calls.filter(([type, , capture]) => type === 'pointerdown' && capture === true)
+    const released = (listener: unknown) =>
+      remove.mock.calls.some(
+        ([type, fn, capture]) => type === 'pointerdown' && fn === listener && capture === true,
+      )
+
+    await swipe(wrapper, -120)
+    expect(watchers()).toHaveLength(1)
+    expect(released(watchers()[0]![1])).toBe(true)
+
+    mounted.splice(mounted.indexOf(wrapper), 1)
+    await swipe(wrapper, -120, { midway: () => wrapper.unmount() })
+    expect(watchers()).toHaveLength(2)
+    expect(released(watchers()[1]![1])).toBe(true)
+    add.mockRestore()
+    remove.mockRestore()
   })
 
   it('drops a trace the browser cancelled, even if the same finger comes up after', async () => {
@@ -275,7 +297,6 @@ describe('the page under the finger', () => {
   it.each([
     ['a text box', 'text-box'],
     ['a chart with a cursor', 'chart'],
-    ['the week', 'week'],
   ])('stays put under a drag that starts in %s', async (_what, on) => {
     const { wrapper } = await shell('/training-status/week')
 

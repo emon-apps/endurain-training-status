@@ -55,7 +55,7 @@ const bars = computed(() =>
 </script>
 
 <template>
-  <figure class="flex flex-col gap-1.5" data-swipe="week" :aria-label="label">
+  <figure class="flex flex-col gap-1.5" :aria-label="label">
     <div class="grid h-40 grid-cols-7 items-end gap-2">
       <div v-for="bar in bars" :key="bar.day" class="flex h-full flex-col justify-end gap-1">
         <span class="text-center text-caption font-medium tabular-nums text-foreground">

@@ -171,7 +171,7 @@ async function strengthPageShown(label) {
   if (blocks !== 5) throw new Error(`${label}: ${blocks} blocks, not the 5 of session B`)
 }
 
-// ---- the weeks around this one, turned by real touch gestures -----------------------------
+// ---- real touch gestures, and the weeks around this one turned by their arrows ------------
 // `page.touchscreen` only taps: a swipe or a pinch goes through the browser's own touch input.
 const cdp = await context.newCDPSession(page)
 const touches = (type, points) =>
@@ -193,15 +193,11 @@ async function gesture(fingers) {
 const weekNav = () => page.locator('nav[aria-label="Semaines"]')
 const weekPager = () => page.locator('div:has(> nav[aria-label="Semaines"])')
 
-/** One finger across the row of weeks, `dx` pixels, centred on the screen. */
-async function swipeWeek(dx) {
+/** One tap on the arrow of the row of weeks, `'next'` or `'previous'`, once it can be tapped. */
+async function tapWeekArrow(direction) {
   await weekNav().waitFor({ timeout: 10_000 })
-  // at the top, the row is clear of the pinned bars
-  await page.evaluate(() => window.scrollTo(0, 0))
-  const box = await weekNav().boundingBox()
-  const y = box.y + box.height / 2
-  const mid = page.viewportSize().width / 2
-  await gesture([{ from: [mid - dx / 2, y], to: [mid + dx / 2, y] }])
+  const name = direction === 'next' ? 'Semaine suivante' : 'Semaine précédente'
+  await weekNav().getByRole('button', { name }).tap({ timeout: 10_000 })
 }
 
 /** Waits for the address to name `week`, or no week at all for null. */
@@ -589,17 +585,17 @@ try {
   })
 
   // Past weeks are read here first, after the check above that needs a week page never opened.
-  await check('week: to the left the next week and its forecast, then a week sketched without a figure', async () => {
+  await check('week: "next" shows the next week and its forecast, then a week sketched without a figure', async () => {
     if (!thisMonday) throw new Error('the fixture has no week')
     await page.goto(`${BASE}/index.html#/training-status/week`)
-    await swipeWeek(-200)
-    await weekShown(weekOf(1), 'one swipe to the left')
+    await tapWeekArrow('next')
+    await weekShown(weekOf(1), 'one tap on "next"')
     await text("C'est une prévision").waitFor({ timeout: 6000 })
     const next = await weekPager().innerText()
     if (!/\d\s?km/.test(next)) throw new Error('the next week shows no kilometres')
     await shot('19a-week-next')
-    await swipeWeek(-200)
-    await weekShown(weekOf(2), 'two swipes to the left')
+    await tapWeekArrow('next')
+    await weekShown(weekOf(2), 'two taps on "next"')
     await weekPager().getByText('Sortie longue').first().waitFor({ timeout: 6000 })
     const sketched = await weekPager().innerText()
     if (!sketched.includes("C'est une prévision")) throw new Error('the sketched week does not say it is a forecast')
@@ -608,17 +604,17 @@ try {
     await shot('19b-week-outline')
   })
 
-  await check('week: to the right last week with what was planned, then a week whose plan was not kept', async () => {
+  await check('week: "previous" shows last week with what was planned, then a week whose plan was not kept', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     await weekShown(null, 'this week')
-    await swipeWeek(200)
-    await weekShown(weekOf(-1), 'one swipe to the right')
+    await tapWeekArrow('previous')
+    await weekShown(weekOf(-1), 'one tap on "previous"')
     await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
     const planned = await weekPager().getByText('Prévu :').count()
     if (planned !== 7) throw new Error(`last week shows ${planned} "Prévu" lines, not one a day`)
     await shot('19c-week-past')
-    await swipeWeek(200)
-    await weekShown(weekOf(-2), 'two swipes to the right')
+    await tapWeekArrow('previous')
+    await weekShown(weekOf(-2), 'two taps on "previous"')
     await weekPager().getByText("Le plan de cette semaine n'a pas été gardé.").waitFor({ timeout: 8000 })
     if (await weekPager().getByText('Prévu :').count()) throw new Error('a week whose plan was not kept shows "Prévu"')
   })
@@ -749,7 +745,7 @@ try {
     }
   })
 
-  await check('week: the back button leaves the week in one press after three swipes', async () => {
+  await check('week: the back button leaves the week in one press after three taps on "next"', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     const link = page.locator(':not(nav) > a[href$="#/training-status/week"]').first()
     await link.waitFor({ timeout: 10_000 })
@@ -757,8 +753,8 @@ try {
     await weekShown(null, 'the week opened')
     await weekNav().waitFor({ timeout: 10_000 })
     for (const n of [1, 2, 3]) {
-      await swipeWeek(-200)
-      await weekShown(weekOf(n), `swipe ${n}`)
+      await tapWeekArrow('next')
+      await weekShown(weekOf(n), `tap ${n}`)
     }
     // what the phone's back button does on a page that is not a root
     await page.evaluate(() => window.history.back())
@@ -1910,20 +1906,6 @@ try {
     }
   })
 
-  // The finger that lifted a row may travel sideways as far as a swipe: it moves the session, never the week.
-  await check('week page: a session lifted then slid sideways does not turn the week', async () => {
-    try {
-      const { index } = await weekWithRun()
-      const from = await centre(dayItems().nth(index).locator(':scope > div').first(), 'the run with a move menu', 0.7)
-      const lifted = await drag(from, { x: from.x - 150, y: from.y + 4 }, { whileHeld: liftedRows })
-      await sleep(1200)
-      if (lifted !== 1) throw new Error(`${lifted} row(s) lifted while held, not 1`)
-      if (page.url().includes('week=')) throw new Error(`the week turned under the lifted run: ${page.url()}`)
-    } finally {
-      await tallScreenDone()
-    }
-  })
-
   // the address typed or kept, not a click: the only check of the production router's route
   await check('strength page opens by its URL with its blocks, and is sent to the watch only today and not done', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
@@ -2395,15 +2377,32 @@ try {
     }
   })
 
-  await check('tabs swipe: on the week, the chart of the seven days turns the week and keeps the tab', async () => {
+  await check('tabs swipe: on the week, the chart of the seven days gives way to the load without turning the week', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     const chart = weekPager().locator('figure').first()
     await chart.waitFor({ timeout: 10_000 })
     await chart.scrollIntoViewIfNeeded()
+    await recordReplaced()
     const at = await centre(chart, 'the chart of the seven days')
     await swipeOn({ x: swipeX(), y: at.y }, -200, 'figure', 'the chart')
-    await weekShown(weekOf(1), 'a swipe on the chart')
-    if (!page.url().includes('#/training-status/week')) throw new Error(`the tab changed: ${page.url()}`)
+    await tabShown('load', 'a swipe on the chart')
+    const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
+    if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
+  })
+
+  await check('tabs swipe: on the week, the row of weeks gives way to Today without turning the week', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    // at the top, the row is clear of the pinned bars
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await recordReplaced()
+    const box = await weekNav().boundingBox()
+    // centred on the screen: a swipe to the right from `swipeX()` would leave it
+    const at = { x: Math.round(page.viewportSize().width / 2 - 100), y: box.y + box.height / 2 }
+    await swipeOn(at, 200, 'nav[aria-label="Semaines"]', 'the row of weeks')
+    await tabShown('overview', 'a swipe on the row of weeks')
+    const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
+    if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
   })
 
   await check('tabs swipe: on the load, the chart keeps the tab and a swipe beside it does not', async () => {
@@ -3068,13 +3067,6 @@ try {
     await shot('20-week-past-360')
   })
 
-  await check('week: the browser keeps the vertical scroll and the pinch-zoom', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/week`)
-    await weekNav().waitFor({ timeout: 10_000 })
-    const action = await weekPager().evaluate((el) => getComputedStyle(el).touchAction)
-    if (!/pan-y/.test(action) || !/pinch-zoom/.test(action)) throw new Error(`the week has touch-action "${action}"`)
-  })
-
   // On the bench's WebView 113 the composed rule computed `auto` while a recent Chromium computes it right,
   // so the text of what sets the value is pinned here.
   async function literalTouchAction(locator, what) {
@@ -3102,12 +3094,6 @@ try {
     }
   }
 
-  await check('week: its touch-action rule is literal, with no custom property', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/week`)
-    await weekNav().waitFor({ timeout: 10_000 })
-    await literalTouchAction(weekPager(), 'the week')
-  })
-
   // What holds the page shown beside the tabs, where a swipe changes the tab.
   async function tabPage() {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
@@ -3127,7 +3113,7 @@ try {
     await literalTouchAction(await tabPage(), 'the page beside the tabs')
   })
 
-  await check('week: two fingers, one outside the week, do not turn it', async () => {
+  await check('tabs swipe: two fingers, one on the week and one on the title, change neither the tab nor the week', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     await weekNav().waitFor({ timeout: 10_000 })
     await page.evaluate(() => window.scrollTo(0, 0))
@@ -3145,6 +3131,7 @@ try {
       ])
       await sleep(500)
       if (page.url().includes('week=')) throw new Error(`a pinch turned the week: ${page.url()}`)
+      if (!page.url().includes('#/training-status/week')) throw new Error(`a pinch changed the tab: ${page.url()}`)
     } finally {
       // a pinch may leave the page zoomed
       await page.reload()
@@ -3165,9 +3152,6 @@ try {
         if (Date.now() - started > 15_000) throw new Error('"Semaine suivante" stays enabled during a pause')
         await sleep(300)
       }
-      await swipeWeek(-200)
-      await sleep(500)
-      if (page.url().includes('week=')) throw new Error(`a swipe during a pause turned the week: ${page.url()}`)
     } finally {
       await setAhead('weeks')
     }

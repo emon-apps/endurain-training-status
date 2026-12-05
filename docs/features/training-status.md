@@ -306,7 +306,7 @@ The **Today** page suggests a session under its verdict, and **My week** shows w
 - The plan is worked out again every morning from what you did. A session not run moves or drops: nothing to catch up.
 - When you lose less pace than an average runner as the distance grows, the week keeps its VO2max session as the upkeep session of the block, in place of the threshold one.
 - **Your race**, set in **Settings**, opened from **My week**: the weeks before it lead up to it, with sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle.
-- **Past and coming weeks**: swipe or use the arrows. A past week shows what was run each day and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery.
+- **Past and coming weeks**: use the arrows. A past week shows what was run each day and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery.
 - **Run beside planned on Monday**: a past week whose Monday suggestion was kept shows three figures run beside what the week planned on its Monday: kilometres, sessions and the longest run.
     - *Planned on Monday* is the week as suggested that Monday, before any day of it was run. The plan of each day can change during the week; the Monday figures do not, so a session skipped on Tuesday and suggested again on Wednesday is planned once.
     - The planned kilometres leave out optional days; running them shows as more kilometres run than planned.

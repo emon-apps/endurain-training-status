@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useSwipe } from '@/features/trainingStatus/composables/useSwipe'
 import { usePastWeekQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { formatDay } from '@/features/trainingStatus/utils/format'
 import { type WeekModel, weekAhead, weekFromPast } from '@/features/trainingStatus/utils/suggestion'
@@ -60,16 +59,6 @@ function go(week: string | null) {
   })
 }
 
-// Only the row of weeks and the chart of its days turn the week: elsewhere a swipe changes the tab.
-const swipe = useSwipe(
-  (start) => start.closest('[data-swipe="week"]') !== null,
-  (direction) => {
-    const week = direction === 'next' ? next.value : previous.value
-    // `go(null)` means this week: at either end a swipe does nothing, as the disabled arrow.
-    if (week !== null) go(week)
-  },
-)
-
 // An address naming a week that cannot be shown loses it, as any turn of the week does.
 watch(
   () => route.query.week !== undefined && shown.value === current.value,
@@ -87,21 +76,9 @@ watch(query.error, (error) => {
 </script>
 
 <template>
-  <div
-    class="flex min-w-0 [touch-action:pan-y_pinch-zoom] flex-col gap-3"
-    @pointerdown="swipe.onDown"
-    @pointermove="swipe.onMove"
-    @pointerup="swipe.onUp"
-    @pointercancel="swipe.onCancel"
-  >
-    <!-- `pan-y pinch-zoom` leaves scroll and zoom to the browser, which cancels the pointer when it takes it. -->
-    <!-- Literal: on WebView 113 the composed touch utilities computed `auto`, and no swipe got through. -->
+  <div class="flex min-w-0 flex-col gap-3">
     <!-- Arrows hold both ends: a button showing beside one would slide it under a quick tap. -->
-    <nav
-      class="flex items-start gap-1"
-      data-swipe="week"
-      :aria-label="t('trainingStatus.week.pager')"
-    >
+    <nav class="flex items-start gap-1" :aria-label="t('trainingStatus.week.pager')">
       <Button
         variant="ghost"
         size="icon"
