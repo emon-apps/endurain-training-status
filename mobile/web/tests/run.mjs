@@ -2284,9 +2284,10 @@ try {
   }
   // Where a swipe to the left starts: far enough from the edge to travel 200 px and stay clear of both bands.
   const swipeX = () => Math.round(page.viewportSize().width * 0.75)
-  // A point on the page shown where a swipe may start, clear of the bars and of anything a finger already uses.
-  async function freePoint(label) {
-    await page.evaluate(() => window.scrollTo(0, 0))
+  // A point on the page shown where a swipe may start, clear of the bars and of anything a finger already uses, the
+  // page scrolled `down` pixels (as far as it goes).
+  async function freePoint(label, down = 0) {
+    await page.evaluate((y) => window.scrollTo(0, y), down)
     const point = await page.evaluate((x) => {
       for (let y = Math.round(window.innerHeight * 0.3); y < window.innerHeight * 0.75; y += 20) {
         const el = document.elementFromPoint(x, y)
@@ -2339,8 +2340,28 @@ try {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     await page.locator('main h2').first().waitFor({ timeout: 15_000 })
     await sleep(800)
-    const at = await freePoint('Today')
-    const shift = () => page.getByTestId('tab-page').evaluate((el) => getComputedStyle(el).transform)
+    const at = await freePoint('Today', 400)
+    // scrolled down: the tab beside still shows its top
+    const scrolled = await page.evaluate(() => window.scrollY)
+    const shift = () => page.getByTestId('tab-band').evaluate((el) => getComputedStyle(el).transform)
+    const besides = () => page.getByTestId('tab-peer').count()
+    // Where the title of the tab beside is, against the screen below the pinned top bar.
+    const besideTitle = () =>
+      page.evaluate(() => {
+        const title = document.querySelector('[data-testid="tab-peer"] h2')
+        if (!title) return null
+        const box = title.getBoundingClientRect()
+        const bar = document.querySelector('header.sticky')?.getBoundingClientRect().bottom ?? 0
+        return { left: box.left, right: box.right, top: box.top, bar, width: innerWidth, height: innerHeight }
+      })
+    const tall = () => page.evaluate(() => document.documentElement.scrollHeight)
+    const height = await tall()
+    const hidden = await page.evaluate(() => {
+      const top = document.querySelector('[data-testid="tab-band"]').getBoundingClientRect().top
+      const bar = document.querySelector('header.sticky')?.getBoundingClientRect().bottom ?? 0
+      return top < bar
+    })
+    if (!hidden) throw new Error(`scrolled ${scrolled} px, the top of the page is not under the bar: nothing to align`)
     await touches('touchStart', [[at.x, at.y]])
     for (let k = 1; k <= 5; k += 1) {
       await touches('touchMove', [[at.x - 8 * k, at.y]])
@@ -2348,16 +2369,33 @@ try {
     }
     const during = await shift()
     const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    // further, without lifting, then back short of a swipe
+    for (let k = 1; k <= 10; k += 1) {
+      await touches('touchMove', [[at.x - 40 - 16 * k, at.y]])
+      await sleep(16)
+    }
+    const title = await besideTitle()
+    const grown = (await tall()) !== height
+    for (let k = 1; k <= 10; k += 1) {
+      await touches('touchMove', [[at.x - 200 + 17 * k, at.y]])
+      await sleep(16)
+    }
     await touches('touchEnd', [])
     if (during !== 'matrix(1, 0, 0, 1, -40, 0)') throw new Error(`under the finger the page is drawn at ${during}, not 40 px left`)
     if (wide) throw new Error('the page under the finger widens the screen')
+    if (!title) throw new Error('under the finger, no tab is drawn beside the page')
+    if (title.right <= 0 || title.left >= title.width) throw new Error(`the title of the tab beside stays off the screen, from ${title.left} to ${title.right}`)
+    if (title.top < title.bar - 1 || title.top >= title.height) throw new Error(`scrolled ${scrolled} px, the title of the tab beside is at ${title.top}, the bar ends at ${title.bar}`)
+    if (grown) throw new Error('the tab beside makes the page taller')
     await sleep(400)
     if ((await shift()) !== 'none') throw new Error(`let go short, the page stays at ${await shift()}`)
+    if ((await besides()) !== 0) throw new Error('let go short, the tab beside stays drawn')
     if (!page.url().includes('#/training-status/overview')) throw new Error(`a short drag changed the tab: ${page.url()}`)
     await swipeOn(at, -200, 'main', 'Today')
     await tabShown('week', 'a swipe after the short drag')
     await sleep(400)
     if ((await shift()) !== 'none') throw new Error(`the week stays drawn at ${await shift()} once in`)
+    if ((await besides()) !== 0) throw new Error('once in, the week is drawn twice')
   })
 
   await check('tabs swipe: on the week, the list of days gives way to the load without turning the week', async () => {
