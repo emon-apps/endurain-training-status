@@ -477,7 +477,7 @@ try {
       .filter((s) => s.sport === 'running')
       .map((s) => s.name))]
     await page.goto(`${BASE}/index.html#/training-status/predictions`)
-    const card = page.locator('[data-slot="card"]', { has: page.locator('input[type=search]') })
+    const card = page.locator(shownOnly('[data-slot="card"] > div'), { has: page.locator('input[type=search]') })
     await card.waitFor({ timeout: 10_000 })
     // a name already listed on the page would be seen without any search
     let name = null
@@ -2163,7 +2163,8 @@ try {
     (await mockLog()).filter((e) => e.method === 'PUT' && /\/training_status\/activities\/[^/]+\/(race|effort)$/.test(e.path) && e.at >= since)
   const advanceRun = (run, changes) =>
     fetch(`${BASE}/__mock/advance?key=activity/${run.activity_id}`, { method: 'POST', body: JSON.stringify(changes) }).then((r) => r.json())
-  const searchCard = () => page.locator('[data-slot="card"]', { has: page.locator('input[type=search]') })
+  // the search sits at the foot of the card listing the times taken: a run already listed there is not a result
+  const searchCard = () => page.locator(shownOnly('[data-slot="card"] > div'), { has: page.locator('input[type=search]') })
 
   async function foundRow(run) {
     const card = searchCard()

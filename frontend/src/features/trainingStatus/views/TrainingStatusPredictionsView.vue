@@ -34,6 +34,7 @@ import {
   toTime,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
+import { goalTimes } from '@/features/trainingStatus/utils/goal'
 import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
@@ -59,6 +60,11 @@ function verdict(data: TrainingStatus) {
     title: t(`trainingStatus.predictions.verdict.${fresh ? 'fresh' : 'stale'}`),
     lines: [t(`trainingStatus.predictions.verdictLine.${fresh ? 'fresh' : 'stale'}`, { days })],
   }
+}
+
+function raceDay(data: TrainingStatus) {
+  const goal = data.suggestion?.goal
+  return goal ? goalTimes(goal) : null
 }
 
 function accuracy(data: TrainingStatus) {
@@ -177,15 +183,18 @@ function averagePace(activity: ActivitySummary): string {
           <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
           {{ text.goalLine(data.suggestion?.goal) }}
         </span>
-        <template v-if="text.predicted(data.suggestion?.goal)">
-          <span class="text-body tabular-nums">{{ text.predicted(data.suggestion?.goal) }}</span>
+        <template v-if="raceDay(data)">
+          <span class="text-metric tabular-nums sm:text-display">{{ raceDay(data)!.time }}</span>
+          <span class="text-hint tabular-nums">
+            {{ t('trainingStatus.predictions.range', raceDay(data)!) }}
+          </span>
           <span class="text-hint">{{ t('trainingStatus.raceGoal.predictedNote') }}</span>
         </template>
       </Card>
 
       <div class="grid grid-cols-2 gap-3">
         <Card v-for="race in RACES" :key="race" class="flex min-w-0 flex-col gap-1">
-          <span class="text-card-heading">
+          <span class="text-caption">
             <span class="sm:hidden">{{ t(`trainingStatus.racesShort.${race}`) }}</span>
             <span class="hidden sm:inline">{{ t(`trainingStatus.races.${race}`) }}</span>
           </span>
@@ -206,6 +215,17 @@ function averagePace(activity: ActivitySummary): string {
         </Card>
       </div>
 
+      <Card v-if="data.predictions!.marathon.cost > 0.005" padding="sm">
+        <p class="text-body tabular-nums">
+          {{
+            t('trainingStatus.predictions.marathonUnready', {
+              own: formatPredicted(data.predictions!.marathon.parts.own ?? 0, 'marathon'),
+              cost: formatSigned(data.predictions!.marathon.cost),
+            })
+          }}
+        </p>
+      </Card>
+
       <p v-if="data.predictions!.accuracy.races >= 3" class="text-hint tabular-nums">
         <template
           v-if="2 * data.predictions!.accuracy.too_slow >= data.predictions!.accuracy.races"
@@ -216,52 +236,6 @@ function averagePace(activity: ActivitySummary): string {
           {{ t('trainingStatus.predictions.accuracyFast', accuracy(data)) }}
         </template>
       </p>
-
-      <Card padding="none" class="overflow-hidden">
-        <h3 class="px-4 pt-4 text-card-heading">{{ t('trainingStatus.predictions.keyTitle') }}</h3>
-        <ul v-if="data.predictions!.key_sessions.length" class="mt-2 divide-y divide-border">
-          <li
-            v-for="session in data.predictions!.key_sessions"
-            :key="session.activity_id"
-            class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 py-2.5"
-          >
-            <RouterLink
-              :to="{ name: 'training-status-activity', params: { id: session.activity_id } }"
-              class="text-item-title tabular-nums hover:underline"
-            >
-              {{ formatDay(session.day, locale) }} ·
-              {{
-                t('trainingStatus.predictions.keyEffort', {
-                  duration: formatMinutes(session.effort_seconds / 60),
-                  pace: formatPace(session.effort_pace),
-                })
-              }}
-            </RouterLink>
-            <span class="text-body tabular-nums">
-              {{
-                t('trainingStatus.predictions.keyWorth', {
-                  time: formatPredicted(session.worth_5k, '5k'),
-                })
-              }}
-            </span>
-            <span v-if="session.sets_level" class="basis-full text-hint">
-              {{ t('trainingStatus.predictions.referenceHint') }}
-            </span>
-          </li>
-        </ul>
-        <p v-else class="px-4 pt-2 pb-4 text-hint">{{ t('trainingStatus.predictions.keyNone') }}</p>
-      </Card>
-
-      <Card v-if="data.predictions!.marathon.cost > 0.005" padding="sm">
-        <p class="text-body tabular-nums">
-          {{
-            t('trainingStatus.predictions.marathonUnready', {
-              own: formatRaceTime(data.predictions!.marathon.parts.own ?? 0),
-              cost: formatSigned(data.predictions!.marathon.cost),
-            })
-          }}
-        </p>
-      </Card>
 
       <Card class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -289,12 +263,12 @@ function averagePace(activity: ActivitySummary): string {
       </Card>
 
       <Card padding="none" class="overflow-hidden">
-        <h3 class="px-4 pt-4 text-card-heading">
+        <h3 class="px-4 pt-4 pb-2 text-card-heading">
           {{ t('trainingStatus.predictions.racesTitle') }}
         </h3>
         <p
           v-if="dismissed"
-          class="mx-4 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-input bg-muted px-3 py-2 text-hint"
+          class="mx-4 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-input bg-muted px-3 py-2 text-hint"
           role="status"
         >
           <span>{{ t('trainingStatus.predictions.dismissed', { name: dismissed.name }) }}</span>
@@ -302,11 +276,8 @@ function averagePace(activity: ActivitySummary): string {
             {{ t('trainingStatus.undo') }}
           </Button>
         </p>
-        <ul class="mt-2">
-          <li
-            v-if="data.predictions!.reference"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted/40 px-4 py-2.5"
-          >
+        <ul v-if="data.predictions!.reference">
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted/40 px-4 py-2.5">
             <div class="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
               <RouterLink
                 :to="{ name: 'activity', params: { id: data.predictions!.reference.activity_id } }"
@@ -435,63 +406,97 @@ function averagePace(activity: ActivitySummary): string {
             </li>
           </ul>
         </div>
+        <div class="flex flex-col gap-2 border-t border-border px-4 pt-3 pb-4">
+          <div class="flex flex-col gap-1">
+            <h4 class="text-item-title">{{ t('trainingStatus.predictions.addTitle') }}</h4>
+            <p class="text-hint">{{ t('trainingStatus.predictions.addHint') }}</p>
+          </div>
+          <Input
+            v-model="search"
+            type="search"
+            :placeholder="t('trainingStatus.predictions.addPlaceholder')"
+            :aria-label="t('trainingStatus.predictions.addTitle')"
+          />
+          <p
+            v-if="search.trim().length >= 2 && found.data.value && found.data.value.length === 0"
+            class="text-hint"
+          >
+            {{ t('trainingStatus.predictions.addNone') }}
+          </p>
+          <ul v-else-if="search.trim().length >= 2" class="divide-y divide-border">
+            <li
+              v-for="activity in found.data.value ?? []"
+              :key="activity.activity_id"
+              class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+            >
+              <div class="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
+                <span class="line-clamp-2 text-item-title">{{ activity.name }}</span>
+                <span class="text-hint tabular-nums">
+                  {{ formatDay(activity.day, locale, true) }} ·
+                  {{ withUnit(formatKm(activity.distance, 2), 'km') }} ·
+                  {{ formatRaceTime(activity.minutes * 60) }}
+                </span>
+              </div>
+              <Badge v-if="activity.is_race === true" variant="default">
+                {{ t('trainingStatus.predictions.confirmed') }}
+              </Badge>
+              <Button
+                v-if="activity.is_race !== true"
+                size="sm"
+                variant="outline"
+                :disabled="flagging"
+                @click="setRace(activity, true)"
+              >
+                <Flag class="size-3.5" aria-hidden="true" />
+                {{ t('trainingStatus.predictions.confirm') }}
+              </Button>
+              <Button
+                v-else
+                size="sm"
+                variant="ghost"
+                :disabled="flagging"
+                @click="setRace(activity, null)"
+              >
+                {{ t('trainingStatus.predictions.unconfirm') }}
+              </Button>
+            </li>
+          </ul>
+        </div>
       </Card>
 
-      <Card class="flex flex-col gap-2">
-        <div class="flex flex-col gap-1">
-          <h3 class="text-card-heading">{{ t('trainingStatus.predictions.addTitle') }}</h3>
-          <p class="text-hint">{{ t('trainingStatus.predictions.addHint') }}</p>
-        </div>
-        <Input
-          v-model="search"
-          type="search"
-          :placeholder="t('trainingStatus.predictions.addPlaceholder')"
-          :aria-label="t('trainingStatus.predictions.addTitle')"
-        />
-        <p
-          v-if="search.trim().length >= 2 && found.data.value && found.data.value.length === 0"
-          class="text-hint"
-        >
-          {{ t('trainingStatus.predictions.addNone') }}
-        </p>
-        <ul v-else-if="search.trim().length >= 2" class="divide-y divide-border">
+      <Card padding="none" class="overflow-hidden">
+        <h3 class="px-4 pt-4 text-card-heading">{{ t('trainingStatus.predictions.keyTitle') }}</h3>
+        <ul v-if="data.predictions!.key_sessions.length" class="mt-2 divide-y divide-border">
           <li
-            v-for="activity in found.data.value ?? []"
-            :key="activity.activity_id"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2"
+            v-for="session in data.predictions!.key_sessions"
+            :key="session.activity_id"
+            class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-4 py-2.5"
           >
-            <div class="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
-              <span class="line-clamp-2 text-item-title">{{ activity.name }}</span>
-              <span class="text-hint tabular-nums">
-                {{ formatDay(activity.day, locale, true) }} ·
-                {{ withUnit(formatKm(activity.distance, 2), 'km') }} ·
-                {{ formatRaceTime(activity.minutes * 60) }}
-              </span>
-            </div>
-            <Badge v-if="activity.is_race === true" variant="default">
-              {{ t('trainingStatus.predictions.confirmed') }}
-            </Badge>
-            <Button
-              v-if="activity.is_race !== true"
-              size="sm"
-              variant="outline"
-              :disabled="flagging"
-              @click="setRace(activity, true)"
+            <RouterLink
+              :to="{ name: 'training-status-activity', params: { id: session.activity_id } }"
+              class="text-item-title tabular-nums hover:underline"
             >
-              <Flag class="size-3.5" aria-hidden="true" />
-              {{ t('trainingStatus.predictions.confirm') }}
-            </Button>
-            <Button
-              v-else
-              size="sm"
-              variant="ghost"
-              :disabled="flagging"
-              @click="setRace(activity, null)"
-            >
-              {{ t('trainingStatus.predictions.unconfirm') }}
-            </Button>
+              {{ formatDay(session.day, locale) }} ·
+              {{
+                t('trainingStatus.predictions.keyEffort', {
+                  duration: formatMinutes(session.effort_seconds / 60),
+                  pace: formatPace(session.effort_pace),
+                })
+              }}
+            </RouterLink>
+            <span class="text-body tabular-nums">
+              {{
+                t('trainingStatus.predictions.keyWorth', {
+                  time: formatPredicted(session.worth_5k, '5k'),
+                })
+              }}
+            </span>
+            <span v-if="session.sets_level" class="basis-full text-hint">
+              {{ t('trainingStatus.predictions.referenceHint') }}
+            </span>
           </li>
         </ul>
+        <p v-else class="px-4 pt-2 pb-4 text-hint">{{ t('trainingStatus.predictions.keyNone') }}</p>
       </Card>
     </template>
   </StatusGate>

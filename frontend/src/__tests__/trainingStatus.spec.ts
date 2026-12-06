@@ -810,12 +810,41 @@ describe('the predictions page', () => {
     return line && { text: line.text(), folded: line.element.closest('details') !== null }
   }
 
-  it('says what the race-day time counts, and nothing without one', () => {
-    const page = predictionsPage(HALF)
-    expect(page).toContain('Predicted time on the day: 1\u00a0h\u00a032')
-    expect(page).toContain(NOTE)
-    expect(predictionsPage({ ...HALF, kind: 'trail' })).not.toContain(NOTE)
+  /** The card of the race aimed at, told apart by its flag. */
+  const goalCard = (page: ReturnType<typeof predictionsView>) =>
+    page.findAll('[data-slot="card"]').find((card) => card.find('.text-goal').exists())
+
+  it('sets the race-day time in figures as large as the tiles, its range below, and nothing more for a trail', () => {
+    const page = predictionsView(HALF)
+    const lines = goalCard(page)!.findAll(':scope > span')
+    expect(lines[0]!.text()).toBe(suggestionText().goalLine(HALF))
+    expect(lines.slice(1).map((line) => line.text())).toEqual([
+      '1\u00a0h\u00a032',
+      '1\u00a0h\u00a029 to 1\u00a0h\u00a036',
+      NOTE,
+    ])
+    const tileTime = raceTiles(page)[0]!.findAll(':scope > span')[1]!
+    expect(lines[1]!.classes()).toEqual(tileTime.classes())
+    expect(page.text()).not.toContain('Predicted time on the day')
+
+    const trail = goalCard(predictionsView({ ...HALF, kind: 'trail' }))!
+    expect(trail.findAll(':scope > span')).toHaveLength(1)
     expect(predictionsPage(null)).not.toContain(NOTE)
+  })
+
+  /** The four race tiles, told apart by the pace they end on. */
+  const raceTiles = (page: ReturnType<typeof predictionsView>) =>
+    page.findAll('[data-slot="card"]').filter((card) => card.text().includes(formatPaceKm(240)))
+
+  it('heads each race tile with a caption, its time the largest text of the tile', () => {
+    const tiles = raceTiles(predictionsView(null))
+    expect(tiles).toHaveLength(4)
+    for (const tile of tiles) {
+      const [label, time] = tile.findAll(':scope > span')
+      expect(label!.classes()).toContain('text-caption')
+      expect(label!.classes()).not.toContain('text-card-heading')
+      expect(time!.classes()).toEqual(['text-metric', 'tabular-nums', 'sm:text-display'])
+    }
   })
 
   it('shows how far its past predictions fell from three races or more', () => {
@@ -858,13 +887,50 @@ describe('the predictions page', () => {
   it('gives the marathon time of the curve and what the training adds, only when it adds some', () => {
     const page = predictionsView(null, undefined, { cost: 0.034, parts: { own: 11_400 } })
     const line = page.findAll('p').find((p) => p.text().startsWith('Marathon'))
-    expect(line?.text()).toBe('Marathon: 3:10:00 with full preparation, +3\u00a0% as you train now')
+    expect(line?.text()).toBe(
+      `Marathon: ${formatPredicted(11_400, 'marathon')} with full preparation, +3\u00a0% as you train now`,
+    )
+    expect(line?.text()).not.toContain('3:10:00')
     expect(line?.element.closest('details')).toBeNull()
     expect(predictionsView(null).text()).not.toContain('Marathon:')
   })
 
   it('folds nothing away', () => {
     expect(predictionsView(null).findAllComponents({ name: 'MoreInfo' })).toHaveLength(0)
+  })
+
+  it('puts the marathon line, the error, the history and the times taken, the key sessions last', () => {
+    const page = predictionsView(
+      null,
+      { races: 3, too_slow: 2, mean_error: 0.042 },
+      { cost: 0.034, parts: { own: 11_400 } },
+    )
+    const marks = {
+      marathon: 'Marathon:',
+      accuracy: 'Average error over your',
+      history: i18n.global.t('trainingStatus.predictions.historyTitle'),
+      races: i18n.global.t('trainingStatus.predictions.racesTitle'),
+      key: i18n.global.t('trainingStatus.predictions.keyTitle'),
+    }
+    const order = page
+      .findAll('h3, p')
+      .map((el) => Object.entries(marks).find(([, mark]) => el.text().startsWith(mark))?.[0])
+      .filter(Boolean)
+    expect(order).toEqual(['marathon', 'accuracy', 'history', 'races', 'key'])
+  })
+
+  it('searches an older race at the foot of the times taken, even with none yet', () => {
+    const page = predictionsView(null)
+    const addTitle = i18n.global.t('trainingStatus.predictions.addTitle')
+    const cards = page.findAll('[data-slot="card"]')
+    const card = cards.find((c) => c.find('input[type=search]').exists())!
+    expect(card.find('h3').text()).toBe(i18n.global.t('trainingStatus.predictions.racesTitle'))
+    expect(card.text()).toContain(addTitle)
+    expect(cards.filter((c) => c.text().includes(addTitle))).toHaveLength(1)
+    expect(card.findAll('ul')).toHaveLength(0)
+    const search = card.findAll(':scope > div').filter((d) => d.find('input[type=search]').exists())
+    expect(search).toHaveLength(1)
+    expect(search[0]!.findAll('li')).toHaveLength(0)
   })
 })
 
