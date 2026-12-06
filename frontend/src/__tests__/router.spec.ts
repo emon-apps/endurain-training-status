@@ -364,6 +364,10 @@ describe('scrollBehavior', () => {
     }
   })
 
+  it('scrolls again to an anchor the page is already on', async () => {
+    expect(await scrollBehavior(anchor, anchor, null)).toEqual({ el: '#recovery', top: 0 })
+  })
+
   it('does not offset an anchor whose element is not on the page', async () => {
     expect(await scrollBehavior(anchor, at('/training-status/overview'), null)).toEqual({
       el: '#recovery',

@@ -2,17 +2,18 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { ChevronRight } from '@lucide/vue'
 
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
 import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import RecoverySection from '@/features/trainingStatus/components/RecoverySection.vue'
-import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
 import { formatPace, formatPaceKm, last, toTime } from '@/features/trainingStatus/utils/format'
+import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 
 const { t } = useI18n()
 
@@ -75,7 +76,6 @@ function indexChart(data: TrainingStatus) {
 
 function verdict(data: TrainingStatus) {
   const { code, weeks } = data.fitness!.verdict
-  const pace = data.fitness!.thresholds['60']
   return {
     tone: code === 'rising' ? ('good' as const) : ('neutral' as const),
     // Without a count the plain wording is used, as plural forms differ by language.
@@ -83,14 +83,7 @@ function verdict(data: TrainingStatus) {
       weeks || code === 'rising'
         ? t(`trainingStatus.fitness.verdict.${code}`, { weeks: weeks ?? 0 }, weeks ?? 0)
         : t(`trainingStatus.fitness.verdictPlain.${code}`),
-    lines: [
-      t('trainingStatus.fitness.verdictPace', {
-        pace: formatPaceKm(pace.pace),
-        low: formatPace(pace.pace_low),
-        high: formatPace(pace.pace_high),
-      }),
-      t(`trainingStatus.fitness.verdictLine.${code}`),
-    ],
+    lines: [t(`trainingStatus.fitness.verdictLine.${code}`)],
   }
 }
 
@@ -106,6 +99,23 @@ function latest(data: TrainingStatus) {
   >
     <template #default="{ data }">
       <VerdictCard v-bind="verdict(data)" />
+
+      <RouterLink
+        :to="{ name: 'training-status-fitness', hash: '#recovery' }"
+        replace
+        class="rounded-card focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+        data-test="recovery-line"
+      >
+        <Card padding="sm" class="flex items-center gap-3 transition-colors hover:bg-accent">
+          <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            <span class="text-item-title">{{ t('trainingStatus.overview.recovery') }}</span>
+            <span class="text-body">{{
+              recoverySummary(data.recovery!, t) ?? t('trainingStatus.recovery.missing')
+            }}</span>
+          </span>
+          <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Card>
+      </RouterLink>
 
       <div class="grid grid-cols-2 gap-3">
         <Card
@@ -163,25 +173,17 @@ function latest(data: TrainingStatus) {
         />
       </Card>
 
-      <h3 class="pt-2 text-section-heading">{{ t('trainingStatus.fitness.trendTitle') }}</h3>
-
-      <StatTile
-        :label="t('trainingStatus.fitness.indexNow')"
-        :value="latest(data) ? formatPaceKm(latest(data)!.pace) : '–'"
-        :hint="
-          latest(data)
-            ? t('trainingStatus.fitness.runs', {
-                hr: Math.round(data.fitness!.index_hr),
-                runs: latest(data)!.runs,
-              })
-            : t('trainingStatus.fitness.noIndex')
-        "
-      />
-
       <Card class="flex flex-col gap-3">
         <h3 class="text-card-heading">
           {{ t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) }) }}
         </h3>
+        <div v-if="latest(data)" class="flex flex-col gap-0.5">
+          <span class="text-metric tabular-nums">{{ formatPaceKm(latest(data)!.pace) }}</span>
+          <span class="text-hint">{{
+            t('trainingStatus.fitness.runsOnly', { runs: latest(data)!.runs })
+          }}</span>
+        </div>
+        <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
         <TimeChart
           v-if="data.fitness!.index.length > 1"
           :times="indexChart(data).times"
@@ -194,7 +196,6 @@ function latest(data: TrainingStatus) {
             t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) })
           "
         />
-        <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
       </Card>
 
       <RecoverySection :data="data" />

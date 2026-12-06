@@ -220,8 +220,7 @@
     "title": "Fitness",
     "subtitle": "The paces you can hold, and how they change",
     "series": "Aerobic base pace",
-    "indexNow": "Aerobic base pace",
-    "runs": "At {hr} bpm · from {runs} runs over 6 weeks",
+    "runsOnly": "From {runs} runs over 6 weeks",
     "noIndex": "Needs regular easy runs with a chest strap.",
     "chartTitle": "Aerobic base pace, at {hr} bpm",
     "threshold30": "30-min pace",
@@ -230,7 +229,6 @@
     "thresholdRange": "{low} to {high} /km",
     "thresholdHrValue": "around {hr} bpm",
     "thresholdsChart": "Your one-hour pace over time",
-    "trendTitle": "Between two reference times",
     "verdict": {
       "stable": "Level stable for {weeks} weeks | Level stable for {weeks} week | Level stable for {weeks} weeks",
       "rising": "Level rising over {weeks} weeks",
@@ -240,11 +238,10 @@
       "stable": "Level stable",
       "uncertain": "Level uncertain"
     },
-    "verdictPace": "One-hour pace: {pace} (between {low} and {high})",
     "verdictLine": {
       "stable": "No recent effort has moved it.",
       "rising": "Your latest efforts are faster than before.",
-      "uncertain": "Without a recent reference time the range widens. A race or an all-out test would narrow it."
+      "uncertain": "Without a recent reference time, the range widens."
     }
   },
   "recovery": {

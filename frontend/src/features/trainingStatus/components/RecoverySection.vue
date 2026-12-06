@@ -16,6 +16,7 @@ import {
 } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { fatigueTap } from '@/features/trainingStatus/utils/fatigue'
 import { formatHours, formatNumber, toTime, withUnit } from '@/features/trainingStatus/utils/format'
+import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 import { useToasts } from '@/composables/useToasts'
 import { isStaleWrite } from '@/services/ifMatch'
 import { todayIsoDate } from '@/utils/datetime'
@@ -61,22 +62,20 @@ function advice(data: TrainingStatus): string[] {
 
 function verdict(data: TrainingStatus) {
   const { unusual, tracked, hrv } = data.recovery!
-  if (tracked === 0)
+  const summary = recoverySummary(data.recovery!, t)
+  if (summary === null)
     return { tone: 'neutral' as const, title: t('trainingStatus.recovery.missing'), lines: [] }
   if (unusual.length === 0)
     return {
       tone: 'good' as const,
-      title: t('trainingStatus.recovery.allNormal'),
+      title: summary,
       lines: [t('trainingStatus.recovery.markersChecked', tracked), ...advice(data)],
     }
   const [first] = unusual
   const side = first === 'hrv' && hrv?.above ? 'hrvAbove' : first
   return {
     tone: 'warn' as const,
-    title:
-      unusual.length === 1
-        ? t(`trainingStatus.recovery.off.${side}`)
-        : t('trainingStatus.recovery.someOff', unusual.length),
+    title: unusual.length === 1 ? t(`trainingStatus.recovery.off.${side}`) : summary,
     lines: [
       ...(unusual.length > 1
         ? [unusual.map((key) => t(`trainingStatus.recovery.names.${key}`)).join(', ')]
@@ -150,7 +149,8 @@ function hrvPlace(marker: Marker): string {
 
     <VerdictCard v-bind="verdict(data)" />
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <!-- without a night every tile would repeat the verdict's "missing" -->
+    <div v-if="data.recovery!.tracked > 0" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <StatTile
         :label="t('trainingStatus.recovery.hrv')"
         :value="

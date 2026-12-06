@@ -40,8 +40,11 @@ declare module 'vue-router' {
  */
 export const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
   if (savedPosition) return savedPosition
+  // Before the week check: a link to the anchor the page is already on is a duplicate navigation,
+  // which vue-router hands over with `to` equal to `from`.
+  if (to.hash) return { el: to.hash, top: scrollMarginTop(to.hash) }
   if (onlyWeekChanged(to, from)) return false
-  return to.hash ? { el: to.hash, top: scrollMarginTop(to.hash) } : { top: 0 }
+  return { top: 0 }
 }
 
 function scrollMarginTop(hash: string): number {

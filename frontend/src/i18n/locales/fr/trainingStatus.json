@@ -220,8 +220,7 @@
     "title": "Forme",
     "subtitle": "Les allures que vous tenez, et leur évolution",
     "series": "Allure d'endurance fondamentale",
-    "indexNow": "Allure d'endurance fondamentale",
-    "runs": "À {hr} bpm · d'après {runs} sorties sur 6 semaines",
+    "runsOnly": "D'après {runs} sorties sur 6 semaines",
     "noIndex": "Nécessite des footings réguliers avec une ceinture cardio.",
     "chartTitle": "Allure d'endurance fondamentale, à {hr} bpm",
     "threshold30": "Allure 30 min",
@@ -230,7 +229,6 @@
     "thresholdRange": "{low} à {high} /km",
     "thresholdHrValue": "vers {hr} bpm",
     "thresholdsChart": "Évolution de votre allure 1 h",
-    "trendTitle": "Entre deux chronos",
     "verdict": {
       "stable": "Niveau stable depuis {weeks} semaine | Niveau stable depuis {weeks} semaines",
       "rising": "Niveau en hausse sur {weeks} semaines",
@@ -240,11 +238,10 @@
       "stable": "Niveau stable",
       "uncertain": "Niveau incertain"
     },
-    "verdictPace": "Allure 1 h : {pace} (entre {low} et {high})",
     "verdictLine": {
       "stable": "Aucun effort récent ne l'a déplacé.",
       "rising": "Vos derniers efforts sont plus rapides qu'avant.",
-      "uncertain": "Faute de chrono de référence récent, la fourchette s'élargit. Une compétition ou un test à fond la resserrerait."
+      "uncertain": "Sans chrono de référence récent, la fourchette s'élargit."
     }
   },
   "recovery": {
@@ -286,7 +283,7 @@
     }
   },
   "fatigue": {
-    "title": "Votre forme du jour ?",
+    "title": "Comment vous sentez-vous aujourd'hui ?",
     "levels": {
       "1": {
         "label": "Frais",

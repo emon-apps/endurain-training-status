@@ -15,6 +15,7 @@ import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
 import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
+import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 const { t, te } = useI18n()
@@ -43,11 +44,7 @@ function weekChange(data: TrainingStatus): string {
 }
 
 function recoveryValue(data: TrainingStatus): string {
-  const { unusual, tracked } = data.recovery!
-  if (tracked === 0) return '–'
-  return unusual.length === 0
-    ? t('trainingStatus.recovery.allNormal')
-    : t('trainingStatus.recovery.someOff', unusual.length)
+  return recoverySummary(data.recovery!, t) ?? '–'
 }
 
 function figures(data: TrainingStatus): { label: string; value: string; to: RouteLocationRaw }[] {
