@@ -32,8 +32,28 @@ def routine(until: date, weeks: int = 30, long_km: float = LONG_KM) -> dict[date
         elif weekday in SESSIONS:
             days[d] = Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0, 50.0)
         elif weekday == 6:
-            days[d] = Day(d, 100.0, 0.0, 0.0, long_km * 5.2, 100.0, long_km, long_km, long_km * 5.2)
+            days[d] = outing(d, long_km)
     return days
+
+
+def outing(d: date, km: float) -> Day:
+    """An easy run of `km` kilometres, the day's only one."""
+    return Day(d, 100.0, 0.0, 0.0, km * 5.2, 100.0, km, km, km * 5.2)
+
+
+def sundays(days: dict[date, Day], *km: float | Day | None) -> dict[date, Day]:
+    """The last Sundays before `MONDAY`, oldest first: a run of that length, the day given, or no run."""
+    for i, x in enumerate(reversed(km)):
+        d = MONDAY - timedelta(days=1 + 7 * i)
+        if x is None:
+            days.pop(d, None)
+        else:
+            days[d] = x if isinstance(x, Day) else outing(d, x)
+    return days
+
+
+def recent(days: dict[date, Day]) -> float:
+    return suggest.long_run(view(MONDAY, days), MONDAY)[1]
 
 
 def view(today: date, days: dict[date, Day] | None = None, **more) -> View:
@@ -100,6 +120,48 @@ def test_the_long_run_after_a_very_big_day_is_halved_or_left_out():
     assert all(plan[MONDAY + timedelta(days=i)].minutes <= suggest.GAP_EASY_MINUTES for i in range(6))
     assert week["long_km"] < 0.6 * LONG_KM
     assert plan[MONDAY + timedelta(days=6)].kind == "easy", "too short to be called a long run"
+
+
+def test_a_week_without_a_long_run_does_not_lower_the_base():
+    assert recent(sundays(routine(MONDAY), LONG_KM, None, LONG_KM)) == pytest.approx(LONG_KM)
+
+
+def test_the_week_of_a_race_as_long_as_the_long_runs_is_left_out_whole():
+    race = MONDAY - timedelta(days=1)
+    days = sundays(routine(MONDAY), 16.0, 21.0, 18.0, Day(race, 204.0, 202.0, 1200.0, 67.0, 204.0, 16.9, 16.9))
+    assert days[race].recover == 3
+    assert recent(days) == pytest.approx((16.0 + 21.0 + 18.0) / 3), "neither the race nor the runs of its week"
+
+
+def test_the_base_does_not_start_from_the_long_runs_that_led_to_a_much_longer_big_day():
+    race = MONDAY - timedelta(days=15)
+    marathon = Day(race, 440.0, 432.0, 0.0, 171.0, 440.0, 42.2, 42.2)
+    assert marathon.recover > 1
+    assert recent(sundays(routine(MONDAY), 25.0, 30.0, 34.0, marathon, LONG_KM, LONG_KM)) == pytest.approx(LONG_KM)
+
+
+def test_a_run_short_of_the_floor_of_a_long_run_is_never_one_and_a_run_just_past_it_is():
+    floor = suggest.LONG_MIN * suggest.rates(view(MONDAY), MONDAY)[2]
+    for km in (floor - 0.1, floor + 0.1):
+        days = sundays(routine(MONDAY), km)
+        assert suggest.LONG_MIN * suggest.rates(view(MONDAY, days), MONDAY)[2] == pytest.approx(floor)
+        assert km > 10.0, "longer than the sessions: the week's longest run"
+        if km < floor:
+            assert recent(days) == pytest.approx(LONG_KM)
+        else:
+            assert recent(days) == pytest.approx((2 * LONG_KM + km) / 3)
+
+
+def test_without_any_long_run_in_six_weeks_the_base_is_what_it_was():
+    days = {d: x for d, x in routine(MONDAY).items() if d.weekday() != 6}
+    race = MONDAY - timedelta(days=9)
+    days[race] = Day(race, 220.0, 210.0, 0.0, 100.0, 220.0, 21.1, 21.1)
+    assert days[race].recover > 1
+    assert recent(days) == pytest.approx(10.0), "the longest outings of the weeks, the race left out"
+
+
+def test_only_the_last_three_long_runs_count():
+    assert recent(sundays(routine(MONDAY), 25.0, LONG_KM, LONG_KM, LONG_KM, None)) == pytest.approx(LONG_KM)
 
 
 def test_days_without_running_bring_a_gentle_return():

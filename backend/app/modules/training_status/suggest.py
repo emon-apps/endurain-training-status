@@ -763,11 +763,21 @@ def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[fl
 def long_run(view: View, start: date) -> tuple[float, float, float]:
     """Distance of the week's long run, the recent long runs it starts from, and its ceiling."""
     weeks = [w for w in past_weeks(view, start, USUAL_WEEKS) if any(d.ran for d in w)]
+    floor = LONG_MIN * rates(view, start)[2]
+    kept: list[float] = []
+    for w in weeks:
+        top = max(w, key=lambda d: d.longest_km)
+        if top.recover > 1:
+            # The long runs before a big day much longer than them prepared it; they are not the habit.
+            if kept and top.longest_km > LONG_STEP * max(kept):
+                kept = []
+        elif top.longest_km >= floor:
+            kept.append(top.longest_km)
     # A race or any other big day is not a long run to build on.
     longest = [km for w in weeks if (km := max((d.longest_km for d in w if d.recover <= 1), default=0.0)) > 0]
     volume = statistics.median(sum(d.run_km for d in w) for w in weeks) if weeks else 0.0
     month = max((view.get(view.day - timedelta(days=i)).longest_km for i in range(1, LONG_DAYS + 1)), default=0.0)
-    recent = statistics.mean(longest[-3:]) if longest else month
+    recent = statistics.mean(kept[-3:]) if kept else statistics.mean(longest[-3:]) if longest else month
     km = min(LONG_RAISE * recent, LONG_STEP * month, LONG_WEEK_SHARE * volume if volume else 99.0)
     return km, recent, LONG_STEP * month
 
