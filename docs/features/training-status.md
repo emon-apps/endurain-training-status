@@ -162,7 +162,7 @@ These are orders of magnitude, not measurements. The page also gives the share o
 
 ### The load chart
 
-The two lines are your average load per day, over about one week and about six weeks (exponentially weighted). The band is the uncertainty on the usual load. They summarise what you did; they are not measures of fitness or fatigue.
+The period you pick decides how the bars are cut. For three months or less, each bar is one day and the two lines are your average load per day, over about one week and about six weeks (exponentially weighted). For more than three months, or for **All time** however long your history is, each bar is the load of seven days, the last one matching the last 7 days figure, and the single line is your usual load per week. The seven-day blocks are counted back from yesterday, so they do not follow calendar weeks. If your history does not hold at least two whole blocks of seven days, the chart stays one bar a day. The chart on the **Today** card covers 120 days, so it shows weeks as soon as your history allows it. The band is the uncertainty on the usual load. The lines summarise what you did; they are not measures of fitness or fatigue.
 
 The status compares your last seven finished days with your previous four weeks: a marker against your own habit, not an injury risk indicator. Like the verdict, it takes [3 days to change](#a-verdict-takes-time-to-change).
 

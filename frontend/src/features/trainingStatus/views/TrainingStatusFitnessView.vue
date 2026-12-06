@@ -6,7 +6,7 @@ import { RouterLink } from 'vue-router'
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/select'
+import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import RecoverySection from '@/features/trainingStatus/components/RecoverySection.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
@@ -151,13 +151,7 @@ function latest(data: TrainingStatus) {
       <Card class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-card-heading">{{ t('trainingStatus.fitness.thresholdsChart') }}</h3>
-          <div class="w-40 max-w-full">
-            <Select v-model="range" :aria-label="t('trainingStatus.range.label')">
-              <option v-for="key in Object.keys(RANGES)" :key="key" :value="key">
-                {{ t(`trainingStatus.range.${key}`) }}
-              </option>
-            </Select>
-          </div>
+          <PeriodTabs v-model="range" :ranges="RANGES" />
         </div>
         <TimeChart
           :times="thresholdChart(data).times"

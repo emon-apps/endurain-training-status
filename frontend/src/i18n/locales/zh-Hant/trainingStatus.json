@@ -136,7 +136,14 @@
     "180": "6 months",
     "365": "1 year",
     "730": "2 years",
-    "all": "All time"
+    "all": "All time",
+    "short": {
+      "90": "3個月",
+      "180": "6個月",
+      "365": "1年",
+      "730": "2年",
+      "all": "全部"
+    }
   },
   "load": {
     "title": "Training load",
@@ -144,6 +151,7 @@
     "daily": "Daily load",
     "short": "Recent load (7 days)",
     "long": "Usual load (6 weeks)",
+    "weekly": "每週負荷",
     "thisWeek": "Last 7 days",
     "vsHabit": "up to yesterday · load {load}",
     "habitRange": "Your previous 4 weeks: {low} to {high}",
@@ -152,6 +160,7 @@
     "weeklyKm": "Running",
     "weeklyKmHint": "per week, averaged over 8 weeks",
     "chartTitle": "Load day by day",
+    "chartTitleWeekly": "逐週負荷",
     "estimatedShare": "Load estimated from pace, last 4 weeks: {share}",
     "spike": "Run on {day}: {distance} km, {change} against your longest run of the previous {days} days.",
     "recent": "Latest activities",

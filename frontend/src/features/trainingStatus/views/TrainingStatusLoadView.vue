@@ -7,8 +7,8 @@ import { TriangleAlert } from '@lucide/vue'
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
-import { Select } from '@/components/ui/select'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
+import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import RangeBar from '@/features/trainingStatus/components/RangeBar.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
@@ -22,58 +22,27 @@ import {
   formatNumber,
   formatPercent,
   formatSigned,
-  toTime,
   last,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
+import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 
 const { t, locale } = useI18n()
 
 const RANGES = { '90': 90, '180': 180, '365': 365, all: 0 } as const
 const range = ref<keyof typeof RANGES>('180')
 const RECENT_ACTIVITIES = 5
-// Share of the days whose bar is drawn whole; the few above are cut and labelled.
+// Share of the days whose bar is drawn whole; the few above are cut and labelled. Weeks are not cut.
 const LOAD_CAP = 0.98
 
 function chart(data: TrainingStatus) {
-  const all = data.load!.days
-  const days = RANGES[range.value] ? all.slice(-RANGES[range.value]) : all
-  return {
-    times: days.map((d) => toTime(d.day)),
-    series: [
-      {
-        key: 'daily',
-        label: t('trainingStatus.load.daily'),
-        color: 'var(--muted-foreground)',
-        type: 'bars' as const,
-        values: days.map((d) => d.load),
-      },
-      {
-        key: 'band',
-        label: '',
-        color: 'var(--primary)',
-        type: 'band' as const,
-        values: [],
-        low: days.map((d) => d.long_low),
-        high: days.map((d) => d.long_high),
-        silent: true,
-      },
-      {
-        key: 'short',
-        label: t('trainingStatus.load.short'),
-        color: 'var(--color-effort)',
-        type: 'line' as const,
-        values: days.map((d) => d.short),
-      },
-      {
-        key: 'long',
-        label: t('trainingStatus.load.long'),
-        color: 'var(--primary)',
-        type: 'line' as const,
-        values: days.map((d) => d.long),
-      },
-    ],
-  }
+  return loadChart(data.load!, RANGES[range.value], t)
+}
+
+function chartTitle(data: TrainingStatus): string {
+  return chart(data).weekly
+    ? t('trainingStatus.load.chartTitleWeekly')
+    : t('trainingStatus.load.chartTitle')
 }
 
 /** Where this week sits against the four before it. Descriptive only: it is a habit, not an optimum. */
@@ -170,22 +139,16 @@ function zoneLabels(): [string, string, string] {
 
       <Card class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-card-heading">{{ t('trainingStatus.load.chartTitle') }}</h3>
-          <div class="w-40 max-w-full">
-            <Select v-model="range" :aria-label="t('trainingStatus.range.label')">
-              <option v-for="key in Object.keys(RANGES)" :key="key" :value="key">
-                {{ t(`trainingStatus.range.${key}`) }}
-              </option>
-            </Select>
-          </div>
+          <h3 class="text-card-heading">{{ chartTitle(data) }}</h3>
+          <PeriodTabs v-model="range" :ranges="RANGES" />
         </div>
         <TimeChart
           :times="chart(data).times"
           :series="chart(data).series"
           :height="300"
-          :cap-quantile="LOAD_CAP"
+          :cap-quantile="chart(data).weekly ? undefined : LOAD_CAP"
           zero
-          :label="t('trainingStatus.load.chartTitle')"
+          :label="chartTitle(data)"
         />
         <p v-if="data.load!.estimated_share_28d > 0" class="text-hint tabular-nums">
           {{

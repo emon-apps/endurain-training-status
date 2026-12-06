@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { axisMargin, niceStep } from '@/features/trainingStatus/utils/chartAxis'
+import { chartReading } from '@/features/trainingStatus/utils/chartReading'
+
 export interface ChartSeries {
   key: string
   label: string
@@ -12,7 +15,7 @@ export interface ChartSeries {
   low?: (number | null)[]
   high?: (number | null)[]
   dashed?: boolean
-  /** Leave the series out of the legend and tooltip (e.g. a band belonging to a line). */
+  /** Leave the series out of the values written above the chart (e.g. a band of a line). */
   silent?: boolean
   /** Dots only: few points that matter one by one, drawn larger and over the lines. */
   strong?: boolean
@@ -64,8 +67,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const MARGIN = { top: 10, right: 12, bottom: 24, left: 46 }
-const plotWidth = computed(() => Math.max(40, width.value - MARGIN.left - MARGIN.right))
+const MARGIN = { top: 10, right: 12, bottom: 24 }
+const plotWidth = computed(() => Math.max(40, width.value - marginLeft.value - MARGIN.right))
 const plotHeight = computed(() => props.height - MARGIN.top - MARGIN.bottom)
 
 function finite(list: (number | null)[] | undefined): number[] {
@@ -107,26 +110,24 @@ const extent = computed(() => {
   return { min: props.zero ? min : min - pad, max: max + pad }
 })
 
-function niceStep(span: number, target: number): number {
+function tickStep(span: number, target: number): number {
   if (props.steps?.length) {
     return (
       props.steps.find((step) => span / step <= target + 1) ?? props.steps[props.steps.length - 1]!
     )
   }
-  const raw = span / target
-  const power = 10 ** Math.floor(Math.log10(raw))
-  const ratio = raw / power
-  const factor = ratio >= 5 ? 5 : ratio >= 2 ? 2 : 1
-  return factor * power
+  return niceStep(span, target)
 }
 
 const yTicks = computed(() => {
   const { min, max } = extent.value
-  const step = niceStep(max - min, 4)
+  const step = tickStep(max - min, 4)
   const ticks: number[] = []
   for (let v = Math.ceil(min / step) * step; v <= max; v += step) ticks.push(v)
   return ticks
 })
+
+const marginLeft = computed(() => axisMargin(yTicks.value.map((tick) => props.format(tick))))
 
 function at(i: number): number {
   return props.times[i] ?? 0
@@ -137,7 +138,7 @@ const t1 = computed(() => props.times[props.times.length - 1] ?? 1)
 
 function x(time: number): number {
   const span = t1.value - t0.value || 1
-  return MARGIN.left + ((time - t0.value) / span) * plotWidth.value
+  return marginLeft.value + ((time - t0.value) / span) * plotWidth.value
 }
 
 function y(value: number): number {
@@ -252,7 +253,7 @@ const cutLabels = computed(() => {
       if (v === null || v <= cap.value!) return
       const half = CUT_LABEL_WIDTH / 2
       const left = Math.min(
-        Math.max(x(at(i)), MARGIN.left + half),
+        Math.max(x(at(i)), marginLeft.value + half),
         width.value - MARGIN.right - half,
       )
       const previous = marks[marks.length - 1]
@@ -276,7 +277,7 @@ function onMove(event: PointerEvent): void {
   const rect = container.value.getBoundingClientRect()
   const px = event.clientX - rect.left
   const span = t1.value - t0.value || 1
-  const time = t0.value + ((px - MARGIN.left) / plotWidth.value) * span
+  const time = t0.value + ((px - marginLeft.value) / plotWidth.value) * span
   let best = 0
   let distance = Infinity
   // Times are sorted, so a binary search would do; the lists are short enough for a scan.
@@ -290,45 +291,63 @@ function onMove(event: PointerEvent): void {
   hover.value = best
 }
 
-const tooltip = computed(() => {
-  if (hover.value === null) return null
-  const i = hover.value
-  const rows = legend.value
-    .map((s) => ({ label: s.label, color: s.color, value: s.values[i] }))
-    .filter((row) => row.value !== null && !Number.isNaN(row.value))
-  const left = x(at(i))
+function readingAt(index: number | null) {
+  return chartReading(props.times, props.series, index, props.format, locale.value)
+}
+
+const reading = computed(() => readingAt(hover.value))
+
+// Each slot of the reading is as wide as its widest text over all points, so that the header
+// keeps its line breaks, and the plot its place, wherever the finger is.
+const slotWidths = computed(() => {
+  const readings = props.times.map((_, i) => readingAt(i)!)
   return {
-    left,
-    flip: left > width.value * 0.6,
-    date: new Date(at(i)).toLocaleDateString(locale.value, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    }),
-    rows,
+    date: Math.max(0, ...readings.map((r) => r.date.length)),
+    rows: legend.value.map((_, j) => Math.max(0, ...readings.map((r) => r.rows[j]!.value.length))),
   }
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
-    <ul v-if="legend.length > 1" class="flex flex-wrap gap-x-4 gap-y-1 text-caption">
-      <li v-for="s in legend" :key="s.key" class="flex items-center gap-1.5">
-        <span
-          class="inline-block shrink-0"
-          :class="
-            s.type === 'bars'
-              ? 'size-2.5 rounded-xs'
-              : s.type === 'dots'
-                ? 'size-2 rounded-full'
-                : 'h-0.5 w-4 rounded-full'
-          "
-          :style="{ backgroundColor: s.color }"
-          aria-hidden="true"
-        />
-        <span>{{ s.label }}</span>
-      </li>
-    </ul>
+    <!-- Outside the plot: the swipe zone and the app checks find the svg as its direct child. -->
+    <div
+      v-if="reading"
+      class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-caption"
+      data-chart-reading
+    >
+      <span
+        class="font-medium text-foreground tabular-nums"
+        :style="{ minWidth: `${slotWidths.date}ch` }"
+        >{{ reading.date }}</span
+      >
+      <ul class="contents">
+        <li
+          v-for="(row, j) in reading.rows"
+          :key="row.key"
+          class="flex min-w-0 items-center gap-1.5"
+        >
+          <span
+            class="inline-block shrink-0"
+            :class="
+              row.type === 'bars'
+                ? 'size-2.5 rounded-xs'
+                : row.type === 'dots'
+                  ? 'size-2 rounded-full'
+                  : 'h-0.5 w-4 rounded-full'
+            "
+            :style="{ backgroundColor: row.color }"
+            aria-hidden="true"
+          />
+          <span class="text-muted-foreground">{{ row.label }}</span>
+          <span
+            class="font-medium text-foreground tabular-nums"
+            :style="{ minWidth: `${slotWidths.rows[j]}ch` }"
+            >{{ row.value }}</span
+          >
+        </li>
+      </ul>
+    </div>
 
     <div
       ref="container"
@@ -343,14 +362,14 @@ const tooltip = computed(() => {
         <g class="text-muted-foreground" font-size="11">
           <template v-for="tick in yTicks" :key="`y${tick}`">
             <line
-              :x1="MARGIN.left"
+              :x1="marginLeft"
               :x2="width - MARGIN.right"
               :y1="y(tick)"
               :y2="y(tick)"
               class="stroke-border"
               stroke-width="1"
             />
-            <text :x="MARGIN.left - 6" :y="y(tick) + 4" text-anchor="end" fill="currentColor">
+            <text :x="marginLeft - 6" :y="y(tick) + 4" text-anchor="end" fill="currentColor">
               {{ format(tick) }}
             </text>
           </template>
@@ -425,10 +444,10 @@ const tooltip = computed(() => {
           {{ format(mark.value) }} ↑
         </text>
 
-        <g v-if="tooltip">
+        <g v-if="hover !== null">
           <line
-            :x1="tooltip.left"
-            :x2="tooltip.left"
+            :x1="x(at(hover))"
+            :x2="x(at(hover))"
             :y1="MARGIN.top"
             :y2="height - MARGIN.bottom"
             class="stroke-muted-foreground"
@@ -438,7 +457,7 @@ const tooltip = computed(() => {
           <template v-for="s in legend" :key="`h${s.key}`">
             <circle
               v-if="s.type !== 'bars' && hover !== null && s.values[hover] !== null"
-              :cx="tooltip.left"
+              :cx="x(at(hover))"
               :cy="y(s.values[hover] as number)"
               r="4"
               :fill="s.color"
@@ -448,29 +467,6 @@ const tooltip = computed(() => {
           </template>
         </g>
       </svg>
-
-      <div
-        v-if="tooltip"
-        class="pointer-events-none absolute top-1 z-10 rounded-md border border-border bg-popover px-2.5 py-1.5 text-caption shadow-md"
-        :style="
-          tooltip.flip
-            ? { right: `${width - tooltip.left + 10}px` }
-            : { left: `${tooltip.left + 10}px` }
-        "
-      >
-        <div class="font-medium text-foreground">{{ tooltip.date }}</div>
-        <div v-for="row in tooltip.rows" :key="row.label" class="flex items-center gap-1.5">
-          <span
-            class="inline-block size-2 shrink-0 rounded-full"
-            :style="{ backgroundColor: row.color }"
-            aria-hidden="true"
-          />
-          <span class="text-muted-foreground">{{ row.label }}</span>
-          <span class="ms-auto ps-3 font-medium text-foreground tabular-nums">
-            {{ format(row.value as number) }}
-          </span>
-        </div>
-      </div>
     </div>
   </div>
 </template>

@@ -136,7 +136,14 @@
     "180": "6 months",
     "365": "1 year",
     "730": "2 years",
-    "all": "All time"
+    "all": "All time",
+    "short": {
+      "90": "3 hó",
+      "180": "6 hó",
+      "365": "1 év",
+      "730": "2 év",
+      "all": "Mind"
+    }
   },
   "load": {
     "title": "Training load",
@@ -144,6 +151,7 @@
     "daily": "Daily load",
     "short": "Recent load (7 days)",
     "long": "Usual load (6 weeks)",
+    "weekly": "A hét terhelése",
     "thisWeek": "Last 7 days",
     "vsHabit": "up to yesterday · load {load}",
     "habitRange": "Your previous 4 weeks: {low} to {high}",
@@ -152,6 +160,7 @@
     "weeklyKm": "Running",
     "weeklyKmHint": "per week, averaged over 8 weeks",
     "chartTitle": "Load day by day",
+    "chartTitleWeekly": "Terhelés hétről hétre",
     "estimatedShare": "Load estimated from pace, last 4 weeks: {share}",
     "spike": "Run on {day}: {distance} km, {change} against your longest run of the previous {days} days.",
     "recent": "Latest activities",

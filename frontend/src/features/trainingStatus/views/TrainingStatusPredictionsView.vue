@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
@@ -273,13 +274,7 @@ function averagePace(activity: ActivitySummary): string {
                 </option>
               </Select>
             </div>
-            <div class="w-40 max-w-full">
-              <Select v-model="range" :aria-label="t('trainingStatus.range.label')">
-                <option v-for="key in Object.keys(RANGES)" :key="key" :value="key">
-                  {{ t(`trainingStatus.range.${key}`) }}
-                </option>
-              </Select>
-            </div>
+            <PeriodTabs v-model="range" :ranges="RANGES" />
           </div>
         </div>
         <TimeChart

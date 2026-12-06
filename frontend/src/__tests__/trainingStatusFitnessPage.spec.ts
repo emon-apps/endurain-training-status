@@ -4,6 +4,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@/i18n'
+import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TrainingStatusFitnessView from '@/features/trainingStatus/views/TrainingStatusFitnessView.vue'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { todayIsoDate } from '@/utils/datetime'
@@ -36,7 +37,7 @@ const DATA = {
   },
 }
 
-function fitnessPage() {
+function fitnessPage(data: object = DATA) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().isAuthenticated = true
@@ -44,7 +45,7 @@ function fitnessPage() {
     global: {
       plugins: [i18n, pinia, [VueQueryPlugin, { queryClient: new QueryClient() }]],
       stubs: {
-        StatusGate: { setup: () => ({ data: DATA }), template: '<div><slot :data="data" /></div>' },
+        StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
         RouterLink: {
           props: { to: { type: Object, required: true } },
           template: '<a :data-to="to.name"><slot /></a>',
@@ -90,6 +91,31 @@ describe('the fitness page', () => {
       headers: { 'If-Match': '"3"' },
       body: JSON.stringify({ rating: 4 }),
     })
+  })
+
+  it('chooses the period of the thresholds chart with tabs', async () => {
+    const point = (days: number) => ({
+      day: new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10),
+      '30': 240,
+      '60': 250,
+      '60_low': 245,
+      '60_high': 255,
+    })
+    const history = [point(500), point(100)]
+    const page = fitnessPage({ ...DATA, fitness: { ...DATA.fitness, threshold_history: history } })
+    await flushPromises()
+    const title = t('trainingStatus.fitness.thresholdsChart')
+    const chart = () => page.findAllComponents(TimeChart).find((c) => c.props('label') === title)!
+    const group = page.get('[role="tablist"]')
+    expect(group.attributes('aria-label')).toBe(t('trainingStatus.range.label'))
+    expect(page.find('select').exists()).toBe(false)
+    expect(group.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['1 yr', '2 yr', 'All'])
+    expect(chart().props('times')).toHaveLength(2)
+
+    await group.get('[role="tab"][aria-label="1 year"]').trigger('mousedown', { button: 0 })
+    await flushPromises()
+
+    expect(chart().props('times')).toHaveLength(1)
   })
 
   it('ends on a link to the data page', async () => {

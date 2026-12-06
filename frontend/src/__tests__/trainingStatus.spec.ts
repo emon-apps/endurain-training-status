@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { type DOMWrapper, flushPromises, mount } from '@vue/test-utils'
+import { type DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -26,6 +26,7 @@ import type {
 import i18n from '@/i18n'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
+import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import TrainingStatusLoadView from '@/features/trainingStatus/views/TrainingStatusLoadView.vue'
 import TrainingStatusOverviewView from '@/features/trainingStatus/views/TrainingStatusOverviewView.vue'
@@ -626,6 +627,25 @@ describe('the session page', () => {
   })
 })
 
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Text, accessible name and state of each tab of the period group, which names itself. */
+function periodTabs(page: VueWrapper) {
+  const group = page.get('[role="tablist"]')
+  expect(group.attributes('aria-label')).toBe(i18n.global.t('trainingStatus.range.label'))
+  return group.findAll('[role="tab"]').map((tab) => {
+    const { 'aria-label': name, 'aria-selected': selected } = tab.attributes()
+    return [tab.text(), name, selected]
+  })
+}
+
+async function choosePeriod(page: VueWrapper, name: string) {
+  await page.get(`[role="tab"][aria-label="${name}"]`).trigger('mousedown', { button: 0 })
+  await flushPromises()
+}
+
 describe('the predictions page', () => {
   const NOTE = 'Counts the progress expected by then, with no guarantee.'
 
@@ -633,6 +653,7 @@ describe('the predictions page', () => {
     goal: SuggestionGoal | null,
     accuracy = { races: 0, too_slow: 0, mean_error: null as number | null },
     marathon = { cost: 0, parts: {} as Record<string, number> },
+    history: object[] = [],
   ) {
     const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
     const data = {
@@ -641,7 +662,7 @@ describe('the predictions page', () => {
       predictions: {
         races: { '5k': race, '10k': race, half: race, marathon: race },
         key_sessions: [],
-        history: [],
+        history,
         reference: null,
         reference_age_days: null,
         reference_fresh: false,
@@ -689,6 +710,33 @@ describe('the predictions page', () => {
     expect(accuracyLine(3, 1)?.text).toBe('Average error over your 3 races: 4 %, usually too fast')
     expect(accuracyLine(4, 2)?.text).toBe('Average error over your 4 races: 4 %, usually too slow')
     expect(accuracyLine(2, 2)).toBeUndefined()
+  })
+
+  it('chooses the period of its history with tabs, beside the distance menu', async () => {
+    const point = (day: string) => {
+      const times = { '5k': 1200, '10k': 2500, half: 5500, marathon: 11_400 }
+      return { day, low: times, high: times, ran: {}, ...times }
+    }
+    const page = predictionsView(null, undefined, undefined, [
+      point(daysAgo(500)),
+      point(daysAgo(100)),
+    ])
+    const title = i18n.global.t('trainingStatus.predictions.historyTitle')
+    const chart = () => page.findAllComponents(TimeChart).find((c) => c.props('label') === title)!
+    expect(page.findAll('select').map((s) => s.attributes('aria-label'))).toEqual([
+      i18n.global.t('trainingStatus.predictions.distance'),
+    ])
+    expect(periodTabs(page)).toEqual([
+      ['1 yr', '1 year', 'false'],
+      ['2 yr', '2 years', 'true'],
+      ['All', 'All time', 'false'],
+    ])
+    expect(chart().props('times')).toHaveLength(2)
+
+    await choosePeriod(page, '1 year')
+
+    expect(periodTabs(page)[0]).toEqual(['1 yr', '1 year', 'true'])
+    expect(chart().props('times')).toHaveLength(1)
   })
 
   it('gives the marathon time of the curve and what the training adds, only when it adds some', () => {
@@ -753,12 +801,12 @@ describe('the balance card', () => {
 })
 
 describe('the load page', () => {
-  function loadPage(estimated: number, activities: object[] = []) {
+  function loadPage(estimated: number, activities: object[] = [], days: object[] = []) {
     const window = { weeks: 4, seconds: [3600, 600, 300], share: [0.8, 0.13, 0.07], sessions: {} }
     const data = {
       status: { long_change: 0.02 },
       load: {
-        days: [],
+        days,
         previous_weeks: [],
         previous_mean: 0,
         week: 300,
@@ -826,6 +874,33 @@ describe('the load page', () => {
     }
   })
 
+  it('chooses its period with tabs, and the chart follows', async () => {
+    const days = Array.from({ length: 400 }, (_, i) => ({
+      day: daysAgo(399 - i),
+      load: 50,
+      estimated: 0,
+      short: 50,
+      long: 50,
+      long_low: 40,
+      long_high: 60,
+    }))
+    const page = loadPage(0, [], days)
+    const bars = () => page.findComponent(TimeChart).props('times').length
+    expect(page.find('select').exists()).toBe(false)
+    expect(periodTabs(page)).toEqual([
+      ['3 mo', '3 months', 'false'],
+      ['6 mo', '6 months', 'true'],
+      ['1 yr', '1 year', 'false'],
+      ['All', 'All time', 'false'],
+    ])
+    expect(bars()).toBe(25)
+
+    await choosePeriod(page, '1 year')
+
+    expect(periodTabs(page)[2]).toEqual(['1 yr', '1 year', 'true'])
+    expect(bars()).toBe(52)
+  })
+
   it('tells the share of estimated load only when there is some', () => {
     const line = 'Load estimated from pace, last 4 weeks: 7\u00a0%'
     expect(
@@ -849,10 +924,10 @@ describe('the cards of today that open a tab', () => {
   const href = (name: string, hash = '') => router.resolve({ name, hash }).href
   const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
 
-  async function today() {
+  async function today(days: object[] = []) {
     const data = {
       status: status({ code: 'maintaining', long_change: 0.03 }),
-      load: { days: [], previous_mean: 300, week: 330 },
+      load: { days, previous_mean: 300, week: 330 },
       recovery: { unusual: [], tracked: 3 },
       balance: BALANCE,
       predictions: {
@@ -944,6 +1019,23 @@ describe('the cards of today that open a tab', () => {
     expect(details.text()).toBe(i18n.global.t('trainingStatus.overview.details'))
     expect(details.attributes('href')).toBe(href('training-status-load'))
     expect(page.findAll('a a')).toHaveLength(0)
+  })
+
+  it('cuts the tallest days of a history too short for weeks, and no week', async () => {
+    async function cap(count: number) {
+      const days = Array.from({ length: count }, (_, i) => ({
+        day: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+        load: i === 3 ? 400 : 30,
+        estimated: 0,
+        short: 30,
+        long: 30,
+        long_low: 25,
+        long_high: 35,
+      }))
+      return (await today(days)).findComponent(TimeChart).props('capQuantile')
+    }
+    expect(await cap(10)).toBe(0.98)
+    expect(await cap(120)).toBeUndefined()
   })
 })
 

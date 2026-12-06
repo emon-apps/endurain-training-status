@@ -14,12 +14,8 @@ import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
-import {
-  daysSince,
-  formatPredicted,
-  formatSigned,
-  toTime,
-} from '@/features/trainingStatus/utils/format'
+import { daysSince, formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
+import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
 const { t, te } = useI18n()
@@ -31,37 +27,11 @@ const CARD_LINK =
 
 const RACES: RaceKey[] = ['5k', '10k', 'half', 'marathon']
 const WINDOW_DAYS = 120
-// Share of the days whose bar is drawn whole; the few above are cut and labelled.
+// Share of the days whose bar is drawn whole; the few above are cut and labelled. Weeks are not.
 const LOAD_CAP = 0.98
 
 function recentLoad(data: TrainingStatus) {
-  const days = data.load!.days.slice(-WINDOW_DAYS)
-  return {
-    times: days.map((d) => toTime(d.day)),
-    series: [
-      {
-        key: 'daily',
-        label: t('trainingStatus.load.daily'),
-        color: 'var(--muted-foreground)',
-        type: 'bars' as const,
-        values: days.map((d) => d.load),
-      },
-      {
-        key: 'short',
-        label: t('trainingStatus.load.short'),
-        color: 'var(--color-effort)',
-        type: 'line' as const,
-        values: days.map((d) => d.short),
-      },
-      {
-        key: 'long',
-        label: t('trainingStatus.load.long'),
-        color: 'var(--primary)',
-        type: 'line' as const,
-        values: days.map((d) => d.long),
-      },
-    ],
-  }
+  return loadChart(data.load!, WINDOW_DAYS, t)
 }
 
 function weekChange(data: TrainingStatus): string {
@@ -246,7 +216,7 @@ function action(status: StatusLabel): string | null {
           :times="recentLoad(data).times"
           :series="recentLoad(data).series"
           :height="220"
-          :cap-quantile="LOAD_CAP"
+          :cap-quantile="recentLoad(data).weekly ? undefined : LOAD_CAP"
           zero
           :label="t('trainingStatus.overview.loadChart')"
         />
