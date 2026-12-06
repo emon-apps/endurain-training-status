@@ -100,6 +100,11 @@ docker run --rm -v "$PWD/dist":/d:ro endurain-android-build:1 \
 
 ## Installing (sideload)
 
+The APK of each release is on the
+[releases page](https://github.com/emon-apps/endurain-training-status/releases).
+It's signed with my key, so an APK you built yourself can't be installed over
+it, and the other way round.
+
 1. Copy `dist/endurain-<version>.apk` to the phone (USB, your own cloud, …)
    and open it with the file manager. Android asks once to allow that app to
    install unknown apps.
@@ -140,8 +145,8 @@ lines to `emulator-out/`. It needs `/dev/kvm`.
 
 ## Not done yet
 
-- The APK has not been published anywhere and there is no F-Droid metadata.
-  The build is meant to be F-Droid friendly (sources only, no prebuilt
+- There's no F-Droid metadata. The APK is only published on the releases
+  page. The build is meant to be F-Droid friendly (sources only, no prebuilt
   binaries apart from the standard Gradle wrapper, no non-free dependency).
 - No byte-for-byte reproducibility check has been made.
 - The base images in `docker/Dockerfile` are referenced by tag, not by digest.

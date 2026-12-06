@@ -58,7 +58,7 @@ The training status is in English and French. In Endurain's other languages it s
 
 It isn't the official Endurain app. That one is [endurain-flutter](https://github.com/endurain-project/endurain-flutter), and both can be installed side by side.
 
-I don't publish an APK. You build it with one command, and you only need Docker. See [mobile/README.md](mobile/README.md).
+The APK is on the [releases page](https://github.com/emon-apps/endurain-training-status/releases). [Obtainium](https://obtainium.imranr.dev) can follow this repository and get the updates. You can also build it yourself with one command, and you only need Docker. See [mobile/README.md](mobile/README.md).
 
 ## Based on Endurain v0.21.0
 
@@ -68,13 +68,17 @@ The fork changes the database for its own needs. A database created by the fork 
 
 ## Run it
 
-I don't publish an image. You build it from this repository:
+Each release comes with an image for amd64 and arm64: 'ghcr.io/emon-apps/endurain-training-status:latest'. A release number works as a tag too.
+
+Follow Endurain's [documentation](https://docs.endurain.com) to set it up. Start from [docker-compose.yml.example](docker-compose.yml.example) and put this image in place of 'ghcr.io/endurain-project/endurain:latest'.
+
+The app and the image of one release go together. Update both at the same time.
+
+You can also build the image from this repository:
 
 ```sh
 docker build -f docker/Dockerfile -t endurain-training-status .
 ```
-
-Then follow Endurain's [documentation](https://docs.endurain.com) to set it up. Start from [docker-compose.yml.example](docker-compose.yml.example) and put the image you built in place of 'ghcr.io/endurain-project/endurain:latest'.
 
 Start with an empty database. Moving an existing Endurain database to this fork isn't supported today.
 
