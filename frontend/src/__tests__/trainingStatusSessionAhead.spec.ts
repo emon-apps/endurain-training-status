@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -14,6 +15,7 @@ import type {
 import i18n, { loadLocaleMessages } from '@/i18n'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
+import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
 import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
@@ -326,5 +328,32 @@ describe('the session of the today card', () => {
 
     expect(wrapper.find('a[href^="/session"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain(t('today.openSession'))
+  })
+})
+
+describe('the title of a training status page', () => {
+  function gate(subPage: boolean) {
+    status = { activities_pending: 0, load: {} } as unknown as TrainingStatus
+    wrapper = mount(StatusGate, {
+      props: { title: 'Week', subPage },
+      global: { plugins: [i18n, makeRouter(), createPinia()] },
+    })
+    return wrapper
+  }
+
+  it('leaves the name of a tab to the tab bar below lg, and to screen readers', () => {
+    const title = gate(false).get('h2')
+
+    expect(title.text()).toBe('Week')
+    expect(title.classes()).toEqual(
+      expect.arrayContaining(['sr-only', 'lg:not-sr-only', 'lg:text-page-title']),
+    )
+  })
+
+  it('shows the title of a sub-page, which no tab names', () => {
+    const title = gate(true).get('h2')
+
+    expect(title.text()).toBe('Week')
+    expect(title.classes()).not.toContain('sr-only')
   })
 })

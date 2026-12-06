@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { TriangleAlert } from '@lucide/vue'
 
 import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingStatus/types'
@@ -9,12 +9,11 @@ import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingSt
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
-import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
-import { daysSince, formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
+import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
@@ -24,6 +23,10 @@ const balanceTitle = useId()
 const predictionsTitle = useId()
 const CARD_LINK =
   'rounded-card focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30'
+
+// The balance and the chart repeat the top of the load tab, one swipe away on a phone. Last in
+// the class list: `cn` keeps the later of `flex` and `hidden`.
+const FROM_LARGE = 'hidden lg:flex'
 
 const RACES: RaceKey[] = ['5k', '10k', 'half', 'marathon']
 const WINDOW_DAYS = 120
@@ -47,11 +50,21 @@ function recoveryValue(data: TrainingStatus): string {
     : t('trainingStatus.recovery.someOff', unusual.length)
 }
 
-function recoveryHint(data: TrainingStatus): string {
-  const { unusual, tracked } = data.recovery!
-  if (tracked === 0) return t('trainingStatus.recovery.missing')
-  if (unusual.length === 0) return t('trainingStatus.recovery.markersChecked', tracked)
-  return unusual.map((key) => t(`trainingStatus.recovery.names.${key}`)).join(', ')
+function figures(data: TrainingStatus): { label: string; value: string; to: RouteLocationRaw }[] {
+  const load = { name: 'training-status-load' }
+  return [
+    { label: t('trainingStatus.overview.weekLoad'), value: weekChange(data), to: load },
+    {
+      label: t('trainingStatus.overview.longLoad'),
+      value: data.status.long_change === undefined ? '–' : formatSigned(data.status.long_change),
+      to: load,
+    },
+    {
+      label: t('trainingStatus.overview.recovery'),
+      value: recoveryValue(data),
+      to: { name: 'training-status-fitness', hash: '#recovery' },
+    },
+  ]
 }
 
 function action(status: StatusLabel): string | null {
@@ -92,42 +105,24 @@ function action(status: StatusLabel): string | null {
             </p>
           </div>
         </div>
+        <div class="flex flex-wrap gap-x-6 gap-y-3">
+          <RouterLink
+            v-for="figure in figures(data)"
+            :key="figure.label"
+            :to="figure.to"
+            :class="[
+              '-m-1 flex min-w-0 flex-col gap-0.5 p-1 transition-colors hover:bg-accent',
+              CARD_LINK,
+            ]"
+          >
+            <span class="text-caption">{{ figure.label }}</span>
+            <span class="text-metric tabular-nums">{{ figure.value }}</span>
+          </RouterLink>
+        </div>
         <WhyFigures :data="data" />
       </Card>
 
       <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" :pause="data.pause" />
-
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <RouterLink :to="{ name: 'training-status-load' }" :class="['min-w-0', CARD_LINK]">
-          <StatTile
-            :label="t('trainingStatus.overview.weekLoad')"
-            :value="weekChange(data)"
-            :hint="t('trainingStatus.overview.weekLoadHint')"
-            class="h-full transition-colors hover:bg-accent"
-          />
-        </RouterLink>
-        <RouterLink :to="{ name: 'training-status-load' }" :class="['min-w-0', CARD_LINK]">
-          <StatTile
-            :label="t('trainingStatus.overview.longLoad')"
-            :value="
-              data.status.long_change === undefined ? '–' : formatSigned(data.status.long_change)
-            "
-            :hint="t('trainingStatus.overview.longLoadHint')"
-            class="h-full transition-colors hover:bg-accent"
-          />
-        </RouterLink>
-        <RouterLink
-          :to="{ name: 'training-status-fitness', hash: '#recovery' }"
-          :class="['col-span-2 min-w-0 sm:col-span-1', CARD_LINK]"
-        >
-          <StatTile
-            :label="t('trainingStatus.overview.recovery')"
-            :value="recoveryValue(data)"
-            :hint="recoveryHint(data)"
-            class="h-full transition-colors hover:bg-accent"
-          />
-        </RouterLink>
-      </div>
 
       <Card
         v-if="data.athlete?.hr_max_exceeded"
@@ -148,7 +143,7 @@ function action(status: StatusLabel): string | null {
       <Card
         v-if="data.balance"
         as-child
-        :class="['flex flex-col gap-3 transition-colors hover:bg-accent', CARD_LINK]"
+        :class="['flex flex-col gap-3 transition-colors hover:bg-accent', CARD_LINK, FROM_LARGE]"
       >
         <RouterLink :to="{ name: 'training-status-load' }" :aria-labelledby="balanceTitle">
           <div class="flex items-baseline justify-between gap-2">
@@ -176,7 +171,7 @@ function action(status: StatusLabel): string | null {
               t('trainingStatus.overview.details')
             }}</span>
           </div>
-          <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          <div class="grid grid-cols-2 gap-4">
             <div v-for="race in RACES" :key="race" class="flex flex-col gap-0.5">
               <span class="text-caption">{{ t(`trainingStatus.races.${race}`) }}</span>
               <span class="text-metric tabular-nums">{{
@@ -192,17 +187,17 @@ function action(status: StatusLabel): string | null {
               </span>
             </div>
           </div>
-          <p v-if="data.predictions!.evidence_day" class="text-hint">
+          <p v-if="data.predictions!.reference_age_days !== null" class="text-hint">
             {{
               t('trainingStatus.predictions.evidenceAge', {
-                days: daysSince(data.predictions!.evidence_day),
+                days: data.predictions!.reference_age_days,
               })
             }}
           </p>
         </RouterLink>
       </Card>
 
-      <Card class="flex flex-col gap-3">
+      <Card :class="['flex flex-col gap-3', FROM_LARGE]">
         <div class="flex items-baseline justify-between gap-2">
           <h3 class="text-card-heading">{{ t('trainingStatus.overview.loadChart') }}</h3>
           <RouterLink

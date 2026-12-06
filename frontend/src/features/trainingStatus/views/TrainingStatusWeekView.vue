@@ -18,7 +18,7 @@ const metric = ref<'km' | 'load'>('km')
 <template>
   <StatusGate :title="t('trainingStatus.week.title')" :subtitle="t('trainingStatus.week.subtitle')">
     <template #header-action>
-      <Button as-child variant="ghost" size="sm">
+      <Button as-child variant="ghost" size="sm" class="ms-auto">
         <RouterLink :to="{ name: 'training-status-settings' }">
           <SlidersHorizontal class="size-4" aria-hidden="true" />
           {{ t('trainingStatus.settings.title') }}

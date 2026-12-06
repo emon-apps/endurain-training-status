@@ -2563,6 +2563,16 @@ try {
         if (Date.now() - started > 5000) throw new Error(`${tab}: the tabs either side are not drawn`)
         await sleep(200)
       }
+      // Real heights move with every branch; the bound is CSS (`BESIDE`), which holds an added block like real content.
+      await page.evaluate(() => {
+        const extra = Math.round(document.querySelector('[data-testid="tab-open"]').getBoundingClientRect().height) + 600
+        for (const peer of document.querySelectorAll('[data-testid="tab-peer"]')) {
+          const block = document.createElement('div')
+          block.dataset.test = 'taller-beside'
+          block.style.height = `${extra}px`
+          peer.firstElementChild.append(block)
+        }
+      })
       await sleep(800)
       await page.evaluate(() => window.scrollTo(0, 0))
       const m = await page.evaluate(() => {

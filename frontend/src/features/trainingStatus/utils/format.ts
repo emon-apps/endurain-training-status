@@ -95,10 +95,6 @@ export function formatWeekday(day: string, locale: string): string {
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
 
-export function daysSince(day: string): number {
-  return Math.round((Date.now() - new Date(`${day}T12:00:00`).getTime()) / 86_400_000)
-}
-
 export function toTime(day: string): number {
   return new Date(`${day}T12:00:00`).getTime()
 }

@@ -25,7 +25,9 @@ const pending = computed(() => data.value?.activities_pending ?? 0)
     <header class="flex flex-col gap-1">
       <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <SubPageHeader v-if="subPage" :title="title" />
-        <h2 v-else class="text-section-heading lg:text-page-title">{{ title }}</h2>
+        <h2 v-else class="sr-only text-section-heading lg:not-sr-only lg:text-page-title">
+          {{ title }}
+        </h2>
         <slot name="header-action" />
       </div>
       <p v-if="subtitle" class="hidden text-body lg:block">{{ subtitle }}</p>

@@ -1181,7 +1181,7 @@ describe('the cards of today that open a tab', () => {
   const href = (name: string, hash = '') => router.resolve({ name, hash }).href
   const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
 
-  async function today(days: object[] = []) {
+  async function today(days: object[] = [], predictions: object = {}) {
     const data = {
       status: status({ code: 'maintaining', long_change: 0.03 }),
       load: { days, previous_mean: 300, week: 330 },
@@ -1190,6 +1190,8 @@ describe('the cards of today that open a tab', () => {
       predictions: {
         races: { '5k': race, '10k': race, half: race, marathon: race },
         evidence_day: null,
+        reference_age_days: null,
+        ...predictions,
       },
       suggestion: null,
     }
@@ -1218,31 +1220,62 @@ describe('the cards of today that open a tab', () => {
     return { link, name }
   }
 
+  /** The card repeats the top of the load tab: drawn from `lg` only, its display not overridden. */
+  function onlyFromLarge(card: DOMWrapper<Element>) {
+    expect(card.attributes('data-slot')).toBe('card')
+    expect(card.classes()).toContain('hidden')
+    expect(card.classes()).toContain('lg:flex')
+    expect(card.classes()).not.toContain('flex')
+  }
+
   function holdsNothingInteractive(link: DOMWrapper<Element>) {
     expect(link.findAll('a, button, details, input, select, textarea, [tabindex]')).toHaveLength(0)
   }
 
-  it('opens the load from the load of the week, the tile itself being the grid cell', async () => {
+  /** `link` sits in the verdict card, after the verdict and before its figures; the card is no link. */
+  function inVerdictCard(link: DOMWrapper<Element>) {
+    const card = link.element.closest('[data-slot="card"]')!
+    expect(card.tagName).toBe('DIV')
+    const label = i18n.global.t('trainingStatus.status.maintaining.label')
+    const verdict = [...card.querySelectorAll('span')].find((s) => s.textContent?.trim() === label)!
+    const verdictAt = link.element.compareDocumentPosition(verdict)
+    expect(verdictAt & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    const why = card.querySelector('why-figures-stub')!
+    const whyAfter = link.element.compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING
+    expect(whyAfter).toBeTruthy()
+    // sized to its text, so a finger finds the row free beside it
+    expect(link.element.parentElement!.classList).toContain('flex-wrap')
+    expect(link.element.parentElement!.className).not.toMatch(/\bgrid\b/)
+  }
+
+  it('opens the load from the load of the week, inside the verdict card', async () => {
     const page = await today()
-    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.weekLoad'))
+    const label = i18n.global.t('trainingStatus.overview.weekLoad')
+    const { link } = linkHolding(page, label)
     expect(link.attributes('href')).toBe(href('training-status-load'))
-    expect(link.element.parentElement!.classList).toContain('grid-cols-2')
+    expect(link.text()).toBe(label + withUnit('+10', '%'))
+    inVerdictCard(link)
     holdsNothingInteractive(link)
   })
 
-  it('opens the load from the long-term load', async () => {
+  it('opens the load from the long-term load, inside the verdict card', async () => {
     const page = await today()
-    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.longLoad'))
+    const label = i18n.global.t('trainingStatus.overview.longLoad')
+    const { link } = linkHolding(page, label)
     expect(link.attributes('href')).toBe(href('training-status-load'))
-    expect(link.element.parentElement!.classList).toContain('grid-cols-2')
+    expect(link.text()).toBe(label + withUnit('+3', '%'))
+    inVerdictCard(link)
     holdsNothingInteractive(link)
   })
 
-  it('still opens recovery on the fitness tab, across both columns at 360 dp', async () => {
+  it('still opens recovery on the fitness tab, inside the verdict card', async () => {
     const page = await today()
-    const { link } = linkHolding(page, i18n.global.t('trainingStatus.overview.recovery'))
+    const label = i18n.global.t('trainingStatus.overview.recovery')
+    const { link } = linkHolding(page, label)
     expect(link.attributes('href')).toBe(href('training-status-fitness', '#recovery'))
-    expect(link.classes()).toEqual(expect.arrayContaining(['col-span-2', 'sm:col-span-1']))
+    expect(link.text()).toBe(label + i18n.global.t('trainingStatus.recovery.allNormal'))
+    inVerdictCard(link)
+    holdsNothingInteractive(link)
   })
 
   it('makes the whole balance card one link to the load, named by its title', async () => {
@@ -1254,6 +1287,7 @@ describe('the cards of today that open a tab', () => {
     expect(link.attributes('data-slot')).toBe('card')
     expect(link.text()).toContain(i18n.global.t('trainingStatus.overview.details'))
     holdsNothingInteractive(link)
+    onlyFromLarge(link)
   })
 
   it('makes the whole predictions card one link to the predictions, named by its title', async () => {
@@ -1265,6 +1299,39 @@ describe('the cards of today that open a tab', () => {
     expect(link.attributes('data-slot')).toBe('card')
     expect(link.text()).toContain(i18n.global.t('trainingStatus.overview.details'))
     holdsNothingInteractive(link)
+    expect(link.classes()).not.toContain('hidden')
+    expect(link.classes()).toContain('flex')
+  })
+
+  // the card sits in a column of the page, so a breakpoint of the window would split the half
+  // marathon over two lines in a wide app shell
+  it('lays the four races of the predictions card in two columns at every width', async () => {
+    const page = await today()
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.predictions.title'))
+    const half = i18n.global.t('trainingStatus.races.half')
+    const caption = link.findAll('span').find((s) => s.text() === half)!
+    const grid = caption.element.parentElement!.parentElement!
+    expect(grid.querySelectorAll(':scope > div')).toHaveLength(4)
+    expect(grid.classList).toContain('grid-cols-2')
+    const columns = [...grid.classList].filter((c) => c.includes('grid-cols-'))
+    expect(columns).toEqual(['grid-cols-2'])
+  })
+
+  it('gives the age of the last reference time the server gave, as the predictions tab does', async () => {
+    const page = await today([], { evidence_day: '2020-01-01', reference_age_days: 27 })
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.predictions.title'))
+    expect(link.text()).toContain(
+      i18n.global.t('trainingStatus.predictions.evidenceAge', { days: 27 }),
+    )
+  })
+
+  it('gives no age of the last reference time when the server gave none', async () => {
+    const page = await today([], { evidence_day: '2020-01-01', reference_age_days: null })
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.predictions.title'))
+    const ageText = i18n.global
+      .t('trainingStatus.predictions.evidenceAge', { days: 0 })
+      .split('0')[0]!
+    expect(link.text()).not.toContain(ageText)
   })
 
   it('keeps the details link of the load chart, and nests no link in another', async () => {
@@ -1276,6 +1343,7 @@ describe('the cards of today that open a tab', () => {
     expect(details.text()).toBe(i18n.global.t('trainingStatus.overview.details'))
     expect(details.attributes('href')).toBe(href('training-status-load'))
     expect(page.findAll('a a')).toHaveLength(0)
+    onlyFromLarge(chart)
   })
 
   it('cuts the tallest days of a history too short for weeks, and no week', async () => {
@@ -1331,6 +1399,8 @@ const FOLDED_AWAY = [
   'today.pause.explain',
   'week.replan',
   'raceGoal.hint',
+  'overview.weekLoadHint',
+  'overview.longLoadHint',
 ]
 
 function holds(catalogue: unknown, key: string): boolean {
