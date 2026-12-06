@@ -168,6 +168,34 @@ function zoneLabels(): [string, string, string] {
         </span>
       </Card>
 
+      <Card class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-card-heading">{{ t('trainingStatus.load.chartTitle') }}</h3>
+          <div class="w-40 max-w-full">
+            <Select v-model="range" :aria-label="t('trainingStatus.range.label')">
+              <option v-for="key in Object.keys(RANGES)" :key="key" :value="key">
+                {{ t(`trainingStatus.range.${key}`) }}
+              </option>
+            </Select>
+          </div>
+        </div>
+        <TimeChart
+          :times="chart(data).times"
+          :series="chart(data).series"
+          :height="300"
+          :cap-quantile="LOAD_CAP"
+          zero
+          :label="t('trainingStatus.load.chartTitle')"
+        />
+        <p v-if="data.load!.estimated_share_28d > 0" class="text-hint tabular-nums">
+          {{
+            t('trainingStatus.load.estimatedShare', {
+              share: formatPercent(data.load!.estimated_share_28d),
+            })
+          }}
+        </p>
+      </Card>
+
       <Card v-if="data.balance" class="flex flex-col gap-3">
         <h3 class="text-card-heading">{{ t('trainingStatus.balance.title') }}</h3>
         <BalanceGauges :balance="data.balance" />
@@ -201,34 +229,6 @@ function zoneLabels(): [string, string, string] {
             }}
           </p>
         </div>
-      </Card>
-
-      <Card class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-card-heading">{{ t('trainingStatus.load.chartTitle') }}</h3>
-          <div class="w-40 max-w-full">
-            <Select v-model="range" :aria-label="t('trainingStatus.range.label')">
-              <option v-for="key in Object.keys(RANGES)" :key="key" :value="key">
-                {{ t(`trainingStatus.range.${key}`) }}
-              </option>
-            </Select>
-          </div>
-        </div>
-        <TimeChart
-          :times="chart(data).times"
-          :series="chart(data).series"
-          :height="300"
-          :cap-quantile="LOAD_CAP"
-          zero
-          :label="t('trainingStatus.load.chartTitle')"
-        />
-        <p v-if="data.load!.estimated_share_28d > 0" class="text-hint tabular-nums">
-          {{
-            t('trainingStatus.load.estimatedShare', {
-              share: formatPercent(data.load!.estimated_share_28d),
-            })
-          }}
-        </p>
       </Card>
 
       <Card v-if="data.activities?.length" padding="none" class="overflow-hidden">

@@ -753,7 +753,7 @@ describe('the balance card', () => {
 })
 
 describe('the load page', () => {
-  function loadPage(estimated: number) {
+  function loadPage(estimated: number, activities: object[] = []) {
     const window = { weeks: 4, seconds: [3600, 600, 300], share: [0.8, 0.13, 0.07], sessions: {} }
     const data = {
       status: { long_change: 0.02 },
@@ -775,7 +775,7 @@ describe('the load page', () => {
         four_weeks: window,
         twelve_weeks: { ...window, weeks: 12 },
       },
-      activities: [],
+      activities,
     }
     return mount(TrainingStatusLoadView, {
       global: {
@@ -803,6 +803,27 @@ describe('the load page', () => {
       'Easy up to 142 bpm, hard above 168 bpm. Upper limit estimated from your races.',
     )
     expect(page.text()).toContain('Time per heart rate zone, last 12 weeks')
+  })
+
+  it('puts the chart after the long run alerts and before the balance card', () => {
+    const activity = { activity_id: 'b', name: 'Easy run', day: '2026-11-30', minutes: 40 }
+    const page = loadPage(0, [{ ...activity, distance: 8_000, load: 50 }])
+    const spike = page.findAll('span').find((s) => s.text().startsWith('Run on'))
+    const heading = (title: string) => page.findAll('h3').find((h) => h.text() === title)
+    const order = [
+      spike,
+      heading('Load day by day'),
+      heading('Balance · 4 weeks'),
+      heading('Latest activities'),
+    ].map((node) => {
+      expect(node).toBeDefined()
+      return node!.element
+    })
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    }
   })
 
   it('tells the share of estimated load only when there is some', () => {
