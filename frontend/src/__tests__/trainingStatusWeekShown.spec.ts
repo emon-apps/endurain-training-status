@@ -705,6 +705,35 @@ describe('a day with neither a plan nor a run', () => {
     expect(dayRows(wrapper)).toHaveLength(1)
     expect(dayRows(wrapper)[0]!.text()).toContain(t('week.nothing'))
   })
+
+  it('holds its date and nothing else on one thin line; a planned day keeps two levels', () => {
+    const planDay = addDays(NEXT, 1)
+    const week: WeekModel = {
+      kind: 'next',
+      start: NEXT,
+      days: [
+        { day: NEXT, today: false },
+        { day: planDay, today: false, plan: planned(planDay) },
+      ],
+      block: {},
+      figures: null,
+    }
+    wrapper = mount(WeekBody, {
+      props: { week, suggestion: suggestion() },
+      global: { plugins: [i18n, router] },
+    })
+
+    const [empty, run] = dayRows(wrapper)
+    expect(empty!.attributes('data-day')).toBe(NEXT)
+    const line = empty!.find('[data-test="day-empty"]')
+    expect(line.exists()).toBe(true)
+    expect(line.find('[data-test="day-label"]').text()).toMatch(/\b7$/)
+    expect(line.text()).toContain(t('week.nothing'))
+    expect(empty!.find('.text-section-heading').exists()).toBe(false)
+
+    expect(run!.find('[data-test="day-empty"]').exists()).toBe(false)
+    expect(run!.find('[data-test="day-label"] .text-section-heading').text()).toBe('8')
+  })
 })
 
 describe('the stripe of a day', () => {
@@ -756,5 +785,45 @@ describe('the load card of the week', () => {
     expect(title.text()).toBe(t('week.loadTitle'))
     expect(link.findAll('a, button, details, input, [tabindex]')).toHaveLength(0)
     expect(card.find('details').exists()).toBe(true)
+  })
+})
+
+describe('the order of a week', () => {
+  const follows = (a: Element, b: Element) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  function parts(w: ReturnType<typeof mount>) {
+    const days = w.findAll('section > ol')
+    expect(days).toHaveLength(1)
+    const load = w
+      .findAll('[data-slot="card"]')
+      .filter((c) => c.text().includes(t('week.loadTitle')))
+    expect(load).toHaveLength(1)
+    return { days: days[0]!.element.parentElement!, load: load[0]!.element }
+  }
+
+  it.each([CURRENT, LAST, NEXT])('puts the days of %s before its load card', async (week) => {
+    if (week === LAST) past = pastWeek(ALL_KEPT)
+    const w = await mountWeek(week)
+
+    const { days, load } = parts(w)
+    expect(follows(days, load)).toBe(true)
+  })
+
+  it('keeps the review of a past week above its days', async () => {
+    past = {
+      ...pastWeek(ALL_KEPT),
+      review: {
+        km: { planned: 52, done: 48.2 },
+        sessions: { planned: 3, done: 2 },
+        longest_km: { planned: 20, done: 21.5 },
+      },
+    }
+    const w = await mountWeek(LAST)
+
+    const { days, load } = parts(w)
+    const table = w.find('table').element
+    expect(follows(table, days)).toBe(true)
+    expect(follows(days, load)).toBe(true)
   })
 })

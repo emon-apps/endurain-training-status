@@ -198,7 +198,13 @@ function activityLink(d: WeekDay) {
   return { name: 'training-status-activity', params: { id } }
 }
 
+/** `empty`: the row would only say that nothing is held, and leads nowhere. */
 function row(d: WeekDay) {
+  const r = rowOf(d)
+  return { ...r, empty: r.nothing && !r.planned && !r.link && !r.role }
+}
+
+function rowOf(d: WeekDay) {
   const date = new Date(`${d.day}T12:00:00`)
   const role = current.value ? roleOf(d) : null
   const base = {
@@ -226,6 +232,7 @@ function row(d: WeekDay) {
         : t('trainingStatus.week.nothing'),
       meta: ran ? `${formatMinutes(d.done.minutes)} · ${text.km(d.done.km)}` : '',
       tag: ran ? t('trainingStatus.week.done') : null,
+      nothing: !ran,
     }
   }
   if (d.plan) {
@@ -241,6 +248,7 @@ function row(d: WeekDay) {
           : d.plan.optional
             ? t('trainingStatus.week.optional')
             : null,
+      nothing: false,
     }
   }
   return {
@@ -249,6 +257,7 @@ function row(d: WeekDay) {
     title: d.shape ? text.title(d.shape) : t('trainingStatus.week.nothing'),
     meta: '',
     tag: d.shape?.optional ? t('trainingStatus.week.optional') : null,
+    nothing: !d.shape,
   }
 }
 </script>
@@ -345,42 +354,6 @@ function row(d: WeekDay) {
     </table>
   </Card>
 
-  <Card v-if="loadBar" padding="none" class="flex flex-col">
-    <!-- `MoreInfo` stays beside the link: a fold inside an <a> is invalid HTML. -->
-    <RouterLink
-      :to="{ name: 'training-status-load' }"
-      :aria-labelledby="loadTitle"
-      class="flex flex-col gap-3 rounded-card p-4 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-    >
-      <div class="flex items-baseline justify-between gap-2">
-        <h3 :id="loadTitle" class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
-        <span class="text-body tabular-nums">
-          {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
-        </span>
-      </div>
-      <div class="relative h-3.5 rounded-full bg-muted">
-        <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
-          <div class="bg-brand" :style="{ width: loadBar.done }" />
-          <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
-        </div>
-        <div
-          class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
-          :style="{ left: loadBar.target }"
-          aria-hidden="true"
-        />
-      </div>
-      <p class="text-body text-foreground">{{ loadBar.line }}</p>
-    </RouterLink>
-    <MoreInfo
-      v-if="current && text.targetWhy(suggestion.week)"
-      class="px-4 pb-4"
-      :label="t('trainingStatus.week.why')"
-    >
-      <p>{{ text.targetWhy(suggestion.week) }}</p>
-      <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
-    </MoreInfo>
-  </Card>
-
   <section class="flex flex-col gap-2">
     <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
     <ol
@@ -399,6 +372,17 @@ function row(d: WeekDay) {
         :class="[r.today ? 'border-effort' : 'border-transparent', dropTone(r.day)]"
       >
         <div
+          v-if="r.empty"
+          class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-1 text-hint"
+          data-test="day-empty"
+        >
+          <span class="shrink-0 whitespace-nowrap capitalize tabular-nums" data-test="day-label">
+            {{ r.dow }} {{ r.num }}
+          </span>
+          <span class="min-w-0 truncate">{{ r.title }}</span>
+        </div>
+        <div
+          v-else
           class="flex items-center gap-1 pe-1"
           :class="r.role ? DRAGGABLE_ROW : ''"
           :data-move-role="r.role ?? undefined"
@@ -435,4 +419,40 @@ function row(d: WeekDay) {
     </ol>
     <p v-if="notKept" class="text-hint">{{ t('trainingStatus.week.notKept') }}</p>
   </section>
+
+  <Card v-if="loadBar" padding="none" class="flex flex-col">
+    <!-- `MoreInfo` stays beside the link: a fold inside an <a> is invalid HTML. -->
+    <RouterLink
+      :to="{ name: 'training-status-load' }"
+      :aria-labelledby="loadTitle"
+      class="flex flex-col gap-3 rounded-card p-4 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      <div class="flex items-baseline justify-between gap-2">
+        <h3 :id="loadTitle" class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
+        <span class="text-body tabular-nums">
+          {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
+        </span>
+      </div>
+      <div class="relative h-3.5 rounded-full bg-muted">
+        <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
+          <div class="bg-brand" :style="{ width: loadBar.done }" />
+          <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
+        </div>
+        <div
+          class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
+          :style="{ left: loadBar.target }"
+          aria-hidden="true"
+        />
+      </div>
+      <p class="text-body text-foreground">{{ loadBar.line }}</p>
+    </RouterLink>
+    <MoreInfo
+      v-if="current && text.targetWhy(suggestion.week)"
+      class="px-4 pb-4"
+      :label="t('trainingStatus.week.why')"
+    >
+      <p>{{ text.targetWhy(suggestion.week) }}</p>
+      <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
+    </MoreInfo>
+  </Card>
 </template>

@@ -13,6 +13,7 @@ import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import WeekPager from '@/features/trainingStatus/components/WeekPager.vue'
 import { useMoveSessionMutation } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { formatDay } from '@/features/trainingStatus/utils/format'
 import {
   nextWeek,
   previousWeek,
@@ -175,6 +176,19 @@ describe('turning the weeks', () => {
     expect(row.firstElementChild).toBe(button(wrapper, PREVIOUS).element)
     expect(row.lastElementChild).toBe(button(wrapper, NEXT).element)
     expect(row.children).toHaveLength(3)
+  })
+
+  it('writes the dates of the week in the running text, of medium weight', async () => {
+    const { wrapper } = await pager(suggestion(AHEAD))
+    const locale = i18n.global.locale.value
+    const range = i18n.global.t('trainingStatus.week.range', {
+      start: formatDay(CURRENT, locale),
+      end: formatDay('2026-12-06', locale),
+    })
+    const title = wrapper.findAll('nav span').filter((s) => s.text() === range)
+
+    expect(title).toHaveLength(1)
+    expect(title[0]!.classes()).toEqual(expect.arrayContaining(['text-foreground', 'font-medium']))
   })
 
   it('drops the week from the address to come back to this week', async () => {

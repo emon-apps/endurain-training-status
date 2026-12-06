@@ -90,7 +90,10 @@ watch(query.error, (error) => {
         <ChevronLeft class="size-5" aria-hidden="true" />
       </Button>
       <div class="flex min-w-0 flex-1 flex-col items-center">
-        <span class="flex min-h-12 items-center text-center text-body">{{ range }}</span>
+        <span
+          class="flex min-h-12 items-center text-center text-body font-medium text-foreground"
+          >{{ range }}</span
+        >
         <Button v-if="shown !== current" variant="link" class="h-12" @click="go(null)">
           {{ t('trainingStatus.week.thisWeek') }}
         </Button>
