@@ -977,12 +977,15 @@ try {
       await steps.first().waitFor({ timeout: 10_000 })
       await pageRendered('session page of a long run')
       const titles = (await steps.allInnerTexts()).map(spaced)
-      const wanted = ['En facile', BLOCKS_TITLE, "En facile jusqu'à 16 km"]
+      const wanted = ['En facile', '2 × 10 min', '3 min de récupération entre les répétitions', "En facile jusqu'à 16 km"]
       if (JSON.stringify(titles) !== JSON.stringify(wanted)) {
         throw new Error(`the steps are ${JSON.stringify(titles)}, expected ${JSON.stringify(wanted)}`)
       }
       const firstStep = spaced(await page.locator('main ol:not([inert] *) > li').first().innerText())
       if (!firstStep.includes('30 min')) throw new Error(`the easy part shows no duration of 30 min: "${firstStep}"`)
+      const workStep = spaced(await page.locator('main ol:not([inert] *) > li').nth(1).innerText())
+      if (!workStep.includes(pace)) throw new Error(`the blocks show no "${pace}": "${workStep}"`)
+      if (await page.locator('main ol[data-slot="card"]:not([inert] *)').count() !== 1) throw new Error('the steps are not in one card')
       const byFeel = "Courez les blocs à la sensation : plus lent que la fourchette, c'est très bien."
       if (!spaced(await page.locator('main').innerText()).includes(byFeel)) throw new Error('no line saying to run the blocks by feel')
       await noSideScroll('session page of a long run')
@@ -3164,17 +3167,18 @@ try {
     await page.screenshot({ path: `${SHOTS}18-strength-page-360-full.png`, fullPage: true })
   })
 
-  // the button ends the strength page: tapped there, what the send says must be read without scrolling
-  await check('strength at 360 px: tapped at the bottom of the page, the send reads on screen while running and once sent', async () => {
+  // the button sits under the heading: what the send says reads on the line under it, without scrolling
+  await check('strength at 360 px: under the heading, the send reads under the button while running and once sent', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
     const holdJob = (hold) => fetch(`${BASE}/__mock/workout-job?hold=${hold ? 1 : 0}`).then((r) => r.text())
     const watch = page.getByRole('button', { name: /Envoyer sur ma montre/ })
-    // a message is found by its text: the inline line and the toast both carry role=status
+    // the neighbouring pages stay mounted, inert: only the page shown is read
     const geometry = (pattern) =>
       page.evaluate((source) => {
         const wanted = new RegExp(source)
-        const button = [...document.querySelectorAll('button')].find((b) => /Envoyer sur ma montre/.test(b.textContent))
-        const status = [...document.querySelectorAll('[role="status"]')].find((el) => wanted.test(el.textContent))
+        const shown = (selector) => [...document.querySelectorAll(`${selector}:not([inert] *)`)]
+        const button = shown('button').find((b) => /Envoyer sur ma montre/.test(b.textContent))
+        const status = shown('[role="status"]').find((el) => wanted.test(el.textContent))
         const rect = (el) => (el ? { top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) } : null)
         return {
           scrollY: Math.round(window.scrollY),
@@ -3203,12 +3207,9 @@ try {
       await strengthPageShown('strength page 360 today')
       await watch.waitFor({ timeout: 15_000 })
       await holdJob(true)
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      await sleep(300)
       const before = await geometry(/Envoyer sur ma montre/)
-      if (before.scrollY <= 0) throw new Error(`the strength page does not scroll at 360x760, nothing reproduced: ${JSON.stringify(before)}`)
-      if (before.button.top < 0 || before.button.bottom > before.navTop) {
-        throw new Error(`scrolled to the bottom, the button is not above the bottom bar: ${JSON.stringify(before)}`)
+      if (!before.button || before.button.top < before.barTop || before.button.bottom > before.navTop) {
+        throw new Error(`the button is not on screen under the heading: ${JSON.stringify(before)}`)
       }
       await watch.click({ timeout: 5000 })
       const running = await statusReads(/Envoi vers/, 'running')
@@ -3217,10 +3218,11 @@ try {
       const sent = await statusReads(/Séance envoyée/, 'sent')
       await shot('18c-strength-sent-360')
       const hidden = [running, sent].filter(
-        (seen) => seen.status.top < seen.barTop || seen.status.bottom > seen.navTop || seen.scrollY !== before.scrollY,
+        (seen) =>
+          seen.status.top < seen.button.bottom || seen.status.bottom > seen.navTop || seen.scrollY !== before.scrollY,
       )
       if (hidden.length) {
-        throw new Error(`the message is not on screen without scrolling: ${JSON.stringify({ before, running, sent })}`)
+        throw new Error(`the message is not under the button, on screen, without scrolling: ${JSON.stringify({ before, running, sent })}`)
       }
     } finally {
       await holdJob(false)

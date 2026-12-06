@@ -251,8 +251,9 @@ describe('the strength texts', () => {
     expect(text.today(tonight)).toBe('Tonight: Strength B, 35\u00a0min')
   })
 
-  it('has a text for every reason, in English and in French', async () => {
+  it('has a text for every reason shown, in English and in French', async () => {
     // A code added to the API and left out here fails the type check.
+    // `no_heavy_load` is never shown, so it has no text.
     const codes = {
       moved: null,
       preferred: null,
@@ -261,8 +262,7 @@ describe('the strength texts', () => {
       lead_in: 2,
       return: 2,
       light_week: null,
-      no_heavy_load: null,
-    } satisfies Record<StrengthReason['code'], number | null>
+    } satisfies Record<Exclude<StrengthReason['code'], 'no_heavy_load'>, number | null>
     await loadLocaleMessages('fr')
     const text = withSetup(() => useStrengthText())
 

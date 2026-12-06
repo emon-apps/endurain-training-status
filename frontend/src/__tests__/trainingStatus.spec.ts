@@ -572,9 +572,11 @@ describe('the session page', () => {
     })
   }
 
+  const steps = (page: ReturnType<typeof sessionPage>) => page.findAll('ol > li')
   const stepTitles = (page: ReturnType<typeof sessionPage>) =>
-    page.findAll('ol > li').map((li) => li.find('.text-item-title').text())
+    steps(page).map((li) => li.find('.text-item-title').text())
   const BY_FEEL = 'Run the blocks by feel: slower than the range is fine.'
+  const between = (duration: string) => i18n.global.t('trainingStatus.today.recovery', { duration })
 
   it('runs a long run easy, then its blocks, then easy to its distance', () => {
     const day = planned('2026-12-06', {
@@ -586,14 +588,71 @@ describe('the session page', () => {
     const page = sessionPage(day)
     expect(stepTitles(page)).toEqual([
       'Easy',
-      `Long run: 2 × ${formatMinutes(10)} at marathon pace`,
+      `2 × ${formatMinutes(10)}`,
+      between(formatMinutes(3)),
       `Easy up to ${withUnit(formatNumber(16), 'km')}`,
     ])
-    expect(page.text()).toContain(formatMinutes(30))
-    expect(page.text()).toContain(`Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`)
+    expect(steps(page)[0]!.text()).toContain(formatMinutes(30))
+    expect(steps(page)[1]!.text()).toContain(
+      `Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`,
+    )
     expect(page.text()).toContain(BY_FEEL)
     expect(page.text()).not.toContain('Warm-up')
     expect(page.text()).not.toContain('Cool-down')
+  })
+
+  it('lists the steps in one card, in the order run, with no total for the work', () => {
+    const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: VO2MAX }))
+    const list = page.findAll('ol')
+    expect(list).toHaveLength(1)
+    expect(list[0]!.attributes('data-slot')).toBe('card')
+    expect(stepTitles(page)).toEqual([
+      'Warm-up',
+      `6 × ${formatSeconds(90)}`,
+      between(formatSeconds(90)),
+      'Cool-down',
+    ])
+    const work = steps(page)[1]!
+    expect(work.text()).toContain(`Between ${formatPaceKm(214)} and ${formatPaceKm(205)}`)
+    // 6 × 90 s with 5 recoveries of 90 s between them
+    expect(list[0]!.text()).not.toContain(formatSeconds(990))
+    expect(steps(page)[2]!.find('.border-dashed').exists()).toBe(true)
+    expect(page.text()).not.toContain('Dashed: jog or climb, no set pace.')
+  })
+
+  it('runs a hill session back down between its climbs, for the time it lasts', () => {
+    const hills = { ...VO2MAX, type: 'hills' as const, pace_slow: null, pace_fast: null }
+    const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: hills }))
+    expect(stepTitles(page)[2]).toBe(i18n.global.t('trainingStatus.today.recoveryDown'))
+    expect(steps(page)[2]!.text()).toContain(formatSeconds(90))
+    expect(steps(page)[1]!.text()).toContain(i18n.global.t('trainingStatus.session.uphill'))
+  })
+
+  it('says no effort uphill for work with no pace that is no climb, nor a recovery that does not happen', () => {
+    const unpaced = { ...VO2MAX, type: 'threshold' as const, pace_slow: null, pace_fast: null }
+    const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: unpaced }))
+    expect(page.find('ol').text()).not.toContain(i18n.global.t('trainingStatus.session.uphill'))
+    const once = { ...VO2MAX, reps: 1 }
+    const onceDay = planned('2026-12-03', { kind: 'quality', session: once })
+    expect(stepTitles(sessionPage(onceDay))).toEqual([
+      'Warm-up',
+      `1 × ${formatSeconds(90)}`,
+      'Cool-down',
+    ])
+    const oneHill = { ...VO2MAX, type: 'hills' as const, reps: 1, pace_slow: null, pace_fast: null }
+    const oneHillDay = planned('2026-12-03', { kind: 'quality', session: oneHill })
+    expect(stepTitles(sessionPage(oneHillDay))).toEqual([
+      'Warm-up',
+      `1 × ${formatSeconds(90)}`,
+      'Cool-down',
+    ])
+    const unbroken = { ...VO2MAX, recovery_seconds: 0 }
+    const unbrokenDay = planned('2026-12-03', { kind: 'quality', session: unbroken })
+    expect(stepTitles(sessionPage(unbrokenDay))).toEqual([
+      'Warm-up',
+      `6 × ${formatSeconds(90)}`,
+      'Cool-down',
+    ])
   })
 
   it('heads its outline and its reasons as titles of their cards', () => {
@@ -609,10 +668,59 @@ describe('the session page', () => {
     expect(headings).toContain(i18n.global.t('trainingStatus.session.why'))
   })
 
+  /** What the header says under the day, in order. */
+  const underTitle = (page: ReturnType<typeof sessionPage>) =>
+    page
+      .find('header')
+      .findAll(':scope > *')
+      .slice(2)
+      .map((line) => line.text())
+  const whyCard = (page: ReturnType<typeof sessionPage>) =>
+    page
+      .findAll('h3')
+      .find((h) => h.text() === i18n.global.t('trainingStatus.session.why'))!
+      .element.closest('div')!
+  const PROVISIONAL = i18n.global.t('trainingStatus.today.provisional')
+
+  it('heads a VO2max session with its pace, then the provisional pace note out of its reasons', () => {
+    const page = sessionPage(
+      planned('2026-12-03', {
+        kind: 'quality',
+        session: VO2MAX,
+        reasons: [{ code: 'after_long' }],
+      }),
+    )
+    expect(underTitle(page)).toEqual([
+      `Between ${formatPaceKm(214)} and ${formatPaceKm(205)}`,
+      PROVISIONAL,
+    ])
+    expect(whyCard(page).textContent).not.toContain(PROVISIONAL)
+  })
+
+  it('heads a hill session with its effort, and another paced session without the note', () => {
+    const hills = { ...VO2MAX, type: 'hills' as const, pace_slow: null, pace_fast: null }
+    const hillDay = planned('2026-12-03', { kind: 'quality', session: hills })
+    expect(underTitle(sessionPage(hillDay))).toEqual([
+      i18n.global.t('trainingStatus.session.uphill'),
+    ])
+    const longDay = planned('2026-12-06', { kind: 'long', session: STEADY })
+    expect(underTitle(sessionPage(longDay))).toEqual([
+      `Between ${formatPaceKm(290)} and ${formatPaceKm(280)}`,
+    ])
+  })
+
+  it('heads a day without a session, or a session neither paced nor uphill, with its day and name alone', () => {
+    expect(underTitle(sessionPage(planned('2026-12-04')))).toEqual([])
+    const unpaced = { ...VO2MAX, type: 'threshold' as const, pace_slow: null, pace_fast: null }
+    const unpacedDay = planned('2026-12-03', { kind: 'quality', session: unpaced })
+    expect(underTitle(sessionPage(unpacedDay))).toEqual([])
+  })
+
   it('keeps the warm-up and cool-down of a quality session', () => {
     const page = sessionPage(planned('2026-12-03', { kind: 'quality', session: VO2MAX }))
     expect(stepTitles(page)[0]).toBe('Warm-up')
-    expect(stepTitles(page)[2]).toBe('Cool-down')
+    const titles = stepTitles(page)
+    expect(titles[titles.length - 1]).toBe('Cool-down')
     expect(page.text()).not.toContain(BY_FEEL)
   })
 

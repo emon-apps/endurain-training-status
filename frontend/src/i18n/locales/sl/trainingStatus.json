@@ -426,7 +426,7 @@
   "today": {
     "title": "Today",
     "recovery": "{duration} between repetitions",
-    "recoveryDown": "easy back down between repetitions",
+    "recoveryDown": "Easy back down between repetitions",
     "provisional": "The VO2max pace is provisional until your sessions confirm it.",
     "done": "Done today: {minutes}, {km}",
     "doneHard": "Session done today: {minutes}, {km}",
@@ -614,7 +614,6 @@
     "uphill": "Uphill, by effort, not by pace",
     "why": "Why this session?",
     "byFeel": "feel",
-    "unpaced": "Dashed: jog or climb, no set pace.",
     "watch": {
       "send": "Send to my watch",
       "sending": "Sending to Garmin Connect…",
@@ -745,8 +744,7 @@
       "eve_of_quality": "The day before a hard session: no other free day this week. You can move it.",
       "lead_in": "Learning session: light loads, learning the movements. {left} learning session left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included. | Learning session: light loads, learning the movements. {left} learning sessions left, this one included.",
       "return": "Back after a break: {left} light session left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes. | Back after a break: {left} light sessions left, this one included, then progression resumes.",
-      "light_week": "Lighter week: fewer sets and jumps.",
-      "no_heavy_load": "Without a barbell or heavy dumbbells, the load stays moderate: the effect is real, more modest than with heavy loads."
+      "light_week": "Lighter week: fewer sets and jumps."
     },
     "state": {
       "done": "Done",

@@ -81,9 +81,11 @@ function details(e: StrengthExercise): string[] {
           {{ t('trainingStatus.strength.page.done') }}
         </Card>
 
-        <p v-if="session.reasons.some((r) => r.code === 'no_heavy_load')" class="text-body">
-          {{ t('trainingStatus.strength.reasons.no_heavy_load') }}
-        </p>
+        <SendToWatch
+          v-if="currentUser?.isGarminConnectLinked && sendable"
+          :key="session.slot"
+          :strength="session.slot"
+        />
 
         <Card
           v-for="(b, i) in session.blocks"
@@ -99,45 +101,32 @@ function details(e: StrengthExercise): string[] {
               class="flex flex-col gap-0.5"
               data-test="exercise"
             >
-              <div class="flex items-baseline justify-between gap-2">
-                <span
-                  v-if="text.label(e)"
-                  class="min-w-0 text-body text-foreground"
-                  data-test="label"
-                >
-                  {{ text.label(e) }}
-                </span>
-                <span
-                  class="ms-auto shrink-0 text-body text-foreground tabular-nums"
-                  data-test="dose"
-                >
-                  {{ text.dose(e) }}
-                </span>
-              </div>
-              <span v-for="line in details(e)" :key="line" class="text-hint" data-test="detail">
+              <span v-if="text.label(e)" class="text-item-title" data-test="label">
+                {{ text.label(e) }}
+              </span>
+              <span class="text-item-title tabular-nums" data-test="dose">{{ text.dose(e) }}</span>
+              <span v-for="line in details(e)" :key="line" class="text-body" data-test="detail">
                 {{ line }}
               </span>
               <span v-if="text.cue(e)" class="text-hint" data-test="cue">{{ text.cue(e) }}</span>
               <!-- A copy kept offline from before has no `during_rest` at all. -->
               <div
                 v-if="e.during_rest"
-                class="flex items-baseline justify-between gap-2"
+                class="mt-2 flex flex-col gap-0.5 border-s-2 ps-3"
                 data-test="during-rest"
               >
-                <span class="min-w-0 text-body text-foreground">
-                  {{ duringRest(e.during_rest) }}
-                </span>
-                <span class="ms-auto shrink-0 text-body text-foreground tabular-nums">
+                <span class="text-body text-foreground">{{ duringRest(e.during_rest) }}</span>
+                <span class="text-body text-foreground tabular-nums">
                   {{ text.dose(e.during_rest) }}
                 </span>
+                <span
+                  v-if="text.hold(e.during_rest)"
+                  class="text-body"
+                  data-test="during-rest-hold"
+                >
+                  {{ text.hold(e.during_rest) }}
+                </span>
               </div>
-              <span
-                v-if="e.during_rest && text.hold(e.during_rest)"
-                class="text-hint"
-                data-test="during-rest-hold"
-              >
-                {{ text.hold(e.during_rest) }}
-              </span>
             </li>
           </ul>
         </Card>
@@ -145,12 +134,6 @@ function details(e: StrengthExercise): string[] {
         <p v-if="placement" class="text-body" data-test="placement">
           {{ text.reason(placement) }}
         </p>
-
-        <SendToWatch
-          v-if="currentUser?.isGarminConnectLinked && sendable"
-          :key="session.slot"
-          :strength="session.slot"
-        />
       </template>
       <Card v-else class="flex flex-col gap-3">
         <p class="text-body text-foreground">{{ t('trainingStatus.strength.page.none') }}</p>

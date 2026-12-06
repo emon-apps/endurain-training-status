@@ -70,6 +70,7 @@ const LOADS = {
   barbell: true,
 } satisfies Record<StrengthExercise['load'], boolean>
 
+/** `no_heavy_load` is served but never shown: the page explains nothing. */
 const REASONS = {
   moved: true,
   preferred: true,
@@ -78,8 +79,8 @@ const REASONS = {
   lead_in: true,
   return: true,
   light_week: true,
-  no_heavy_load: true,
-} satisfies Record<StrengthReason['code'], true>
+  no_heavy_load: false,
+} satisfies Record<StrengthReason['code'], boolean>
 
 /**
  * A locale's file read from disk: `t()` and `te()` would fall back to English, and the vue-i18n plugin

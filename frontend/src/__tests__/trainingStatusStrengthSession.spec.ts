@@ -298,10 +298,50 @@ describe('the strength session page', () => {
     expect(resting.findAll('span').map((s) => s.text())).toEqual([
       'During the rest: Single-leg calf raise with dumbbells',
       '2 × 40\u00a0s per side · ≈ 8 reps',
+      'hold 3\u00a0s at the top',
     ])
     expect(rows(w)[0]!.find('[data-test="during-rest-hold"]').text()).toBe(
       'hold 3\u00a0s at the top',
     )
+  })
+
+  it('stacks the dose under the name, the rest exercise set apart and indented below', async () => {
+    const blocks: StrengthBlock[] = [{ kind: 'strength', exercises: [HEAVY_WITH_CALVES] }]
+    const w = await mountPage('a', week([strength('a', TUESDAY, { blocks })]))
+    const row = rows(w)[0]!
+    const label = row.get('[data-test="label"]')
+    const dose = row.get('[data-test="dose"]')
+    const resting = row.get('[data-test="during-rest"]')
+    const [restLabel, restDose] = resting.findAll('span')
+    const tokens = (classes: string[]) => classes.filter((c) => c.startsWith('text-'))
+
+    expect({
+      labelOwnLine: label.element.parentElement === row.element,
+      doseUnderLabel: label.element.nextElementSibling === dose.element,
+      label: tokens(label.classes()),
+      dose: tokens(dose.classes()),
+      details: row.findAll('[data-test="detail"]').map((d) => tokens(d.classes())),
+      cue: tokens(row.get('[data-test="cue"]').classes()),
+      restOwnBlock: resting.element.parentElement === row.element,
+      restIndented: resting.classes().some((c) => /^(ps|ms)-/.test(c)),
+      restOnOneLine: resting.classes('justify-between'),
+      restLabel: restLabel!.text(),
+      restDoseUnderLabel: restLabel!.element.nextElementSibling === restDose!.element,
+      restDose: restDose!.text(),
+    }).toEqual({
+      labelOwnLine: true,
+      doseUnderLabel: true,
+      label: ['text-item-title'],
+      dose: ['text-item-title'],
+      details: [['text-body'], ['text-body']],
+      cue: ['text-hint'],
+      restOwnBlock: true,
+      restIndented: true,
+      restOnOneLine: false,
+      restLabel: 'During the rest: Single-leg calf raise with dumbbells',
+      restDoseUnderLabel: true,
+      restDose: '2 × 40\u00a0s per side · ≈ 8 reps',
+    })
   })
 
   it('writes the calves done during the rests in French', async () => {
@@ -542,7 +582,7 @@ describe('the strength session page', () => {
     expect(strengthVerdict(strength('a', TUESDAY, { is_heavy: false }))).toBe('normal')
   })
 
-  it('says why the load stays moderate when there is no heavy load at hand', async () => {
+  it('explains nothing of the load when there is no heavy load at hand', async () => {
     const w = await mountPage(
       'a',
       week([
@@ -552,11 +592,14 @@ describe('the strength session page', () => {
         }),
       ]),
     )
+    const verdict = w.find('[data-test="verdict"]')
+    const button = w.findComponent(SendToWatch).element
 
-    expect(w.find('[data-test="verdict"]').text()).toBe('Regular session.')
-    expect(w.text()).toContain(
-      'Without a barbell or heavy dumbbells, the load stays moderate: the effect is real, more modest than with heavy loads.',
-    )
+    expect(verdict.text()).toBe('Regular session.')
+    expect(w.text()).not.toContain('the load stays moderate')
+    expect(w.text()).not.toContain('no_heavy_load')
+    expect(verdict.element.closest('header')!.nextElementSibling).toBe(button)
+    expect(button.nextElementSibling).toBe(w.find('[data-test="block"]').element)
   })
 
   it('says nothing of the load for a light session the server sends without that reason', async () => {
@@ -606,6 +649,8 @@ describe('the strength session page', () => {
 
   const watchButton = (w: ReturnType<typeof mount>) =>
     w.findAll('button').filter((b) => b.text() === 'Send to my watch')
+  const sendLine = (w: ReturnType<typeof mount>) =>
+    w.findComponent(SendToWatch).find('[role="status"]').text()
 
   it("sends today's session, not the run, to the watch: the slot of the page", async () => {
     const doneA = strength('a', '2026-11-30', { is_done: true })
@@ -618,16 +663,46 @@ describe('the strength session page', () => {
     expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today/strength/b', { method: 'POST' })
     const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path)
     expect(paths).not.toContain('/garmin/workouts/today')
-    expect(notify.mock.calls).toEqual([['info', 'This session is already on your watch.']])
-    expect(w.text()).not.toContain('already on your watch')
+    expect(sendLine(w)).toBe('This session is already on your watch.')
+    expect(notify).not.toHaveBeenCalled()
   })
 
-  it('says each outcome of the strength page once, in a toast, and the run in its line', async () => {
+  it('puts the button under the heading, before the blocks, its outcome below it', async () => {
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+
+    const button = watchButton(w)[0]!.element
+    const send = w.findComponent(SendToWatch)
+    const line = send.find('[role="status"]')
+    const block = w.get('[data-test="block"]').element
+    const follows = (a: Element, b: Element) =>
+      a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING
+    expect({
+      afterHeading: follows(w.get('[data-test="verdict"]').element, button),
+      beforeBlocks: follows(button, block),
+      lineUnderButton:
+        line.exists() &&
+        follows(button, line.element) &&
+        send.classes('flex-col') &&
+        !send.classes('flex-col-reverse'),
+      lineBeforeBlocks: line.exists() && follows(line.element, block),
+    }).toEqual({
+      afterHeading: true,
+      beforeBlocks: true,
+      lineUnderButton: true,
+      lineBeforeBlocks: true,
+    })
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('writes each outcome in the line under the button, the strength page as the run', async () => {
     const w = await mountPage('b', week([strength('b', TUESDAY)]))
     await watchButton(w)[0]!.trigger('click')
     await flushPromises()
     await watchButton(w)[0]!.trigger('click')
     await flushPromises()
+    const strengthLine = sendLine(w)
     w.unmount()
     wrapper = undefined
     const run = mount(SendToWatch, {
@@ -636,9 +711,9 @@ describe('the strength session page', () => {
     await run.get('button').trigger('click')
     await flushPromises()
 
-    const already = ['info', 'This session is already on your watch.']
-    expect(notify.mock.calls).toEqual([already, already])
+    expect(strengthLine).toBe('This session is already on your watch.')
     expect(run.get('[role="status"]').text()).toBe('This session is already on your watch.')
+    expect(notify).not.toHaveBeenCalled()
     run.unmount()
   })
 
@@ -656,7 +731,8 @@ describe('the strength session page', () => {
     await watchButton(w)[0]!.trigger('click')
     await flushPromises()
 
-    expect(notify.mock.calls).toEqual([['info', 'A send is already in progress.']])
+    expect(sendLine(w)).toBe('A send is already in progress.')
+    expect(notify).not.toHaveBeenCalled()
     expect(w.text()).not.toContain('Session sent')
     const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path)
     expect(paths).not.toContain(`/jobs/${OTHER}`)

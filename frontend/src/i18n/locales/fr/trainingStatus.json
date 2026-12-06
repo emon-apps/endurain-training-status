@@ -426,7 +426,7 @@
   "today": {
     "title": "Aujourd'hui",
     "recovery": "{duration} de récupération entre les répétitions",
-    "recoveryDown": "retour tranquille en descente entre les répétitions",
+    "recoveryDown": "Retour tranquille en descente entre les répétitions",
     "provisional": "L'allure de VMA est provisoire, tant que vos séances ne l'ont pas confirmée.",
     "done": "Fait aujourd'hui : {minutes}, {km}",
     "doneHard": "Séance faite aujourd'hui : {minutes}, {km}",
@@ -614,7 +614,6 @@
     "uphill": "En montée, à l'effort, sans regarder l'allure",
     "why": "Pourquoi cette séance ?",
     "byFeel": "l'effort",
-    "unpaced": "Pointillés : trot ou côte, sans allure fixée.",
     "watch": {
       "send": "Envoyer sur ma montre",
       "sending": "Envoi vers Garmin Connect…",
@@ -745,8 +744,7 @@
       "eve_of_quality": "La veille d'une séance dure : pas d'autre jour libre cette semaine. Vous pouvez la déplacer.",
       "lead_in": "Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séance d'apprentissage, celle-ci comprise. | Séance d'apprentissage : charges légères, on apprend les gestes. Encore {left} séances d'apprentissage, celle-ci comprise.",
       "return": "Reprise après une coupure : encore {left} séance légère, celle-ci comprise, puis la progression reprend. | Reprise après une coupure : encore {left} séances légères, celle-ci comprise, puis la progression reprend.",
-      "light_week": "Semaine allégée : moins de séries et de sauts.",
-      "no_heavy_load": "Sans barre ni haltères lourds, la charge reste modérée : l'effet est réel, plus modeste qu'avec une charge lourde."
+      "light_week": "Semaine allégée : moins de séries et de sauts."
     },
     "state": {
       "done": "Fait",

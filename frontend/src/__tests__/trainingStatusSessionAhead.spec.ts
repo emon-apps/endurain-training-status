@@ -189,6 +189,25 @@ describe('the session page of a day', () => {
     expect(page.find('send-to-watch-stub').exists()).toBe(false)
   })
 
+  it('colours easy running and work like the week: brand for easy, effort for work', async () => {
+    const { page } = await sessionPage(THURSDAY)
+
+    const fills = page
+      .findComponent(SessionProfile)
+      .findAll('.rounded-t-sm')
+      .map((bar) => bar.classes())
+    expect(fills[0]).toContain('bg-brand')
+    expect(fills[1]).toContain('bg-effort')
+    expect(fills[fills.length - 1]).toContain('bg-brand')
+    expect(fills.flat()).not.toContain('bg-info')
+    expect(fills.flat()).not.toContain('bg-hr')
+
+    const dots = page.findAll('li > span.w-2').map((dot) => dot.classes())
+    expect(dots[0]).toContain('bg-brand')
+    expect(dots[1]).toContain('bg-effort')
+    expect(dots[dots.length - 1]).toContain('bg-brand')
+  })
+
   it("sends today's session to the watch, with or without its day in the address", async () => {
     for (const day of [null, TUESDAY]) {
       const { page } = await sessionPage(day)

@@ -15,11 +15,11 @@ import SessionProfile from '@/features/trainingStatus/components/SessionProfile.
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import { canSendToWatch } from '@/features/trainingStatus/utils/goal'
+import { type PhaseKind, sessionPhases } from '@/features/trainingStatus/utils/suggestion'
 import {
   formatDay,
   formatMinutes,
   formatNumber,
-  formatSeconds,
   formatWeekday,
 } from '@/features/trainingStatus/utils/format'
 
@@ -52,41 +52,56 @@ function ticks(s: SuggestedSession): string[] {
   return out
 }
 
+function uphill(s: SuggestedSession): boolean {
+  return s.type === 'hills' || s.type === 'uphill_long'
+}
+
+function headline(s: SuggestedSession): string | null {
+  return text.pace(s) ?? (uphill(s) ? t('trainingStatus.session.uphill') : null)
+}
+
 function steps(day: SuggestedDay, s: SuggestedSession) {
-  const work = text.pace(s) ?? t('trainingStatus.session.uphill')
-  const between =
-    s.type === 'hills' || s.type === 'uphill_long'
-      ? t('trainingStatus.today.recoveryDown')
-      : t('trainingStatus.today.recovery', { duration: formatSeconds(s.recovery_seconds ?? 0) })
-  const repsSeconds = s.reps * s.rep_seconds + (s.reps - 1) * (s.recovery_seconds ?? 0)
+  const seconds = (kind: PhaseKind) => sessionPhases(s).find((p) => p.kind === kind)?.seconds
+  const recovery = seconds('recovery')
   const long = day.kind === 'long'
   const tail = day.distance_km
     ? t('trainingStatus.session.longTail', { km: text.km(day.distance_km) })
     : t('trainingStatus.session.longEasy')
-  return [
+  const out = [
     {
       key: 'warmup',
-      look: 'bg-info',
+      look: 'bg-brand',
       title: long ? t('trainingStatus.session.longEasy') : t('trainingStatus.session.warmup'),
-      time: text.duration(s.warmup_seconds),
+      time: text.duration(seconds('warmup')!),
       what: long ? null : t('trainingStatus.session.warmupWhat'),
     },
     {
       key: 'work',
-      look: 'bg-hr',
-      title: text.sessionTitle(s),
-      time: text.duration(repsSeconds),
-      what: work,
-      more: between,
-    },
-    {
-      key: 'cooldown',
-      look: 'bg-info',
-      title: long ? tail : t('trainingStatus.session.cooldown'),
-      time: text.duration(s.cooldown_seconds),
-      what: long ? null : t('trainingStatus.session.cooldownWhat'),
+      look: 'bg-effort',
+      title: text.reps(s),
+      time: null,
+      what: headline(s),
     },
   ]
+  if (recovery !== undefined && (recovery > 0 || uphill(s)))
+    out.push({
+      key: 'recovery',
+      look: 'border-2 border-dashed border-brand',
+      // Off a hill the sentence carries its own duration; the jog back down has none in its words.
+      title: uphill(s)
+        ? t('trainingStatus.today.recoveryDown')
+        : t('trainingStatus.today.recovery', { duration: text.duration(recovery) }),
+      time: uphill(s) && recovery ? text.duration(recovery) : null,
+      what: null,
+    })
+  out.push({
+    key: 'cooldown',
+    look: 'bg-brand',
+    title: long ? tail : t('trainingStatus.session.cooldown'),
+    time: text.duration(seconds('cooldown')!),
+    what: long ? null : t('trainingStatus.session.cooldownWhat'),
+  })
+  return out
 }
 
 function distance(day: SuggestedDay): string {
@@ -109,6 +124,12 @@ function distance(day: SuggestedDay): string {
           </span>
           <span v-else class="text-caption">{{ formatWeekday(shown.day, locale) }}</span>
           <h3 class="text-card-heading">{{ text.title(shown) }}</h3>
+          <p v-if="shown.session && headline(shown.session)" class="text-body tabular-nums">
+            {{ headline(shown.session) }}
+          </p>
+          <p v-if="shown.session?.type === 'vo2max'" class="text-body">
+            {{ t('trainingStatus.today.provisional') }}
+          </p>
         </header>
 
         <Card
@@ -152,31 +173,23 @@ function distance(day: SuggestedDay): string {
                 >
               </div>
             </div>
-            <div class="flex items-baseline justify-between gap-3 text-hint">
-              <span>{{ t('trainingStatus.session.unpaced') }}</span>
-              <span class="shrink-0">{{ t('trainingStatus.session.axis') }}</span>
-            </div>
+            <span class="self-end text-hint">{{ t('trainingStatus.session.axis') }}</span>
           </Card>
 
-          <ol class="flex flex-col gap-2">
-            <Card
-              v-for="step in steps(shown, shown.session)"
-              :key="step.key"
-              as="li"
-              padding="sm"
-              class="flex gap-3"
-            >
+          <Card as="ol" padding="sm" class="flex flex-col gap-3">
+            <li v-for="step in steps(shown, shown.session)" :key="step.key" class="flex gap-3">
               <span class="w-2 shrink-0 rounded-full" :class="step.look" aria-hidden="true" />
               <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <div class="flex items-baseline justify-between gap-2">
                   <span class="text-item-title">{{ step.title }}</span>
-                  <span class="shrink-0 text-item-title tabular-nums">{{ step.time }}</span>
+                  <span v-if="step.time" class="shrink-0 text-item-title tabular-nums">{{
+                    step.time
+                  }}</span>
                 </div>
                 <span v-if="step.what" class="text-body text-foreground">{{ step.what }}</span>
-                <span v-if="step.more" class="text-body">{{ step.more }}</span>
               </div>
-            </Card>
-          </ol>
+            </li>
+          </Card>
           <p v-if="shown.kind === 'long'" class="text-body">
             {{ t('trainingStatus.session.longByFeel') }}
           </p>
@@ -189,9 +202,6 @@ function distance(day: SuggestedDay): string {
               {{ text.reason(r) }}
             </li>
           </ul>
-          <p v-if="shown.session?.type === 'vo2max'" class="text-body">
-            {{ t('trainingStatus.today.provisional') }}
-          </p>
         </Card>
       </template>
     </template>

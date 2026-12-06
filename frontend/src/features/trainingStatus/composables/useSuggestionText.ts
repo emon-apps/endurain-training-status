@@ -56,6 +56,11 @@ export function useSuggestionText() {
     })
   }
 
+  /** Count and length of the repetitions, as `6 × 1 min 30`. */
+  function reps(s: SuggestedSession): string {
+    return `${s.reps} × ${duration(s.rep_seconds)}`
+  }
+
   /** Pace of the repetitions; null on a hill, run by feel. */
   function pace(s: SuggestedSession): string | null {
     if (s.type === 'threshold' && s.pace_slow) {
@@ -206,6 +211,7 @@ export function useSuggestionText() {
     kmFigure,
     duration,
     sessionTitle,
+    reps,
     pace,
     title,
     figures,

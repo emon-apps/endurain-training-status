@@ -16,17 +16,19 @@ const props = defineProps<{ session: SuggestedSession; easyPace: number; compact
 
 const { t } = useI18n()
 
-// The colour tells the phase; a phase without a pace keeps only its outline.
+// The colours of the week's easy and session bars (`WeekBody`): brand for easy running, effort
+// for the work. A long run stays brand here, though the week marks its day apart in `bg-info`.
+// A phase without a pace keeps only its outline.
 const FILL: Record<PhaseKind, string> = {
-  warmup: 'bg-info',
-  cooldown: 'bg-info',
-  work: 'bg-hr',
+  warmup: 'bg-brand',
+  cooldown: 'bg-brand',
+  work: 'bg-effort',
   recovery: 'bg-brand/50',
 }
 const OUTLINE: Record<PhaseKind, string> = {
-  warmup: 'border-info',
-  cooldown: 'border-info',
-  work: 'border-hr bg-hr/10',
+  warmup: 'border-brand',
+  cooldown: 'border-brand',
+  work: 'border-effort bg-effort/10',
   recovery: 'border-brand',
 }
 
