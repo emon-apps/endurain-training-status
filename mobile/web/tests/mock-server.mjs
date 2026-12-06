@@ -294,8 +294,12 @@ function goalRefused(goal) {
   if (kind != null && kind !== 'trail' && !(kind in ROAD_METRES)) return invalid('body.kind', 'Input should be a race kind', 'literal_error')
   const race = (message) => invalid('body', `Value error, ${message}`, 'value_error')
   if (day == null || kind == null || distance == null) return race('A goal needs its day, kind and distance, or every field null to remove it')
+  // "today" is the fixture's own day, as `suggestionGoal` counts it: the machine's date would refuse the checks' race
+  // once the frozen fixture falls far enough behind
   const now = new Date()
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const today =
+    fixtureStatus?.suggestion?.day ??
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   if (day < today) return race('The race day is in the past')
   if (kind === 'trail') return ascent == null ? race('A trail needs its climb, 0 when flat') : null
   if (ascent != null) return race('Only a trail has a climb')
@@ -565,10 +569,10 @@ function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
     if (status.suggestion) {
-      // a fixture saved before the server named the run of a day gets one, as the server now sends it
-      for (const done of status.suggestion.week?.done_days ?? []) done.activity_id ??= runOf(done)
+      // the run of a day is the mock's own, whatever the fixture holds: the checks open it by `runOf`
+      for (const done of status.suggestion.week?.done_days ?? []) done.activity_id = runOf(done)
       const ranToday = status.suggestion.done_today
-      if (ranToday) ranToday.activity_id ??= runOf({ day: status.suggestion.day, ...ranToday })
+      if (ranToday) ranToday.activity_id = runOf({ day: status.suggestion.day, ...ranToday })
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
       if (todayRun !== 'fixture') {
@@ -587,7 +591,9 @@ function trainingStatus() {
         if (week.projected != null) week.projected *= 4
       }
     }
-    if (status.suggestion && !status.suggestion.strength) status.suggestion.strength = simulatedStrength(status.suggestion)
+    // the strength sessions are the mock's own, whatever the fixture holds: the checks assert the blocks of
+    // `STRENGTH_BLOCKS` and move B by /__mock/strength-b
+    if (status.suggestion) status.suggestion.strength = simulatedStrength(status.suggestion)
     // each run shows its flags as last written, with their version; a run kept out is listed as such
     for (const summary of runSummaries(status)) Object.assign(summary, record(`activity/${summary.activity_id}`))
     if (status.predictions) {

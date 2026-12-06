@@ -175,9 +175,11 @@ scripts/e2e.sh          # screenshots land in web/screenshots/ (git-ignored)
 These checks do not run from a fresh clone yet. `playwright-core` is not a dependency of
 `web/`: `scripts/e2e.sh` mounts a `node_modules` folder that has it, named by
 `PLAYWRIGHT_MODULES`. The training status pages are fed from the file named by
-`TRAINING_STATUS_FIXTURE`, the body of a training status answer. The one I use holds my own
-training, so it is not in the repository, and neither are the screenshots. The defaults of
-both variables in `scripts/e2e.sh` are paths on my machine: set them to yours.
+`TRAINING_STATUS_FIXTURE`, the body of a training status answer. By default it is
+`tests/fixtures/status.json`, an invented runner kept in the repository with the program that
+writes it, `tests/fixtures/gen_status.py`, run by `scripts/fixture.sh`; set the variable to use
+another file. The default of `PLAYWRIGHT_MODULES` in `scripts/e2e.sh` is a path on my machine:
+set it to yours. The screenshots are not in the repository.
 
 `tests/real.mjs` runs the same kind of flow against a real backend, reached through the
 mock server in proxy mode (so the "server away" switch still works):

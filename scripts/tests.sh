@@ -293,7 +293,7 @@ mobile() {
     [ -d "$MAIN/mobile/web/node_modules" ] || unusable "no node_modules for mobile/web"
     cp -a "$MAIN/mobile/web/node_modules" "$web/node_modules" || unusable "cannot copy mobile/web/node_modules"
   fi
-  local fixture="${TRAINING_STATUS_FIXTURE:-$MAIN/research/coach_status.json}"
+  local fixture="${TRAINING_STATUS_FIXTURE:-$web/tests/fixtures/status.json}"
   [ -f "$fixture" ] || unusable "no training status fixture at $fixture"
   if [ -z "$SELECTION" ]; then run "$web/scripts/dx.sh" npm run type-check || return 1; fi
   run "$web/scripts/dx.sh" npm run build &&
