@@ -405,7 +405,7 @@
     "high": "Soutenu",
     "share": "{share} de la charge",
     "boutsTitle": "Passages rapides",
-    "noBouts": "Rien dans cette activité n'a été couru plus vite que votre allure 30 min.",
+    "boutsBand": "{n} passage rapide | {n} passages rapides",
     "col": {
       "start": "À",
       "duration": "Durée",
@@ -418,7 +418,6 @@
     "row": "Facile {low} · soutenu {high}",
     "rowFast": "{time} rapide",
     "flagsTitle": "Écarté dans cette activité",
-    "noFlags": "Rien de notable n'a été écarté.",
     "fast": "Rapide",
     "fastHint": "plus vite que {pace} /km"
   },

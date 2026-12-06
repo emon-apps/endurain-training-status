@@ -49,6 +49,16 @@ function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
 
+// `bout.start` is on the timer like `minutes`, `bout.seconds` counts every sample: a bout can end past the band.
+function boutSpan(
+  bout: ActivityDetail['bouts'][number],
+  duration: number,
+): { left: string; width: string } {
+  const from = Math.min(bout.start, duration)
+  const to = Math.min(bout.start + bout.seconds, duration)
+  return { left: `${(from * 100) / duration}%`, width: `${((to - from) * 100) / duration}%` }
+}
+
 function share(detail: ActivityDetail, value: number): string {
   const total = detail.low + detail.high
   return total > 0 ? formatPercent(value / total) : '–'
@@ -74,7 +84,7 @@ function share(detail: ActivityDetail, value: number): string {
       </template>
     </ErrorState>
     <template v-else>
-      <header class="flex flex-col gap-1">
+      <header class="flex flex-col gap-2">
         <p class="text-body tabular-nums">
           {{ formatDay(query.data.value.day, locale, true) }} ·
           {{ t(`trainingStatus.sports.${query.data.value.sport}`, query.data.value.sport) }} ·
@@ -82,41 +92,18 @@ function share(detail: ActivityDetail, value: number): string {
           <template v-if="query.data.value.distance > 0">
             · {{ withUnit(formatKm(query.data.value.distance, 2), 'km') }}</template
           >
-          ·
-          <RouterLink
-            :to="{ name: 'activity', params: { id: query.data.value.activity_id } }"
-            class="text-primary hover:underline"
+          <Badge
+            v-if="query.data.value.sport === 'running' && query.data.value.race"
+            variant="default"
+            class="ms-1 align-middle"
+            >{{ t('trainingStatus.data.race') }}</Badge
           >
+        </p>
+        <Button as-child variant="outline" size="sm" class="self-start">
+          <RouterLink :to="{ name: 'activity', params: { id: query.data.value.activity_id } }">
             {{ t('trainingStatus.activity.open') }}
           </RouterLink>
-        </p>
-        <div
-          v-if="query.data.value.sport === 'running'"
-          class="mt-1 flex flex-wrap items-center gap-2"
-        >
-          <Badge v-if="query.data.value.race" variant="default">{{
-            t('trainingStatus.data.race')
-          }}</Badge>
-          <Button
-            v-if="query.data.value.is_race === true"
-            size="sm"
-            variant="ghost"
-            :disabled="raceFlag.isPending.value"
-            @click="setRace(query.data.value, null)"
-          >
-            {{ t('trainingStatus.predictions.unconfirm') }}
-          </Button>
-          <Button
-            v-else
-            size="sm"
-            variant="outline"
-            :disabled="raceFlag.isPending.value"
-            @click="setRace(query.data.value, true)"
-          >
-            <Flag class="size-3.5" aria-hidden="true" />
-            {{ t('trainingStatus.predictions.confirm') }}
-          </Button>
-        </div>
+        </Button>
       </header>
 
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -144,6 +131,7 @@ function share(detail: ActivityDetail, value: number): string {
           "
         />
         <StatTile
+          v-if="query.data.value.sport === 'running'"
           :label="t('trainingStatus.activity.fast')"
           :value="formatShortDuration(query.data.value.fast_seconds)"
           :hint="
@@ -154,14 +142,36 @@ function share(detail: ActivityDetail, value: number): string {
         />
       </div>
 
-      <Card padding="none" class="overflow-hidden">
+      <Card v-if="query.data.value.flags.length > 0" class="flex flex-col gap-2">
+        <h3 class="text-card-heading">{{ t('trainingStatus.activity.flagsTitle') }}</h3>
+        <ul class="flex flex-wrap gap-1.5">
+          <li v-for="flag in flagLabels(query.data.value.flags, t)" :key="flag">
+            <Badge variant="outline" class="font-normal">{{ flag }}</Badge>
+          </li>
+        </ul>
+      </Card>
+
+      <Card
+        v-if="query.data.value.sport === 'running' && query.data.value.bouts.length > 0"
+        padding="none"
+        class="overflow-hidden"
+      >
         <h3 class="px-4 pt-4 text-card-heading">
           {{ t('trainingStatus.activity.boutsTitle') }}
         </h3>
-        <p v-if="query.data.value.bouts.length === 0" class="px-4 py-4 text-body">
-          {{ t('trainingStatus.activity.noBouts') }}
-        </p>
-        <div v-else class="mt-2 overflow-x-auto">
+        <div
+          role="img"
+          :aria-label="t('trainingStatus.activity.boutsBand', query.data.value.bouts.length)"
+          class="relative mx-4 mt-2 h-3 overflow-hidden rounded-sm bg-muted"
+        >
+          <div
+            v-for="bout in query.data.value.bouts"
+            :key="bout.start"
+            class="absolute inset-y-0 min-w-[2px] bg-effort"
+            :style="boutSpan(bout, query.data.value.minutes * 60)"
+          />
+        </div>
+        <div class="mt-2 overflow-x-auto">
           <table class="w-full text-meta tabular-nums">
             <thead>
               <tr class="border-b border-border text-caption">
@@ -211,15 +221,27 @@ function share(detail: ActivityDetail, value: number): string {
         </div>
       </Card>
 
-      <Card class="flex flex-col gap-2">
-        <h3 class="text-card-heading">{{ t('trainingStatus.activity.flagsTitle') }}</h3>
-        <ul v-if="query.data.value.flags.length" class="flex flex-wrap gap-1.5">
-          <li v-for="flag in flagLabels(query.data.value.flags, t)" :key="flag">
-            <Badge variant="outline" class="font-normal">{{ flag }}</Badge>
-          </li>
-        </ul>
-        <p v-else class="text-hint">{{ t('trainingStatus.activity.noFlags') }}</p>
-      </Card>
+      <div v-if="query.data.value.sport === 'running'" class="flex flex-wrap items-center gap-2">
+        <Button
+          v-if="query.data.value.is_race === true"
+          size="sm"
+          variant="ghost"
+          :disabled="raceFlag.isPending.value"
+          @click="setRace(query.data.value, null)"
+        >
+          {{ t('trainingStatus.predictions.unconfirm') }}
+        </Button>
+        <Button
+          v-else
+          size="sm"
+          variant="outline"
+          :disabled="raceFlag.isPending.value"
+          @click="setRace(query.data.value, true)"
+        >
+          <Flag class="size-3.5" aria-hidden="true" />
+          {{ t('trainingStatus.predictions.confirm') }}
+        </Button>
+      </div>
     </template>
   </section>
 </template>
