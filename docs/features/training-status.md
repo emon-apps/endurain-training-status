@@ -102,13 +102,13 @@ What is done and what is planned until Sunday.
 
 ### Settings
 
-**Settings** opens from **My week**.
+**Settings** opens from **My week**, and from the first threshold line of the **Balance · 4 weeks** card on **Load**.
 
 **Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle.
 
-**My session days.** The day you have a track or a hill. The session goes there when it can.
+**State of mind.** How fast your usual week rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
-**Running days a week.** *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside.
+**My running week: running days a week.** *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside.
 
 - They are kept in this order: days already run, a race, the long run, your session days, then the days you run most often.
 - A day kept and not run is not made up later in the week.
@@ -116,7 +116,7 @@ What is done and what is planned until Sunday.
 - Set to 3, a usual week holds one session instead of two.
 - A taper, a race week, signs of illness and a break can plan fewer.
 
-**State of mind.** How fast your usual week rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
+**My running week: session days.** The day you have a track or a hill. The session goes there when it can.
 
 **My strength training.** Two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have. With nothing ticked, body weight alone.
 
@@ -172,7 +172,7 @@ Time in **Easy**, **Moderate** and **Hard**, by heart rate, over the last 4 and 
 
 | Limit | Where it comes from |
 | ----- | ------------------- |
-| Easy to moderate | Your first threshold (VT1). Heart rate and pace cannot estimate it reliably, so it is a default, your resting heart rate plus 72 % of your heart rate reserve, until you enter it in the **Balance · 4 weeks** card. |
+| Easy to moderate | Your first threshold (VT1). Heart rate and pace cannot estimate it reliably, so it is a default, your resting heart rate plus 72 % of your heart rate reserve, until you enter it in **Settings**. |
 | Moderate to hard | Your races, when at least two of the last two years give it. Otherwise a default: your resting heart rate plus 87 % of your heart rate reserve. |
 
 A second also counts as hard when grade-adjusted pace is faster than your one-hour pace: heart rate lags in short intervals.

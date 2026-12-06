@@ -378,7 +378,13 @@ const goalDay = (() => {
   race.setUTCDate(race.getUTCDate() + 45)
   return race.toISOString().slice(0, 10)
 })()
-const NEVER_OPENED = 'offline: "Mon renfo", the state of mind, the session days and the race show on a settings page never opened online'
+const NEVER_OPENED =
+  'offline: "Mon renfo", the state of mind, the session days, the race and the first threshold show on a settings page never opened online'
+// the first threshold the fixture's balance was split with, which the simulated server holds
+const givenEasyHr = (() => {
+  const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+  return existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).balance?.easy_hr_given : null
+})()
 
 try {
   // a rating another device gave today before this phone signs in: the phone learns it from the prefetch alone
@@ -553,7 +559,7 @@ try {
       await intentShows('Entretien', 'offline, the state of mind chosen elsewhere')
       // both looked at before failing, so that each one missing from the prefetch shows on its own
       const missing = []
-      const runsPerWeek = page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' }).locator('select[name="runs-per-week"]')
+      const runsPerWeek = page.locator(shownOnly('[data-slot="card"]'), { hasText: 'Ma semaine de course' }).locator('select[name="runs-per-week"]')
       try {
         await runsPerWeek.waitFor({ timeout: 8000 })
         const value = await runsPerWeek.inputValue()
@@ -573,6 +579,15 @@ try {
       if (!(await raceShown())) {
         const shown = (await race.innerText().catch(() => 'no race card')).replace(/\s+/g, ' ').slice(0, 160)
         missing.push(`the race card does not show the half set on the server: "${shown}" (GET /training_status/goal seen ${goalAsked} time(s) online)`)
+      }
+      if (givenEasyHr == null) missing.push('the fixture carries no first threshold to show')
+      else {
+        const easyHrField = page.locator(shownOnly('#easy-hr #training-status-easy-hr'))
+        const shownEasyHr = async () => ((await easyHrField.count()) ? easyHrField.inputValue() : 'no field')
+        const looked = Date.now()
+        while ((await shownEasyHr()) !== String(givenEasyHr) && Date.now() - looked < 5000) await sleep(300)
+        const shown = await shownEasyHr()
+        if (shown !== String(givenEasyHr)) missing.push(`the first threshold card shows '${shown}', not the saved ${givenEasyHr}`)
       }
       if (missing.length) throw new Error(missing.join('; '))
     } finally {
@@ -1087,9 +1102,11 @@ try {
     }
     await page.goto(`${BASE}/index.html#/training-status/settings`)
     // the race card on the same page has a select of its own
-    const card = page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' })
+    const card = page.locator(shownOnly('[data-slot="card"]'), { hasText: 'Ma semaine de course' })
+    // the number of running days comes first in the card: the preferred days are the selects after it
+    const preferredDays = card.locator('select:not([name="runs-per-week"])')
     await card.scrollIntoViewIfNeeded()
-    await card.locator('select').first().selectOption('1')
+    await preferredDays.first().selectOption('1')
     const saved = Date.now()
     for (;;) {
       const put = (await mockLog()).find((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
@@ -1101,7 +1118,7 @@ try {
       await sleep(300)
     }
     // a second change right after: it must be made against the version the first one returned
-    await card.locator('select').nth(1).selectOption('3')
+    await preferredDays.nth(1).selectOption('3')
     const second = Date.now()
     for (;;) {
       const puts = (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/session-days')
@@ -1129,114 +1146,198 @@ try {
     await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 })
   })
 
+  // ---- a first visit to the settings at an anchor: the four cards above fill after the arrival -------------
+  const cardPaths = ['/training_status/goal', '/training_status/intent', '/training_status/session-days', '/training_status/strength-settings']
+  const heldCards = /\/api\/v1\/training_status\/(goal|intent|session-days|strength-settings)(\?|$)/
+  const released = () => {
+    let open
+    const gate = new Promise((resolve) => (open = resolve))
+    return { gate, open }
+  }
+  // holds each GET of the four cards on the gate its path names
+  const holdCards = (gateOf) => {
+    const passed = []
+    const hold = async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, '')
+      if (route.request().method() === 'GET') {
+        await gateOf(path)
+        passed.push(path)
+      }
+      await route.continue().catch(() => {})
+    }
+    return { hold, passed }
+  }
+  const cardAnswered = (path) =>
+    page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(path), { timeout: 10_000 })
+  // the card's top against its own scroll margin, and against the top bar and the bottom bar really drawn
+  const placeOf = (anchor) =>
+    page.evaluate((anchor) => {
+      const card = document.querySelector(`#${anchor}:not([inert] *)`)
+      const bar = document.querySelector('header.sticky:not([inert] *)')
+      return {
+        card: card ? Math.round(card.getBoundingClientRect().top) : null,
+        margin: card ? Math.round(parseFloat(getComputedStyle(card).scrollMarginTop)) : null,
+        y: Math.round(window.scrollY),
+        bar: bar ? Math.round(bar.getBoundingClientRect().bottom) : null,
+        nav: Math.round(document.querySelector('nav.sticky:not([inert] *)')?.getBoundingClientRect().top ?? window.innerHeight),
+        end: Math.round(document.documentElement.scrollHeight - window.innerHeight),
+      }
+    }, anchor)
+  const stillAt = async (anchor) => {
+    let seen = await placeOf(anchor)
+    for (const started = Date.now(); Date.now() - started < 3000; ) {
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const now = await placeOf(anchor)
+      if (now.card === seen.card && now.y === seen.y && now.end === seen.end) return now
+      seen = now
+    }
+    return seen
+  }
+  const placeLine = (anchor) => (label, at) =>
+    `${label}: #${anchor} ${at.card === null ? 'absent' : `at ${at.card}px, scroll margin ${at.margin}px`}, top bar ends at ${at.bar ?? 'no top bar'}px, scrollY ${at.y}/${at.end}`
+  // a missing top bar fails here: compared with 0, a card hidden under it would pass
+  const offScreen = (at) => at.bar === null || at.card < at.bar || at.card > at.nav - 120
+  const settingsDaysCard = () => page.locator(shownOnly('[data-slot="card"]'), { hasText: 'Ma semaine de course' })
+  // a relaunch with nothing of the four cards on the phone: the query cache dies with the reload, the stored answers here
+  const relaunchWithoutCards = async (tab) => {
+    await page.goto(`${BASE}/index.html#/training-status/${tab}`)
+    await page.evaluate(
+      (paths) =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('endurain-responses')
+          open.onerror = () => reject(open.error)
+          open.onsuccess = () => {
+            const db = open.result
+            if (!db.objectStoreNames.contains('kv')) return resolve()
+            const tx = db.transaction('kv', 'readwrite')
+            const store = tx.objectStore('kv')
+            const keys = store.getAllKeys()
+            keys.onsuccess = () => {
+              for (const key of keys.result) if (paths.includes(String(key).split('|')[1])) store.delete(key)
+            }
+            tx.oncomplete = () => (db.close(), resolve())
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+      cardPaths,
+    )
+    await page.reload()
+  }
+
   // ---- the race aimed at: a versioned record the plan reads ----------------------------
   const goalWrites = async (since) =>
     (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/goal' && e.at >= since)
   const goalLine = /Semi du .+ · J-45 · préparation spécifique/
 
-  await check('race goal: "Fixer une course" on a first visit ends on the race once the cards above it have filled', async () => {
-    const cardPaths = ['/training_status/goal', '/training_status/intent', '/training_status/session-days', '/training_status/strength-settings']
-    const released = () => {
-      let open
-      const gate = new Promise((resolve) => (open = resolve))
-      return { gate, open }
-    }
-    // the race answers first, the three cards above it after: a single jump when #race appears cannot pass
+  await check('race goal: "Fixer une course" on a first visit ends on the race, below the top bar, once the other cards have filled', async () => {
+    // the race answers first, the three other cards after: the page scrolls again once they have filled
     const goalGate = released()
     const aboveGate = released()
-    const passed = []
-    const hold = async (route) => {
-      const path = new URL(route.request().url()).pathname.replace(/^\/api\/v1/, '')
-      if (route.request().method() === 'GET') {
-        await (path === '/training_status/goal' ? goalGate : aboveGate).gate
-        passed.push(path)
-      }
-      await route.continue().catch(() => {})
-    }
-    const held = /\/api\/v1\/training_status\/(goal|intent|session-days|strength-settings)(\?|$)/
-    const answered = (path) =>
-      page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(path), { timeout: 10_000 })
-    const where = () =>
-      page.evaluate(() => {
-        const race = document.getElementById('race')
-        return {
-          race: race ? Math.round(race.getBoundingClientRect().top) : null,
-          y: Math.round(window.scrollY),
-          bar: Math.round(document.querySelector('header.sticky')?.getBoundingClientRect().bottom ?? 0),
-          nav: Math.round(document.querySelector('nav.sticky')?.getBoundingClientRect().top ?? window.innerHeight),
-          end: Math.round(document.documentElement.scrollHeight - window.innerHeight),
-        }
-      })
-    const still = async () => {
-      let seen = await where()
-      for (const started = Date.now(); Date.now() - started < 3000; ) {
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-        const now = await where()
-        if (now.race === seen.race && now.y === seen.y && now.end === seen.end) return now
-        seen = now
-      }
-      return seen
-    }
-    const line = (label, at) => `${label}: #race ${at.race === null ? 'absent' : `at ${at.race}px`}, scrollY ${at.y}/${at.end}`
-    const daysCard = () => page.locator('[data-slot="card"]', { hasText: 'Mes jours de séance' })
+    const { hold, passed } = holdCards((path) => (path === '/training_status/goal' ? goalGate : aboveGate).gate)
+    const still = () => stillAt('race')
+    const line = placeLine('race')
     await page.setViewportSize({ width: 390, height: 640 })
-    await page.route(held, hold)
+    await page.route(heldCards, hold)
     try {
-      // a relaunch with nothing of the four cards on the phone: the query cache dies with the reload, the stored answers here
-      await page.goto(`${BASE}/index.html#/training-status/overview`)
-      await page.evaluate(
-        (paths) =>
-          new Promise((resolve, reject) => {
-            const open = indexedDB.open('endurain-responses')
-            open.onerror = () => reject(open.error)
-            open.onsuccess = () => {
-              const db = open.result
-              if (!db.objectStoreNames.contains('kv')) return resolve()
-              const tx = db.transaction('kv', 'readwrite')
-              const store = tx.objectStore('kv')
-              const keys = store.getAllKeys()
-              keys.onsuccess = () => {
-                for (const key of keys.result) if (paths.includes(String(key).split('|')[1])) store.delete(key)
-              }
-              tx.oncomplete = () => (db.close(), resolve())
-              tx.onerror = () => reject(tx.error)
-            }
-          }),
-        cardPaths,
-      )
-      await page.reload()
-      const set = page.getByRole('link', { name: 'Fixer une course' })
+      await relaunchWithoutCards('overview')
+      const set = page.getByRole('link', { name: 'Fixer une course' }).and(page.locator(shownOnly('*')))
       await set.waitFor({ timeout: 10_000 })
       await set.click()
       await page.waitForURL(/#\/training-status\/settings#race$/, { timeout: 10_000 })
       await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 10_000 })
       const arrival = await still()
-      if ((await daysCard().count()) || (await renfoCard().count())) {
-        throw new Error(`not a first visit: a card above the race filled while its answer was held (${line('arrival', arrival)})`)
+      if ((await settingsDaysCard().count()) || (await renfoCard().count())) {
+        throw new Error(`not a first visit: a settings card filled while its answer was held (${line('arrival', arrival)})`)
       }
-      const goalIn = answered('/training_status/goal')
+      const goalIn = cardAnswered('/training_status/goal')
       goalGate.open()
       await goalIn
       const afterGoal = await still()
-      const aboveIn = Promise.all(cardPaths.slice(1).map(answered))
+      const aboveIn = Promise.all(cardPaths.slice(1).map(cardAnswered))
       aboveGate.open()
       await aboveIn
-      await daysCard().waitFor({ timeout: 10_000 })
+      await settingsDaysCard().waitFor({ timeout: 10_000 })
       await renfoCard().waitFor({ timeout: 10_000 })
       await intentCard().locator('button:not([disabled])').first().waitFor({ timeout: 10_000 })
       const filled = await still()
       const trail = [line('arrival', arrival), line('race answered', afterGoal), line('all four filled', filled)].join('; ')
       const missing = cardPaths.filter((path) => !passed.includes(path))
       if (missing.length) throw new Error(`not read from the network: ${missing.join(', ')} (${trail})`)
-      if (filled.race === null) throw new Error(`no race card (${trail})`)
-      if (filled.race + filled.y <= filled.nav) throw new Error(`the page is too short to need a scroll to the race (${trail})`)
-      if (filled.race < 0 || filled.race > filled.nav - 120) {
+      if (filled.card === null) throw new Error(`no race card (${trail})`)
+      if (filled.end <= 0) throw new Error(`the filled page is too short to scroll (${trail})`)
+      if (offScreen(filled)) {
         await shot('05i-settings-race-first-visit')
-        throw new Error(`the race card is off screen, top bar ends at ${filled.bar}px, bottom bar at ${filled.nav}px (${trail})`)
+        throw new Error(`the race card is under the top bar or off screen, bottom bar at ${filled.nav}px (${trail})`)
       }
       await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
       await page.waitForURL(/#\/training-status\/overview$/, { timeout: 10_000 }).catch(() => {
         throw new Error(`the back arrow from the race went to ${page.url()}, not to Today`)
+      })
+    } finally {
+      goalGate.open()
+      aboveGate.open()
+      await page.unroute(heldCards, hold)
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+  })
+
+  await check('settings: the threshold line of Charge on a first visit ends on the threshold card at its scroll margin, once the cards above it have filled, with Charge lit and the arrow back to Charge', async () => {
+    // the cards above the threshold card answer after the arrival: the page scrolls again once they have filled
+    const cardsGate = released()
+    const { hold, passed } = holdCards(() => cardsGate.gate)
+    const still = () => stillAt('easy-hr')
+    const line = placeLine('easy-hr')
+    await page.setViewportSize({ width: 390, height: 640 })
+    await page.route(heldCards, hold)
+    try {
+      await relaunchWithoutCards('load')
+      const link = page.locator(shownOnly('a[href$="#/training-status/settings#easy-hr"]'))
+      await link.waitFor({ timeout: 10_000 })
+      if ((await link.innerText()).trim() !== 'Modifier') throw new Error(`the threshold line of Charge links as "${await link.innerText()}"`)
+      await link.scrollIntoViewIfNeeded()
+      await link.click()
+      await page.waitForURL(/#\/training-status\/settings#easy-hr$/, { timeout: 10_000 })
+      await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 10_000 })
+      const arrival = await still()
+      if ((await settingsDaysCard().count()) || (await renfoCard().count())) {
+        throw new Error(`not a first visit: a settings card filled while its answer was held (${line('arrival', arrival)})`)
+      }
+      const filledIn = Promise.all(cardPaths.map(cardAnswered))
+      cardsGate.open()
+      await filledIn
+      await settingsDaysCard().waitFor({ timeout: 10_000 })
+      await renfoCard().waitFor({ timeout: 10_000 })
+      await page.locator(shownOnly('#race')).waitFor({ timeout: 10_000 })
+      await intentCard().locator('button:not([disabled])').first().waitFor({ timeout: 10_000 })
+      const filled = await still()
+      const trail = [line('arrival', arrival), line('all four filled', filled)].join('; ')
+      const missing = cardPaths.filter((path) => !passed.includes(path))
+      if (missing.length) throw new Error(`not read from the network: ${missing.join(', ')} (${trail})`)
+      if (filled.card === null) throw new Error(`no threshold card (${trail})`)
+      if (Math.abs(filled.card - filled.margin) > 1) {
+        await shot('05i-settings-easy-hr-first-visit')
+        if (filled.y >= filled.end && filled.card > filled.margin) {
+          throw new Error(`the page ends too soon for the threshold card to reach its scroll margin (${trail})`)
+        }
+        throw new Error(`the threshold card does not end at its scroll margin (${trail})`)
+      }
+      // at its own margin is not enough: a margin lost puts the card under the top bar, at 0
+      if (offScreen(filled)) {
+        await shot('05i-settings-easy-hr-first-visit')
+        throw new Error(`the threshold card is under the top bar or off screen, bottom bar at ${filled.nav}px (${trail})`)
+      }
+      // a page without a tab marks the tab it was opened from as current
+      const tabs = page.locator(shownOnly('main nav[aria-label]')).first()
+      await tabs
+        .locator('a[aria-current="true"]', { hasText: 'Charge' })
+        .waitFor({ timeout: 8000 })
+        .catch(async () => {
+          const lit = await tabs.locator('a[aria-current]').allInnerTexts()
+          throw new Error(`the settings opened from Charge light [${lit.join(', ')}], not "Charge"`)
+        })
+      await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
+      await page.waitForURL(/#\/training-status\/load$/, { timeout: 10_000 }).catch(() => {
+        throw new Error(`the back arrow from the threshold card went to ${page.url()}, not to Charge`)
       })
 
       await page.goto(`${BASE}/index.html#/training-status/week`)
@@ -1244,13 +1345,12 @@ try {
       await settings.waitFor({ timeout: 10_000 })
       await settings.click()
       await page.waitForURL(/#\/training-status\/settings$/, { timeout: 10_000 })
-      await page.locator('#race').waitFor({ timeout: 10_000 })
+      await page.locator(shownOnly('#race')).waitFor({ timeout: 10_000 })
       const plain = await still()
       if (plain.y !== 0) throw new Error(`opened from the week without an anchor, the settings start at scrollY ${plain.y}, not at the top`)
     } finally {
-      goalGate.open()
-      aboveGate.open()
-      await page.unroute(held, hold)
+      cardsGate.open()
+      await page.unroute(heldCards, hold)
       await page.setViewportSize({ width: 390, height: 844 })
     }
   })
@@ -2191,19 +2291,17 @@ try {
   })
 
   // ---- the easy heart rate: a versioned setting --------------------------------
-  const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
-  const givenEasyHr = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).balance?.easy_hr_given : null
   // values apart from the stored one, so a value read again cannot be mistaken for another
   const easyHr = (step) => (givenEasyHr ?? 140) + 2 * step
   const settingsLog = async (method) =>
     (await mockLog()).filter((e) => e.method === method && e.path === '/training_status/settings')
 
   async function easyHrForm() {
-    await page.goto(`${BASE}/index.html#/training-status/load`)
-    const input = page.locator('#training-status-easy-hr')
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
+    const input = page.locator(shownOnly('#easy-hr #training-status-easy-hr'))
     await input.waitFor({ timeout: 10_000 })
     await input.scrollIntoViewIfNeeded()
-    const form = page.locator('form', { has: input })
+    const form = page.locator(shownOnly('#easy-hr form'))
     const note = form.locator('p').last()
     const button = form.getByRole('button', { name: 'Enregistrer' })
     const save = async (hr) => {
@@ -2239,30 +2337,7 @@ try {
     return { input, button, save, conflictShows }
   }
 
-  await check('offline: the easy heart rate saved shows on a load page never opened', async () => {
-    if (givenEasyHr == null) throw new Error('the fixture carries no easy heart rate to show')
-    await setMode('refuse')
-    try {
-      await page.goto(`${BASE}/index.html#/training-status/load`)
-      await page.reload()
-      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
-      const input = page.locator('#training-status-easy-hr')
-      await input.waitFor({ timeout: 8000 })
-      const started = Date.now()
-      while ((await input.inputValue()) !== String(givenEasyHr)) {
-        if (Date.now() - started > 5000) {
-          throw new Error(`offline the field shows '${await input.inputValue()}', not the saved ${givenEasyHr}`)
-        }
-        await sleep(300)
-      }
-    } finally {
-      await setMode('ok')
-      await page.reload()
-      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
-    }
-  })
-
-  await check('load page: the easy heart rate is saved twice, then a conflict shows the value read again', async () => {
+  await check('settings page: the easy heart rate is saved twice, then a conflict shows the value read again', async () => {
     const { save, conflictShows } = await easyHrForm()
     const one = await save(easyHr(1))
     if (one.response.status() !== 200) {
@@ -2280,10 +2355,10 @@ try {
     const three = await save(easyHr(4))
     if (three.response.status() !== 412) throw new Error(`a save after another device's answered ${three.response.status()}`)
     await conflictShows(easyHr(3))
-    await shot('05i-load-easy-hr-conflict')
+    await shot('05i-settings-easy-hr-conflict')
   })
 
-  await check('load page: a conflict as the first save after a fresh read is read again from the server', async () => {
+  await check('settings page: a conflict as the first save after a fresh read is read again from the server', async () => {
     // the phone's copy must be older than 20 s for the reopened page to ask the server again
     const last = Math.max(0, ...(await settingsLog('GET')).map((e) => e.at))
     await sleep(Math.max(0, last + 21_000 - Date.now()))
@@ -2308,7 +2383,6 @@ try {
   })
 
   // ---- the tabs, changed by a finger swiped across the page ---------------------------------
-  // After the load page's checks: one above needs a load page never opened.
   const tabShown = async (tab, label) => {
     const started = Date.now()
     while (!page.url().includes(`#/training-status/${tab}`)) {

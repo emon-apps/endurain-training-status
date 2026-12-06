@@ -119,7 +119,7 @@ const official = computed(() => {
 </script>
 
 <template>
-  <Card id="race" class="flex scroll-mt-4 flex-col gap-3">
+  <Card id="race" class="flex scroll-mt-safe-nav flex-col gap-3">
     <h3 class="text-item-title">{{ t('trainingStatus.raceGoal.title') }}</h3>
 
     <template v-if="goal && !open">

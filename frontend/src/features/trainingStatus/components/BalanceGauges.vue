@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
 import type { Balance } from '@/features/trainingStatus/types'
 
-import EasyThresholdField from '@/features/trainingStatus/components/EasyThresholdField.vue'
+import {
+  EASY_THRESHOLD_ANCHOR,
+  easyThresholdNote,
+} from '@/features/trainingStatus/utils/easyThreshold'
 import {
   formatMinutes,
   formatNumber,
@@ -110,7 +114,15 @@ const rows = computed(() => {
           {{ t('trainingStatus.balance.other', { share: formatPercent(balance.other_share) }) }}
         </p>
       </div>
-      <EasyThresholdField :balance="balance" />
+      <div class="flex flex-wrap items-baseline gap-x-2 text-hint">
+        <p>{{ easyThresholdNote(balance, t) }}</p>
+        <RouterLink
+          :to="{ name: 'training-status-settings', hash: `#${EASY_THRESHOLD_ANCHOR}` }"
+          class="text-primary hover:underline"
+        >
+          {{ t('trainingStatus.balance.easy.change') }}
+        </RouterLink>
+      </div>
     </template>
   </div>
 </template>

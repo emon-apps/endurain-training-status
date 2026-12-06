@@ -390,6 +390,7 @@
       "unit": "bpm",
       "save": "Save",
       "clear": "Back to the default",
+      "change": "Change",
       "entered": "Entered by you: {hr} bpm.",
       "default": "Not set: {hr} bpm by default, hence the range.",
       "ignored": "{hr} bpm is not between your resting heart rate and your one-hour heart rate: the value is ignored.",
@@ -625,7 +626,7 @@
     }
   },
   "sessionDays": {
-    "title": "My session days",
+    "title": "Moj tekaški teden",
     "hint": "The day you have a track or a hill: the session goes there when it can.",
     "none": "No preference",
     "runsPerWeek": "Tekaški dnevi na teden",

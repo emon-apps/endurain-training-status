@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
+import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
@@ -19,9 +20,10 @@ import {
 const { t } = useI18n()
 const route = useRoute()
 
-// The router scrolls to the anchor once, on arrival; cards above the race that are still loading
-// then push it off screen as they fill, so the page scrolls again once they all have. With nothing
-// loading on arrival, the router's scroll (or the position a back navigation restores) stands.
+// The router scrolls to the anchor once, on arrival, while the anchor may not exist yet or cards
+// still loading may move it as they fill, so the page scrolls again once they all have. With
+// nothing loading on arrival, the router's scroll (or the position a back navigation restores)
+// stands.
 const queries = [
   useTrainingStatusQuery(),
   useSessionDaysQuery(),
@@ -56,10 +58,11 @@ onBeforeUnmount(() => stopWaiting())
   <StatusGate :title="t('trainingStatus.settings.title')" sub-page>
     <template #default="{ data }">
       <template v-if="data.suggestion">
-        <SessionDaysCard />
-        <StrengthSettingsCard />
-        <IntentCard />
         <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
+        <IntentCard />
+        <SessionDaysCard />
+        <EasyThresholdCard v-if="data.balance" :balance="data.balance" />
+        <StrengthSettingsCard />
       </template>
     </template>
   </StatusGate>

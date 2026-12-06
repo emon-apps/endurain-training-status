@@ -390,6 +390,7 @@
       "unit": "bpm",
       "save": "Enregistrer",
       "clear": "Revenir à la valeur par défaut",
+      "change": "Modifier",
       "entered": "Saisi par vous : {hr} bpm.",
       "default": "Non renseigné : {hr} bpm par défaut, d'où la fourchette.",
       "ignored": "{hr} bpm n'est pas entre votre pouls au repos et votre fréquence cardiaque sur une heure : la valeur est ignorée.",
@@ -625,7 +626,7 @@
     }
   },
   "sessionDays": {
-    "title": "Mes jours de séance",
+    "title": "Ma semaine de course",
     "hint": "Le jour où vous avez une piste ou une côte : la séance y est placée quand c'est possible.",
     "none": "Pas de préférence",
     "runsPerWeek": "Jours de course par semaine",

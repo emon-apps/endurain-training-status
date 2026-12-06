@@ -5,7 +5,7 @@ import { ref, type Ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import type { SuggestionGoal, TrainingStatus } from '@/features/trainingStatus/types'
+import type { Balance, SuggestionGoal, TrainingStatus } from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -49,6 +49,8 @@ const GOAL: SuggestionGoal = {
   high_seconds: 5760,
 }
 
+const BALANCE = { easy_hr: 151, easy_hr_entered: false, easy_hr_given: null } as Balance
+
 const STUB = { render: () => null }
 
 function moduleRouter() {
@@ -68,13 +70,14 @@ afterEach(() => {
   wrapper = undefined
   window.history.replaceState(null, '')
   for (const pending of Object.values(loading)) pending.value = false
-  document.getElementById('race')?.remove()
+  document.getElementById('easy-hr')?.remove()
 })
 
-async function mountSettings(hash = '') {
+async function mountSettings(hash = '', balance: Balance | null = BALANCE) {
   status = {
     activities_pending: 0,
     load: {},
+    balance,
     suggestion: { day: '2026-12-01', goal: GOAL },
   } as unknown as TrainingStatus
   const router = moduleRouter()
@@ -87,6 +90,7 @@ async function mountSettings(hash = '') {
         SessionDaysCard: true,
         StrengthSettingsCard: true,
         IntentCard: true,
+        EasyThresholdCard: true,
       },
     },
   })
@@ -95,18 +99,29 @@ async function mountSettings(hash = '') {
 }
 
 describe('the settings page', () => {
-  it('holds the four setting cards: days, strength, state of mind, then the race', async () => {
+  it('holds the five setting cards: the race, state of mind, days, first threshold, then strength', async () => {
     const { w } = await mountSettings()
 
     const html = w.html()
     const at = [
-      'session-days-card-stub',
-      'strength-settings-card-stub',
-      'intent-card-stub',
       'race-goal-card-stub',
+      'intent-card-stub',
+      'session-days-card-stub',
+      'easy-threshold-card-stub',
+      'strength-settings-card-stub',
     ].map((card) => html.indexOf(`<${card}`))
     expect(at.every((i) => i > -1)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+  })
+
+  it('gives the first threshold card the balance, and leaves it out without one', async () => {
+    const { w } = await mountSettings()
+    expect(w.find('easy-threshold-card-stub').attributes('balance')).toBeDefined()
+    wrapper!.unmount()
+
+    const { w: without } = await mountSettings('', null)
+    expect(without.find('easy-threshold-card-stub').exists()).toBe(false)
+    expect(without.find('strength-settings-card-stub').exists()).toBe(true)
   })
 
   it('gives the race card the day and the race of the suggestion', async () => {
@@ -127,19 +142,19 @@ describe('the settings page', () => {
 })
 
 describe('the settings page opened on an anchor', () => {
-  // the stubbed race card carries no id, so the anchor is put on the page by hand
-  function raceAnchor() {
-    const race = document.createElement('div')
-    race.id = 'race'
-    race.scrollIntoView = vi.fn<() => void>()
-    document.body.append(race)
-    return race.scrollIntoView
+  // the stubbed threshold card carries no id, so the anchor is put on the page by hand
+  function thresholdAnchor() {
+    const card = document.createElement('div')
+    card.id = 'easy-hr'
+    card.scrollIntoView = vi.fn<() => void>()
+    document.body.append(card)
+    return card.scrollIntoView
   }
 
   it('scrolls to it once every query the page shows has loaded, not before', async () => {
-    const scroll = raceAnchor()
+    const scroll = thresholdAnchor()
     for (const pending of Object.values(loading)) pending.value = true
-    await mountSettings('#race')
+    await mountSettings('#easy-hr')
 
     for (const pending of Object.values(loading)) {
       expect(scroll).not.toHaveBeenCalled()
@@ -147,12 +162,14 @@ describe('the settings page opened on an anchor', () => {
       await flushPromises()
     }
     expect(scroll).toHaveBeenCalledTimes(1)
+    // with no argument the card's own scroll margin keeps it below the top bar
+    expect(scroll).toHaveBeenCalledWith()
   })
 
   it('leaves the page alone once the reader has touched it while it loaded', async () => {
-    const scroll = raceAnchor()
+    const scroll = thresholdAnchor()
     loading.days.value = true
-    await mountSettings('#race')
+    await mountSettings('#easy-hr')
 
     window.dispatchEvent(new Event('touchstart'))
     loading.days.value = false
@@ -161,8 +178,8 @@ describe('the settings page opened on an anchor', () => {
   })
 
   it("leaves the router's scroll alone when nothing was loading on arrival", async () => {
-    const scroll = raceAnchor()
-    await mountSettings('#race')
+    const scroll = thresholdAnchor()
+    await mountSettings('#easy-hr')
 
     loading.days.value = true
     await flushPromises()
@@ -172,7 +189,7 @@ describe('the settings page opened on an anchor', () => {
   })
 
   it('does not scroll when opened without an anchor', async () => {
-    const scroll = raceAnchor()
+    const scroll = thresholdAnchor()
     loading.goal.value = true
     await mountSettings()
 

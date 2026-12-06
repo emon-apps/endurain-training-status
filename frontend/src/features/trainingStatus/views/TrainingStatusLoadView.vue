@@ -162,36 +162,37 @@ function zoneLabels(): [string, string, string] {
       <Card v-if="data.balance" class="flex flex-col gap-3">
         <h3 class="text-card-heading">{{ t('trainingStatus.balance.title') }}</h3>
         <BalanceGauges :balance="data.balance" />
-        <div class="flex flex-col gap-2 border-t border-border pt-3 text-hint">
-          <div
-            v-for="window in [data.intensity!.four_weeks, data.intensity!.twelve_weeks]"
-            :key="window.weeks"
-            class="flex flex-col gap-1.5"
-          >
-            <span class="font-medium text-foreground">
-              {{
-                t('trainingStatus.intensity.window', {
-                  weeks: window.weeks,
-                  hours: formatHours(window.seconds[0] + window.seconds[1] + window.seconds[2]),
-                })
-              }}
-            </span>
-            <ZoneBar :share="window.share" :labels="zoneLabels()" />
-          </div>
-          <p>
+      </Card>
+
+      <Card v-if="data.intensity" class="flex flex-col gap-2 text-hint">
+        <div
+          v-for="window in [data.intensity.four_weeks, data.intensity.twelve_weeks]"
+          :key="window.weeks"
+          class="flex flex-col gap-1.5"
+        >
+          <span class="font-medium text-foreground">
             {{
-              t('trainingStatus.intensity.thresholds', {
-                lt1: Math.round(data.intensity!.thresholds.lt1_hr),
-                lt2: Math.round(data.intensity!.thresholds.lt2_hr),
+              t('trainingStatus.intensity.window', {
+                weeks: window.weeks,
+                hours: formatHours(window.seconds[0] + window.seconds[1] + window.seconds[2]),
               })
             }}
-            {{
-              data.intensity!.thresholds.lt2_personal
-                ? t('trainingStatus.intensity.personal')
-                : t('trainingStatus.intensity.default')
-            }}
-          </p>
+          </span>
+          <ZoneBar :share="window.share" :labels="zoneLabels()" />
         </div>
+        <p>
+          {{
+            t('trainingStatus.intensity.thresholds', {
+              lt1: Math.round(data.intensity.thresholds.lt1_hr),
+              lt2: Math.round(data.intensity.thresholds.lt2_hr),
+            })
+          }}
+          {{
+            data.intensity.thresholds.lt2_personal
+              ? t('trainingStatus.intensity.personal')
+              : t('trainingStatus.intensity.default')
+          }}
+        </p>
       </Card>
 
       <Card v-if="data.activities?.length" padding="none" class="overflow-hidden">

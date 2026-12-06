@@ -64,10 +64,42 @@ function bodies() {
 }
 
 describe('the preferred days card', () => {
+  it('opens on the number of running days, then the track and hill hint, then the preferred days', async () => {
+    const w = await mountCard()
+
+    const [runs, firstDay] = w.findAll('select').map((s) => s.element)
+    const hintText = i18n.global.t('trainingStatus.sessionDays.hint')
+    const hint = w.findAll('p').find((p) => p.text() === hintText)!.element
+    const before = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    expect(runs!.getAttribute('name')).toBe('runs-per-week')
+    expect([before(runs!, hint), before(hint, firstDay!)]).toEqual([true, true])
+  })
+
+  it('puts each label above its list, in a column the list fills', async () => {
+    const w = await mountCard()
+
+    const fields = w.findAll('select').map((s) => {
+      const select = s.element as HTMLSelectElement
+      const label = select.previousElementSibling as HTMLLabelElement | null
+      const row = select.parentElement!.classList
+      return {
+        label: select.id !== '' && label?.htmlFor === select.id,
+        column: row.contains('flex-col'),
+        inline: row.contains('justify-between') || row.contains('items-center'),
+        fixedWidth: select.classList.contains('w-52'),
+      }
+    })
+
+    const above = { label: true, column: true, inline: false, fixedWidth: false }
+    expect(fields).toEqual([above, above, above, above])
+  })
+
   it('names the days Monday to Sunday, as the server counts them from 0', async () => {
     const w = await mountCard()
 
-    const [vo2max, threshold] = w.findAll('select')
+    const [vo2max, threshold] = w.findAll('select:not([name="runs-per-week"])')
     expect(
       vo2max!.findAll<HTMLOptionElement>('option').map((o) => [o.text(), o.element.value]),
     ).toEqual([
@@ -119,7 +151,7 @@ describe('the preferred days card', () => {
     stored = { vo2max: null, threshold: 2, hills: null, runs_per_week: 5, version: 3 }
     const w = await mountCard()
 
-    await w.findAll('select')[0]!.setValue('1')
+    await w.findAll('select:not([name="runs-per-week"])')[0]!.setValue('1')
     await settle()
 
     expect(bodies()).toEqual([{ vo2max: 1, threshold: 2, hills: null, runs_per_week: 5 }])
