@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, type Pinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
 
 import i18n from '@/i18n'
@@ -104,7 +105,10 @@ function appWithModule() {
 const APP = { render: () => h(RouterView) }
 
 function mountApp(router: ReturnType<typeof appWithModule>, pinia: Pinia) {
-  return mount(APP, { global: { plugins: [i18n, router, pinia] } })
+  const queryClient = new QueryClient()
+  return mount(APP, {
+    global: { plugins: [i18n, router, pinia, [VueQueryPlugin, { queryClient }]] },
+  })
 }
 
 async function visit(router: ReturnType<typeof appWithModule>, ...paths: string[]) {

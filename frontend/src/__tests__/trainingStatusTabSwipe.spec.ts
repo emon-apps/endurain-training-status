@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h, nextTick } from 'vue'
+import { h, nextTick, onMounted } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
+import { QueryClient, useQuery, VueQueryPlugin } from '@tanstack/vue-query'
+import {
+  createMemoryHistory,
+  createRouter,
+  type Router,
+  RouterView,
+  type RouteRecordRaw,
+} from 'vue-router'
 
 import type { Suggestion } from '@/features/trainingStatus/types'
 
@@ -12,9 +18,17 @@ import appRouter from '@/router'
 import WeekPager from '@/features/trainingStatus/components/WeekPager.vue'
 import TrainingStatusView from '@/features/trainingStatus/views/TrainingStatusView.vue'
 
+// How many times each page was mounted, by route name.
+let mounts: Record<string, number> = {}
+
 // Every page shows the same places a finger may start from, under the name of its route.
 function page(name: string) {
   return {
+    setup() {
+      onMounted(() => {
+        mounts[name] = (mounts[name] ?? 0) + 1
+      })
+    },
     template: `<div data-page="${name}">
       <p data-test="plain">a card</p>
       <input data-test="text-box" />
@@ -39,24 +53,64 @@ function stubbed(child: RouteRecordRaw, pages: Record<string, unknown>): RouteRe
 type Mounted = ReturnType<typeof mount>
 const mounted: Mounted[] = []
 
+// The browser's idle callbacks, run only when a test says the browser is idle or the deadline has passed.
+let idle = new Map<number, { run: IdleRequestCallback; timeout: number | undefined }>()
+let idleId = 0
+
+/** The deadline of each idle callback still waiting. */
+function asked() {
+  return [...idle.values()].map((entry) => entry.timeout)
+}
+
+/** The browser goes idle once: the callbacks waiting now run, not those they ask for. */
+async function whenIdle() {
+  const waiting = [...idle.values()]
+  idle = new Map()
+  waiting.forEach((entry) => entry.run({ didTimeout: true, timeRemaining: () => 0 }))
+  await flushPromises()
+}
+
+/** The browser stays idle until nothing waits. */
+async function settle() {
+  for (let round = 0; round < 5 && idle.size; round += 1) await whenIdle()
+}
+
 // jsdom has no `matchMedia`; the app asks it whether motion is reduced.
 let reducedMotion = false
 beforeEach(() => {
   reducedMotion = false
+  mounts = {}
+  idle = new Map()
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query === '(prefers-reduced-motion: reduce)' && reducedMotion,
     media: query,
   }))
+  vi.stubGlobal('requestIdleCallback', (run: IdleRequestCallback, options?: IdleRequestOptions) => {
+    idleId += 1
+    idle.set(idleId, { run, timeout: options?.timeout })
+    return idleId
+  })
+  vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
 })
 
 afterEach(() => {
   mounted.splice(0).forEach((w) => w.unmount())
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.querySelectorAll('header[data-test="bar"]').forEach((bar) => bar.remove())
 })
 
-async function shell(path: string, pages: Record<string, unknown> = {}) {
+/**
+ * The module mounted on `path`.
+ * @param pages Pages in place of the stubs, by route name.
+ * @param beforeMount Run once the router is made, before the app is mounted: where the app hooks its own.
+ */
+async function shell(
+  path: string,
+  pages: Record<string, unknown> = {},
+  beforeMount: (router: Router) => void = () => {},
+) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -67,6 +121,7 @@ async function shell(path: string, pages: Record<string, unknown> = {}) {
       },
     ],
   })
+  beforeMount(router)
   await router.push(path)
   const queryClient = new QueryClient()
   const wrapper = mount(
@@ -80,7 +135,7 @@ async function shell(path: string, pages: Record<string, unknown> = {}) {
   await flushPromises()
   const replace = vi.spyOn(router, 'replace')
   const push = vi.spyOn(router, 'push')
-  return { wrapper, router, replace, push }
+  return { wrapper, router, replace, push, queryClient }
 }
 
 interface Stroke {
@@ -91,16 +146,29 @@ interface Stroke {
   midway?: (target: Element) => void | Promise<void>
 }
 
-/** A finger down mid-screen, moved and lifted `dx` pixels across from there; jsdom is 1024 pixels wide. */
+/** A touch event, with the fingers still on the screen once it is dispatched. */
+function touch(target: Element, type: string, fingers: number) {
+  const event = new Event(type, { bubbles: true })
+  Object.defineProperty(event, 'touches', { value: Array.from({ length: fingers }) })
+  target.dispatchEvent(event)
+}
+
+/**
+ * A finger down mid-screen, moved and lifted `dx` pixels across from there; jsdom is 1024 pixels wide. A finger also
+ * fires touch events, after the pointer events, as a phone does.
+ */
 function finger(w: Mounted, stroke: Stroke = {}) {
   const { pointerType = 'touch', on = 'plain' } = stroke
-  const found = w.find(`[data-test="${on}"]`).element
+  // On the tab shown, not on a tab drawn beside it.
+  const all = w.findAll(`[data-test="${on}"]`)
+  const found = all.find((el) => !el.element.closest('[inert]'))!.element
   const target = found.firstElementChild ?? found
   function at(type: string, x: number) {
     const init = { bubbles: true, pointerId: 1, isPrimary: true, pointerType }
     target.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: 300 }))
   }
   at('pointerdown', 500)
+  if (pointerType === 'touch') touch(target, 'touchstart', 1)
   return {
     target,
     async move(dx: number) {
@@ -109,6 +177,7 @@ function finger(w: Mounted, stroke: Stroke = {}) {
     },
     async up(dx: number) {
       at('pointerup', 500 + dx)
+      if (pointerType === 'touch') touch(target, 'touchend', 0)
       await flushPromises()
     },
   }
@@ -148,10 +217,18 @@ function drawn() {
   return [...document.querySelectorAll('[data-page]')].map((el) => el.getAttribute('data-page'))
 }
 
-/** The page drawn beside the page of the tab, if any. */
-function beside() {
-  const peer = document.querySelector('[data-testid="tab-peer"] [data-page]')
-  return peer?.getAttribute('data-page') ?? null
+/** The page of the tab shown, out of the pages drawn. */
+function shown() {
+  return [...document.querySelectorAll('[data-page]')]
+    .filter((el) => !el.closest('[inert]'))
+    .map((el) => el.getAttribute('data-page'))
+}
+
+/** The pages drawn beside the page of the tab shown, in the order of the tabs. */
+function besides() {
+  return [...document.querySelectorAll('[data-testid="tab-peer"] [data-page]')].map((el) =>
+    el.getAttribute('data-page'),
+  )
 }
 
 describe('swiping the tabs', () => {
@@ -203,6 +280,8 @@ describe('swiping the tabs', () => {
 
     expect(replace).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
+    await settle()
+    expect(drawn()).toEqual([name])
   })
 
   it.each([
@@ -299,7 +378,7 @@ describe('swiping the tabs', () => {
 })
 
 describe('the band of pages under the finger', () => {
-  it('draws the tab the finger heads for beside the page, and only the page once back at rest', async () => {
+  it('draws the tab the finger heads for beside the page, either way, and keeps both once back at rest', async () => {
     const { wrapper, router, replace } = await shell('/training-status/week')
     expect(drawn()).toEqual(['training-status-week'])
     expect(shift()).toBe('')
@@ -307,22 +386,28 @@ describe('the band of pages under the finger', () => {
     const f = finger(wrapper)
     await f.move(-5)
     expect(shift()).toBe('')
-    expect(beside()).toBeNull()
+    expect(besides()).toEqual([])
     await f.move(-40)
     expect(shift()).toBe('translateX(-40px)')
-    expect(beside()).toBe('training-status-load')
+    expect(besides()).toEqual(['training-status-load'])
     expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
     await f.move(30)
     expect(shift()).toBe('translateX(30px)')
-    expect(beside()).toBe('training-status-overview')
-    expect(drawn()).toHaveLength(2)
+    // The tab the finger left stays drawn: turning back draws nothing twice.
+    expect(besides()).toEqual(['training-status-overview', 'training-status-load'])
+    await f.move(-40)
+    expect(mounts).toEqual({
+      'training-status-overview': 1,
+      'training-status-week': 1,
+      'training-status-load': 1,
+    })
 
     await f.up(30)
     expect(shift()).toBe('translateX(0px)')
-    expect(beside()).toBe('training-status-overview')
     await land()
     expect(shift()).toBe('')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-week'])
+    expect(drawn()).toHaveLength(3)
     expect(router.currentRoute.value.name).toBe('training-status-week')
     expect(replace).not.toHaveBeenCalled()
   })
@@ -339,7 +424,7 @@ describe('the band of pages under the finger', () => {
       await f.move(dx / 2)
       await f.up(dx)
       expect(shift()).toBe(landed)
-      expect(beside()).toBe(name)
+      expect(besides()).toEqual([name])
       expect(replace).not.toHaveBeenCalled()
 
       // A transition of something inside the page, or of another property, is not the band's slide.
@@ -353,7 +438,7 @@ describe('the band of pages under the finger', () => {
       expect(replace).toHaveBeenCalledWith({ name })
       expect(push).not.toHaveBeenCalled()
       expect(router.currentRoute.value.name).toBe(name)
-      expect(drawn()).toEqual([name])
+      expect(shown()).toEqual([name])
       expect(shift()).toBe('')
 
       await land()
@@ -361,8 +446,8 @@ describe('the band of pages under the finger', () => {
     },
   )
 
-  it('ignores a finger that goes down while the band is still sliding, and takes the next one', async () => {
-    const { wrapper, router, replace } = await shell('/training-status/week')
+  it('ends the slide at once under a finger that goes down while the band still slides, and swipes on from the tab it reached', async () => {
+    const { wrapper, router, replace, push } = await shell('/training-status/week')
 
     const f = finger(wrapper)
     await f.move(-60)
@@ -370,24 +455,30 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('translateX(-100%)')
 
     const g = finger(wrapper)
-    await g.move(-60)
-    expect(shift()).toBe('translateX(-100%)')
-    expect(beside()).toBe('training-status-load')
-    await g.up(-120)
-    expect(shift()).toBe('translateX(-100%)')
-    expect(replace).not.toHaveBeenCalled()
-
-    await land()
+    await flushPromises()
+    // The slide is over: the band rests on the load, opened at once.
+    expect(shift()).toBe('')
+    expect(shown()).toEqual(['training-status-load'])
     expect(router.currentRoute.value.name).toBe('training-status-load')
     expect(replace).toHaveBeenCalledTimes(1)
+    await g.move(-60)
+    // The tab beside the load, not beside the week.
+    expect(shift()).toBe('translateX(-60px)')
+    expect(besides()).toEqual(['training-status-week', 'training-status-predictions'])
+    await g.up(-120)
+    await land()
 
-    await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-predictions')
-    expect(replace).toHaveBeenCalledTimes(2)
+    expect(replace.mock.calls).toEqual([
+      [{ name: 'training-status-load' }],
+      [{ name: 'training-status-predictions' }],
+    ])
+    expect(push).not.toHaveBeenCalled()
+    expect(mounts['training-status-load']).toBe(1)
   })
 
-  it('ignores a finger that goes down while the band is still coming back', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+  it('puts the band back at once under a finger that goes down while it still comes back, and swipes from there', async () => {
+    const { wrapper, router, replace } = await shell('/training-status/week')
 
     const f = finger(wrapper)
     await f.move(-40)
@@ -395,15 +486,116 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('translateX(0px)')
 
     const g = finger(wrapper)
+    await nextTick()
+    expect(shift()).toBe('')
     await g.move(-60)
-    expect(shift()).toBe('translateX(0px)')
+    expect(shift()).toBe('translateX(-60px)')
     await g.up(-120)
     await land()
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('swipes on while the router still opens the tab before, and never brings the band back', async () => {
+    let holding = false
+    const releases: (() => void)[] = []
+    const hold = (r: Router) => {
+      r.beforeEach(() =>
+        holding ? new Promise<boolean>((resolve) => releases.push(() => resolve(true))) : true,
+      )
+    }
+    const { wrapper, router, replace, push } = await shell('/training-status/week', {}, hold)
+    await settle()
+    holding = true
+
+    const f = finger(wrapper)
+    await f.move(-60)
+    await f.up(-120)
+    const g = finger(wrapper)
+    await flushPromises()
+    // On the load already, its address still on its way.
+    expect(shift()).toBe('')
+    expect(shown()).toEqual(['training-status-load'])
     expect(router.currentRoute.value.name).toBe('training-status-week')
-    expect(drawn()).toEqual(['training-status-week'])
+    await g.move(-60)
+    expect(shift()).toBe('translateX(-60px)')
+    expect(besides()).toEqual(['training-status-week', 'training-status-predictions'])
+    await g.up(-120)
+    await land()
+    expect(shown()).toEqual(['training-status-predictions'])
+
+    // The address of the load gives way to the newer one.
+    releases[0]!()
+    await flushPromises()
+    expect(shown()).toEqual(['training-status-predictions'])
+    expect(shift()).toBe('')
+    releases[1]!()
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('training-status-predictions')
+    expect(shown()).toEqual(['training-status-predictions'])
+    expect(mounts['training-status-predictions']).toBe(1)
+    expect(replace.mock.calls).toEqual([
+      [{ name: 'training-status-load' }],
+      [{ name: 'training-status-predictions' }],
+    ])
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('puts the band back on the tab the router stays on, when it refuses the one slid to', async () => {
+    const refuse = (r: Router) => {
+      r.beforeEach((to) => to.name !== 'training-status-load')
+    }
+    const { wrapper, router } = await shell('/training-status/week', {}, refuse)
 
     await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(shown()).toEqual(['training-status-week'])
+    expect(shift()).toBe('')
+  })
+
+  it('ends the slide under a finger on a chart of the tab sliding in, and leaves the chart to it', async () => {
+    const { wrapper, router, replace } = await shell('/training-status/week')
+    await settle()
+    const f = finger(wrapper)
+    await f.move(-60)
+    await f.up(-120)
+    expect(shift()).toBe('translateX(-100%)')
+
+    const chart = document.querySelector('[data-page="training-status-load"] [data-test="chart"]')!
+    // Where a browser sends the finger: an `inert` subtree is never hit, its first ancestor out of it is.
+    const target = chart.closest('[inert]')?.parentElement ?? chart
+    const at = (type: string, x: number) => {
+      const init = { bubbles: true, pointerId: 2, isPrimary: true, pointerType: 'touch' }
+      target.dispatchEvent(new PointerEvent(type, { ...init, clientX: x, clientY: 300 }))
+    }
+    at('pointerdown', 500)
+    touch(target, 'touchstart', 1)
+    await flushPromises()
     expect(router.currentRoute.value.name).toBe('training-status-load')
+    at('pointermove', 440)
+    await nextTick()
+    at('pointerup', 380)
+    touch(target, 'touchend', 0)
+    await flushPromises()
+    await land()
+
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a finger that goes down after a slide whose end never came', async () => {
+    const { wrapper, router, replace, push } = await shell('/training-status/week')
+
+    const f = finger(wrapper)
+    await f.move(-60)
+    await f.up(-120)
+    expect(shift()).toBe('translateX(-100%)')
+
+    // No `transitionend` nor `transitioncancel`, ever.
+    await swipe(wrapper, -120)
+    expect(router.currentRoute.value.name).toBe('training-status-predictions')
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(push).not.toHaveBeenCalled()
   })
 
   it('drops the slide when a tab is opened by its link meanwhile', async () => {
@@ -428,18 +620,19 @@ describe('the band of pages under the finger', () => {
 
     const f = finger(wrapper)
     await f.move(-40)
-    expect(beside()).toBe('training-status-load')
+    expect(besides()).toEqual(['training-status-load'])
     await f.up(-40)
     expect(shift()).toBe('')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-week'])
+    expect(replace).not.toHaveBeenCalled()
 
     const g = finger(wrapper)
     await g.move(-60)
-    expect(beside()).toBe('training-status-load')
+    expect(besides()).toEqual(['training-status-load'])
     await g.up(-120)
     expect(replace).toHaveBeenCalledTimes(1)
     expect(router.currentRoute.value.name).toBe('training-status-load')
-    expect(drawn()).toEqual(['training-status-load'])
+    expect(shown()).toEqual(['training-status-load'])
     expect(shift()).toBe('')
   })
 
@@ -470,14 +663,14 @@ describe('the band of pages under the finger', () => {
     loaded(page('training-status-load'))
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('training-status-load')
-    expect(drawn()).toEqual(['training-status-load'])
+    expect(shown()).toEqual(['training-status-load'])
     expect(shift()).toBe('')
 
     await swipe(wrapper, 120)
     expect(router.currentRoute.value.name).toBe('training-status-week')
     const k = finger(wrapper)
     await k.move(-40)
-    expect(beside()).toBe('training-status-load')
+    expect(besides()).toEqual(['training-status-load'])
     await k.up(-40)
   })
 
@@ -509,20 +702,22 @@ describe('the band of pages under the finger', () => {
   )
 
   it.each([
-    ['to the right of the first tab', '/training-status/overview', 120],
-    ['to the left of the last tab', '/training-status/fitness', -120],
-    ['on a page without a tab', '/training-status/session', -120],
-  ])('stays put %s', async (_where, path, dx) => {
+    ['to the right of the first tab', '/training-status/overview', 120, 2],
+    ['to the left of the last tab', '/training-status/fitness', -120, 2],
+    ['on a page without a tab', '/training-status/session', -120, 1],
+  ])('stays put %s', async (_where, path, dx, pages) => {
     const { wrapper } = await shell(path)
+    await settle()
+    expect(drawn()).toHaveLength(pages)
 
     await swipe(wrapper, dx, {
       midway: () => {
         expect(shift()).toBe('')
-        expect(drawn()).toHaveLength(1)
+        expect(drawn()).toHaveLength(pages)
       },
     })
     expect(shift()).toBe('')
-    expect(drawn()).toHaveLength(1)
+    expect(drawn()).toHaveLength(pages)
   })
 
   it.each([
@@ -535,7 +730,7 @@ describe('the band of pages under the finger', () => {
       on,
       midway: () => {
         expect(shift()).toBe('')
-        expect(beside()).toBeNull()
+        expect(besides()).toEqual([])
       },
     })
   })
@@ -553,11 +748,11 @@ describe('the band of pages under the finger', () => {
     await f.up(-60)
     await land()
     expect(shift()).toBe('')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-week'])
 
     const g = finger(wrapper)
     await g.move(-40)
-    expect(beside()).toBe('training-status-load')
+    expect(besides()).toEqual(['training-status-load'])
     g.target.dispatchEvent(
       new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
     )
@@ -565,7 +760,7 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('translateX(0px)')
     await land()
     expect(shift()).toBe('')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-week'])
     expect(router.currentRoute.value.name).toBe('training-status-week')
   })
 
@@ -581,7 +776,7 @@ describe('the band of pages under the finger', () => {
     await f.up(-80)
     await land()
     expect(shift()).toBe('')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-week'])
   })
 })
 
@@ -607,7 +802,7 @@ describe('the week drawn beside', () => {
     const f = finger(wrapper)
     await f.move(40)
     await flushPromises()
-    expect(beside()).toBe('training-status-week')
+    expect(besides()).toEqual(['training-status-week'])
     const shown = document.querySelector('[data-testid="tab-peer"] [data-test="this-week"]')
     expect(shown).not.toBeNull()
     expect(replace).not.toHaveBeenCalled()
@@ -617,5 +812,342 @@ describe('the week drawn beside', () => {
     expect(replace).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
     expect(router.currentRoute.value.fullPath).toBe('/training-status/load?week=nonsense')
+  })
+})
+
+describe('the tabs drawn beside, ahead of the finger', () => {
+  const ALL_ONCE = {
+    'training-status-overview': 1,
+    'training-status-week': 1,
+    'training-status-load': 1,
+  }
+
+  it('draws the tab alone, then the tabs either side one at a time once the browser is idle', async () => {
+    await shell('/training-status/week')
+    expect(drawn()).toEqual(['training-status-week'])
+    // Positioned from the start: the tabs drawn later change nothing of the page's layout.
+    expect(band()?.classList.contains('relative')).toBe(true)
+    // At most 500 ms, should the browser never be idle.
+    expect(asked()).toEqual([500])
+
+    await whenIdle()
+    expect(drawn()).toHaveLength(2)
+    expect(asked()).toEqual([500])
+    await whenIdle()
+    expect(drawn()).toEqual([
+      'training-status-overview',
+      'training-status-week',
+      'training-status-load',
+    ])
+    expect(asked()).toEqual([])
+    expect(mounts).toEqual(ALL_ONCE)
+  })
+
+  it('without idle callbacks, draws the tabs either side within 500 ms each', async () => {
+    vi.stubGlobal('requestIdleCallback', undefined)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await shell('/training-status/week')
+    expect(drawn()).toEqual(['training-status-week'])
+
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(drawn()).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(drawn()).toHaveLength(3)
+  })
+
+  it('opens a tab by its link alone, and draws the tabs either side after it', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    await settle()
+
+    await wrapper.find('a[href="/training-status/fitness"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('training-status-fitness')
+    expect(drawn()).toEqual(['training-status-fitness'])
+    expect(asked()).toEqual([500])
+
+    await settle()
+    expect(drawn()).toEqual(['training-status-predictions', 'training-status-fitness'])
+    expect(mounts['training-status-fitness']).toBe(1)
+    expect(mounts['training-status-predictions']).toBe(1)
+  })
+
+  it('mounts no page between the finger going down and lifting, the tabs either side drawn before', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    await settle()
+    expect(mounts).toEqual(ALL_ONCE)
+
+    const f = finger(wrapper)
+    await f.move(-40)
+    await f.move(30)
+    await f.move(-60)
+    expect(mounts).toEqual(ALL_ONCE)
+    await f.up(-120)
+    expect(mounts).toEqual(ALL_ONCE)
+  })
+
+  it('draws no tab ahead while a finger is down or the band moves, past the deadline, and draws it at rest', async () => {
+    const { wrapper } = await shell('/training-status/week')
+
+    const f = finger(wrapper)
+    // The deadline passes with the finger down.
+    await whenIdle()
+    expect(drawn()).toEqual(['training-status-week'])
+    // The tab the finger heads for is drawn at once, as the finger gets there first.
+    await f.move(-40)
+    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    await whenIdle()
+    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    await f.up(-40)
+    expect(shift()).toBe('translateX(0px)')
+    await whenIdle()
+    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+
+    await land()
+    await settle()
+    expect(drawn()).toEqual([
+      'training-status-overview',
+      'training-status-week',
+      'training-status-load',
+    ])
+    expect(mounts).toEqual(ALL_ONCE)
+  })
+
+  it('mounts nothing ahead under a finger the browser took to scroll, until it lifts', async () => {
+    const { wrapper } = await shell('/training-status/week')
+
+    const f = finger(wrapper)
+    f.target.dispatchEvent(
+      new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
+    )
+    await nextTick()
+    await whenIdle()
+    expect(drawn()).toEqual(['training-status-week'])
+
+    await f.up(0)
+    await settle()
+    expect(drawn()).toHaveLength(3)
+  })
+
+  it.each([
+    ['a chart with a cursor', 'chart'],
+    ['a text box', 'text-box'],
+  ])('mounts nothing ahead under a finger down on %s, until it lifts', async (_what, on) => {
+    const { wrapper } = await shell('/training-status/week')
+
+    const f = finger(wrapper, { on })
+    await whenIdle()
+    expect(drawn()).toEqual(['training-status-week'])
+
+    await f.up(0)
+    await settle()
+    expect(drawn()).toHaveLength(3)
+  })
+
+  it('hides the tabs drawn beside at rest, and shows the one the finger heads for', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    await settle()
+    const hidden = () =>
+      Object.fromEntries(
+        [...document.querySelectorAll('[data-testid="tab-peer"]')].map((el) => [
+          el.querySelector('[data-page]')?.getAttribute('data-page'),
+          el.classList.contains('invisible'),
+        ]),
+      )
+
+    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': true })
+    const f = finger(wrapper)
+    await f.move(-40)
+    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': false })
+    await f.up(-120)
+    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': false })
+    await land()
+    await settle()
+    expect(hidden()).toEqual({ 'training-status-week': true, 'training-status-predictions': true })
+  })
+
+  it('keeps the tabs drawn beside inert and hidden, and the tab shown within reach', async () => {
+    const { wrapper } = await shell('/training-status/week')
+    await settle()
+    const reach = () =>
+      Object.fromEntries(
+        [...document.querySelectorAll('[data-page]')].map((el) => [
+          el.getAttribute('data-page'),
+          {
+            inert: el.closest('[inert]') !== null,
+            hidden: el.closest('[aria-hidden="true"]') !== null,
+          },
+        ]),
+      )
+    const out = { inert: true, hidden: true }
+    const within = { inert: false, hidden: false }
+
+    expect(reach()).toEqual({
+      'training-status-overview': out,
+      'training-status-week': within,
+      'training-status-load': out,
+    })
+
+    await swipe(wrapper, -120)
+    await settle()
+    expect(reach()).toEqual({
+      'training-status-week': out,
+      'training-status-load': within,
+      'training-status-predictions': out,
+    })
+  })
+})
+
+describe('the tab beside that becomes the tab', () => {
+  it('after a whole swipe, is the page the finger slid in, each tab mounted once', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    await settle()
+
+    const f = finger(wrapper)
+    await f.move(-60)
+    const slid = document.querySelector('[data-page="training-status-load"]')
+    await f.up(-120)
+    await land()
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    await settle()
+
+    expect(mounts).toEqual({
+      'training-status-overview': 1,
+      'training-status-week': 1,
+      'training-status-load': 1,
+      'training-status-predictions': 1,
+    })
+    expect(document.querySelector('[data-page="training-status-load"]') === slid).toBe(true)
+  })
+
+  it('after a tap on its link, is the page drawn beside, each tab mounted once', async () => {
+    const { wrapper, router } = await shell('/training-status/week')
+    await settle()
+    expect(mounts['training-status-load']).toBe(1)
+    const beside = document.querySelector('[data-page="training-status-load"]')
+
+    await wrapper.find('a[href="/training-status/load"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+
+    expect(mounts).toEqual({
+      'training-status-overview': 1,
+      'training-status-week': 1,
+      'training-status-load': 1,
+    })
+    expect(document.querySelector('[data-page="training-status-load"]') === beside).toBe(true)
+  })
+})
+
+/**
+ * A page that reads its data once mounted, and notes each read in `log`.
+ * @param staleTime How long what it read stays fresh.
+ * @param answer What the read resolves to.
+ */
+function reading(name: string, log: string[], staleTime = 60_000, answer = async () => name) {
+  return {
+    setup() {
+      useQuery({
+        queryKey: ['reading', name],
+        queryFn: () => {
+          log.push(`read ${name}`)
+          return answer()
+        },
+        staleTime,
+      })
+    },
+    template: `<div data-page="${name}"><p data-test="plain">a card</p></div>`,
+  }
+}
+
+/** Opens the load, beside the week, by a swipe or by a tap on its link. */
+async function open(how: string, wrapper: Mounted) {
+  if (how === 'swipe') return swipe(wrapper, -120)
+  await wrapper.find('a[href="/training-status/load"]').trigger('click')
+  await flushPromises()
+}
+
+describe('the tab kept beside, once open', () => {
+  async function keptBeside(log: string[]) {
+    const load = reading('training-status-load', log)
+    // As the app hooks the reset of what the page read, before it is mounted.
+    const hook = (r: Router) => {
+      r.afterEach(() => {
+        log.push('address')
+      })
+    }
+    const pages = { 'training-status-load': load }
+    const { wrapper, router } = await shell('/training-status/week', pages, hook)
+    router.afterEach(() => {
+      log.push('address, hooked once mounted')
+    })
+    await settle()
+    expect(log).toEqual(['address', 'read training-status-load'])
+    log.splice(0)
+    return { wrapper, router }
+  }
+
+  it.each(['swipe', 'tap'])(
+    'after a %s, reads again what went stale while it waited, once the address has changed',
+    async (how) => {
+      // Each reader learns its data went stale from a timer of its own.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      const log: string[] = []
+      const { wrapper, router } = await keptBeside(log)
+      await vi.advanceTimersByTimeAsync(61_000)
+
+      await open(how, wrapper)
+      expect(router.currentRoute.value.name).toBe('training-status-load')
+      expect(log).toEqual(['address', 'address, hooked once mounted', 'read training-status-load'])
+    },
+  )
+
+  it.each(['swipe', 'tap'])('after a %s, reads nothing again while it is fresh', async (how) => {
+    const log: string[] = []
+    const { wrapper, router } = await keptBeside(log)
+
+    await open(how, wrapper)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    expect(log).toEqual(['address', 'address, hooked once mounted'])
+  })
+})
+
+describe('the tab opened, once its read is under way or from further away', () => {
+  it.each(['swipe', 'tap'])('after a %s, leaves a read again still running alone', async (how) => {
+    const log: string[] = []
+    // The first read answers; the next one, under way as the tab opens, does not yet.
+    let reads = 0
+    const answer = () => (++reads === 1 ? Promise.resolve('read') : new Promise<string>(() => {}))
+    const pages = { 'training-status-load': reading('training-status-load', log, 0, answer) }
+    const { wrapper, router, queryClient } = await shell('/training-status/week', pages)
+    await settle()
+    void queryClient.refetchQueries({ queryKey: ['reading', 'training-status-load'] })
+    await flushPromises()
+    expect(log).toEqual(['read training-status-load', 'read training-status-load'])
+    log.splice(0)
+
+    await open(how, wrapper)
+    expect(router.currentRoute.value.name).toBe('training-status-load')
+    expect(log).toEqual([])
+  })
+
+  it('opened by its link from further away, reads only its own data, once', async () => {
+    const log: string[] = []
+    const now = async () => 'read'
+    const pages = {
+      // Stale at once, and still shown as the link is tapped.
+      'training-status-week': reading('training-status-week', log, 0, now),
+      'training-status-fitness': reading('training-status-fitness', log, 60_000, now),
+    }
+    const { wrapper, router } = await shell('/training-status/week', pages)
+    await settle()
+    expect(log).toEqual(['read training-status-week'])
+    log.splice(0)
+
+    await wrapper.find('a[href="/training-status/fitness"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('training-status-fitness')
+    expect(log).toEqual(['read training-status-fitness'])
   })
 })

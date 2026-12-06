@@ -88,7 +88,9 @@ page.on('console', (message) => {
 })
 
 const shot = (name) => page.screenshot({ path: `${SHOTS}${name}.png` })
-const text = (value) => page.getByText(value, { exact: false }).first()
+// The tabs drawn beside the tab shown are `inert`: a check reads and taps the tab shown, never one beside it.
+const shownOnly = (selector) => `${selector}:not([inert] *)`
+const text = (value) => page.getByText(value, { exact: false }).and(page.locator(shownOnly('*'))).first()
 
 // upstream's ErrorBoundary replaces a crashed page with an alert block
 async function pageRendered(label) {
@@ -140,9 +142,9 @@ async function serverImagesShown(label, pattern, atLeast) {
 }
 
 // the strength sessions of the week, their settings card, and the PUTs of those settings
-const strengthRows = () => page.locator('a[href*="#/training-status/strength/"]')
-const strengthRow = (slot) => page.locator(`a[href$="#/training-status/strength/${slot}"]`)
-const strengthBlocks = () => page.locator('[data-test="block"]')
+const strengthRows = () => page.locator(shownOnly('a[href*="#/training-status/strength/"]'))
+const strengthRow = (slot) => page.locator(shownOnly(`a[href$="#/training-status/strength/${slot}"]`))
+const strengthBlocks = () => page.locator(shownOnly('[data-test="block"]'))
 const renfoCard = () => page.locator('[data-slot="card"]', { hasText: 'Mon renfo' })
 const mockRecord = (key) => fetch(`${BASE}/__mock/record?key=${key}`).then((r) => r.json())
 const strengthPuts = async (since) =>
@@ -190,8 +192,8 @@ async function gesture(fingers) {
   await sleep(300)
 }
 
-const weekNav = () => page.locator('nav[aria-label="Semaines"]')
-const weekPager = () => page.locator('div:has(> nav[aria-label="Semaines"])')
+const weekNav = () => page.locator(shownOnly('nav[aria-label="Semaines"]'))
+const weekPager = () => page.locator(shownOnly('div:has(> nav[aria-label="Semaines"])'))
 
 /** One tap on the arrow of the row of weeks, `'next'` or `'previous'`, once it can be tapped. */
 async function tapWeekArrow(direction) {
@@ -438,7 +440,7 @@ try {
   await check('training status renders online', async () => {
     await page.locator('nav a[href="#/training-status"]').click()
     await page.waitForURL(/#\/training-status\/overview/, { timeout: 10_000 })
-    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
     await sleep(1500)
     await pageRendered('training status online')
     await noSideScroll('training status')
@@ -448,10 +450,10 @@ try {
     await shot('05b-training-online-light-scrolled')
     await page.evaluate(() => window.scrollTo(0, 0))
     // the day's suggestion, when the fixture carries one: open its week and its reasons
-    const week = page.locator('summary', { hasText: /dimanche|Sunday/ })
+    const week = page.locator(shownOnly('summary'), { hasText: /dimanche|Sunday/ })
     if (await week.count()) {
       await week.first().click()
-      await page.locator('summary', { hasText: /Pourquoi|Why/ }).nth(1).click().catch(() => {})
+      await page.locator(shownOnly('summary'), { hasText: /Pourquoi|Why/ }).nth(1).click().catch(() => {})
       await week.first().scrollIntoViewIfNeeded()
       await sleep(300)
       await noSideScroll('suggestion opened')
@@ -474,7 +476,7 @@ try {
     // a name already listed on the page would be seen without any search
     let name = null
     for (const candidate of names) {
-      if ((await page.getByText(candidate, { exact: true }).count()) === 0) {
+      if ((await page.getByText(candidate, { exact: true }).and(page.locator(shownOnly('*'))).count()) === 0) {
         name = candidate
         break
       }
@@ -747,7 +749,7 @@ try {
 
   await check('week: the back button leaves the week in one press after three taps on "next"', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
-    const link = page.locator(':not(nav) > a[href$="#/training-status/week"]').first()
+    const link = page.locator(shownOnly(':not(nav) > a[href$="#/training-status/week"]')).first()
     await link.waitFor({ timeout: 10_000 })
     await link.tap()
     await weekShown(null, 'the week opened')
@@ -839,7 +841,7 @@ try {
 
   // The mock names the run of a day by its date, as `runOf` does there.
   const runOfDay = (day) => `0b7a0c1e-0000-4000-8000-0000${day.replaceAll('-', '')}`
-  const runLinks = () => page.locator('main section ol > li a[href*="#/training-status/activity/"]')
+  const runLinks = () => page.locator('main section ol:not([inert] *) > li a[href*="#/training-status/activity/"]')
 
   await check('week: a day run opens its run under "Ma semaine", and back returns to the same week', async () => {
     for (const week of [weekOf(-1), null]) {
@@ -853,13 +855,13 @@ try {
       })
       let day = null
       for (const d of days) {
-        if (await page.locator(`main section ol > li[data-day="${d}"] a[href*="#/training-status/activity/"]`).count()) {
+        if (await page.locator(`main section ol:not([inert] *) > li[data-day="${d}"] a[href*="#/training-status/activity/"]`).count()) {
           day = d
           break
         }
       }
       if (!day) throw new Error(`${where}: no day of ${monday} to ${days[6]} opens its run`)
-      const link = page.locator(`main section ol > li[data-day="${day}"] a`)
+      const link = page.locator(`main section ol:not([inert] *) > li[data-day="${day}"] a`)
       if ((await link.count()) !== 1) throw new Error(`${where}: the row of ${day} holds ${await link.count()} links, not 1`)
       const wanted = `#/training-status/activity/${runOfDay(day)}`
       const href = await link.getAttribute('href')
@@ -939,7 +941,7 @@ try {
     await sleep(21_000)
     await page.goto(`${BASE}/index.html#/training-status/overview`)
     await page.reload()
-    const card = page.locator('[data-slot="card"]', { hasText: /Aujourd'hui ·/ }).first()
+    const card = page.locator(shownOnly('[data-slot="card"]'), { hasText: /Aujourd'hui ·/ }).first()
     await card.waitFor({ timeout: 15_000 })
     await pageRendered(`today card (${kind})`)
     return card
@@ -971,7 +973,7 @@ try {
         throw new Error('the card offers no "Voir la séance" for a long run with blocks')
       }
       await page.waitForURL(/#\/training-status\/session/, { timeout: 10_000 })
-      const steps = page.locator('main ol > li .text-item-title:first-child')
+      const steps = page.locator('main ol:not([inert] *) > li .text-item-title:first-child')
       await steps.first().waitFor({ timeout: 10_000 })
       await pageRendered('session page of a long run')
       const titles = (await steps.allInnerTexts()).map(spaced)
@@ -979,7 +981,7 @@ try {
       if (JSON.stringify(titles) !== JSON.stringify(wanted)) {
         throw new Error(`the steps are ${JSON.stringify(titles)}, expected ${JSON.stringify(wanted)}`)
       }
-      const firstStep = spaced(await page.locator('main ol > li').first().innerText())
+      const firstStep = spaced(await page.locator('main ol:not([inert] *) > li').first().innerText())
       if (!firstStep.includes('30 min')) throw new Error(`the easy part shows no duration of 30 min: "${firstStep}"`)
       const byFeel = "Courez les blocs à la sensation : plus lent que la fourchette, c'est très bien."
       if (!spaced(await page.locator('main').innerText()).includes(byFeel)) throw new Error('no line saying to run the blocks by feel')
@@ -1204,7 +1206,7 @@ try {
       await set.waitFor({ timeout: 10_000 })
       await set.click()
       await page.waitForURL(/#\/training-status\/settings#race$/, { timeout: 10_000 })
-      await page.locator('main h2').first().waitFor({ timeout: 10_000 })
+      await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 10_000 })
       const arrival = await still()
       if ((await daysCard().count()) || (await renfoCard().count())) {
         throw new Error(`not a first visit: a card above the race filled while its answer was held (${line('arrival', arrival)})`)
@@ -1323,7 +1325,7 @@ try {
     await noSideScroll('settings with a race')
     await page.goto(`${BASE}/index.html#/training-status/week`)
     try {
-      await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
+      await text(goalLine).waitFor({ timeout: 10_000 })
     } catch {
       throw new Error(`the week does not show a line like ${goalLine}`)
     }
@@ -1414,7 +1416,7 @@ try {
     const file = process.env.TRAINING_STATUS_FIXTURE ?? ''
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).suggestion.day : null
   })()
-  const dayItems = () => page.locator('main section ol > li')
+  const dayItems = () => page.locator('main section ol:not([inert] *) > li')
   const liftedRows = () => page.locator('[data-lifted]').count()
   const movesSince = async (since) =>
     (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/training_status/moves' && e.at >= since)
@@ -1477,7 +1479,7 @@ try {
       const { index } = await weekWithRun(600)
       room = await roomBelowWeek()
       const at = await page.evaluate((i) => {
-        const items = document.querySelectorAll('main section ol > li')
+        const items = document.querySelectorAll('main section ol:not([inert] *) > li')
         const row = items[i].querySelector(':scope > div')
         const band = innerHeight * 0.15
         const box = row.getBoundingClientRect()
@@ -1504,7 +1506,7 @@ try {
       const spot = (point, i) =>
         page.evaluate(
           ({ point, i }) => {
-            const list = document.querySelector('main section ol')
+            const list = document.querySelector('main section ol:not([inert] *)')
             const hit = document.elementFromPoint(point.x, point.y)
             const day = list.querySelectorAll(':scope > li')[i].getBoundingClientRect()
             return {
@@ -1522,7 +1524,7 @@ try {
       await sleep(650)
       const held = await page.evaluate(
         (i) => {
-          const items = document.querySelectorAll('main section ol > li')
+          const items = document.querySelectorAll('main section ol:not([inert] *) > li')
           return {
             lifted: items[i].querySelector(':scope > div').hasAttribute('data-lifted'),
             target: !items[i - 1].classList.contains('opacity-50'),
@@ -1557,7 +1559,7 @@ try {
       const { index } = await weekWithRun(844)
       room = await roomBelowWeek()
       const at = await page.evaluate((i) => {
-        const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
+        const row = document.querySelectorAll('main section ol:not([inert] *) > li')[i].querySelector(':scope > div')
         const band = innerHeight * 0.85
         // the page has its own labelled nav above the list; the bar is the sticky one
         const nav = [...document.querySelectorAll('nav[aria-label]')].find((n) => getComputedStyle(n).position === 'sticky')
@@ -1797,7 +1799,7 @@ try {
       const { index } = await weekWithRun(640, 360)
       room = await roomBelowWeek()
       const start = await page.evaluate((i) => {
-        const row = document.querySelectorAll('main section ol > li')[i].querySelector(':scope > div')
+        const row = document.querySelectorAll('main section ol:not([inert] *) > li')[i].querySelector(':scope > div')
         const box = row.getBoundingClientRect()
         scrollTo(0, scrollY + box.top + box.height / 2 - innerHeight / 2)
         const r = row.getBoundingClientRect()
@@ -1857,7 +1859,7 @@ try {
       const band = 640 * 0.15
       const targetBox = () =>
         page.evaluate((i) => {
-          const items = [...document.querySelectorAll('main section ol > li')]
+          const items = [...document.querySelectorAll('main section ol:not([inert] *) > li')]
           const k = items.findLastIndex((li, n) => n !== i && !li.classList.contains('opacity-50'))
           if (k < 0) return null
           const r = items[k].getBoundingClientRect()
@@ -2352,7 +2354,7 @@ try {
     await page.goto(`${BASE}/index.html#/`)
     await page.locator('nav a[href="#/training-status"]').click()
     await tabShown('overview', 'the tab opened')
-    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
     await sleep(800)
     await swipeOn(await freePoint('Today'), -200, 'main', 'Today')
     await tabShown('week', 'one swipe to the left')
@@ -2367,7 +2369,7 @@ try {
 
   await check('tabs swipe: the page follows the finger, goes back when it lets go short, and the next tab slides in', async () => {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
-    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
     await sleep(800)
     const at = await freePoint('Today', 400)
     // scrolled down: the tab beside still shows its top
@@ -2418,13 +2420,120 @@ try {
     if (grown) throw new Error('the tab beside makes the page taller')
     await sleep(400)
     if ((await shift()) !== 'none') throw new Error(`let go short, the page stays at ${await shift()}`)
-    if ((await besides()) !== 0) throw new Error('let go short, the tab beside stays drawn')
+    // Today has one tab beside it, which stays drawn and out of reach.
+    if ((await besides()) !== 1) throw new Error(`let go short, ${await besides()} tabs are drawn beside Today, not the week alone`)
     if (!page.url().includes('#/training-status/overview')) throw new Error(`a short drag changed the tab: ${page.url()}`)
     await swipeOn(at, -200, 'main', 'Today')
     await tabShown('week', 'a swipe after the short drag')
     await sleep(400)
     if ((await shift()) !== 'none') throw new Error(`the week stays drawn at ${await shift()} once in`)
-    if ((await besides()) !== 0) throw new Error('once in, the week is drawn twice')
+    const weeks = await page.locator('[data-testid="tab-band"] nav[aria-label="Semaines"]').count()
+    if (weeks !== 1) throw new Error(`once in, the week is drawn ${weeks} times`)
+    if ((await weekNav().count()) !== 1) throw new Error('once in, the week drawn is out of reach')
+  })
+
+  await check('tabs swipe: the tabs either side are drawn before the finger, and nothing is added under it until it lifts', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/load`)
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
+    const besides = () => page.getByTestId('tab-peer').count()
+    const started = Date.now()
+    while ((await besides()) !== 2) {
+      if (Date.now() - started > 5000) throw new Error(`before the finger, ${await besides()} of the 2 tabs either side are drawn`)
+      await sleep(200)
+    }
+    await sleep(500)
+    // At rest the tabs beside show nothing, not even in the margin left for focus rings.
+    for (const beside of await page.getByTestId('tab-peer').all()) {
+      if (await beside.isVisible()) throw new Error('at rest, a tab drawn beside the load shows')
+    }
+    const at = await freePoint('the load')
+    await page.evaluate(() => {
+      const added = []
+      const note = (records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) added.push(node.tagName.toLowerCase())
+        }
+      }
+      const observer = new MutationObserver(note)
+      observer.observe(document.querySelector('[data-testid="tab-band"]'), { childList: true, subtree: true })
+      window.__addedUnderFinger = () => {
+        note(observer.takeRecords())
+        observer.disconnect()
+        return added
+      }
+    })
+    await touches('touchStart', [[at.x, at.y]])
+    for (let k = 1; k <= 10; k += 1) {
+      await touches('touchMove', [[at.x - 20 * k, at.y]])
+      await sleep(16)
+    }
+    const added = await page.evaluate(() => window.__addedUnderFinger())
+    await touches('touchEnd', [])
+    if (added.length) throw new Error(`under the finger, ${added.length} element(s) added to the page: ${added.slice(0, 6).join(', ')}`)
+    await tabShown('predictions', 'the swipe on the load')
+  })
+
+  // The tabs either side are out of the flow and clipped to the tab shown: the document ends where the page does,
+  // whichever of the three is the tallest.
+  await check('tabs swipe: a tab between two taller tabs keeps the height of the page shown', async () => {
+    const between = []
+    for (const tab of ['week', 'load', 'predictions']) {
+      await page.goto(`${BASE}/index.html#/training-status/${tab}`)
+      await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
+      const started = Date.now()
+      while ((await page.getByTestId('tab-peer').count()) !== 2) {
+        if (Date.now() - started > 5000) throw new Error(`${tab}: the tabs either side are not drawn`)
+        await sleep(200)
+      }
+      await sleep(800)
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const m = await page.evaluate(() => {
+        const bottom = (el) => el.getBoundingClientRect().bottom + scrollY
+        const open = document.querySelector('[data-testid="tab-open"]')
+        const besides = [...document.querySelectorAll('[data-testid="tab-peer"]')]
+        const rest = [...document.body.querySelectorAll('*')].filter(
+          (el) => !el.closest('[data-testid="tab-peer"]') && getComputedStyle(el).position !== 'fixed',
+        )
+        return {
+          open: Math.round(open.getBoundingClientRect().height),
+          openBottom: Math.round(bottom(open)),
+          besides: besides.map((el) => ({
+            bottom: Math.round(bottom(el)),
+            content: Math.round(el.firstElementChild?.getBoundingClientRect().height ?? 0),
+          })),
+          lowest: Math.round(Math.max(innerHeight, ...rest.map(bottom))),
+          document: document.documentElement.scrollHeight,
+        }
+      })
+      console.log(`-- ${tab}: shown ${m.open} px, beside ${m.besides.map((b) => b.content).join(' and ')} px`)
+      if (m.besides.every((b) => b.content > m.open + 100)) between.push(tab)
+      const low = m.besides.find((b) => b.bottom > m.openBottom + 1)
+      if (low) throw new Error(`${tab}: a tab beside ends at ${low.bottom}, below the page shown at ${m.openBottom}`)
+      if (m.document > m.lowest + 2) throw new Error(`${tab}: the document is ${m.document} px tall, the page ends at ${m.lowest}`)
+    }
+    if (!between.length) throw new Error('no tab is shorter than both tabs beside it: nothing was measured')
+  })
+
+  await check('tabs swipe: a second swipe while the first still slides goes on from the tab it reached', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
+    await sleep(800)
+    const at = await freePoint('Today')
+    const entries = await page.evaluate(() => history.length)
+    const stroke = async () => {
+      await touches('touchStart', [[at.x, at.y]])
+      for (let k = 1; k <= 10; k += 1) {
+        await touches('touchMove', [[at.x - 20 * k, at.y]])
+        await sleep(16)
+      }
+      await touches('touchEnd', [])
+    }
+    await stroke()
+    // within the 200 ms the band slides
+    await stroke()
+    await tabShown('load', 'two swipes, the second before the first slide ended')
+    const added = (await page.evaluate(() => history.length)) - entries
+    if (added) throw new Error(`the two swipes added ${added} entries to the history`)
   })
 
   await check('tabs swipe: on the week, the list of days gives way to the load without turning the week', async () => {
@@ -2435,7 +2544,7 @@ try {
       await page.evaluate(() => window.scrollTo(0, 0))
       await recordReplaced()
       const day = await centre(dayItems().last(), 'the last day of the list')
-      await swipeOn({ x: swipeX(), y: day.y }, -200, 'main section ol > li', 'the list')
+      await swipeOn({ x: swipeX(), y: day.y }, -200, 'main section ol:not([inert] *) > li', 'the list')
       await tabShown('load', 'a swipe on the list')
       const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
       if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
@@ -2474,7 +2583,7 @@ try {
 
   await check('tabs swipe: on the load, the chart keeps the tab and a swipe beside it does not', async () => {
     await page.goto(`${BASE}/index.html#/training-status/load`)
-    const chart = page.locator('main div:has(> svg[role="img"])').first()
+    const chart = page.locator(shownOnly('main div:has(> svg[role="img"])')).first()
     await chart.waitFor({ timeout: 10_000 })
     await chart.scrollIntoViewIfNeeded()
     const at = await centre(chart, 'the load chart')
@@ -2495,7 +2604,7 @@ try {
       if (lifted !== 1) throw new Error(`${lifted} row(s) lifted while held, not 1`)
       if (!page.url().includes('#/training-status/week')) throw new Error(`the tab changed under the lifted run: ${page.url()}`)
       const again = await centre(row(), 'the run with a move menu')
-      await swipeOn({ x: swipeX(), y: again.y }, -200, 'main section ol > li', 'the run')
+      await swipeOn({ x: swipeX(), y: again.y }, -200, 'main section ol:not([inert] *) > li', 'the run')
       await tabShown('load', 'a quick swipe on the run')
     } finally {
       await tallScreenDone()
@@ -2532,7 +2641,7 @@ try {
   await check('offline: training status opens', async () => {
     await page.locator('nav a[href="#/training-status"]').click()
     await page.waitForURL(/#\/training-status\/overview/, { timeout: 5000 })
-    await page.locator('main h2').first().waitFor({ timeout: 8000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 8000 })
     await sleep(1200)
     await pageRendered('training status offline')
     await shot('08-training-offline-light')
@@ -2939,7 +3048,7 @@ try {
     await sleep(800)
     await shot('11-home-online-dark')
     await page.locator('nav a[href="#/training-status"]').click()
-    await page.locator('main h2').first().waitFor({ timeout: 8000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 8000 })
     await sleep(1500)
     await pageRendered('training status dark')
     await shot('12-training-online-dark')
@@ -2964,7 +3073,7 @@ try {
     await sleep(800)
     await shot('12b-today-goal-dark')
     await page.goto(`${BASE}/index.html#/training-status/week`)
-    await page.getByText(goalLine).first().waitFor({ timeout: 10_000 })
+    await text(goalLine).waitFor({ timeout: 10_000 })
     await sleep(300)
     await shot('12c-week-goal-dark')
     await page.goto(`${BASE}/index.html#/training-status/settings`)
@@ -3164,7 +3273,7 @@ try {
   // What holds the page shown beside the tabs, where a swipe changes the tab.
   async function tabPage() {
     await page.goto(`${BASE}/index.html#/training-status/overview`)
-    await page.locator('main h2').first().waitFor({ timeout: 15_000 })
+    await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
     const shown = page.locator('main aside + *')
     const count = await shown.count()
     if (count !== 1) throw new Error(`${count} elements beside the side column, not 1`)
@@ -3185,7 +3294,7 @@ try {
     await weekNav().waitFor({ timeout: 10_000 })
     await page.evaluate(() => window.scrollTo(0, 0))
     const row = await weekNav().boundingBox()
-    const title = await page.locator('main h2').first().boundingBox()
+    const title = await page.locator(shownOnly('main h2')).first().boundingBox()
     const mid = page.viewportSize().width / 2
     const y = row.y + row.height / 2
     const ty = title.y + title.height / 2
