@@ -7,7 +7,7 @@ import pytest
 
 from modules.activities.activity_track import geometry
 
-from .synthetic import STANDARD, moved, session
+from .synthetic import STANDARD, moved, session, stopped
 
 
 def test_lap_length_matches_the_standard_track():
@@ -50,6 +50,72 @@ def test_laps_lost_in_a_gps_gap_are_counted_from_the_speed():
     lat[hole], lon[hole] = np.nan, np.nan
     laid = geometry.lay(times, lat, lon, STANDARD, 2)
     assert laid.projection.along_m[-1] == pytest.approx(8 * STANDARD.lap_m(2), rel=0.005)
+
+
+def laid_with(times, lat, lon, pauses):
+    """Eight laps of lane 1 at 4 m/s, laid with the pauses of the watch."""
+    laid = geometry.lay(times, lat, lon, STANDARD, 1)
+    assert laid is not None
+    part = slice(laid.start, laid.end + 1)
+    return geometry.project(times[part], lat[part], lon[part], laid.shape, 1, pauses).along_m[-1]
+
+
+def test_a_stop_of_the_watch_adds_no_lap():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    times = stopped(times, start + 500, 160)  # standing still, the watch stopped: 161 s without a position
+    pauses = [geometry.Pause(start + 400, start + 760, 160)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_a_gap_in_a_lap_without_pause_is_filled_from_the_speed():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    hole = (times > start + 400) & (times < start + 560)  # 160 s without a position, running
+    lat[hole], lon[hole] = np.nan, np.nan
+    pauses = [geometry.Pause(start + 300, start + 700, 0)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_a_pause_is_taken_out_of_one_gap_only():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    hole = (times > start + 500) & (times < start + 660)  # the GPS lost while running, after the stop
+    lat[hole], lon[hole] = np.nan, np.nan
+    times = stopped(times, start + 300, 160)
+    pauses = [geometry.Pause(start + 200, start + 860, 160)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_two_stops_in_one_lap_share_its_pause():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    times = stopped(times, start + 500, 80)
+    times = stopped(times, start + 300, 100)
+    pauses = [geometry.Pause(start + 200, start + 880, 180)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_a_gap_longer_than_the_pause_is_filled_for_the_rest():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    hole = (times >= start + 300) & (times < start + 520)  # the GPS still lost when running again
+    lat[hole], lon[hole] = np.nan, np.nan
+    times = stopped(times, start + 300, 80)
+    pauses = [geometry.Pause(start + 200, start + 780, 80)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_a_stop_across_two_laps_takes_the_pause_of_both():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    times = stopped(times, start + 390, 160)  # the lap button pressed while standing still
+    pauses = [geometry.Pause(start, start + 470, 80), geometry.Pause(start + 470, start + 960, 80)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
+
+
+def test_a_gap_takes_no_pause_from_another_lap():
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, noise_m=1.0)
+    hole = (times > start + 100) & (times < start + 260)  # the GPS lost while running in the first lap
+    lat[hole], lon[hole] = np.nan, np.nan
+    for at in reversed(range(450, 690, 30)):  # the next lap waits at eight lights, too short to leave a gap
+        times = stopped(times, start + at, 15)
+    pauses = [geometry.Pause(start, start + 400, 0), geometry.Pause(start + 400, start + 920, 120)]
+    assert laid_with(times, lat, lon, pauses) == pytest.approx(8 * STANDARD.lap_m(1), rel=0.005)
 
 
 def test_each_lap_time_is_the_time_of_one_lap_of_the_lane():

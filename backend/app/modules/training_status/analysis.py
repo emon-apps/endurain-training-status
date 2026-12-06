@@ -12,7 +12,7 @@ from .load import fill_short_gaps
 from .signal import runs, sustained
 from .track import Track
 
-ENGINE_VERSION = 8
+ENGINE_VERSION = 9
 # Bins of the stored histograms. Definition.
 HR_BINS = (30, 231)
 SPEED_BIN = 0.1

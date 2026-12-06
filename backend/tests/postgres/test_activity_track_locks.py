@@ -10,12 +10,14 @@ import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
 import modules.activities.activity_laps.models as laps_models
 import modules.activities.activity_streams.models as stream_models
+import modules.activities.activity_track.contracts as track_contracts
+import modules.activities.activity_track.integration_service as track_integration
 import modules.activities.activity_track.schema as track_schema
 import modules.activities.activity_track.service as track_service
 import modules.training_status.models as ts_models
 import modules.training_status.service as ts_service
 from tests._helpers.db import ensure_user
-from tests.activities.activity_track.synthetic import STANDARD, session
+from tests.activities.activity_track.synthetic import STANDARD, session, stopped
 
 _USER = uuid.UUID(int=21)
 _OTHER = uuid.UUID(int=22)
@@ -36,9 +38,13 @@ _PRIVACY_FLAGS = (
 )
 
 
-def _track_session(factory) -> uuid.UUID:
-    """A run of eight laps of lane 3 between a walk in and a walk out, with one lap of the watch for all of it."""
-    times, lat, lon, _ = session(STANDARD, lane=3, laps=8, speed=4.0)
+def _track_session(factory, stop_s: float = 0.0) -> uuid.UUID:
+    """A run of eight laps of lane 3 between a walk in and a walk out, with one lap of the watch for all of it.
+
+    ``stop_s`` stops the watch that long in the middle of the run, standing still, and gives the lap its pause.
+    """
+    times, lat, lon, start = session(STANDARD, lane=3, laps=8, speed=4.0)
+    times = stopped(times, start + 400, stop_s)
     seconds = float(times[-1])
     with factory() as db:
         activity = activity_crud.create_activity(
@@ -70,7 +76,11 @@ def _track_session(factory) -> uuid.UUID:
         )
         db.add(
             laps_models.ActivityLaps(
-                activity_id=activity.id, start_time=_START, total_elapsed_time=seconds, total_distance=4200
+                activity_id=activity.id,
+                start_time=_START,
+                total_elapsed_time=seconds,
+                total_timer_time=seconds - stop_s if stop_s else None,
+                total_distance=4200,
             )
         )
         db.commit()
@@ -149,6 +159,31 @@ def test_a_lap_run_all_on_the_track_is_the_lane_distance(pg_factory, activity_id
         preview = track_service.preview_lock(activity_id, _USER, request, db)
     inside = next(lap for lap in preview.laps if lap.lap_id == lap_id)
     assert inside.distance_m == pytest.approx(800, rel=0.01)
+
+
+def test_a_stop_of_the_watch_on_the_track_adds_no_lap(pg_factory):
+    ensure_user(pg_factory, _USER)
+    activity_id = _track_session(pg_factory, stop_s=160)
+    times, lat, lon, start = session(STANDARD, lane=3, laps=8, speed=4.0)
+    times = stopped(times, start + 400, 160)
+    request = track_schema.TrackLockCreate(new_track=track_schema.NewTrack(name="Stade", lap_m=400.0), lane=3)
+    with pg_factory() as db:
+        created = track_service.create_lock(activity_id, _USER, request, db)
+    with pg_factory() as db:
+        correction = track_integration.get_correction(activity_id, db)
+
+    assert created.distance_m == pytest.approx(8 * STANDARD.lap_m(3), rel=0.005)
+    assert correction is not None
+    assert correction.pauses == (
+        track_contracts.TrackPause(
+            started_at=_START, ended_at=_START + timedelta(seconds=float(times[-1])), seconds=160.0
+        ),
+    )
+    first = (correction.started_at - _START).total_seconds()
+    last = (correction.ended_at - _START).total_seconds()
+    part = (times >= first) & (times <= last)
+    laid = track_integration.lay_on_lane(correction, _START, times[part], lat[part], lon[part])
+    assert laid.along_m[-1] == pytest.approx(8 * STANDARD.lap_m(3), rel=0.005)
 
 
 def test_an_activity_is_locked_once(pg_factory, activity_id):

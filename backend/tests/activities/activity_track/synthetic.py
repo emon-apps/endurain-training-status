@@ -45,3 +45,8 @@ def session(
     lat, lon = frame.geographic(x, y)
     times = np.arange(len(lat), dtype=float)
     return times, lat, lon, float(len(away))
+
+
+def stopped(times: np.ndarray, at: float, seconds: float) -> np.ndarray:
+    """The times of a session whose watch was stopped for ``seconds`` at ``at``: nothing is recorded meanwhile."""
+    return np.where(times >= at, times + seconds, times)

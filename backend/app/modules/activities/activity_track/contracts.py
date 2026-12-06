@@ -8,6 +8,21 @@ import numpy as np
 
 
 @dataclass(frozen=True)
+class TrackPause:
+    """Time a watch lap was stopped, somewhere inside it.
+
+    Attributes:
+        started_at: Start of the lap.
+        ended_at: End of the lap.
+        seconds: Time the watch was stopped during the lap.
+    """
+
+    started_at: datetime
+    ended_at: datetime
+    seconds: float
+
+
+@dataclass(frozen=True)
 class TrackCorrection:
     """How to lay an activity's part on the track on its lane.
 
@@ -21,6 +36,7 @@ class TrackCorrection:
         lane: Lane run.
         started_at: First position on the track.
         ended_at: Last position on the track.
+        pauses: Stopped time of each lap of the watch.
     """
 
     lock_id: uuid.UUID
@@ -32,6 +48,7 @@ class TrackCorrection:
     lane: int
     started_at: datetime
     ended_at: datetime
+    pauses: tuple[TrackPause, ...]
 
 
 @dataclass(frozen=True)

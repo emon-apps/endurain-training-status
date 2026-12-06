@@ -196,7 +196,7 @@ def lay_track_part(loaded: track.Track, correction: activity_track_contracts.Tra
         return
     part = slice(first, last + 1)
     laid = activity_track_integration.lay_on_lane(
-        correction, np.arange(first, last + 1, dtype=float), loaded.lat[part], loaded.lon[part]
+        correction, origin, np.arange(first, last + 1, dtype=float), loaded.lat[part], loaded.lon[part]
     )
     valid = ~np.isnan(loaded.dist)
     if valid.any():

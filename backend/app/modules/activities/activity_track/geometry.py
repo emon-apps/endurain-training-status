@@ -7,7 +7,7 @@ network.
 
 import itertools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -84,6 +84,21 @@ class Projection:
 
 
 @dataclass(frozen=True)
+class Pause:
+    """Time a watch lap was stopped, somewhere inside it.
+
+    Attributes:
+        start: Start of the lap, in seconds on the clock of the times laid.
+        end: End of the lap, on the same clock.
+        seconds: Time the watch was stopped during the lap.
+    """
+
+    start: float
+    end: float
+    seconds: float
+
+
+@dataclass(frozen=True)
 class Laid:
     """A trace locked on a lane: the track as it sits in that day's GPS, and the stretch run on it.
 
@@ -91,7 +106,8 @@ class Laid:
         shape: The track moved onto the day's trace.
         start: Index of the first point on the track.
         end: Index of the last point on the track.
-        projection: The points from ``start`` to ``end`` laid on the lane.
+        projection: The points from ``start`` to ``end`` laid on the lane as if no lap had a pause, so a stop
+            reads as laps run.
     """
 
     shape: Shape
@@ -248,11 +264,15 @@ def _stretches(times: np.ndarray, s: np.ndarray, near: np.ndarray, lap: float) -
     return found
 
 
-def project(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, shape: Shape, lane: int) -> Projection:
+def project(
+    times: np.ndarray, lat: np.ndarray, lon: np.ndarray, shape: Shape, lane: int, pauses: Sequence[Pause]
+) -> Projection:
     """Lay every point on the lane and measure the distance run along it.
 
     Points without a position or off the track are placed by time between their neighbours. A gap in the
-    positions longer than GAP_S is filled with the number of laps the speed around it makes most likely.
+    positions longer than GAP_S is filled with the number of laps the speed around it makes most likely, over
+    the part of the gap the watch was running: a stopped watch records no position either, so the pause of the
+    laps the gap falls in is taken out of it first, and each second of pause is taken once.
     """
     frame = _Frame(shape.lat, shape.lon)
     radius = shape.radius_m + lane_offset(lane)
@@ -271,12 +291,19 @@ def project(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, shape: Shape, l
     step *= direction
     t_good = times[good]
     gaps = np.diff(t_good)
+    left = [pause.seconds for pause in pauses]
     for k in np.flatnonzero(gaps > GAP_S):
+        stopped = 0.0
+        for i, pause in enumerate(pauses):
+            if pause.start < t_good[k + 1] and pause.end > t_good[k]:
+                taken = min(left[i], gaps[k] - stopped)
+                left[i] -= taken
+                stopped += taken
         recent = np.flatnonzero((t_good[:-1] >= t_good[k] - 60) & (np.arange(len(step)) < k))
         run = step[recent].sum()
         span = t_good[k] - t_good[recent[0]] if len(recent) else 0.0
         speed = run / span if span > 10 and run > 0 else DEFAULT_SPEED_MS
-        step[k] += max(0, round((speed * gaps[k] - step[k]) / lap)) * lap
+        step[k] += max(0, round((speed * (gaps[k] - stopped) - step[k]) / lap)) * lap
     cumulative = np.maximum.accumulate(np.concatenate([[0.0], np.cumsum(step)]))
     along = np.interp(times, t_good, cumulative)
     # positions follow the laid distance, so a point off the track lands where the runner was on it
@@ -306,7 +333,7 @@ def lay(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, shape: Shape, lane:
         return None
     start, end = found[0][0], found[-1][1]
     part = slice(start, end + 1)
-    return Laid(shape=day, start=start, end=end, projection=project(times[part], lat[part], lon[part], day, lane))
+    return Laid(shape=day, start=start, end=end, projection=project(times[part], lat[part], lon[part], day, lane, ()))
 
 
 def learn(lat: np.ndarray, lon: np.ndarray, lap_m: float, lane: int) -> Shape | None:

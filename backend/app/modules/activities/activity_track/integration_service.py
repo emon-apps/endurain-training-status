@@ -1,13 +1,16 @@
 """Operations other modules may call on activity track locks."""
 
 import uuid
+from datetime import datetime
 
 import numpy as np
 from sqlalchemy.orm import Session
 
+import modules.activities.activity_laps.integration_service as activity_laps_integration
 import modules.activities.activity_track.contracts as activity_track_contracts
 import modules.activities.activity_track.crud as activity_track_crud
 import modules.activities.activity_track.geometry as geometry
+import modules.activities.activity_track.service as activity_track_service
 
 
 def get_lock_ids(user_id: uuid.UUID, db: Session) -> dict[uuid.UUID, uuid.UUID]:
@@ -51,17 +54,23 @@ def get_correction(activity_id: uuid.UUID, db: Session) -> activity_track_contra
         lane=lock.lane,
         started_at=lock.started_at,
         ended_at=lock.ended_at,
+        pauses=activity_track_service.lap_pauses(activity_laps_integration.list_laps_for_derivation(activity_id, db)),
     )
 
 
 def lay_on_lane(
-    correction: activity_track_contracts.TrackCorrection, times: np.ndarray, lat: np.ndarray, lon: np.ndarray
+    correction: activity_track_contracts.TrackCorrection,
+    origin: datetime,
+    times: np.ndarray,
+    lat: np.ndarray,
+    lon: np.ndarray,
 ) -> activity_track_contracts.LaidPart:
     """Lay positions of the part run on the track on its lane.
 
     Args:
         correction: The lock of the activity.
-        times: Time of each position, in seconds.
+        origin: The instant ``times`` count from.
+        times: Time of each position, in seconds from ``origin``.
         lat: Latitudes, NaN where none was recorded.
         lon: Longitudes, NaN where none was recorded.
 
@@ -71,7 +80,8 @@ def lay_on_lane(
     shape = geometry.Shape(
         correction.lat, correction.lon, correction.heading_deg, correction.straight_m, correction.radius_m
     )
-    projection = geometry.project(times, lat, lon, shape, correction.lane)
+    pauses = activity_track_service.on_clock(correction.pauses, origin)
+    projection = geometry.project(times, lat, lon, shape, correction.lane, pauses)
     return activity_track_contracts.LaidPart(
         along_m=projection.along_m,
         speed_ms=geometry.speeds(times, projection.along_m),

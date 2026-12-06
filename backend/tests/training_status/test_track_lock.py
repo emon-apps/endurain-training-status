@@ -9,16 +9,23 @@ import pytest
 from modules.activities.activity_track import contracts, geometry
 from modules.training_status import service
 from modules.training_status.track import Track
-from tests.activities.activity_track.synthetic import STANDARD, session
+from tests.activities.activity_track.synthetic import STANDARD, session, stopped
 
 START = datetime(2026, 10, 9, 10, 0, tzinfo=UTC)
 
 
-def recording(laps: float, speed: float) -> tuple[Track, float]:
-    """A watch recording of ``laps`` laps of lane 4, whose distance and speed run 2 % long."""
-    times, lat, lon, on_track = session(STANDARD, lane=4, laps=laps, speed=speed, noise_m=2.0)
-    n = len(times)
-    step = np.concatenate([[0.0], np.hypot(np.diff(lat) * 111_195, np.diff(lon) * 73_430)])
+def recording(laps: float, speed: float, stop: tuple[float, float] | None = None) -> tuple[Track, float]:
+    """A watch recording of ``laps`` laps of lane 4, whose distance and speed run 2 % long.
+
+    ``stop`` stops the watch, seconds after the first step on the track and for how long.
+    """
+    times, fix_lat, fix_lon, on_track = session(STANDARD, lane=4, laps=laps, speed=speed, noise_m=2.0)
+    step = np.concatenate([[0.0], np.hypot(np.diff(fix_lat) * 111_195, np.diff(fix_lon) * 73_430)])
+    if stop is not None:
+        times = stopped(times, on_track + stop[0], stop[1])
+    n = int(times[-1]) + 1
+    lat, lon = np.full(n, np.nan), np.full(n, np.nan)
+    lat[times.astype(int)], lon[times.astype(int)] = fix_lat, fix_lon
     loaded = Track(
         start=START,
         sport="running",
@@ -26,7 +33,7 @@ def recording(laps: float, speed: float) -> tuple[Track, float]:
         hr_source="strap",
         hr=np.full(n, 150.0),
         speed=np.full(n, speed * 1.02),
-        dist=np.cumsum(step) * 1.02,
+        dist=np.interp(np.arange(n), times, np.cumsum(step) * 1.02),
         ele=np.zeros(n),
         cad=np.full(n, 170.0),
         lat=lat,
@@ -37,7 +44,7 @@ def recording(laps: float, speed: float) -> tuple[Track, float]:
     return loaded, on_track
 
 
-def lock_of(loaded: Track) -> contracts.TrackCorrection:
+def lock_of(loaded: Track, pauses: tuple[contracts.TrackPause, ...] = ()) -> contracts.TrackCorrection:
     laid = geometry.lay(np.arange(loaded.n, dtype=float), loaded.lat, loaded.lon, STANDARD, 4)
     assert laid is not None
     return contracts.TrackCorrection(
@@ -50,6 +57,7 @@ def lock_of(loaded: Track) -> contracts.TrackCorrection:
         lane=4,
         started_at=START + timedelta(seconds=laid.start),
         ended_at=START + timedelta(seconds=laid.end),
+        pauses=pauses,
     )
 
 
@@ -78,3 +86,19 @@ def test_the_run_before_the_track_is_left_as_recorded():
     service.lay_track_part(loaded, correction)
 
     assert np.array_equal(loaded.dist[:first], before[:first])
+
+
+def test_a_stop_of_the_watch_on_the_track_adds_no_lap():
+    loaded, on_track = recording(laps=12, speed=4.2, stop=(500, 160))
+    lap = contracts.TrackPause(
+        started_at=START + timedelta(seconds=on_track + 400),
+        ended_at=START + timedelta(seconds=on_track + 760),
+        seconds=160,
+    )
+    correction = lock_of(loaded, (lap,))
+    first = int((correction.started_at - START).total_seconds())
+    last = int((correction.ended_at - START).total_seconds())
+
+    service.lay_track_part(loaded, correction)
+
+    assert loaded.dist[last] - loaded.dist[first] == pytest.approx(12 * STANDARD.lap_m(4), rel=0.005)

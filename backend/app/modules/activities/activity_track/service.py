@@ -6,6 +6,7 @@ no one else. Locking writes nothing in the activity; removing the lock leaves it
 
 import math
 import uuid
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -17,9 +18,12 @@ import core.exceptions as core_exceptions
 import core.logger as core_logger
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_laps.contracts as activity_laps_contracts
 import modules.activities.activity_laps.integration_service as activity_laps_integration
+import modules.activities.activity_laps.schema as activity_laps_schema
 import modules.activities.activity_streams.constants as activity_streams_constants
 import modules.activities.activity_streams.integration_service as activity_streams_integration
+import modules.activities.activity_track.contracts as activity_track_contracts
 import modules.activities.activity_track.crud as activity_track_crud
 import modules.activities.activity_track.geometry as geometry
 import modules.activities.activity_track.schema as activity_track_schema
@@ -121,6 +125,53 @@ def list_tracks(
     )
 
 
+def lap_pauses(
+    laps: Iterable[activity_laps_schema.ActivityLapsRead | activity_laps_contracts.ActivityLapRef],
+) -> tuple[activity_track_contracts.TrackPause, ...]:
+    """Return the stopped time of each lap of the watch; a lap without a start or both durations has none.
+
+    Args:
+        laps: The laps of an activity.
+
+    Returns:
+        The pause of each lap that says it.
+    """
+    pauses = []
+    for lap in laps:
+        if lap.start_time is None or lap.total_elapsed_time is None or lap.total_timer_time is None:
+            continue
+        start = lap.start_time.astimezone(UTC)
+        elapsed = float(lap.total_elapsed_time)
+        pauses.append(
+            activity_track_contracts.TrackPause(
+                started_at=start,
+                ended_at=start + timedelta(seconds=elapsed),
+                seconds=max(0.0, elapsed - float(lap.total_timer_time)),
+            )
+        )
+    return tuple(pauses)
+
+
+def on_clock(pauses: Sequence[activity_track_contracts.TrackPause], origin: datetime) -> list[geometry.Pause]:
+    """Return pauses on the clock of times counted in seconds from ``origin``.
+
+    Args:
+        pauses: The pauses.
+        origin: The instant of time 0.
+
+    Returns:
+        The pauses with their laps in seconds from ``origin``.
+    """
+    return [
+        geometry.Pause(
+            start=(pause.started_at - origin).total_seconds(),
+            end=(pause.ended_at - origin).total_seconds(),
+            seconds=pause.seconds,
+        )
+        for pause in pauses
+    ]
+
+
 def _instant(trace: _Trace, seconds: float) -> datetime:
     return trace.start + timedelta(seconds=float(seconds))
 
@@ -136,7 +187,9 @@ def _layer(
 ) -> activity_track_schema.TrackLockPreview:
     """What the lock gives for the part of the trace run on the track."""
     times = trace.times[part]
-    projection = geometry.project(times, trace.lat[part], trace.lon[part], day_shape, lane)
+    watch_laps = activity_laps_integration.list_for_activity(activity, activity.user_id, db).items
+    pauses = on_clock(lap_pauses(watch_laps), trace.start)
+    projection = geometry.project(times, trace.lat[part], trace.lon[part], day_shape, lane, pauses)
     along = projection.along_m
     distance = float(along[-1])
     gps = geometry.gps_length(trace.lat[part], trace.lon[part])
@@ -149,7 +202,7 @@ def _layer(
         return on_lane, geometry.gps_length(trace.lat[inside], trace.lon[inside])
 
     laps = []
-    for lap in activity_laps_integration.list_for_activity(activity, activity.user_id, db).items:
+    for lap in watch_laps:
         if lap.start_time is None or lap.total_distance is None or lap.total_elapsed_time is None:
             continue
         start = (lap.start_time.astimezone(UTC) - trace.start).total_seconds()
