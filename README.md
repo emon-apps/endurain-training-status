@@ -4,7 +4,7 @@
   # Endurain, with training status
 
   An unofficial fork of [Endurain](https://github.com/endurain-project/endurain).<br>
-  It adds a training status for runners and an Android app that works offline.
+  It adds a training status for runners (in beta) and an Android app that works offline.
 </div>
 
 > [!IMPORTANT]
@@ -29,6 +29,9 @@ These are the app's screens, taken in a browser at phone size. The runner is inv
 ## What the fork adds
 
 ### Training status
+
+> [!NOTE]
+> **The training status is in beta.** Its figures, its advice and its screens can still change from one release to the next. If something looks wrong, please open an issue in this repository.
 
 It's made for runners. It reads the activities and the nights you already have in Endurain. Your runs need heart rate.
 
