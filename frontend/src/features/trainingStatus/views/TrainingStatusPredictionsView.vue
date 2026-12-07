@@ -188,7 +188,6 @@ function averagePace(activity: ActivitySummary): string {
           <span class="text-hint tabular-nums">
             {{ t('trainingStatus.predictions.range', raceDay(data)!) }}
           </span>
-          <span class="text-hint">{{ t('trainingStatus.raceGoal.predictedNote') }}</span>
         </template>
       </Card>
 

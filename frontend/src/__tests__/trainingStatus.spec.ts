@@ -766,8 +766,6 @@ async function choosePeriod(page: VueWrapper, name: string) {
 }
 
 describe('the predictions page', () => {
-  const NOTE = 'Counts the progress expected by then, with no guarantee.'
-
   function predictionsView(
     goal: SuggestionGoal | null,
     accuracy = { races: 0, too_slow: 0, mean_error: null as number | null },
@@ -803,10 +801,6 @@ describe('the predictions page', () => {
     })
   }
 
-  function predictionsPage(goal: SuggestionGoal | null) {
-    return predictionsView(goal).text()
-  }
-
   function accuracyLine(races: number, tooSlow: number) {
     const page = predictionsView(null, { races, too_slow: tooSlow, mean_error: 0.042 })
     const line = page.findAll('p').find((p) => p.text().startsWith('Average error over your'))
@@ -817,22 +811,23 @@ describe('the predictions page', () => {
   const goalCard = (page: ReturnType<typeof predictionsView>) =>
     page.findAll('[data-slot="card"]').find((card) => card.find('.text-goal').exists())
 
-  it('sets the race-day time in figures as large as the tiles, its range below, and nothing more for a trail', () => {
+  it('sets the race-day time in figures as large as the tiles, its range below and no other text, and nothing more for a trail', () => {
     const page = predictionsView(HALF)
-    const lines = goalCard(page)!.findAll(':scope > span')
+    const card = goalCard(page)!
+    const lines = card.findAll(':scope > span')
     expect(lines[0]!.text()).toBe(suggestionText().goalLine(HALF))
     expect(lines.slice(1).map((line) => line.text())).toEqual([
       '1\u00a0h\u00a032',
       '1\u00a0h\u00a029 to 1\u00a0h\u00a036',
-      NOTE,
     ])
+    const bare = (text: string) => text.replace(/\s+/g, '')
+    expect(bare(card.text())).toBe(bare(lines.map((line) => line.text()).join('')))
     const tileTime = raceTiles(page)[0]!.findAll(':scope > span')[1]!
     expect(lines[1]!.classes()).toEqual(tileTime.classes())
     expect(page.text()).not.toContain('Predicted time on the day')
 
     const trail = goalCard(predictionsView({ ...HALF, kind: 'trail' }))!
     expect(trail.findAll(':scope > span')).toHaveLength(1)
-    expect(predictionsPage(null)).not.toContain(NOTE)
   })
 
   /** The four race tiles, told apart by the pace they end on. */

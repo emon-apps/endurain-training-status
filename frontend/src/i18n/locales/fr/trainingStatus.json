@@ -658,7 +658,6 @@
     "line": "{race} du {day}",
     "countdown": "J-{days} | J-{days}",
     "predicted": "Chrono prédit le jour J : {time} (entre {low} et {high})",
-    "predictedNote": "Compte la progression attendue d'ici là, sans garantie.",
     "past": "Votre course du {day} est passée : le plan a repris votre cycle habituel. Vous pouvez en fixer une autre.",
     "stale": "Cette course a été modifiée sur un autre appareil : la voici telle qu'elle est maintenant.",
     "errors": {
