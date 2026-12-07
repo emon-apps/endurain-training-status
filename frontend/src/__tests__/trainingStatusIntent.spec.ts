@@ -6,7 +6,7 @@ import { defineComponent, ref } from 'vue'
 
 import type { Intent, SuggestionWeek } from '@/features/trainingStatus/types'
 
-import i18n from '@/i18n'
+import i18n, { loadLocaleMessages } from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
@@ -318,5 +318,26 @@ describe('what the state of mind adds to the target, as the server sent it', () 
     expect(
       text.intentWhy(week({ intent: 'performance', target_why: { code: 'taper', raised: 0.1 } })),
     ).toBeNull()
+    expect(
+      text.intentWhy(
+        week({ intent: 'performance', target_why: { code: 'light_block', raised: 0.1 } }),
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('where the target of a fourth week of the block comes from', () => {
+  it('says it is the light one, in English and in French', async () => {
+    const text = suggestionText()
+    const fourth = week({ target_why: { code: 'light_block' } })
+
+    expect(text.targetWhy(fourth)).toBe('Lighter week: the fourth of the block.')
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      expect(text.targetWhy(fourth)).toBe('Semaine allégée : la quatrième du bloc.')
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
   })
 })

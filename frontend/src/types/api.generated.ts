@@ -15489,7 +15489,7 @@ export interface components {
         };
         /**
          * SuggestionOutlineWeek
-         * @description A later week by its shape only: its figures and whether it is a light one are too uncertain to give.
+         * @description A later week by its shape only: its figures, and a sign that lightens it on its Monday, cannot be foreseen.
          *
          *     Attributes:
          *         start: Monday of the week.
@@ -15662,6 +15662,8 @@ export interface components {
          * SuggestionWeekReason
          * @description Why the week aims at its load. Only the fields its code needs are present.
          *
+         *     The engine does not give `light_full_weeks`: it is read only in the weeks recorded with it.
+         *
          *     Attributes:
          *         code: The reason.
          *         signals: Recovery signals that lighten the week.
@@ -15678,7 +15680,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "light_signals" | "light_full_weeks" | "usual" | "gradual_return" | "taper";
+            code: "light_signals" | "light_block" | "light_full_weeks" | "usual" | "gradual_return" | "taper";
             /** Raised */
             raised?: number | null;
             /** Share */

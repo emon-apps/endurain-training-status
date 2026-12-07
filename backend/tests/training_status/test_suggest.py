@@ -19,8 +19,7 @@ LONG_KM = 15.0
 def routine(until: date, weeks: int = 30, long_km: float = LONG_KM) -> dict[date, Day]:
     """
     Weeks of the same training: easy runs, sessions on Tuesday and Friday, a long run on Sunday. One week in
-    four has shorter easy runs, the last one before `until` among them, as three full weeks in a row would
-    call for a light one.
+    four has shorter easy runs, the last one before `until` among them.
     """
     days = {}
     for i in range(1, 7 * weeks + 1):
@@ -143,7 +142,7 @@ def test_the_base_does_not_start_from_the_long_runs_that_led_to_a_much_longer_bi
 def test_a_run_short_of_the_floor_of_a_long_run_is_never_one_and_a_run_just_past_it_is():
     floor = suggest.LONG_MIN * suggest.rates(view(MONDAY), MONDAY)[2]
     for km in (floor - 0.1, floor + 0.1):
-        days = sundays(routine(MONDAY), km)
+        days = sundays(routine(MONDAY), km, LONG_KM)
         assert suggest.LONG_MIN * suggest.rates(view(MONDAY, days), MONDAY)[2] == pytest.approx(floor)
         assert km > 10.0, "longer than the sessions: the week's longest run"
         if km < floor:
@@ -162,6 +161,45 @@ def test_without_any_long_run_in_six_weeks_the_base_is_what_it_was():
 
 def test_only_the_last_three_long_runs_count():
     assert recent(sundays(routine(MONDAY), 25.0, LONG_KM, LONG_KM, LONG_KM, None)) == pytest.approx(LONG_KM)
+
+
+@pytest.mark.parametrize(("weeks", "factor"), [(0, 1.00), (1, 1.04), (2, 1.08)])
+def test_the_long_run_rises_over_the_first_three_weeks_of_the_block(weeks, factor):
+    start = MONDAY + timedelta(weeks=weeks)
+    assert suggest.block(start)[1] == weeks
+    v = view(start, routine(start))
+    km, base, cap = suggest.long_run(v, start)
+    assert base == pytest.approx(LONG_KM)
+    assert cap > 1.08 * LONG_KM, "no bound at play"
+    assert km == pytest.approx(factor * LONG_KM)
+
+
+def test_a_fourth_week_long_run_shorter_than_the_base_before_it_is_left_out():
+    assert suggest.block(MONDAY - timedelta(weeks=1))[1] == suggest.BLOCK_WEEKS - 1
+    assert recent(sundays(routine(MONDAY), 20.0, 14.0, 16.0, 15.0, 14.9)) == pytest.approx(15.0)
+    assert recent(sundays(routine(MONDAY), 20.0, 14.0, 16.0, 15.0, 15.0)) == pytest.approx((16.0 + 15.0 + 15.0) / 3)
+    assert recent(sundays(routine(MONDAY), 20.0, 14.0, 16.0, 15.0, 17.0)) == pytest.approx((16.0 + 15.0 + 17.0) / 3)
+
+
+def test_a_fourth_week_long_run_with_none_kept_before_it_only_needs_the_floor():
+    days = {d: x for d, x in routine(MONDAY).items() if d.weekday() != 6}
+    days = sundays(days, 13.0)
+    assert suggest.LONG_MIN * suggest.rates(view(MONDAY, days), MONDAY)[2] > 10.0, "the sessions are not long runs"
+    assert recent(days) == pytest.approx(13.0)
+
+
+def test_a_short_long_run_of_another_week_of_the_block_still_lowers_the_base():
+    assert suggest.block(MONDAY - timedelta(weeks=2))[1] == 2
+    assert recent(sundays(routine(MONDAY), 13.0, LONG_KM)) == pytest.approx((LONG_KM + 13.0 + LONG_KM) / 3)
+
+
+def test_a_big_day_in_a_fourth_week_breaks_the_base_as_any_other():
+    race = MONDAY - timedelta(days=29)
+    assert suggest.block(suggest.monday(race))[1] == suggest.BLOCK_WEEKS - 1
+    marathon = Day(race, 440.0, 432.0, 0.0, 171.0, 440.0, 42.2, 42.2)
+    days = sundays(routine(MONDAY), 34.0, marathon, None, None, LONG_KM, LONG_KM)
+    assert suggest.LONG_MIN * suggest.rates(view(MONDAY, days), MONDAY)[2] > 10.0, "the sessions are not long runs"
+    assert recent(days) == pytest.approx(LONG_KM)
 
 
 def test_days_without_running_bring_a_gentle_return():
@@ -211,15 +249,17 @@ def test_a_declared_pause_suggests_nothing():
 
 
 def test_the_long_run_never_jumps_past_the_longest_of_the_month():
-    days = routine(MONDAY)
-    plan, week = suggest.plan(view(MONDAY, days))
+    start = MONDAY + timedelta(weeks=2)
+    assert suggest.block(start)[1] == 2, "the week the long run rises the most"
+    days = routine(start)
+    plan, week = suggest.plan(view(start, days))
     assert LONG_KM < week["long_km"] <= suggest.LONG_STEP * LONG_KM
-    assert plan[MONDAY + timedelta(days=6)].kind == "long"
+    assert plan[start + timedelta(days=6)].kind == "long"
     for d in list(days):
         if d.weekday() == 6:
             days.pop(d)
-    plan, _ = suggest.plan(view(MONDAY, days))
-    assert plan[MONDAY + timedelta(days=6)].kind == "easy", "no long run lately: none is invented"
+    plan, _ = suggest.plan(view(start, days))
+    assert plan[start + timedelta(days=6)].kind == "easy", "no long run lately: none is invented"
 
 
 def test_the_blocks_follow_the_calendar_before_and_after_the_start():
@@ -860,6 +900,8 @@ def test_a_long_run_with_blocks_keeps_its_distance_and_its_phases_add_up(monday_
     _, recent_km, _ = suggest.long_run(v, monday_)
     if x["type"] == "steady":
         assert sunday.distance_km <= recent_km, "not longer and harder the same week"
+    elif suggest.block(monday_)[1] == 0:
+        assert sunday.distance_km == pytest.approx(recent_km), "the first week of the block starts from the base"
     else:
         assert sunday.distance_km > recent_km
 

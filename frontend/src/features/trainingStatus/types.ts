@@ -367,7 +367,8 @@ export interface SuggestionWeek {
   done_days: SuggestionDoneDay[]
   target?: number | null
   target_why?: {
-    code: 'light_signals' | 'light_full_weeks' | 'usual' | 'gradual_return' | 'taper'
+    code:
+      'light_signals' | 'light_block' | 'light_full_weeks' | 'usual' | 'gradual_return' | 'taper'
     signals?: SuggestionSignal[] | null
     usual?: number | null
     raised?: number | null

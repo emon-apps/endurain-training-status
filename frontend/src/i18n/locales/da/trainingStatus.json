@@ -477,6 +477,7 @@
       "why": {
         "light_signals": "Lighter week: {signals} on Monday.",
         "light_full_weeks": "Lighter week after three full ones.",
+        "light_block": "Lighter week: the fourth of the block.",
         "usual": "Your usual week ({usual}).",
         "gradual_return": "Gradual return: at most 30 % above the better of your last two weeks ({best}).",
         "taper": "Lighter before the race: about {share} of your usual week ({usual}) over these days.",

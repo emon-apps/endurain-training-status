@@ -735,17 +735,21 @@ def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[fl
     loads = [sum(d.load for d in w) for w in weeks] or [0.0]
     usual = statistics.median(loads)
     recent = loads[-2:]
+    # A paused week is left out of `weeks`: each week's place in its block comes from its own Monday.
+    aimed = [usual * (LIGHT_SHARE if fourth_week(w[0].day) else 1.0) for w in weeks[-2:]]
     ceiling = max(WEEK_STEP * max(recent), 0.4 * usual)
     tapering = c is not None and c.phase in ("taper", "race")
-    # Three rising weeks just before the taper would otherwise lighten the last full one.
+    # The week before the taper stays full, whatever its place in the block: it is the last full one before the race.
     before_taper = c is not None and c.phase == "specific" and start + timedelta(weeks=1) == min(c.excluded)
     why: dict[str, Any]
     if view.monday_signals:
         target, why = LIGHT_SHARE * usual, {"code": "light_signals", "signals": view.monday_signals}
-    elif len(loads) >= 3 and all(w >= usual for w in loads[-3:]) and not before_taper and not tapering:
-        target, why = LIGHT_SHARE * usual, {"code": "light_full_weeks"}
+    elif fourth_week(start) and not before_taper and not tapering:
+        target, why = LIGHT_SHARE * usual, {"code": "light_block"}
     else:
-        held = ramp(min(recent) / usual, 0.8, 1.0) if usual else 0.0
+        # Each week is read against what it aimed at, a fourth week against its light share. A week a sign on
+        # Monday lightened is not known afterwards: it reads against the usual load.
+        held = ramp(min(load / aim for load, aim in zip(recent, aimed, strict=True)), 0.8, 1.0) if usual else 0.0
         rate = {"maintain": MAINTAIN_RAISE, "normal": WEEK_RAISE, "performance": PERFORMANCE_RAISE}[view.intent]
         target, why = usual * (1 + rate * held), {"code": "usual", "usual": usual, "raised": rate * held}
     if c is not None and tapering:
@@ -772,13 +776,19 @@ def long_run(view: View, start: date) -> tuple[float, float, float]:
             if kept and top.longest_km > LONG_STEP * max(kept):
                 kept = []
         elif top.longest_km >= floor:
+            # A long run the plan shortened says nothing of what the athlete can run; a real one that week counts.
+            if fourth_week(w[0].day) and kept and top.longest_km < statistics.mean(kept[-3:]):
+                continue
             kept.append(top.longest_km)
     # A race or any other big day is not a long run to build on.
     longest = [km for w in weeks if (km := max((d.longest_km for d in w if d.recover <= 1), default=0.0)) > 0]
     volume = statistics.median(sum(d.run_km for d in w) for w in weeks) if weeks else 0.0
     month = max((view.get(view.day - timedelta(days=i)).longest_km for i in range(1, LONG_DAYS + 1)), default=0.0)
     recent = statistics.mean(kept[-3:]) if kept else statistics.mean(longest[-3:]) if longest else month
-    km = min(LONG_RAISE * recent, LONG_STEP * month, LONG_WEEK_SHARE * volume if volume else 99.0)
+    # `LONG_RAISE` is reached in the third week of the block; the fourth starts from the base, shortened if light.
+    rank = block(start)[1]
+    rise = 1.0 if fourth_week(start) else 1 + (LONG_RAISE - 1) * rank / (BLOCK_WEEKS - 2)
+    km = min(rise * recent, LONG_STEP * month, LONG_WEEK_SHARE * volume if volume else 99.0)
     return km, recent, LONG_STEP * month
 
 
@@ -798,6 +808,11 @@ def block(start: date) -> tuple[str, int]:
     """Quality the week of a Monday works on, and its place in the four weeks of the block."""
     weeks = (start - CYCLE_START).days // 7
     return BLOCKS[(weeks // BLOCK_WEEKS) % len(BLOCKS)], weeks % BLOCK_WEEKS
+
+
+def fourth_week(start: date) -> bool:
+    """Whether the week of a Monday is the last of its block, the light one of the calendar."""
+    return block(start)[1] == BLOCK_WEEKS - 1
 
 
 def rating_features(r: Rated) -> list[float]:
@@ -1593,8 +1608,9 @@ def describe(s: Suggestion, ran: Day | None = None, goal: Goal | None = None) ->
 def weeks_ahead(weeks: list[tuple[dict[date, Suggestion], dict[str, Any]]]) -> dict[str, Any]:
     """The weeks after this one as the page receives them: the first in full, the others by their shape only.
 
-    Replayed on real data, the weeks after the first kept their kinds of day but not their figures, and their
-    light weeks were more often wrong than right: no load, distance, duration, session or light mark leaves.
+    Replayed on real data, the weeks after the first kept their kinds of day but not their figures, and a sign
+    that lightens a far week on its Monday cannot be foreseen: no load, distance, duration, session or light mark
+    leaves.
     """
     if not weeks:
         return {"next": None, "outline": []}

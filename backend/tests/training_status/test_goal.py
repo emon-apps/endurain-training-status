@@ -32,7 +32,7 @@ def goal(kind: str, day: date = RACE, ascent_m: float = 0.0):
 
 
 def day_of(d: date, scale: float = 1.0) -> Day | None:
-    """The same week every week, a run cut to `scale` of itself: no lighter week among them."""
+    """The same week every week, a run cut to `scale` of itself."""
     weekday = d.weekday()
     if weekday in EASY:
         m = EASY[weekday] * scale
@@ -202,16 +202,20 @@ def test_the_days_after_a_marathon_stay_easy_even_when_the_race_asked_for_little
 
 
 def test_the_return_after_the_race_starts_from_the_training_before_the_taper():
-    race = goal("marathon")
-    first_taper_day = RACE - timedelta(days=suggest.TAPER_DAYS["marathon"])
+    # A week after `RACE`: neither Monday read after the race is the fourth of its block.
+    race_day = RACE + timedelta(weeks=1)
+    race = goal("marathon", race_day)
+    first_taper_day = race_day - timedelta(days=suggest.TAPER_DAYS["marathon"])
 
     def ran(d: date) -> float:
-        return 0.4 if first_taper_day <= d < RACE else 0.5 if RACE < d <= RACE + timedelta(days=7) else 1.0
+        return 0.4 if first_taper_day <= d < race_day else 0.5 if race_day < d <= race_day + timedelta(days=7) else 1.0
 
-    days = steady(RACE + timedelta(days=15), weeks=40, scale=ran)
-    days[RACE] = Day(RACE, 450.0, 150.0, 0.0, 190.0, 450.0, 42.2, 42.2, 190.0)
-    full = sum(d.load for d in suggest.week_days(morning(RACE, race, days), RACE_WEEK - timedelta(weeks=5)))
-    for today in (RACE + timedelta(days=8), RACE + timedelta(days=15)):
+    days = steady(race_day + timedelta(days=15), weeks=40, scale=ran)
+    days[race_day] = Day(race_day, 450.0, 150.0, 0.0, 190.0, 450.0, 42.2, 42.2, 190.0)
+    before = suggest.monday(race_day) - timedelta(weeks=5)
+    full = sum(d.load for d in suggest.week_days(morning(race_day, race, days), before))
+    for today in (race_day + timedelta(days=8), race_day + timedelta(days=15)):
+        assert suggest.block(today)[1] != suggest.BLOCK_WEEKS - 1
         view = morning(today, race, days)
         target, why = suggest.week_target(view, today, suggest.countdown(view, today))
         assert target >= 0.95 * full, (today, why)

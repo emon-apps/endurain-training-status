@@ -184,6 +184,19 @@ def test_the_figures_are_those_of_the_last_row_kept_that_week(week):
     assert monday["week"]["target"] != 1.0
 
 
+@pytest.mark.parametrize("code", ["light_full_weeks", "light_block"])
+def test_a_week_kept_as_a_light_one_is_read_with_its_reason(week, code):
+    get, rows, _ = week
+    row = copy.deepcopy(_row(WEEK))
+    row["week"].update(target_why={"code": code}, mode="light")
+    rows[MOCK_USER_ID][WEEK] = row
+
+    response = get(WEEK)
+
+    assert response.status_code == 200
+    assert response.json()["week"]["target_why"]["code"] == code
+
+
 def test_a_figure_missing_from_the_kept_row_is_absent_from_the_week(week):
     get, rows, _ = week
     row = copy.deepcopy(_row(WEEK))

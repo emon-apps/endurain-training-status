@@ -13,10 +13,14 @@ from .test_suggest import EASY, MONDAY, view
 
 INTENTS = ("maintain", "normal", "performance")
 USUAL = 443.0  # one week of `steady`
+RATES = {"maintain": suggest.MAINTAIN_RAISE, "normal": suggest.WEEK_RAISE, "performance": suggest.PERFORMANCE_RAISE}
+# The week before `MONDAY` is the fourth of its block, read against its light target; the week before this one is
+# the first of its block, read against the usual load.
+SECOND = MONDAY + timedelta(weeks=1)
 
 
 def held(start: date) -> dict[date, Day]:
-    """Steady weeks with the third last one lighter: the last two are held, and no light week is due."""
+    """Steady weeks with the third last one lighter: the last two are held."""
     return steady(start, scale=lambda d: 0.9 if start - timedelta(weeks=3) <= d < start - timedelta(weeks=2) else 1.0)
 
 
@@ -48,12 +52,13 @@ def test_a_held_usual_week_is_raised_by_the_rate_of_its_state_of_mind(intent, ra
 )
 def test_a_half_held_usual_week_is_raised_by_half_the_rate_of_its_state_of_mind(intent, rate):
     # the last week at 0.9 of the usual one: halfway between not held (0.8) and held (1.0)
-    days = last_weeks(MONDAY, 1, 0.9)
-    target, why = suggest.week_target(view(MONDAY, days, intent=intent), MONDAY)
+    assert suggest.block(SECOND - timedelta(weeks=1))[1] == 0
+    days = last_weeks(SECOND, 1, 0.9)
+    target, why = suggest.week_target(view(SECOND, days, intent=intent), SECOND)
     assert why == {"code": "usual", "usual": USUAL, "raised": pytest.approx(rate * 0.5)}
     assert target == pytest.approx(USUAL * (1 + rate * 0.5))
     if intent == "normal":
-        last = sum(days[d].load for k in range(7, 0, -1) if (d := MONDAY - timedelta(days=k)) in days)
+        last = sum(days[d].load for k in range(7, 0, -1) if (d := SECOND - timedelta(days=k)) in days)
         held = suggest.ramp(last / USUAL, 0.8, 1.0)
         assert 0 < held < 1
         assert target == USUAL * (1 + suggest.WEEK_RAISE * held)
@@ -65,11 +70,49 @@ def test_the_normal_week_is_the_same_number_as_without_a_state_of_mind():
     assert target == USUAL * (1 + 0.05)
 
 
+@pytest.mark.parametrize("intent", INTENTS)
+@pytest.mark.parametrize("week", [0, 1, 2])
+def test_full_weeks_raise_a_week_of_the_first_three_of_its_block(week, intent):
+    start = MONDAY + timedelta(weeks=week)
+    assert suggest.block(start)[1] == week
+    target, why = suggest.week_target(view(start, steady(start), intent=intent), start)
+    assert why == {"code": "usual", "usual": USUAL, "raised": pytest.approx(RATES[intent])}
+    assert target == pytest.approx(USUAL * (1 + RATES[intent]))
+
+
+@pytest.mark.parametrize("intent", INTENTS)
+def test_a_fourth_week_run_at_its_light_target_held_and_the_next_week_is_raised(intent):
+    assert suggest.block(MONDAY - timedelta(weeks=1))[1] == suggest.BLOCK_WEEKS - 1
+    days = last_weeks(MONDAY, 1, suggest.LIGHT_SHARE)
+    target, why = suggest.week_target(view(MONDAY, days, intent=intent), MONDAY)
+    assert why == {"code": "usual", "usual": USUAL, "raised": pytest.approx(RATES[intent])}
+    assert target == pytest.approx(USUAL * (1 + RATES[intent]))
+
+
+@pytest.mark.parametrize(
+    ("start", "share"),
+    [(MONDAY, suggest.LIGHT_SHARE / 2), (SECOND, suggest.LIGHT_SHARE)],
+    ids=["fourth week at half its light target", "first week at the light share"],
+)
+def test_a_week_under_what_it_aimed_at_holds_back_the_raise(start, share):
+    _, why = suggest.week_target(view(start, last_weeks(start, 1, share), intent="performance"), start)
+    assert why == {"code": "usual", "usual": USUAL, "raised": 0.0}
+
+
+def test_a_paused_week_in_between_leaves_each_week_read_against_its_own_place_in_the_block():
+    # The paused week is left out: the last two weeks read are the third and the fourth of the block before.
+    fourth = MONDAY - timedelta(weeks=1)
+    pause = frozenset(MONDAY + timedelta(days=k) for k in range(7))
+    days = last_weeks(MONDAY, 1, suggest.LIGHT_SHARE)
+    assert suggest.block(fourth)[1] == suggest.BLOCK_WEEKS - 1
+    _, why = suggest.week_target(view(SECOND, days, paused=pause), SECOND)
+    assert why == {"code": "usual", "usual": USUAL, "raised": pytest.approx(suggest.WEEK_RAISE)}
+
+
 TAPER_START = RACE_WEEK - timedelta(weeks=1)
 SAME = {
     "monday_signals": lambda i: view(MONDAY, held(MONDAY), intent=i, monday_signals=["sleep_below_usual"]),
-    "three_full_weeks": lambda i: view(MONDAY, steady(MONDAY), intent=i),
-    "last_week_not_held": lambda i: view(MONDAY, last_weeks(MONDAY, 1, 0.7), intent=i),
+    "last_week_not_held": lambda i: view(SECOND, last_weeks(SECOND, 1, 0.7), intent=i),
     "whole_taper_week": lambda i: morning(TAPER_START, goal("marathon"), steady(TAPER_START), intent=i),
     "race_week": lambda i: morning(RACE_WEEK, goal("marathon"), steady(RACE_WEEK), intent=i),
 }

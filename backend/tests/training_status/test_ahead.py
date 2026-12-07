@@ -317,12 +317,15 @@ def test_a_run_recorded_today_stands_for_todays_suggestion():
 
 
 def test_a_ride_recorded_today_leaves_todays_run_as_proposed():
-    v = view(SUNDAY)
+    # A Sunday whose long run is longer than the base: without it, next week's long run shows the difference.
+    sunday = SUNDAY + timedelta(weeks=2)
+    assert suggest.block(suggest.monday(sunday))[1] == 2
+    v = view(sunday)
     week, _ = suggest.plan(v)
-    ride = Day(SUNDAY, 150.0, 60.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    ride = Day(sunday, 150.0, 60.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     assert not ride.ran
     assert_same(ahead.project(v, week, ride), projected(v))
-    taken = ahead.project(replace(v, days={**v.days, SUNDAY: ride}), {}, None)
+    taken = ahead.project(replace(v, days={**v.days, sunday: ride}), {}, None)
     assert taken[0][1]["long_km"] != pytest.approx(projected(v)[0][1]["long_km"]), "the ride must show if taken"
 
 

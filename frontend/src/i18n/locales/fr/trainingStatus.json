@@ -477,6 +477,7 @@
       "why": {
         "light_signals": "Semaine allégée : {signals} lundi.",
         "light_full_weeks": "Semaine allégée après trois semaines pleines.",
+        "light_block": "Semaine allégée : la quatrième du bloc.",
         "usual": "Votre semaine habituelle ({usual}).",
         "gradual_return": "Retour progressif : au plus 30 % de plus que la meilleure de vos deux dernières semaines ({best}).",
         "taper": "Plus léger avant la course : environ {share} de votre semaine habituelle ({usual}) sur ces jours.",
