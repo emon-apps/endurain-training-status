@@ -6886,6 +6886,26 @@ export interface components {
          */
         Color: "brown" | "dark_brown" | "light_brown" | "yellow" | "green" | "black" | "red" | "white";
         /**
+         * ConfidenceMeasures
+         * @description The figures that gave the confidence of the status: load shares over the last 28 days, recent nights.
+         *
+         *     Attributes:
+         *         strap_share: Share of the load measured with a chest strap, from 0 to 1; null without any load over
+         *             the 28 days.
+         *         estimated_share: Share of the load estimated from pace or from the usual load, from 0 to 1; null
+         *             without any load over the 28 days.
+         *         night_markers: Night markers tracked over the recent nights, out of three: HRV, resting heart rate and
+         *             sleep.
+         */
+        ConfidenceMeasures: {
+            /** Estimated Share */
+            estimated_share: number | null;
+            /** Night Markers */
+            night_markers: number;
+            /** Strap Share */
+            strap_share: number | null;
+        };
+        /**
          * Currency
          * @description An enumeration representing supported currencies.
          *
@@ -14577,6 +14597,8 @@ export interface components {
          *         code: The status.
          *         reasons: Codes of what led to it.
          *         confidence: How far the data can be trusted for it.
+         *         confidence_measures: The figures that gave the confidence; null while there is too little data for a
+         *             status, where the confidence is always low.
          *         caution: Whether a recovery marker calls for easy days whatever the status.
          *         tone: How the status should be shown.
          *         rules: Thresholds the status is judged against.
@@ -14599,6 +14621,7 @@ export interface components {
              * @enum {string}
              */
             confidence: "low" | "medium" | "high";
+            confidence_measures?: components["schemas"]["ConfidenceMeasures"] | null;
             /** Level Change */
             level_change?: number | null;
             /** Long Change */

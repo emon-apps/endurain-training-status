@@ -161,8 +161,7 @@
     "chartTitleWeekly": "Charge semaine par semaine",
     "estimatedShare": "Charge estimée d'après l'allure, 4 dernières semaines : {share}",
     "spike": "Sortie du {day} : {distance} km, {change} par rapport à votre plus longue sortie des {days} jours précédents.",
-    "recent": "Dernières activités",
-    "allActivities": "Toutes"
+    "recent": "Dernières activités"
   },
   "intensity": {
     "z1": "Facile",
@@ -312,13 +311,12 @@
     "subtitle": "Sur quoi repose chaque chiffre",
     "analysed": "Activités analysées",
     "analysedHint": "Sur {total}",
-    "strap": "Ceinture cardio",
-    "strapHint": "Fréquence cardiaque de référence",
-    "optical": "Capteur au poignet",
-    "opticalHint": "Correct en effort régulier, moins fiable en fractionné",
-    "estimated": "Charge estimée",
-    "estimatedHint": "D'après l'allure ou votre charge habituelle",
+    "lastDays": "28 derniers jours",
+    "strapShare": "Charge mesurée à la ceinture",
+    "estimatedShare": "Charge estimée",
+    "nightMarkers": "Marqueurs de nuit suivis",
     "recent": "Activités récentes",
+    "toCheck": "À vérifier ({count})",
     "race": "Compétition",
     "methods": {
       "strap": "Ceinture cardio",
@@ -394,7 +392,6 @@
   },
   "activity": {
     "open": "Ouvrir l'activité",
-    "analyse": "Analyse",
     "load": "Charge",
     "low": "Facile",
     "high": "Soutenu",
@@ -410,8 +407,6 @@
       "cadence": "Cadence",
       "hr": "FC max"
     },
-    "row": "Facile {low} · soutenu {high}",
-    "rowFast": "{time} rapide",
     "flagsTitle": "Écarté dans cette activité",
     "fast": "Rapide",
     "fastHint": "plus vite que {pace} /km"

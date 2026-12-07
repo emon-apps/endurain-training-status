@@ -196,13 +196,13 @@ function zoneLabels(): [string, string, string] {
       </Card>
 
       <Card v-if="data.activities?.length" padding="none" class="overflow-hidden">
-        <div class="flex items-baseline justify-between gap-2 px-4 pt-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-4 pt-4">
           <h3 class="text-card-heading">{{ t('trainingStatus.load.recent') }}</h3>
           <RouterLink
             :to="{ name: 'training-status-data' }"
             class="text-caption text-primary hover:underline"
           >
-            {{ t('trainingStatus.load.allActivities') }}
+            {{ t('trainingStatus.data.title') }}
           </RouterLink>
         </div>
         <ul class="mt-2 divide-y divide-border">

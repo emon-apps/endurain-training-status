@@ -161,8 +161,7 @@
     "chartTitleWeekly": "Koormus nädalate kaupa",
     "estimatedShare": "Load estimated from pace, last 4 weeks: {share}",
     "spike": "Run on {day}: {distance} km, {change} against your longest run of the previous {days} days.",
-    "recent": "Latest activities",
-    "allActivities": "All"
+    "recent": "Latest activities"
   },
   "intensity": {
     "z1": "Easy",
@@ -312,13 +311,12 @@
     "subtitle": "What each figure is built on",
     "analysed": "Activities analysed",
     "analysedHint": "Out of {total}",
-    "strap": "Chest strap",
-    "strapHint": "Reference-grade heart rate",
-    "optical": "Wrist sensor",
-    "opticalHint": "Fine for steady efforts, weaker on intervals",
-    "estimated": "Load estimated",
-    "estimatedHint": "From pace or from your usual load",
+    "lastDays": "Viimased 28 päeva",
+    "strapShare": "Koormus rinnavöölt",
+    "estimatedShare": "Hinnanguline koormus",
+    "nightMarkers": "Jälgitud öised näitajad",
     "recent": "Recent activities",
+    "toCheck": "To check ({count})",
     "race": "Race",
     "methods": {
       "strap": "Chest strap",
@@ -394,7 +392,6 @@
   },
   "activity": {
     "open": "Open activity",
-    "analyse": "Analysis",
     "load": "Load",
     "low": "Easy",
     "high": "Sustained",
@@ -410,8 +407,6 @@
       "cadence": "Cadence",
       "hr": "Max HR"
     },
-    "row": "Easy {low} · sustained {high}",
-    "rowFast": "{time} fast",
     "flagsTitle": "Set aside in this activity",
     "fast": "Fast",
     "fastHint": "faster than {pace} /km"

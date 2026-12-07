@@ -12,6 +12,11 @@
   "confidence": "high",
   "caution": false,
   "tone": "ok",
+  "confidence_measures": {
+   "strap_share": 0.7578385706377908,
+   "estimated_share": 0.0,
+   "night_markers": 3
+  },
   "rules": {
    "load_high": 0.55,
    "load_low": 0.35,
@@ -7192,7 +7197,7 @@
      },
      {
       "code": "long_basis",
-      "recent_km": 13.50752941174864,
+      "recent_km": 14.71921247526754,
       "cap_km": 23.22365055480279
      }
     ]

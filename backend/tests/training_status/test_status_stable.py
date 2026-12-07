@@ -172,3 +172,56 @@ def test_reliable_data_needs_half_of_the_load_from_a_chest_strap():
             a.hr_source = "optical"
     label, _ = label_of(computation(mixed, nights()))
     assert label["confidence"] == "high"
+
+
+def with_runs_without_heart_rate():
+    """Every fourth run has no heart rate, so its load is the usual one: a quarter of the last 28 days."""
+    runs = steady_history(every=1)
+    for a in runs:
+        if a.activity_id % 4 == 0:
+            a.hr_seconds = {}
+    return runs
+
+
+def resting_pulse_only():
+    out = nights()
+    for h in out:
+        h.hrv = h.sleep_seconds = None
+    return out
+
+
+@pytest.mark.parametrize(
+    ("runs", "health", "confidence", "strap_share", "estimated_share", "night_markers"),
+    [
+        (steady_history(every=1), nights(), "high", 1.0, 0.0, 3),
+        (steady_history(every=1, hr_source="optical"), nights(), "medium", 0.0, 0.0, 3),
+        (steady_history(every=1), (), "low", 1.0, 0.0, 0),
+        (with_runs_without_heart_rate(), nights(days=300), "medium", 0.75, 0.25, 3),
+        (steady_history(every=1), resting_pulse_only(), "medium", 1.0, 0.0, 1),
+    ],
+    ids=["strap", "wrist", "no nights", "estimated", "one marker"],
+)
+def test_confidence_is_served_with_the_measures_that_gave_it(
+    runs, health, confidence, strap_share, estimated_share, night_markers
+):
+    label, _ = label_of(computation(runs, health))
+    assert label["confidence"] == confidence
+    assert label["confidence_measures"] == {
+        "strap_share": pytest.approx(strap_share),
+        "estimated_share": pytest.approx(estimated_share),
+        "night_markers": night_markers,
+    }
+
+
+def test_no_share_is_served_without_load_over_the_last_28_days():
+    runs = [a for a in steady_history(every=1) if (TODAY - a.day).days > 28]
+    label, _ = label_of(computation(runs, nights()))
+    assert label["code"] != "insufficient_data"
+    assert label["confidence"] == "medium"
+    assert label["confidence_measures"] == {"strap_share": None, "estimated_share": None, "night_markers": 3}
+
+
+def test_no_confidence_measures_without_a_status():
+    label, _ = label_of(computation(steady_history(days=5, every=1), nights()))
+    assert label["code"] == "insufficient_data"
+    assert "confidence_measures" not in label

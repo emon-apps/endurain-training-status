@@ -281,6 +281,23 @@ class StatusBasis(BaseModel):
     fatigue: FatigueMarker | None = None
 
 
+class ConfidenceMeasures(BaseModel):
+    """The figures that gave the confidence of the status: load shares over the last 28 days, recent nights.
+
+    Attributes:
+        strap_share: Share of the load measured with a chest strap, from 0 to 1; null without any load over
+            the 28 days.
+        estimated_share: Share of the load estimated from pace or from the usual load, from 0 to 1; null
+            without any load over the 28 days.
+        night_markers: Night markers tracked over the recent nights, out of three: HRV, resting heart rate and
+            sleep.
+    """
+
+    strap_share: float | None
+    estimated_share: float | None
+    night_markers: int
+
+
 class StatusLabel(BaseModel):
     """The status of the day and why.
 
@@ -288,6 +305,8 @@ class StatusLabel(BaseModel):
         code: The status.
         reasons: Codes of what led to it.
         confidence: How far the data can be trusted for it.
+        confidence_measures: The figures that gave the confidence; null while there is too little data for a
+            status, where the confidence is always low.
         caution: Whether a recovery marker calls for easy days whatever the status.
         tone: How the status should be shown.
         rules: Thresholds the status is judged against.
@@ -303,6 +322,7 @@ class StatusLabel(BaseModel):
     caution: bool
     tone: Literal["ok", "watch", "alert"]
     # The rest is absent while there is too little data for a status.
+    confidence_measures: ConfidenceMeasures | None = None
     rules: StatusRules | None = None
     long_change: float | None = None
     short_ratio: float | None = None

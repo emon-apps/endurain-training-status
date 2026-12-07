@@ -37,6 +37,8 @@ export interface StatusLabel {
   code: StatusCode
   reasons: string[]
   confidence: Confidence
+  /** Null while there is too little data for a status, absent from copies kept before it was served. */
+  confidence_measures?: Schemas['ConfidenceMeasures'] | null
   /** A recovery marker is off: the advice becomes to keep the next days easy. */
   caution: boolean
   tone: 'ok' | 'watch' | 'alert'

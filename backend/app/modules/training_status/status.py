@@ -1201,6 +1201,11 @@ class StatusComputation:
             "code": code,
             "reasons": reasons,
             "confidence": confidence,
+            "confidence_measures": {
+                "strap_share": float(strap_share) if total else None,
+                "estimated_share": float(estimated_share) if total else None,
+                "night_markers": markers,
+            },
             "caution": caution,
             "tone": tone,
             "rules": {

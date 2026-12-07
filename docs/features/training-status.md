@@ -320,11 +320,13 @@ What each figure is built on.
 
 | Line | What it counts |
 | ---- | -------------- |
-| **Activities analysed** | Activities processed, out of the total |
-| **Chest strap** | Activities with reference-grade heart rate |
-| **Wrist sensor** | Fine for steady efforts, weaker on intervals |
-| **Load estimated** | Activities whose load comes from pace or from your usual load, for lack of reliable heart rate |
-| **Recent activities** | The load of each one and where the measure came from. **Analysis** opens one activity, with what was set aside in it. |
+| **Activities analysed** | Activities processed, out of the total; shown only while some still wait for analysis |
+| **Reliable / Partial / Limited data** | The label shown beside the verdict on **Today** (see [How far to trust it](#how-far-to-trust-it)) |
+| **Load from chest strap** | Share of the load measured with a chest strap, over the last 28 days |
+| **Load estimated** | Share of the load estimated from pace or from your usual load, over the last 28 days |
+| **Night markers tracked** | HRV, resting pulse and sleep: how many of the three are tracked, out of 3 |
+| **To check** | The recent activities with something set aside, or whose load was estimated or repaired rather than measured as is; absent when there are none |
+| **Recent activities** | The load of each one and where the measure came from. A tap on a row opens its analysis, with what was set aside in it. |
 
 ### How each activity is checked
 

@@ -18,6 +18,7 @@ import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
 import whySource from '@/features/trainingStatus/utils/why.ts?raw'
 
 import type {
+  ActivitySummary,
   Balance,
   DataFlag,
   StatusLabel,
@@ -35,6 +36,8 @@ import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vu
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
+import StatTile from '@/features/trainingStatus/components/StatTile.vue'
+import TrainingStatusDataView from '@/features/trainingStatus/views/TrainingStatusDataView.vue'
 import TrainingStatusLoadView from '@/features/trainingStatus/views/TrainingStatusLoadView.vue'
 import TrainingStatusOverviewView from '@/features/trainingStatus/views/TrainingStatusOverviewView.vue'
 import TrainingStatusPredictionsView from '@/features/trainingStatus/views/TrainingStatusPredictionsView.vue'
@@ -1054,12 +1057,22 @@ describe('the load page', () => {
         plugins: [i18n],
         stubs: {
           StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
-          RouterLink: true,
+          RouterLink: RouterLinkStub,
           TimeChart: true,
         },
       },
     })
   }
+
+  it('names its link to the data page by the title of that page', () => {
+    const activity = { activity_id: 'b', name: 'Easy run', day: '2026-11-30', minutes: 40 }
+    const page = loadPage(0, [{ ...activity, distance: 8_000, load: 50 }])
+    const links = page
+      .findAllComponents(RouterLinkStub)
+      .filter((link) => (link.props('to') as { name?: string }).name === 'training-status-data')
+    expect(links).toHaveLength(1)
+    expect(links[0]!.text()).toBe('Data quality')
+  })
 
   it('states a jump in distance as the fact measured', () => {
     expect(loadPage(0).text()).toMatch(
@@ -1858,5 +1871,171 @@ describe.each(readdirSync(LOCALES))('the %s training status catalog', (locale) =
   it('states the max heart rate warning with the two readings and nothing to do', () => {
     expect(catalog.overview.hrMaxWarning.match(/\{\w+\}/g)).toEqual(['{observed}', '{configured}'])
     expect(catalog.overview.hrMaxWarning).not.toMatch(/raise|relevez/i)
+  })
+})
+
+describe('the data page', () => {
+  function dataPage(label: StatusLabel, pending = 0, activities: ActivitySummary[] = []) {
+    const data = {
+      status: label,
+      activities_total: 148,
+      activities_pending: pending,
+      activities,
+    }
+    return mount(TrainingStatusDataView, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          RouterLink: RouterLinkStub,
+        },
+      },
+    })
+  }
+
+  function summary(name: string, fields: Partial<ActivitySummary> = {}): ActivitySummary {
+    return {
+      activity_id: `id-${name}`,
+      day: '2026-11-30',
+      name,
+      sport: 'running',
+      sub_sport: 'generic',
+      minutes: 45,
+      distance: 9_000,
+      ascent: 40,
+      load: 61,
+      method: 'strap',
+      uncertainty: 0,
+      hr_source: 'strap',
+      hr_score: 1,
+      speed_score: 1,
+      flags: [],
+      hard: false,
+      race: false,
+      is_race: null,
+      ignored: false,
+      low: 40,
+      high: 21,
+      fast_seconds: 300,
+      fast_metres: 1_200,
+      ...fields,
+    }
+  }
+
+  function card(page: ReturnType<typeof dataPage>, title: string) {
+    return page
+      .findAll('[data-slot="card"]')
+      .find((found) => found.find('h3').exists() && found.find('h3').text() === title)
+  }
+
+  function linksIn(page: ReturnType<typeof dataPage>, found: DOMWrapper<Element>) {
+    return page
+      .findAllComponents(RouterLinkStub)
+      .filter((link) => found.element.contains(link.element))
+  }
+
+  function opened(page: ReturnType<typeof dataPage>, found: DOMWrapper<Element>) {
+    return linksIn(page, found).map((link) => link.props('to'))
+  }
+
+  const SPIKE: DataFlag = { channel: 'hr', name: 'spike', seconds: 25 }
+  const RELIABLE = status({ confidence: 'high', confidence_measures: null })
+
+  function tiles(page: ReturnType<typeof dataPage>) {
+    const found = page.findAllComponents(StatTile)
+    return found.map((tile) => [tile.props('label'), tile.props('value'), tile.props('hint')])
+  }
+
+  it('leads with the confidence label and the three figures that gave it', () => {
+    const label = status({
+      confidence: 'medium',
+      confidence_measures: { strap_share: 0.758, estimated_share: 0.04, night_markers: 2 },
+    })
+    const page = dataPage(label)
+    expect(page.find('[data-slot="badge"]').text()).toBe('Partial data')
+    expect(tiles(page).slice(0, 3)).toEqual([
+      ['Load from chest strap', formatPercent(0.758), 'Last 28 days'],
+      ['Load estimated', formatPercent(0.04), 'Last 28 days'],
+      ['Night markers tracked', '2/3', undefined],
+    ])
+    expect(page.text().match(/Last 28 days/g)).toHaveLength(2)
+    expect(tiles(page).map(([label]) => label)).not.toContain('Wrist sensor')
+  })
+
+  it('shows no share without any load over the 28 days', () => {
+    const label = status({
+      confidence: 'medium',
+      confidence_measures: { strap_share: null, estimated_share: null, night_markers: 3 },
+    })
+    expect(tiles(dataPage(label)).slice(0, 3)).toEqual([
+      ['Load from chest strap', '–', 'Last 28 days'],
+      ['Load estimated', '–', 'Last 28 days'],
+      ['Night markers tracked', '3/3', undefined],
+    ])
+  })
+
+  it.each([undefined, null])('shows the label alone from a copy without figures (%s)', (gone) => {
+    const page = dataPage(status({ confidence: 'high', confidence_measures: gone }))
+    expect(page.find('[data-slot="badge"]').text()).toBe('Reliable data')
+    expect(page.text()).not.toContain('Last 28 days')
+    expect(tiles(page)).toEqual([])
+  })
+
+  it('says how many activities are analysed only while some still wait', () => {
+    const label = status({ confidence: 'high', confidence_measures: null })
+    expect(tiles(dataPage(label))).toEqual([])
+    expect(tiles(dataPage(label, 1))).toEqual([
+      ['Activities analysed', formatNumber(147), `Out of ${formatNumber(148)}`],
+    ])
+  })
+
+  it('puts to check the activities with a fault set aside or a load not measured as is', () => {
+    const quiet = Array.from({ length: 12 }, (_, i) => summary(`quiet-${i}`, { method: 'optical' }))
+    const page = dataPage(RELIABLE, 0, [
+      summary('strap-fault', { flags: [SPIKE] }),
+      summary('strap-clean'),
+      summary('optical-clean', { method: 'optical' }),
+      summary('pace', { method: 'pace' }),
+      summary('typical', { method: 'typical' }),
+      ...quiet,
+      summary('repaired-late', { method: 'repaired' }),
+    ])
+    const block = card(page, 'To check (4)')
+    expect(block).toBeDefined()
+    expect(opened(page, block!)).toEqual(
+      ['strap-fault', 'pace', 'typical', 'repaired-late'].map((name) => ({
+        name: 'training-status-activity',
+        params: { id: `id-${name}` },
+      })),
+    )
+    expect(block!.text()).toContain('Heart rate spikes (25\u00a0s)')
+  })
+
+  it('shows no block to check when every load was measured and nothing set aside', () => {
+    const page = dataPage(RELIABLE, 0, [
+      summary('strap-clean'),
+      summary('optical-clean', { method: 'optical' }),
+    ])
+    expect(card(page, 'Recent activities')).toBeDefined()
+    expect(page.text()).not.toContain('To check')
+    expect(page.findAll('[data-slot="card"]')).toHaveLength(1)
+  })
+
+  it('opens the analysis from the whole row, with no other link and no zone split', () => {
+    const tempo = summary('Tempo', { method: 'pace', race: true, load: 87, flags: [SPIKE] })
+    const page = dataPage(RELIABLE, 0, [tempo, summary('Easy')])
+    const recent = card(page, 'Recent activities')!
+    const links = linksIn(page, recent)
+    expect(opened(page, recent)).toEqual([
+      { name: 'training-status-activity', params: { id: 'id-Tempo' } },
+      { name: 'training-status-activity', params: { id: 'id-Easy' } },
+    ])
+    expect(recent.findAll('li > a')).toHaveLength(2)
+    const row = links[0]!.text()
+    const shown = ['Tempo', 'Race', 'From pace', formatNumber(87), 'Running', 'Heart rate spikes']
+    for (const part of shown) expect(row).toContain(part)
+    expect(row).toContain(formatMinutes(45))
+    expect(row).toContain(withUnit(formatNumber(9, 1), 'km'))
+    expect(recent.text()).not.toMatch(/Easy \d|sustained|fast|Analysis/)
   })
 })
