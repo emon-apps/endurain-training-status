@@ -17,7 +17,7 @@
     "noData": "nothing saved yet",
     "synced": "Synced {date}",
     "syncing": "Syncing…",
-    "pending": "no change pending | 1 change pending | {count} changes pending",
+    "pending": "{count} change pending | {count} changes pending",
     "preparing": "Saving for offline use {done}/{total}",
     "refresh": "Refresh",
     "notifications": "Notifications",

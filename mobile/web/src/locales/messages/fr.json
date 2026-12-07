@@ -17,7 +17,7 @@
     "noData": "rien d'enregistré pour l'instant",
     "synced": "Synchronisé {date}",
     "syncing": "Synchronisation…",
-    "pending": "aucune modification en attente | 1 modification en attente | {count} modifications en attente",
+    "pending": "{count} modification en attente | {count} modifications en attente",
     "preparing": "Enregistrement pour le hors-ligne {done}/{total}",
     "refresh": "Actualiser",
     "notifications": "Notifications",

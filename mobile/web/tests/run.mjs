@@ -2907,12 +2907,12 @@ try {
       await card.tap(first)
       await pending.waitFor({ timeout: 5000 })
       await card.shows(first, 'offline, the first rating')
-      // the words, not a number: in French the one-change form reads "aucune modification en attente"
       const one = await pending.innerText()
+      if (one !== '1 modification en attente') throw new Error(`one rating left "${one}"`)
       await card.tap(second)
       await card.shows(second, 'offline, the second rating')
       const waiting = await pending.innerText()
-      if (waiting !== one) throw new Error(`one rating left "${one}", two ratings of the day "${waiting}"`)
+      if (waiting !== '1 modification en attente') throw new Error(`two ratings of the day left "${waiting}"`)
       await replay()
       const writes = await fatigueWrites(started)
       const [sent] = writes
