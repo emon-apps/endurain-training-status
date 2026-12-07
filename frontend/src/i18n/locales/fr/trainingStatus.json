@@ -1,9 +1,9 @@
 {
-  "title": "État d'entraînement",
+  "title": "Statut d'entraînement",
   "subtitle": "Charge, forme et prédictions de chronos à partir de vos données",
   "pending": "Analyse de vos activités : {done} sur {total}. Les chiffres se stabiliseront une fois toutes traitées.",
   "nav": {
-    "label": "Sections de l'état d'entraînement",
+    "label": "Sections du statut d'entraînement",
     "overview": "Aujourd'hui",
     "load": "Charge",
     "predictions": "Prédictions",
@@ -12,13 +12,13 @@
     "back": "Retour"
   },
   "error": {
-    "title": "État d'entraînement indisponible",
+    "title": "Statut d'entraînement indisponible",
     "description": "Le calcul a échoué. Réessayez dans un instant.",
     "retry": "Réessayer"
   },
   "empty": {
     "title": "Rien à analyser pour l'instant",
-    "description": "Importez ou enregistrez des activités pour voir votre état d'entraînement."
+    "description": "Importez ou enregistrez des activités pour voir votre statut d'entraînement."
   },
   "confidence": {
     "low": "Données limitées",
@@ -28,7 +28,7 @@
   "status": {
     "insufficient_data": {
       "label": "Données insuffisantes",
-      "description": "Il faut au moins six semaines d'activité régulière pour établir un état."
+      "description": "Il faut au moins six semaines d'activité régulière pour établir un statut."
     },
     "possible_illness": {
       "label": "Maladie possible",
@@ -398,7 +398,7 @@
     "fastHint": "plus vite que {pace} /km"
   },
   "undo": "Annuler",
-  "analysing": "Votre état d'entraînement s'affichera quand presque toutes vos activités seront analysées.",
+  "analysing": "Votre statut d'entraînement s'affichera quand presque toutes vos activités seront analysées.",
   "today": {
     "title": "Aujourd'hui",
     "recovery": "{duration} de récupération entre les répétitions",

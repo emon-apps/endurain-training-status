@@ -449,6 +449,9 @@ try {
     await page.locator(shownOnly('main h2')).first().waitFor({ timeout: 15_000 })
     await sleep(1500)
     await pageRendered('training status online')
+    await page.locator(shownOnly('main h1'), { hasText: "Statut d'entraînement" }).waitFor({ timeout: 3000 }).catch(() => {
+      throw new Error('the page is not titled "Statut d\'entraînement"')
+    })
     await noSideScroll('training status')
     await shot('05-training-online-light')
     await page.evaluate(() => window.scrollTo(0, 760))
@@ -797,7 +800,7 @@ try {
       await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-3)}`)
       await shows(weekPager().getByText("Cette semaine n'a pas encore été chargée.", { exact: false }), 'sentence on the week never opened')
       if (await text('Semaine indisponible').count()) throw new Error('the week never opened shows "Semaine indisponible"')
-      if (await text("État d'entraînement indisponible").count()) throw new Error('the whole page says it is unavailable')
+      if (await text("Statut d'entraînement indisponible").count()) throw new Error('the whole page says it is unavailable')
       await weekPager().getByRole('button', { name: 'Réessayer' }).waitFor({ timeout: 2000 })
       await shot('19d-week-offline-never-opened')
       await weekPager().getByRole('button', { name: 'Semaine suivante' }).tap({ timeout: 3000 })
