@@ -16,7 +16,7 @@ export type StatusCode =
   | 'maintaining'
 
 export type Confidence = 'low' | 'medium' | 'high'
-export type LoadMethod = 'strap' | 'optical' | 'repaired' | 'pace' | 'typical'
+export type LoadMethod = 'strap' | 'optical' | 'repaired' | 'pace' | 'typical' | 'assumed'
 export type RaceKey = '5k' | '10k' | 'half' | 'marathon'
 
 export interface StatusRules {

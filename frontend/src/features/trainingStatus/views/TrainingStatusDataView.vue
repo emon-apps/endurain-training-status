@@ -16,7 +16,7 @@ const { t } = useI18n()
 
 const PAGE = 15
 const shown = ref(PAGE)
-const NOT_MEASURED_AS_IS: LoadMethod[] = ['pace', 'typical', 'repaired']
+const NOT_MEASURED_AS_IS: LoadMethod[] = ['pace', 'typical', 'assumed', 'repaired']
 
 function share(value: number | null): string {
   return value === null ? '–' : formatPercent(value)

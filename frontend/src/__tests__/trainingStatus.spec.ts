@@ -1167,13 +1167,13 @@ describe('the load page', () => {
   })
 
   it('tells the share of estimated load only when there is some', () => {
-    const line = 'Load estimated from pace, last 4 weeks: 7\u00a0%'
+    const line = 'Load estimated, last 4 weeks: 7\u00a0%'
     expect(
       loadPage(0.07)
         .findAll('p')
         .map((p) => p.text()),
     ).toContain(line)
-    expect(loadPage(0).text()).not.toContain('estimated from pace')
+    expect(loadPage(0).text()).not.toContain('Load estimated,')
   })
 })
 
@@ -1854,6 +1854,8 @@ describe.each(readdirSync(LOCALES))('the %s training status catalog', (locale) =
   const catalog = JSON.parse(readFileSync(path, 'utf8')) as {
     status: Record<string, { action?: string }>
     overview: { hrMaxWarning: string }
+    data: { methods: Record<string, string> }
+    load: { estimatedShare: string }
   }
 
   it('gives an advice line to the alert statuses only', () => {
@@ -1866,6 +1868,30 @@ describe.each(readdirSync(LOCALES))('the %s training status catalog', (locale) =
   it('states the max heart rate warning with the two readings and nothing to do', () => {
     expect(catalog.overview.hrMaxWarning.match(/\{\w+\}/g)).toEqual(['{observed}', '{configured}'])
     expect(catalog.overview.hrMaxWarning).not.toMatch(/raise|relevez/i)
+  })
+
+  it('names the load assumed from the duration alone', () => {
+    expect(catalog.data.methods.assumed).toEqual(expect.any(String))
+  })
+
+  it('counts every load estimated without heart rate in the share, with its figure', () => {
+    expect(catalog.load.estimatedShare.match(/\{\w+\}/g)).toEqual(['{share}'])
+  })
+})
+
+describe.each([
+  ['en', 'From duration alone', 'Load estimated, last 4 weeks: {share}'],
+  ['fr', "D'après la durée seule", 'Charge estimée, 4 dernières semaines : {share}'],
+])('the %s load labels', (locale, assumed, estimatedShare) => {
+  const path = join(LOCALES, locale, 'trainingStatus.json')
+  const catalog = JSON.parse(readFileSync(path, 'utf8')) as {
+    data: { methods: Record<string, string> }
+    load: { estimatedShare: string }
+  }
+
+  it('name the assumed load and the share of every load estimated without heart rate', () => {
+    expect(catalog.data.methods.assumed).toBe(assumed)
+    expect(catalog.load.estimatedShare).toBe(estimatedShare)
   })
 })
 
@@ -1992,13 +2018,14 @@ describe('the data page', () => {
       summary('optical-clean', { method: 'optical' }),
       summary('pace', { method: 'pace' }),
       summary('typical', { method: 'typical' }),
+      summary('assumed', { method: 'assumed' }),
       ...quiet,
       summary('repaired-late', { method: 'repaired' }),
     ])
-    const block = card(page, 'To check (4)')
+    const block = card(page, 'To check (5)')
     expect(block).toBeDefined()
     expect(opened(page, block!)).toEqual(
-      ['strap-fault', 'pace', 'typical', 'repaired-late'].map((name) => ({
+      ['strap-fault', 'pace', 'typical', 'assumed', 'repaired-late'].map((name) => ({
         name: 'training-status-activity',
         params: { id: `id-${name}` },
       })),
@@ -2032,5 +2059,14 @@ describe('the data page', () => {
     expect(row).toContain(formatMinutes(45))
     expect(row).toContain(withUnit(formatNumber(9, 1), 'km'))
     expect(recent.text()).not.toMatch(/Easy \d|sustained|fast|Analysis/)
+  })
+
+  it('names a load assumed from the duration on its row, with the warning badge', () => {
+    const page = dataPage(RELIABLE, 0, [summary('Swim', { method: 'assumed', sport: 'swimming' })])
+    const badge = card(page, 'Recent activities')!
+      .findAll('[data-slot="badge"]')
+      .find((b) => b.text() === 'From duration alone')
+    expect(badge).toBeDefined()
+    expect(badge!.attributes('data-variant')).toBe('warning')
   })
 })

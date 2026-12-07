@@ -23,6 +23,13 @@ BAND_Z = predict.BAND_Z
 # Judgement from here on, unless a line says otherwise.
 MODEL_WINDOW_DAYS = 90
 TYPICAL_WINDOW_DAYS = 180
+# Share of the heart rate reserve assumed for a session without heart rate whose sport has none within
+# TYPICAL_WINDOW_DAYS. Judgement, checked on 2026-12-07 against the 1,553 heart-rate sessions of one athlete
+# (sessions, median assumed / measured load, share within 40 % of it): swimming 6, 1.05, 100 %; cycling 251,
+# 1.00, 86 %; running 1,079, 0.88, 83 %; strength 62, 1.02, 77 %; hiking 9, 1.17, 56 %; walking 26, 1.19, 54 %;
+# other 120, 1.11, 29 %. A single 0.50 for every sport came within 40 % for 34 %.
+ASSUMED_RESERVE = {"running": 0.65, "cycling": 0.65, "swimming": 0.65, "rowing": 0.65, "cross_country_skiing": 0.65}
+ASSUMED_RESERVE_OTHER = 0.40
 INDEX_FRACTION = 0.59  # easy running; 130 bpm for the athlete the module was tuned on
 INDEX_NEAR = 0.07  # only running done this close to it counts
 INDEX_WINDOW_DAYS = 42
@@ -507,8 +514,11 @@ class StatusComputation:
                     a.trimp, a.method = rate * a.minutes, "pace"
                 else:
                     recent = [r for d, r in rates.get(a.sport, []) if a.day - timedelta(days=TYPICAL_WINDOW_DAYS) <= d]
-                    a.trimp = float(np.median(recent)) * a.minutes if recent else 0.0
-                    a.method = "typical"
+                    if recent:
+                        a.trimp, a.method = float(np.median(recent)) * a.minutes, "typical"
+                    else:
+                        share = np.array(ASSUMED_RESERVE.get(a.sport, ASSUMED_RESERVE_OTHER))
+                        a.trimp, a.method = float(load_model.trimp_rate(share, self.sex)) * a.minutes, "assumed"
             a.uncertainty = load_model.UNCERTAINTY[a.method]
             threshold = athlete.hr_rest + hard_threshold(a.minutes) * (athlete.hr_max - athlete.hr_rest)
             a.hard = (
@@ -534,7 +544,7 @@ class StatusComputation:
             if 0 <= i < self.n_days:
                 daily[i] += a.trimp
                 variance[i] += (a.trimp * a.uncertainty) ** 2
-                if a.method in ("pace", "typical"):
+                if a.method in ("pace", "typical", "assumed"):
                     estimated[i] += a.trimp
                 elif a.method == "strap":
                     strap[i] += a.trimp

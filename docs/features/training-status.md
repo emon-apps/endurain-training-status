@@ -157,8 +157,9 @@ Without reliable heart rate, the load is estimated. Each source has an assumed m
 | Heart rate, wrist sensor | 12 % |
 | Grade-adjusted pace, through your own relation between heart rate and pace | 20 % |
 | Failing that, your usual load per minute for that sport | 40 % |
+| Failing that too, an effort assumed from the sport and the duration alone | 50 % |
 
-These are orders of magnitude, not measurements. The page also gives the share of the last 4 weeks' load estimated from pace.
+These are orders of magnitude, not measurements. The page also gives the share of the last 4 weeks' load estimated without heart rate.
 
 ### The load chart
 
@@ -323,7 +324,7 @@ What each figure is built on.
 | **Activities analysed** | Activities processed, out of the total; shown only while some still wait for analysis |
 | **Reliable / Partial / Limited data** | The label shown beside the verdict on **Today** (see [How far to trust it](#how-far-to-trust-it)) |
 | **Load from chest strap** | Share of the load measured with a chest strap, over the last 28 days |
-| **Load estimated** | Share of the load estimated from pace or from your usual load, over the last 28 days |
+| **Load estimated** | Share of the load estimated from pace, from your usual load or from the duration alone, over the last 28 days |
 | **Night markers tracked** | HRV, resting pulse and sleep: how many of the three are tracked, out of 3 |
 | **To check** | The recent activities with something set aside, or whose load was estimated or repaired rather than measured as is; absent when there are none |
 | **Recent activities** | The load of each one and where the measure came from. A tap on a row opens its analysis, with what was set aside in it. |

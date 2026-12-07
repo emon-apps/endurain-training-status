@@ -159,7 +159,7 @@
     "weeklyKmHint": "par semaine, en moyenne sur 8 semaines",
     "chartTitle": "Charge jour par jour",
     "chartTitleWeekly": "Charge semaine par semaine",
-    "estimatedShare": "Charge estimée d'après l'allure, 4 dernières semaines : {share}",
+    "estimatedShare": "Charge estimée, 4 dernières semaines : {share}",
     "spike": "Sortie du {day} : {distance} km, {change} par rapport à votre plus longue sortie des {days} jours précédents.",
     "recent": "Dernières activités"
   },
@@ -323,7 +323,8 @@
       "optical": "Capteur au poignet",
       "repaired": "Fréquence cardiaque réparée",
       "pace": "D'après l'allure",
-      "typical": "D'après la charge habituelle"
+      "typical": "D'après la charge habituelle",
+      "assumed": "D'après la durée seule"
     },
     "flags": {
       "hr": {

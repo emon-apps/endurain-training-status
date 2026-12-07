@@ -12,7 +12,7 @@ SHORT_GAP_S = 30
 MIN_HR_SCORE = 0.6
 
 # Relative uncertainty of each method. Orders of magnitude chosen by judgement, not measured.
-UNCERTAINTY = {"strap": 0.05, "optical": 0.12, "repaired": 0.12, "pace": 0.20, "typical": 0.40}
+UNCERTAINTY = {"strap": 0.05, "optical": 0.12, "repaired": 0.12, "pace": 0.20, "typical": 0.40, "assumed": 0.50}
 
 
 @dataclass(frozen=True)

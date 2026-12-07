@@ -86,7 +86,8 @@ def test_run_without_heart_rate():
     assert result.hr_source == "none" and result.hr_seconds == {} and result.hr_score == 0.0
     assert result.efforts, "the speed is still usable"
     item = loaded_alone(result, meta)
-    assert item.method == "typical" and item.trimp == 0.0
+    # analysed alone, its sport has no heart rate history to borrow from
+    assert item.method == "assumed" and item.trimp > 0.0
 
 
 def test_strength_session_with_a_chest_strap():

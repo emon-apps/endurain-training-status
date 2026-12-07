@@ -134,7 +134,7 @@ StatusCode = Literal[
     "easing",
     "maintaining",
 ]
-LoadMethod = Literal["strap", "optical", "repaired", "pace", "typical"]
+LoadMethod = Literal["strap", "optical", "repaired", "pace", "typical", "assumed"]
 
 
 class StatusRules(BaseModel):
@@ -287,8 +287,8 @@ class ConfidenceMeasures(BaseModel):
     Attributes:
         strap_share: Share of the load measured with a chest strap, from 0 to 1; null without any load over
             the 28 days.
-        estimated_share: Share of the load estimated from pace or from the usual load, from 0 to 1; null
-            without any load over the 28 days.
+        estimated_share: Share of the load estimated from pace, from the usual load or from the duration alone,
+            from 0 to 1; null without any load over the 28 days.
         night_markers: Night markers tracked over the recent nights, out of three: HRV, resting heart rate and
             sleep.
     """

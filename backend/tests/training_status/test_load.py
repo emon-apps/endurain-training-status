@@ -8,7 +8,7 @@ import pytest
 
 from modules.training_status import load, status
 
-from .helpers import HR_MAX, TODAY, activity, computation
+from .helpers import HR_MAX, TODAY, activity, computation, label_of, nights
 
 HR_REST = status.DEFAULT_HR_REST
 
@@ -87,18 +87,61 @@ def test_activity_without_heart_rate_takes_the_usual_rate_of_its_sport():
     assert comp.daily_series()["estimated"][-1] == pytest.approx(blind.trimp)
 
 
-def test_activity_without_heart_rate_and_without_history_counts_for_nothing():
-    blind = activity(TODAY, 1, hr_seconds={}, hr_source="none")
-    comp = computation([blind])
-    assert blind.trimp == 0.0
+def assumed_load(minutes: float, share: float) -> float:
+    return minutes * float(load.trimp_rate(np.array([share]), "male")[0])
+
+
+def test_activity_without_heart_rate_and_without_history_takes_an_assumed_effort():
+    swim = activity(TODAY, 1, minutes=40, sport="swimming", hr_seconds={}, hr_source="none")
+    comp = computation([swim])
+    assert swim.method == "assumed"
+    assert swim.trimp == pytest.approx(assumed_load(40, 0.65))
+    assert swim.uncertainty == 0.50
+    assert comp.daily_series()["estimated"][-1] == pytest.approx(swim.trimp)
     assert np.isfinite(comp.daily_series()["long"]).all()
 
 
+def test_sports_outside_the_endurance_ones_assume_a_lighter_effort():
+    walk = activity(TODAY, 1, minutes=60, sport="walking", hr_seconds={}, hr_source="none")
+    computation([walk])
+    assert walk.method == "assumed"
+    assert walk.trimp == pytest.approx(assumed_load(60, 0.40))
+
+
+def test_heart_rate_history_older_than_the_window_is_not_borrowed():
+    old = activity(TODAY - timedelta(days=status.TYPICAL_WINDOW_DAYS + 1), 1, sport="swimming", bpm=120)
+    swim = activity(TODAY, 2, minutes=40, sport="swimming", hr_seconds={}, hr_source="none")
+    computation([old, swim])
+    assert swim.method == "assumed"
+    assert swim.trimp == pytest.approx(assumed_load(40, 0.65))
+
+
+def test_a_recent_heart_rate_history_comes_before_the_assumed_effort():
+    known = activity(TODAY - timedelta(days=10), 1, minutes=50, sport="swimming", bpm=120)
+    swim = activity(TODAY, 2, minutes=25, sport="swimming", hr_seconds={}, hr_source="none")
+    computation([known, swim])
+    assert swim.method == "typical"
+    assert swim.trimp == pytest.approx(known.trimp / 2)
+
+
+def test_an_athlete_without_any_heart_rate_has_a_low_confidence():
+    blind = [
+        activity(TODAY - timedelta(days=i), i + 1, hr_seconds={}, hr_source="none", hr_score=0.0) for i in range(20)
+    ]
+    comp = computation(blind, nights())
+    series = comp.daily_series()
+    assert series["daily"].sum() > 0
+    assert series["estimated"].sum() == pytest.approx(series["daily"].sum())
+    assert label_of(comp)[0]["confidence"] == "low"
+
+
 def test_other_sports_do_not_lend_their_rate():
-    ride = activity(TODAY - timedelta(days=2), 1, sport="cycling")
-    blind = activity(TODAY, 2, hr_seconds={}, hr_source="none")
-    computation([ride, blind])
-    assert blind.trimp == 0.0
+    ride = activity(TODAY - timedelta(days=2), 1, sport="cycling", bpm=170)
+    with_ride = activity(TODAY, 2, hr_seconds={}, hr_source="none")
+    alone = activity(TODAY, 2, hr_seconds={}, hr_source="none")
+    computation([ride, with_ride])
+    computation([alone])
+    assert with_ride.trimp == pytest.approx(alone.trimp)
 
 
 def test_partly_measured_heart_rate_is_scaled_to_the_whole_session():

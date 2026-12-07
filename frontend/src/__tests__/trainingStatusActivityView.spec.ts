@@ -129,6 +129,12 @@ describe('the training status page of one activity', () => {
     expect(detailReads()).toHaveLength(2)
   })
 
+  it('names a load assumed from the duration under the load', async () => {
+    const wrapper = await mountWith(detail({ method: 'assumed', sport: 'swimming', distance: 0 }))
+    expect(wrapper.text()).toContain('From duration alone')
+    expect(wrapper.text()).not.toContain('trainingStatus.data.methods')
+  })
+
   it('shows neither the fast tile nor the fast stretches outside running', async () => {
     const wrapper = await mountWith(detail({ sport: 'strength', distance: 0, bouts: [BOUT] }))
     expect(wrapper.text()).toContain(i18n.global.t('trainingStatus.activity.load'))

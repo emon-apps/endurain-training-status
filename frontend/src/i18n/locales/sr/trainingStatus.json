@@ -159,7 +159,7 @@
     "weeklyKmHint": "per week, averaged over 8 weeks",
     "chartTitle": "Load day by day",
     "chartTitleWeekly": "Opterećenje nedelju po nedelju",
-    "estimatedShare": "Load estimated from pace, last 4 weeks: {share}",
+    "estimatedShare": "Load estimated, last 4 weeks: {share}",
     "spike": "Run on {day}: {distance} km, {change} against your longest run of the previous {days} days.",
     "recent": "Latest activities"
   },
@@ -323,7 +323,8 @@
       "optical": "Wrist sensor",
       "repaired": "Heart rate repaired",
       "pace": "From pace",
-      "typical": "From usual load"
+      "typical": "From usual load",
+      "assumed": "From duration alone"
     },
     "flags": {
       "hr": {
