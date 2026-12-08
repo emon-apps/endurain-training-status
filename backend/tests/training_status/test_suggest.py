@@ -1,5 +1,6 @@
 """What the day's suggestion says in the situations it was written for."""
 
+from dataclasses import fields, replace
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -689,6 +690,126 @@ def test_a_ride_still_weighs_on_its_day():
     ride, parts = outings((1, MONDAY, "cycling", 40.0))
     day = suggest.gather(ride, parts, MONDAY + timedelta(days=1))[MONDAY]
     assert (day.load, day.high, day.hard, day.ran) == (60.0, 40.0, True, False)
+
+
+def rides(*given: tuple[date, float, float], sport: str = "cycling") -> dict[date, Day]:
+    """Days of one outing of another sport each, given as day, load and sustained load, as `gather` reads them."""
+    out = [activity(d, 900 + i, 60.0, sport=sport) for i, (d, _, _) in enumerate(given)]
+    parts = {
+        a.activity_id: {"load": load, "high": high, "fast_seconds": 0.0}
+        for a, (_, load, high) in zip(out, given, strict=True)
+    }
+    return suggest.gather(out, parts, max(d for d, _, _ in given) + timedelta(days=1), days=10_000)
+
+
+def with_ride(run: Day, ride: Day) -> Day:
+    """A day of running with the outing of another sport added to it, as if both had been gathered together."""
+    added = [f.name for f in fields(Day) if isinstance(getattr(run, f.name), float)]
+    return replace(run, **{name: getattr(run, name) + getattr(ride, name) for name in added})
+
+
+EASY_RIDE = (90.0, 10.0)  # neither a session nor heavy enough to ask for an easy day
+
+
+def footings(plan: dict) -> dict[date, int]:
+    return {d: round(s.minutes) for d, s in plan.items() if s.kind == "easy"}
+
+
+def test_a_ride_is_no_running_load_and_a_run_beside_it_keeps_its_own():
+    ride, parts = outings((1, MONDAY, "cycling", 40.0))
+    day = suggest.gather(ride, parts, MONDAY + timedelta(days=1))[MONDAY]
+    assert (day.load, day.high, day.hard, day.ran, day.run_load) == (60.0, 40.0, True, False, 0.0)
+    both, parts = outings((1, MONDAY, "cycling", 40.0), (2, MONDAY, "running", 40.0))
+    day = suggest.gather(both, parts, MONDAY + timedelta(days=1))[MONDAY]
+    assert (day.load, day.high, day.run_load) == (120.0, 40.0, 60.0)
+
+
+def test_rides_on_days_without_running_leave_the_runs_of_the_week_as_they_were():
+    runs = {d: x for d, x in routine(MONDAY, weeks=8).items() if d.weekday() != 3}
+    free = [d for i in range(1, 57) if (d := MONDAY - timedelta(days=i)).weekday() in (3, 5)]
+    ridden = rides(*((d, *EASY_RIDE) for d in free))
+    assert len(ridden) == 16 and all(x.recover == 0 for x in ridden.values())
+    alone_plan, alone = suggest.plan(view(MONDAY, runs))
+    plan, week = suggest.plan(view(MONDAY, runs | ridden))
+    assert footings(alone_plan)
+    assert footings(plan) == footings(alone_plan)
+    assert week["target"] == pytest.approx(alone["target"])
+    assert week["projected"] == pytest.approx(alone["projected"])
+
+
+def test_a_ride_done_this_week_leaves_the_days_ahead_as_they_were():
+    tuesday, wednesday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=2)
+    days = routine(MONDAY + timedelta(days=7))
+    ridden = days | {tuesday: with_ride(days[tuesday], rides((tuesday, *EASY_RIDE))[tuesday])}
+    assert ridden[tuesday].recover == days[tuesday].recover
+    alone, _ = suggest.plan(view(wednesday, days))
+    plan, _ = suggest.plan(view(wednesday, ridden))
+    assert footings(alone)
+    assert footings(plan) == footings(alone)
+    assert {d: s.kind for d, s in plan.items()} == {d: s.kind for d, s in alone.items()}
+
+
+def test_a_hard_ride_the_day_before_keeps_today_easy_and_counts_as_a_session():
+    tuesday, wednesday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=2)
+    days = routine(MONDAY + timedelta(days=7))
+    days[tuesday] = rides((tuesday, 90.0, 60.0))[tuesday]
+    assert days[tuesday].hard and not days[tuesday].ran
+    plan, _ = suggest.plan(view(wednesday, days))
+    assert plan[wednesday].kind == "easy"
+    assert plan[wednesday].reasons[0]["code"] == "after_recover"
+    assert sum(1 for s in plan.values() if s.kind == "quality") == 1
+
+
+def test_an_easy_run_on_the_day_of_a_hard_ride_is_no_session_and_keeps_its_own_rate():
+    days = {}
+    for i in range(1, 4):
+        d = MONDAY - timedelta(days=2 * i)
+        both, parts = outings((1, d, "cycling", 40.0), (2, d, "running", 40.0))
+        days[d] = suggest.gather(both, parts, d + timedelta(days=1))[d]
+        assert days[d].hard
+    for i in range(4, 6):
+        d = MONDAY - timedelta(days=2 * i)
+        days[d] = with_ride(Day(d, 100.0, 80.0, 0.0, 50.0, 100.0, 10.0, 10.0, 50.0), rides((d, *EASY_RIDE))[d])
+    easy_rate, quality_load, _ = suggest.rates(view(MONDAY, days), MONDAY)
+    assert (easy_rate, quality_load) == (60.0 / 40.0, 100.0)
+
+
+def test_a_big_hike_in_weeks_almost_without_running_still_asks_for_a_gradual_return():
+    days = {d: x for d, x in routine(MONDAY).items() if d < MONDAY - timedelta(days=14)}
+    saturdays = [MONDAY - timedelta(days=7 * k - 5) for k in (1, 2)]
+    for d in saturdays:
+        days[d] = Day(d, 140.0, 0.0, 0.0, 90.0, 140.0, 16.0, 16.0, 90.0)
+    hike = rides((saturdays[0] + timedelta(days=1), 600.0, 30.0), sport="hiking")
+    target, why = suggest.week_target(view(MONDAY, days | hike), MONDAY)
+    assert why == {"code": "gradual_return", "best_recent": 140.0}
+    assert target == pytest.approx(suggest.WEEK_STEP * 140.0)
+
+    one_week = {d: x for d, x in routine(MONDAY).items() if d < MONDAY - timedelta(days=7)}
+    _, why = suggest.week_target(view(MONDAY, one_week | hike), MONDAY)
+    assert why["code"] != "gradual_return"
+
+
+def test_a_day_behind_and_today_count_the_run_and_not_the_ride():
+    both, parts = outings((1, MONDAY, "cycling", 40.0), (2, MONDAY, "running", 40.0))
+    assert suggest.done_day(suggest.gather(both, parts, MONDAY + timedelta(days=1))[MONDAY])["load"] == 60
+    ride, parts = outings((1, MONDAY, "cycling", 40.0))
+    assert suggest.done_day(suggest.gather(ride, parts, MONDAY + timedelta(days=1))[MONDAY])["load"] == 0
+
+    runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
+    activities, parts = outings(*runs, (200, MONDAY, "cycling", 40.0), (0, MONDAY, "running", 40.0))
+    comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    assert out["done_today"]["load"] == 60
+
+
+def test_the_load_done_and_projected_leave_a_ride_out():
+    tuesday, thursday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=3)
+    days = routine(MONDAY + timedelta(days=7))
+    ridden = days | {tuesday: with_ride(days[tuesday], rides((tuesday, *EASY_RIDE))[tuesday])}
+    _, alone = suggest.plan(view(thursday, days))
+    _, week = suggest.plan(view(thursday, ridden))
+    assert week["done"] == pytest.approx(alone["done"])
+    assert week["projected"] == pytest.approx(alone["projected"])
 
 
 def test_nothing_is_done_today_on_a_day_of_strength_only():

@@ -255,10 +255,9 @@ def test_last_week_is_read_from_a_status_the_route_builds_itself(pg_factory, sce
     assert all(day.planned is None for day in week.days[1:])
     assert sum(day.done.minutes for day in week.days) > 0
     assert week.previous_start_date == last_monday - timedelta(days=7)
-    # as in the week in progress: a ride carries load, but neither running minutes nor kilometres
+    # the week counts running only: a ride alone carries no load, minutes nor kilometres
     ride = week.days[(ride_day - last_monday).days].done
-    assert ride.load > 0
-    assert (ride.minutes, ride.km) == (0, 0.0)
+    assert (ride.load, ride.minutes, ride.km) == (0, 0, 0.0)
 
 
 def test_two_passes_on_one_day_keep_one_row_as_the_route_sends_it(pg_factory, scene):

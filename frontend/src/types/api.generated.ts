@@ -13320,7 +13320,7 @@ export interface components {
          * @description What a past week aimed at, as last suggested in it outside a pause. Only the figures suggested are present.
          *
          *     Attributes:
-         *         target: Load aimed at for the week.
+         *         target: Running load aimed at for the week.
          *         target_why: Why the week aimed at that load.
          *         block: Training block of the week.
          *         block_week: Week of the block, from 1.
@@ -15626,7 +15626,7 @@ export interface components {
          * @description What was recorded today.
          *
          *     Attributes:
-         *         load: Load recorded.
+         *         load: Running load recorded.
          *         minutes: Minutes run.
          *         km: Kilometres run.
          *         hard: Whether it counts as a session.
@@ -15653,7 +15653,7 @@ export interface components {
          *
          *     Attributes:
          *         day: The day.
-         *         load: Load recorded.
+         *         load: Running load recorded.
          *         minutes: Minutes of activity.
          *         km: Kilometres run.
          *         hard: Whether the day counts as a session.
@@ -15882,7 +15882,7 @@ export interface components {
          *
          *     Attributes:
          *         done_days: Each day of the week before today.
-         *         done: Load recorded before today.
+         *         done: Running load recorded before today.
          *         intent: State of mind the week was planned in, which sets how far a usual week is raised.
          */
         SuggestionWeek: {
@@ -15926,11 +15926,11 @@ export interface components {
          *
          *     Attributes:
          *         start: Monday of the week.
-         *         target: Load aimed at for the week.
+         *         target: Running load aimed at for the week.
          *         target_why: Why the week aims at that load.
          *         block: Training block of the week.
          *         block_week: Week of the block, from 1.
-         *         projected: Load the week comes to with the days suggested.
+         *         projected: Running load the week comes to with the days suggested.
          *         projected_km: Kilometres the week comes to with the days suggested.
          *         long_km: Distance of the week's long run.
          *         mode: Normal, light, or restart after a break.
@@ -15966,9 +15966,9 @@ export interface components {
          *     Attributes:
          *         code: The reason.
          *         signals: Recovery signals that lighten the week.
-         *         usual: Usual weekly load.
+         *         usual: Usual weekly running load.
          *         raised: Share by which the usual load is raised.
-         *         best_recent: Highest load of the last two weeks.
+         *         best_recent: Highest running load of the last two weeks.
          *         share: Mean share of the usual load over the taper days of the week.
          *         was: What the week would have aimed at without the taper.
          */

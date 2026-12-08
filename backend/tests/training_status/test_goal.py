@@ -12,7 +12,7 @@ from modules.training_status import planned_run_utils, predict, service, suggest
 from modules.training_status.suggest import Day, View
 
 from . import frozen, histories
-from .test_suggest import routine
+from .test_suggest import rides, routine, with_ride
 
 RACE_WEEK = date(2027, 3, 1)  # a Monday
 RACE = RACE_WEEK + timedelta(days=6)
@@ -323,6 +323,17 @@ def test_ratings_do_not_move_the_doses_during_the_taper():
     plan, _ = suggest.plan(morning(start, goal("half"), days))
     assert any(s.kind == "quality" for s in plan.values())
     assert not [c for s in plan.values() for c in codes(s) if c.startswith("rating_")]
+
+
+def test_a_ride_in_the_taper_week_drops_no_run_it_would_not_have_dropped_without_it():
+    start = RACE_WEEK - timedelta(weeks=1)
+    for today in (start + timedelta(days=1), start + timedelta(days=2)):
+        for days in (routine(today), weekly(today, {0: 20.0, 2: 20.0, 3: 20.0, 5: 20.0}, (1,))):
+            ridden = days | {start: with_ride(days[start], rides((start, 100.0, 10.0))[start])}
+            assert ridden[start].recover == 0
+            plans = [suggest.plan(morning(today, goal("marathon"), x))[0] for x in (days, ridden)]
+            rested = [{d for d, s in p.items() if codes(s) == ["taper_rest"]} for p in plans]
+            assert rested[1] == rested[0], today
 
 
 def test_a_taper_drops_an_easy_run_rather_than_keeping_it_at_its_minimum():

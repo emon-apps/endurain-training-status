@@ -519,7 +519,7 @@
     "km": "km",
     "load": "Load",
     "kmHint": "done · ≈ {planned} if you do it all",
-    "loadHint": "load done · target {target}",
+    "loadHint": "running load · target {target}",
     "doneHint": "done this week",
     "chartKm": "Kilometres per day, done and planned",
     "chartLoad": "Load per day, done and planned",
@@ -533,7 +533,7 @@
       "long": "Long run",
       "race": "Race"
     },
-    "loadTitle": "Load of the week",
+    "loadTitle": "Running load of the week",
     "target": "target {target}",
     "loadLine": "{done} done. If you do the rest: {projected}.",
     "why": "Where does the target come from?",
@@ -565,7 +565,7 @@
       "sessions": "Sessions",
       "longest": "Longest run"
     },
-    "loadDone": "load done",
+    "loadDone": "running load",
     "kmAhead": "planned",
     "loadAhead": "load planned",
     "loadAheadHint": "load planned · target {target}",

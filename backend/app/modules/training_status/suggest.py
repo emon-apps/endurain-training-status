@@ -213,6 +213,13 @@ class Day:
     repetitions: float = 0.0  # seconds of the repetitions the watch labelled
     activity_id: uuid.UUID | None = None  # of the heaviest run, the one the day opens on
     activity_load: float = 0.0
+    other_load: float = 0.0  # of the outings neither running nor strength, already counted in `load`
+    other_high: float = 0.0
+
+    @property
+    def run_load(self) -> float:
+        """Load of the day's running alone, what the week's running plan is read on."""
+        return self.load - self.other_load
 
     @property
     def ran(self) -> bool:
@@ -528,6 +535,8 @@ def gather(
         d.load += part["load"]
         d.high += max(0.0, part["high"])
         if a.sport != "running":
+            d.other_load += part["load"]
+            d.other_high += max(0.0, part["high"])
             continue
         start = first.setdefault(a.day, a.start)
         if not (a.start and start and (a.start - start).total_seconds() > SECOND_OUTING_S):
@@ -658,10 +667,11 @@ def rates(view: View, before: date) -> tuple[float, float, float]:
         if not d.ran:
             continue
         km.append(d.longest_km)
-        if d.hard:
-            quality.append(d.load)
+        # A session another sport made is fatigue, not a running session.
+        if session_score(d.high - d.other_high, d.fast, d.repetitions) >= 1.0:
+            quality.append(d.run_load)
         elif d.run_minutes >= 20:
-            easy.append((d.slot_load or d.load) / d.run_minutes)
+            easy.append((d.slot_load or d.run_load) / d.run_minutes)
     return (
         statistics.median(easy) if easy else 1.2,
         statistics.median(quality) if len(quality) >= 2 else 105.0,
@@ -735,7 +745,8 @@ def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[fl
     from a load cut on purpose.
     """
     weeks = past_weeks(view, start, USUAL_WEEKS, c.excluded if c else ())
-    loads = [sum(d.load for d in w) for w in weeks] or [0.0]
+    # Running load only: a ride counted here would lengthen the runs ahead of it and shorten them once done.
+    loads = [sum(d.run_load for d in w) for w in weeks] or [0.0]
     usual = statistics.median(loads)
     recent = loads[-2:]
     # A paused week is left out of `weeks`: each week's place in its block comes from its own Monday.
@@ -1092,7 +1103,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     slot, weekend = slots(view, start)
     easy_rate, quality_load, usual_km = rates(view, start)
     done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
-    done_load = sum(d.load for d in done)
+    done_load = sum(d.run_load for d in done)
     info.update(target=target, target_why=target_why, block=name, block_week=week + 1, done=done_load)
 
     # Days that must stay easy: the return from a stop, what recent big days still ask for, this morning's signs.
@@ -1480,11 +1491,11 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         )
         weeks = past_weeks(view, start, USUAL_WEEKS, c.excluded)
         usual_week_km = statistics.median([sum(d.run_km for d in w) for w in weeks] or [0.0])
-        usual_load = statistics.median([sum(d.load for d in w) for w in weeks] or [0.0])
+        usual_load = statistics.median([sum(d.run_load for d in w) for w in weeks] or [0.0])
         dropped: list[date] = []
         fixed_in = [s for s in out.values() if s.day in counted and s.kind != "easy" and not s.optional]
         done_in = [d for d in done if d.day in counted]
-        room_load = usual_load - sum(d.load for d in done_in) - sum(s.load for s in fixed_in)
+        room_load = usual_load - sum(d.run_load for d in done_in) - sum(s.load for s in fixed_in)
         room_km = usual_week_km - sum(d.run_km for d in done_in) - sum(distance(s, pace) for s in fixed_in)
         budget = min(budget, room_load, room_km * pace / 60 * easy_rate)
         sized = size(easy)
@@ -1508,7 +1519,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         def over(sz: dict[date, tuple[float, float, str | None]]) -> bool:
             """Whether the week would go above the usual week, in load or in kilometres."""
             mine = [m for d, (m, _, _) in sz.items() if d in counted]
-            load_w = sum(d.load for d in done_in) + sum(s.load for s in fixed_in)
+            load_w = sum(d.run_load for d in done_in) + sum(s.load for s in fixed_in)
             load_w += sum(m * easy_rate for m in mine)
             km_w = sum(d.run_km for d in done_in) + sum(distance(s, pace) for s in fixed_in)
             km_w += sum(m * 60 / pace for m in mine)
@@ -1573,7 +1584,7 @@ def done_day(d: Day) -> dict[str, Any]:
     """What was recorded on a day, as the page receives it for a day behind."""
     return {
         "day": d.day.isoformat(),
-        "load": round(d.load),
+        "load": round(d.run_load),
         "minutes": round(d.all_minutes),
         "km": round(d.run_km, 1),
         "hard": d.hard,
@@ -1757,7 +1768,7 @@ def build(
         "strength": lifting,
         "ahead": shown_ahead,
         "done_today": {
-            "load": round(ran.load),
+            "load": round(ran.run_load),
             "minutes": round(ran.run_minutes),
             "km": ran.run_km,
             "hard": ran.hard,

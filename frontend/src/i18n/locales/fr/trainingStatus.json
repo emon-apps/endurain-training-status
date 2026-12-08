@@ -519,7 +519,7 @@
     "km": "km",
     "load": "Charge",
     "kmHint": "faits · ≈ {planned} si vous faites tout",
-    "loadHint": "de charge faite · objectif {target}",
+    "loadHint": "de course · objectif {target}",
     "doneHint": "faits cette semaine",
     "chartKm": "Kilomètres par jour, faits et prévus",
     "chartLoad": "Charge par jour, faite et prévue",
@@ -533,7 +533,7 @@
       "long": "Sortie longue",
       "race": "Course"
     },
-    "loadTitle": "Charge de la semaine",
+    "loadTitle": "Charge de course de la semaine",
     "target": "objectif {target}",
     "loadLine": "{done} faits. Si vous faites le reste : {projected}.",
     "why": "D'où vient l'objectif ?",
@@ -565,7 +565,7 @@
       "sessions": "Séances",
       "longest": "Plus longue sortie"
     },
-    "loadDone": "de charge faite",
+    "loadDone": "de charge de course",
     "kmAhead": "prévus",
     "loadAhead": "de charge prévue",
     "loadAheadHint": "de charge prévue · objectif {target}",

@@ -91,6 +91,7 @@ What is done and what is planned until Sunday.
 
 - The plan is a coach's rules of thumb, not an optimal plan: no trial tells what the ideal week is.
 - It is worked out again every morning. A session not run moves or drops: nothing to catch up.
+- The plan sets your running. Another sport counts as fatigue: a hard ride takes the place of one of the week's sessions and asks for its easy days. The load of the week, done and aimed at, is running load; everything you did, all sports together, is on **Load**.
 - If you lose less pace than an average runner as the distance grows, the upkeep session of the block is the VO2max one, in place of the threshold one.
 
 | To | Do this |
@@ -108,7 +109,7 @@ What is done and what is planned until Sunday.
 
 **Your level.** A recent race, 5 km to marathon, with its time and date, and your VMA with the date of the test, each optional. They place your level, and with it the paces of your sessions and the predicted times, while no race nor all-out effort has, and weigh less once one has; see [Which runs count](#which-runs-count). **Clear** removes them.
 
-**State of mind.** How fast your usual week rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
+**State of mind.** How fast your usual week of running rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
 **My running week: running days a week.** *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside.
 
