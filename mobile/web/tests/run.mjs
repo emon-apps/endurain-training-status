@@ -443,6 +443,19 @@ try {
     await page.screenshot({ path: `${SHOTS}04b-activity-online-light-full.png`, fullPage: true })
   })
 
+  await check('activity detail: "Piste…" shows once the server says the run can be locked on a track', async () => {
+    const id = '0b7a0c1e-0000-4000-8000-000000000103'
+    await page.goto(`${BASE}/index.html#/activity/${id}`)
+    await page.reload()
+    await page.locator('canvas').first().waitFor({ timeout: 15_000 })
+    try {
+      await page.getByRole('button', { name: 'Piste…', exact: true }).waitFor({ timeout: 10_000 })
+    } catch {
+      const asked = (await mockLog()).filter((e) => e.path === `/activities/${id}/track-lock/eligibility`)
+      throw new Error(`no "Piste…" button (eligibility reads: ${asked.map((e) => e.status).join(', ') || 'none'})`)
+    }
+  })
+
   await check('training status renders online', async () => {
     await page.locator('nav a[href="#/training-status"]').click()
     await page.waitForURL(/#\/training-status\/overview/, { timeout: 10_000 })

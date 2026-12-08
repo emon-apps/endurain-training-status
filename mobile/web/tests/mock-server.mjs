@@ -725,6 +725,10 @@ function api(method, path, body, headers) {
   if (/^GET \/activities\/[0-9a-f-]{36}\/(laps|workout-steps|sets|media)$/.test(route)) return json(page([]))
   // no activity is locked on a track lane
   if (/^GET \/activities\/[0-9a-f-]{36}\/track-lock$/.test(route)) return json(null)
+  if ((m = route.match(/^GET \/activities\/([0-9a-f-]{36})\/track-lock\/eligibility$/))) {
+    if (!activities.some((a) => a.id === m[1])) return problem(404, 'not-found', 'not found')
+    return json({ eligible: true })
+  }
   if (route === `GET /users/${USER_ID}/activities/stats`) return json({})
   if (route === 'GET /training_status') return json(trainingStatus())
   // the day is in the path: the old route is gone, as on the server

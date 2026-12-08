@@ -218,6 +218,9 @@ export const queryKeys = {
     media: (id: string) => ['activities', 'detail', id, 'media'] as const,
     /** The activity's lock on a track lane (owner only). */
     trackLock: (id: string) => ['activities', 'detail', id, 'track-lock'] as const,
+    /** Whether the activity can be locked; under {@link trackLock}, whose invalidation refreshes it. */
+    trackLockEligibility: (id: string) =>
+      ['activities', 'detail', id, 'track-lock', 'eligibility'] as const,
     /** What locking the activity on a given track and lane would give. */
     trackLockPreview: (id: string, input: unknown) =>
       ['activities', 'detail', id, 'track-lock', 'preview', input] as const,

@@ -38,6 +38,15 @@ MIN_RADIUS_M = 15.0
 MAX_RADIUS_M = 60.0
 MAX_LEARN_RMS_M = 4.0
 LEARN_CELL_M = 20.0
+# Lap lengths a lane 1 can have: from a small indoor oval to the 400 m standard and a little beyond.
+MIN_LAP_M = 150.0
+MAX_LAP_M = 500.0
+# A loop measured by GPS is longer than its lane, and an outer lane longer than lane 1: the guess looks a little
+# past the lengths a lane 1 can have.
+LAP_GUESS_SHORT = 0.9
+LAP_GUESS_LONG = 1.2
+# Two laps are three passes at the same place: a single lap on a track never locked is not recognised.
+LAP_GUESS_MIN_LAPS = 2
 
 
 def lane_offset(lane: int) -> float:
@@ -401,6 +410,54 @@ def learn(lat: np.ndarray, lon: np.ndarray, lap_m: float, lane: int) -> Shape | 
         return None
     lat0, lon0 = frame.geographic(np.array(q[0]), np.array(q[1]))
     return Shape(lat=float(lat0), lon=float(lon0), heading_deg=float(q[2] % 180), straight_m=straight, radius_m=radius1)
+
+
+def lap_guess(lat: np.ndarray, lon: np.ndarray) -> float | None:
+    """Length of the loop a trace goes round most often, by GPS, without knowing it in advance.
+
+    The loop is measured between successive entries into the place the trace enters most often.
+
+    Returns:
+        The median of those lengths that a track lap can have, or ``None`` with fewer than two of them.
+    """
+    ok = _valid(lat, lon)
+    if ok.sum() < 60:
+        return None
+    frame = _Frame(float(np.median(lat[ok])), float(np.median(lon[ok])))
+    x, y = frame.local(lat[ok], lon[ok])
+    keys = np.stack([np.floor(x / LEARN_CELL_M), np.floor(y / LEARN_CELL_M)], axis=1)
+    entered = np.concatenate([[True], np.any(np.diff(keys, axis=0) != 0, axis=1)])
+    _, cell, visits = np.unique(keys[entered], axis=0, return_inverse=True, return_counts=True)
+    run = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])
+    laps = np.diff(run[np.flatnonzero(entered)[cell.ravel() == np.argmax(visits)]])
+    laps = laps[(laps >= LAP_GUESS_SHORT * MIN_LAP_M) & (laps <= LAP_GUESS_LONG * MAX_LAP_M)]
+    if len(laps) < LAP_GUESS_MIN_LAPS:
+        return None
+    return float(np.median(laps))
+
+
+def lockable(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, tracks: Sequence[Shape]) -> bool:
+    """Whether a trace runs a lap on one of the tracks given, or on a loop the size of a track.
+
+    Args:
+        times: Seconds of each position.
+        lat: Latitudes.
+        lon: Longitudes.
+        tracks: The known tracks near the trace, nearest first.
+
+    Returns:
+        ``True`` when some lane of a known track lays the trace, or else when a track learned from the length of
+        the loop it goes round most often lays it on lane 1.
+    """
+    for shape in tracks:
+        for lane in range(1, LANE_COUNT + 1):
+            if lay(times, lat, lon, shape, lane) is not None:
+                return True
+    lap_m = lap_guess(lat, lon)
+    if lap_m is None:
+        return False
+    learned = learn(lat, lon, lap_m, 1)
+    return learned is not None and lay(times, lat, lon, learned, 1) is not None
 
 
 def speeds(times: np.ndarray, along_m: np.ndarray) -> np.ndarray:

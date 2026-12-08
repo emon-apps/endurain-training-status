@@ -7,6 +7,7 @@ import {
   createTrackLock,
   deleteTrackLock,
   fetchTrackLock,
+  fetchTrackLockEligibility,
   fetchTracksNear,
   previewTrackLock,
   type TrackLockInput,
@@ -20,6 +21,18 @@ export function useTrackLockQuery(
   return useQuery({
     queryKey: computed(() => queryKeys.activities.trackLock(toValue(activityId) ?? '')),
     queryFn: ({ signal }) => fetchTrackLock(toValue(activityId) ?? '', signal),
+    enabled: () => !!toValue(activityId) && toValue(enabled),
+  })
+}
+
+/** Whether the activity can be locked on a track. */
+export function useTrackLockEligibilityQuery(
+  activityId: MaybeRefOrGetter<string | null>,
+  enabled: MaybeRefOrGetter<boolean>,
+) {
+  return useQuery({
+    queryKey: computed(() => queryKeys.activities.trackLockEligibility(toValue(activityId) ?? '')),
+    queryFn: ({ signal }) => fetchTrackLockEligibility(toValue(activityId) ?? '', signal),
     enabled: () => !!toValue(activityId) && toValue(enabled),
   })
 }

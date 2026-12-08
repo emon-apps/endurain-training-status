@@ -7,10 +7,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt, Str
 import core.pagination as core_pagination
 import modules.activities.activity_track.geometry as geometry
 
-# Lap lengths a lane 1 can have: from a small indoor oval to the 400 m standard and a little beyond.
-MIN_LAP_M = 150.0
-MAX_LAP_M = 500.0
-
 
 class NewTrack(BaseModel):
     """A track not known yet, learned from the activity.
@@ -23,7 +19,9 @@ class NewTrack(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: StrictStr = Field(min_length=1, max_length=100, description="Name to give the track")
-    lap_m: float = Field(ge=MIN_LAP_M, le=MAX_LAP_M, description="Length of one lap of lane 1, in metres")
+    lap_m: float = Field(
+        ge=geometry.MIN_LAP_M, le=geometry.MAX_LAP_M, description="Length of one lap of lane 1, in metres"
+    )
 
 
 class TrackLockCreate(BaseModel):
@@ -153,3 +151,13 @@ class TrackLockRead(TrackLockPreview):
     id: uuid.UUID
     activity_id: uuid.UUID
     created_at: AwareDatetime
+
+
+class TrackLockEligibility(BaseModel):
+    """Whether an activity can be locked on a track now.
+
+    Attributes:
+        eligible: Whether it runs a lap on a track and is not locked yet.
+    """
+
+    eligible: bool = Field(description="Whether the activity runs a lap on a track and is not locked yet")

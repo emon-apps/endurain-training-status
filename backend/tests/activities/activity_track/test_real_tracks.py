@@ -55,3 +55,9 @@ def test_laps_timed_by_hand(shape_of):
     # the time a lap of the lane is run, against the press at the line
     cuts = np.interp(run[0] + np.arange(1, len(presses)) * lap, laid.projection.along_m, part)
     assert (cuts - presses[1:]).std() <= 1.5
+
+
+@pytest.mark.parametrize("name", ["493", "1711"])
+def test_a_real_session_is_lockable_without_a_known_track(name):
+    data = recording(name)
+    assert geometry.lockable(data["times"], data["lat"], data["lon"], [])

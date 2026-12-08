@@ -36,7 +36,10 @@ import {
   useActivityWorkoutStepsQuery,
   useDisplayUnits,
 } from '@/features/activities/composables/useActivityDetail'
-import { useTrackLockQuery } from '@/features/activities/composables/useActivityTrack'
+import {
+  useTrackLockEligibilityQuery,
+  useTrackLockQuery,
+} from '@/features/activities/composables/useActivityTrack'
 import {
   buildMetricVisibility,
   canViewField,
@@ -149,11 +152,16 @@ const metricVisibility = computed(() =>
 )
 
 const trackPoints = computed(() => extractTrackPoints(streams.value ?? []))
-const canLockTrack = computed(
+const mayLockTrack = computed(
   () =>
     isOwnRun.value &&
     trackLock.value === null &&
     extractTrackPoints(recordedStreams.value ?? []).length > 0,
+)
+const { data: trackLockEligibility } = useTrackLockEligibilityQuery(activityId, mayLockTrack)
+// `mayLockTrack` stays in: a disabled query keeps the answer read before the lock was set.
+const canLockTrack = computed(
+  () => mayLockTrack.value && trackLockEligibility.value?.eligible === true,
 )
 const showMap = computed(
   () =>

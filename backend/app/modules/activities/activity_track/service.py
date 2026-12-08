@@ -125,6 +125,37 @@ def list_tracks(
     )
 
 
+def track_lock_eligibility(
+    activity_id: uuid.UUID, user_id: uuid.UUID, db: Session
+) -> activity_track_schema.TrackLockEligibility:
+    """Tell whether an activity can be locked now: not locked yet, and run on a track known or learnable.
+
+    Args:
+        activity_id: The activity.
+        user_id: Its owner.
+        db: Database session.
+
+    Returns:
+        Whether it can be locked.
+
+    Raises:
+        NotFoundError: When the activity is not the user's.
+    """
+    activity = _owned_activity(activity_id, user_id, db)
+    if activity_track_crud.get_lock(activity_id, db) is not None:
+        return activity_track_schema.TrackLockEligibility(eligible=False)
+    try:
+        trace = _trace(activity, db)
+    except core_exceptions.InvalidInputError:
+        # the only refusal of `_trace`: an activity without a GPS trace has nothing to lock
+        return activity_track_schema.TrackLockEligibility(eligible=False)
+    tracks = activity_track_crud.get_tracks(user_id, db)
+    distances = [(_distance_to(track.shape, trace), track.shape) for track in tracks]
+    near = [shape for distance, shape in sorted(distances, key=lambda pair: pair[0]) if distance <= NEAR_TRACK_M]
+    eligible = geometry.lockable(trace.times, trace.lat, trace.lon, near)
+    return activity_track_schema.TrackLockEligibility(eligible=eligible)
+
+
 def lap_pauses(
     laps: Iterable[activity_laps_schema.ActivityLapsRead | activity_laps_contracts.ActivityLapRef],
 ) -> tuple[activity_track_contracts.TrackPause, ...]:

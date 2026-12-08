@@ -52,6 +52,26 @@ def read_activity_track_lock(
     return activity_track_service.read_lock(activity_id, token_user_id, db)
 
 
+@router.get(
+    "/activities/{activity_id}/track-lock/eligibility",
+    response_model=activity_track_schema.TrackLockEligibility,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.EXPENSIVE_READ)
+def read_activity_track_lock_eligibility(
+    request: Request,
+    activity_id: activity_dependencies.ActivityId,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> activity_track_schema.TrackLockEligibility:
+    """Tell whether one of the user's activities can be locked on a track lane now.
+
+    `eligible` is true when the activity runs a lap on one of the user's tracks, or on a loop the size of a track,
+    and false when it has no GPS trace or is already locked.
+    """
+    return activity_track_service.track_lock_eligibility(activity_id, token_user_id, db)
+
+
 @router.post(
     "/activities/{activity_id}/track-lock/preview",
     response_model=activity_track_schema.TrackLockPreview,

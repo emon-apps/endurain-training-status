@@ -319,6 +319,11 @@ _TIERED_ENDPOINTS = [
     pytest.param(garmin_router.garminconnect_unlink, core_rate_limit.WRITE, id="garmin-unlink"),
     pytest.param(activity_media_router.create_activity_media, core_rate_limit.UPLOAD, id="media-upload"),
     pytest.param(activity_media_router.delete_activity_media, core_rate_limit.WRITE, id="media-delete"),
+    pytest.param(
+        activity_track_router.read_activity_track_lock_eligibility,
+        core_rate_limit.EXPENSIVE_READ,
+        id="track-lock-eligibility",
+    ),
     pytest.param(activity_track_router.preview_activity_track_lock, core_rate_limit.WRITE, id="track-lock-preview"),
     pytest.param(activity_track_router.create_activity_track_lock, core_rate_limit.WRITE, id="track-lock-create"),
     pytest.param(activity_track_router.delete_activity_track_lock, core_rate_limit.WRITE, id="track-lock-delete"),

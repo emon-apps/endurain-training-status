@@ -119,3 +119,19 @@ class TestListTracks:
         response = _client(mock_db).get(f"/activity-tracks?near_activity_id={_ACTIVITY}", headers=_AUTH)
         assert response.status_code == 200
         assert list_tracks.call_args.args[1] == uuid.UUID(_ACTIVITY)
+
+
+class TestEligibility:
+    @patch(f"{_SERVICE}.track_lock_eligibility")
+    def test_whether_the_activity_can_be_locked_is_read(self, eligibility, mock_db):
+        eligibility.return_value = schema.TrackLockEligibility(eligible=False)
+        response = _client(mock_db).get(f"/activities/{_ACTIVITY}/track-lock/eligibility", headers=_AUTH)
+        assert response.status_code == 200
+        assert response.json() == {"eligible": False}
+        assert eligibility.call_args.args[:2] == (uuid.UUID(_ACTIVITY), uuid.UUID(int=1))
+
+    @patch(f"{_SERVICE}.track_lock_eligibility")
+    def test_another_users_activity_is_not_found(self, eligibility, mock_db):
+        eligibility.side_effect = core_exceptions.NotFoundError("Activity not found")
+        response = _client(mock_db).get(f"/activities/{_ACTIVITY}/track-lock/eligibility", headers=_AUTH)
+        assert response.status_code == 404

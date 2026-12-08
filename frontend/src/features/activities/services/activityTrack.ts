@@ -8,6 +8,8 @@ export type Track = Schemas['TrackRead']
 export type TrackLockPreview = Schemas['TrackLockPreview']
 /** An activity locked on a lane. */
 export type TrackLock = Schemas['TrackLockRead']
+/** Whether the activity can be locked on a track. */
+export type TrackLockEligibility = Schemas['TrackLockEligibility']
 /** The track and the lane, for a preview or a lock. */
 export type TrackLockInput = Schemas['TrackLockCreate']
 
@@ -26,6 +28,16 @@ export function fetchTrackLock(
   signal?: AbortSignal,
 ): Promise<TrackLock | null> {
   return apiFetch<TrackLock | null>(`/activities/${activityId}/track-lock`, { signal })
+}
+
+/** Whether the server finds a lap on a track in the activity, and no lock yet. */
+export function fetchTrackLockEligibility(
+  activityId: string,
+  signal?: AbortSignal,
+): Promise<TrackLockEligibility> {
+  return apiFetch<TrackLockEligibility>(`/activities/${activityId}/track-lock/eligibility`, {
+    signal,
+  })
 }
 
 /** What locking would give, stored nowhere. */

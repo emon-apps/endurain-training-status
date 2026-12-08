@@ -46,6 +46,27 @@ def _track_session(factory, stop_s: float = 0.0) -> uuid.UUID:
     times, lat, lon, start = session(STANDARD, lane=3, laps=8, speed=4.0)
     times = stopped(times, start + 400, stop_s)
     seconds = float(times[-1])
+    stamps = [(_START + timedelta(seconds=float(t))).strftime("%Y-%m-%dT%H:%M:%S") for t in times]
+    waypoints = [
+        {"time": stamp, "lat": float(a), "lon": float(o)} for stamp, a, o in zip(stamps, lat, lon, strict=True)
+    ]
+    activity_id = _stored_activity(factory, seconds, waypoints)
+    with factory() as db:
+        db.add(
+            laps_models.ActivityLaps(
+                activity_id=activity_id,
+                start_time=_START,
+                total_elapsed_time=seconds,
+                total_timer_time=seconds - stop_s if stop_s else None,
+                total_distance=4200,
+            )
+        )
+        db.commit()
+    return activity_id
+
+
+def _stored_activity(factory, seconds: float, waypoints: list[dict] | None) -> uuid.UUID:
+    """A public run of the user's, with its map stream when ``waypoints`` is given."""
     with factory() as db:
         activity = activity_crud.create_activity(
             activity_contracts.ActivityCore(
@@ -63,26 +84,8 @@ def _track_session(factory, stop_s: float = 0.0) -> uuid.UUID:
             ),
             db,
         )
-        stamps = [(_START + timedelta(seconds=float(t))).strftime("%Y-%m-%dT%H:%M:%S") for t in times]
-        db.add(
-            stream_models.ActivityStreams(
-                activity_id=activity.id,
-                stream_type=7,
-                stream_waypoints=[
-                    {"time": stamp, "lat": float(a), "lon": float(o)}
-                    for stamp, a, o in zip(stamps, lat, lon, strict=True)
-                ],
-            )
-        )
-        db.add(
-            laps_models.ActivityLaps(
-                activity_id=activity.id,
-                start_time=_START,
-                total_elapsed_time=seconds,
-                total_timer_time=seconds - stop_s if stop_s else None,
-                total_distance=4200,
-            )
-        )
+        if waypoints is not None:
+            db.add(stream_models.ActivityStreams(activity_id=activity.id, stream_type=7, stream_waypoints=waypoints))
         db.commit()
     return activity.id
 
@@ -201,6 +204,7 @@ def test_only_the_owner_sees_or_changes_the_lock(pg_factory, activity_id):
         track_service.create_lock(activity_id, _USER, request, db)
     for call in (
         lambda db: track_service.read_lock(activity_id, _OTHER, db),
+        lambda db: track_service.track_lock_eligibility(activity_id, _OTHER, db),
         lambda db: track_service.delete_lock(activity_id, _OTHER, db),
         lambda db: track_service.preview_lock(activity_id, _OTHER, request, db),
     ):
@@ -257,3 +261,30 @@ def test_locking_or_unlocking_has_the_activity_analysed_again(pg_factory, activi
         track_service.delete_lock(activity_id, _USER, db)
     with pg_factory() as db:
         assert activity_id in ts_service.pending_ids(_USER, db)
+
+
+def _unread(*_args, **_kwargs):
+    raise AssertionError("a locked activity is answered without its trace")
+
+
+def test_an_activity_on_a_known_track_is_lockable_once_its_lock_is_removed(pg_factory, activity_id, monkeypatch):
+    request = track_schema.TrackLockCreate(new_track=track_schema.NewTrack(name="Stade", lap_m=400.0), lane=3)
+    with pg_factory() as db:
+        track_service.create_lock(activity_id, _USER, request, db)
+    with monkeypatch.context() as patched:
+        patched.setattr(track_service, "_trace", _unread)
+        patched.setattr(track_service.geometry, "lockable", _unread)
+        with pg_factory() as db:
+            assert not track_service.track_lock_eligibility(activity_id, _USER, db).eligible
+    with pg_factory() as db:
+        track_service.delete_lock(activity_id, _USER, db)
+    with pg_factory() as db:
+        assert track_service.track_lock_eligibility(activity_id, _USER, db).eligible
+
+
+@pytest.mark.parametrize("waypoints", [None, [{"time": "2026-10-09T10:00:00", "lat": 48.7, "lon": 2.2}]])
+def test_an_activity_without_a_trace_is_not_lockable(pg_factory, waypoints):
+    ensure_user(pg_factory, _USER)
+    activity_id = _stored_activity(pg_factory, 600.0, waypoints)
+    with pg_factory() as db:
+        assert not track_service.track_lock_eligibility(activity_id, _USER, db).eligible

@@ -76,12 +76,16 @@ a lock; it is never served to other viewers or on the public routes.
 | `POST /activities/{activity_id}/track-lock/preview` | What locking would give, stored nowhere |
 | `POST /activities/{activity_id}/track-lock` | Locks the activity, `201` with the lock; `409` when it is already locked |
 | `GET /activities/{activity_id}/track-lock` | The lock, or `null` when the activity is not locked |
+| `GET /activities/{activity_id}/track-lock/eligibility` | `{"eligible": true}` when the activity can be locked now |
 | `DELETE /activities/{activity_id}/track-lock` | Removes the lock, `204`; `404` when there is none |
 
 The preview and the lock take the same body: `lane` (1 to 8) and either `track_id`, one of your tracks, or `new_track`
 (`name` and `lap_m`, the length of lane 1 from 150 to 500 m) to learn the track from the activity. A new track is stored
 when the lock is created, not by the preview. Both answer `400` when the activity has no GPS trace, when no track of that
 length is found in it, or when it runs no full lap on the track.
+
+The eligibility read looks at whether the activity's trace goes round one of your tracks, in any lane, or round a loop
+the size of a track. It answers `false`, not an error, when the activity has no GPS trace or is already locked.
 
 A lock (and a preview) carries:
 
