@@ -499,6 +499,8 @@ export interface TrainingStatus {
     }
     four_weeks: IntensityWindow
     twelve_weeks: IntensityWindow
+    usual?: { seconds: [number, number, number]; weeks: number } | null
+    session_days?: { count: number; last_day: string | null } | null
   }
   recovery?: {
     hrv: Marker | null

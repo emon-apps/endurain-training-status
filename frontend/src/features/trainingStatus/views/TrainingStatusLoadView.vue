@@ -7,16 +7,14 @@ import { TriangleAlert } from '@lucide/vue'
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
-import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
+import IntensityCard from '@/features/trainingStatus/components/IntensityCard.vue'
 import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import RangeBar from '@/features/trainingStatus/components/RangeBar.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
-import ZoneBar from '@/features/trainingStatus/components/ZoneBar.vue'
 import {
   formatDay,
-  formatHours,
   formatKm,
   formatMinutes,
   formatNumber,
@@ -52,14 +50,6 @@ function habit(data: TrainingStatus) {
   const low = Math.min(...previous)
   const high = Math.max(...previous)
   return { low, high, max: Math.max(high, data.load!.week) * 1.2 || 1 }
-}
-
-function zoneLabels(): [string, string, string] {
-  return [
-    t('trainingStatus.intensity.z1'),
-    t('trainingStatus.intensity.z2'),
-    t('trainingStatus.intensity.z3'),
-  ]
 }
 </script>
 
@@ -159,41 +149,7 @@ function zoneLabels(): [string, string, string] {
         </p>
       </Card>
 
-      <Card v-if="data.balance" class="flex flex-col gap-3">
-        <h3 class="text-card-heading">{{ t('trainingStatus.balance.title') }}</h3>
-        <BalanceGauges :balance="data.balance" />
-      </Card>
-
-      <Card v-if="data.intensity" class="flex flex-col gap-2 text-hint">
-        <div
-          v-for="window in [data.intensity.four_weeks, data.intensity.twelve_weeks]"
-          :key="window.weeks"
-          class="flex flex-col gap-1.5"
-        >
-          <span class="font-medium text-foreground">
-            {{
-              t('trainingStatus.intensity.window', {
-                weeks: window.weeks,
-                hours: formatHours(window.seconds[0] + window.seconds[1] + window.seconds[2]),
-              })
-            }}
-          </span>
-          <ZoneBar :share="window.share" :labels="zoneLabels()" />
-        </div>
-        <p>
-          {{
-            t('trainingStatus.intensity.thresholds', {
-              lt1: Math.round(data.intensity.thresholds.lt1_hr),
-              lt2: Math.round(data.intensity.thresholds.lt2_hr),
-            })
-          }}
-          {{
-            data.intensity.thresholds.lt2_personal
-              ? t('trainingStatus.intensity.personal')
-              : t('trainingStatus.intensity.default')
-          }}
-        </p>
-      </Card>
+      <IntensityCard v-if="data.intensity" :intensity="data.intensity" :balance="data.balance" />
 
       <Card v-if="data.activities?.length" padding="none" class="overflow-hidden">
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 px-4 pt-4">

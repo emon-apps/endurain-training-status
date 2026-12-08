@@ -102,7 +102,7 @@ What is done and what is planned until Sunday.
 
 ### Settings
 
-**Settings** opens from **My week**, and from the first threshold line of the **Balance · 4 weeks** card on **Load**.
+**Settings** opens from **My week**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
 
 **Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle.
 
@@ -167,9 +167,11 @@ The period you pick decides how the bars are cut. For three months or less, each
 
 The status compares your last seven finished days with your previous four weeks: a marker against your own habit, not an injury risk indicator. Like the verdict, it takes [3 days to change](#a-verdict-takes-time-to-change).
 
-### Intensity zones
+### Intensity · 4 weeks
 
-Time in **Easy**, **Moderate** and **Hard**, by heart rate, over the last 4 and the last 12 weeks.
+The **Intensity · 4 weeks** card says how your last four weeks were spent. It describes what you did, not what you should do: that depends on your goal, which it does not know.
+
+Time in **Easy**, **Moderate** and **Hard**, by heart rate, over the last 4 weeks, all endurance sports together, with each zone's share.
 
 | Limit | Where it comes from |
 | ----- | ------------------- |
@@ -178,32 +180,15 @@ Time in **Easy**, **Moderate** and **Hard**, by heart rate, over the last 4 and 
 
 A second also counts as hard when grade-adjusted pace is faster than your one-hour pace: heart rate lags in short intervals.
 
-### Long runs
+Next to each zone, **usually** is your average for four weeks over the last twelve months (thirteen four-week periods, once there are at least three; a period without training counts as zero): a habit, not a target.
 
-A run of the last 7 days more than **10 %** longer than the longest of the previous **30 days** is a jump in distance. In a study of 5,205 runners, such jumps went with more overuse injuries.
-
-### Easy, sustained and fast
-
-The **Balance · 4 weeks** card says how your last four weeks were split. It describes what you did, not what you should do: that depends on your goal, which it does not know.
-
-**Easy and sustained** are the share of your endurance load below and above your first threshold (VT1), the heart rate up to which you can hold a conversation. Other activities are not split: only their share of your total load is given.
-
-| Your threshold | What the card gives |
-| -------------- | ------------------- |
-| Not set | The shares as a range: what **5 bpm** less or more than the default would give. The split is not judged. |
-| Entered by you | Single values, and the split in words. |
-
-| Easy share of the load | Described as |
-| ---------------------- | ------------ |
-| 80 % or more | Almost all easy |
-| From 60 % to under 80 % | Mostly easy, with some sustained work |
-| Under 60 % | A lot of sustained work |
+**Sessions** counts the days of the last four weeks, today included, that the plan counts as a session, and gives the latest. A day is a session when it holds enough load above your first threshold, or about five minutes run faster than your 30-minute pace or in repetitions your watch labelled, or a mix of both. A race counts. **My week** marks the same days as **Session** when they hold a run.
 
 **Your first threshold (VT1)** is entered in beats per minute; **Back to the default** removes it. A value outside the span from your resting to your one-hour heart rate is ignored. A value that is not a heart rate is refused.
 
-**Fast** is the time run faster than your 30-minute pace, slope taken into account, in stretches of at least **10 seconds**, which leaves out GPS jumps. Heart rate reacts too slowly to see them. Each activity's analysis lists them.
+### Long runs
 
-Each minute counts more the faster it is: next to nothing just above your 30-minute pace, half midway, in full from **10 %** faster. A tempo run a little too fast therefore weighs little. The card also gives the unweighted time, and your average over the last twelve months (thirteen four-week periods, once there are at least three): a habit, not a target.
+A run of the last 7 days more than **10 %** longer than the longest of the previous **30 days** is a jump in distance. In a study of 5,205 runners, such jumps went with more overuse injuries.
 
 ## Predictions
 
@@ -328,6 +313,8 @@ What each figure is built on.
 | **Night markers tracked** | HRV, resting pulse and sleep: how many of the three are tracked, out of 3 |
 | **To check** | The recent activities with something set aside, or whose load was estimated or repaired rather than measured as is; absent when there are none |
 | **Recent activities** | The load of each one and where the measure came from. A tap on a row opens its analysis, with what was set aside in it. |
+
+**Fast**, in an activity's analysis, is the time run faster than your 30-minute pace, slope taken into account, in stretches of at least **10 seconds**, which leaves out GPS jumps. Heart rate reacts too slowly to see them.
 
 ### How each activity is checked
 

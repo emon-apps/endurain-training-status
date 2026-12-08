@@ -13,7 +13,6 @@ import {
 import { defineComponent, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import gaugesSource from '@/features/trainingStatus/components/BalanceGauges.vue?raw'
 import verdictsSource from '@/features/trainingStatus/utils/verdicts.ts?raw'
 import whySource from '@/features/trainingStatus/utils/why.ts?raw'
 
@@ -32,7 +31,6 @@ import type {
 
 import i18n from '@/i18n'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
-import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
@@ -171,10 +169,12 @@ describe('training status screens hold no rule of their own', () => {
     expect(literals(whySource)).toEqual(['1'])
   })
 
-  it('keeps to drawing figures in the balance gauges', () => {
-    const script = gaugesSource.slice(0, gaugesSource.indexOf('</script>'))
-    // percent scale, mid-bar mark and the margins that keep a marker inside its bar
-    expect(literals(script)).toEqual(['100', '2', '50', '98'])
+  it('keeps to drawing figures in the intensity card', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/features/trainingStatus/components/IntensityCard.vue'),
+      'utf8',
+    )
+    expect(literals(source.slice(0, source.indexOf('</script>')))).toEqual([])
   })
 
   it('spots a threshold slipped into a source', () => {
@@ -952,67 +952,23 @@ const BALANCE: Balance = {
   verdict: null,
 }
 
+// The twelve weeks differ from the four in every figure, so a card that reads them shows it.
+const INTENSITY = {
+  thresholds: { lt1_hr: 141.6, lt2_hr: 168.2, lt2_personal: true },
+  four_weeks: { weeks: 4, seconds: [3600, 600, 300], share: [0.8, 0.13, 0.07], sessions: {} },
+  twelve_weeks: { weeks: 12, seconds: [9000, 2700, 1800], share: [0.66, 0.2, 0.14], sessions: {} },
+  usual: { seconds: [3000, 900, 0], weeks: 12 },
+  session_days: { count: 9, last_day: '2026-12-05' },
+}
+
 describe('the balance card', () => {
-  function gauges(balance: Balance, compact = false) {
-    return mount(BalanceGauges, {
-      props: { balance, compact },
-      global: { plugins: [i18n], stubs: { RouterLink: RouterLinkStub } },
-    })
-  }
-
-  it('shows its figures in plain lines, with nothing folded', () => {
-    const card = gauges(BALANCE)
-    const lines = card.findAll('p').map((p) => p.text())
-    expect(lines).toContain('Runs: 9 easy · 3 sustained · 1 fast.')
-    expect(lines).toContain('30-minute pace: 4:10 /km')
-    expect(lines).toContain('Other activities: 12\u00a0% of the load')
-    expect(lines).toContain('Not set: 142 bpm by default, hence the range.')
-    expect(card.find('details').exists()).toBe(false)
-  })
-
-  it('leaves out the lines with nothing to say', () => {
-    const text = gauges({ ...BALANCE, other_share: 0, critical_pace: null }).text()
-    expect(text).not.toContain('Other activities')
-    expect(text).not.toContain('30-minute pace')
-  })
-
-  it("says when the threshold is the athlete's own", () => {
-    expect(gauges({ ...BALANCE, easy_hr_entered: true }).text()).toContain(
-      'Entered by you: 142 bpm.',
-    )
-  })
-
-  it('leads from the threshold line to its card in the settings, with no field of its own', () => {
-    const card = gauges(BALANCE)
-    const link = card.getComponent(RouterLinkStub)
-    expect(link.props('to')).toEqual({ name: 'training-status-settings', hash: '#easy-hr' })
-    expect(link.text()).toBe(i18n.global.t('trainingStatus.balance.easy.change'))
-    expect(card.find('input').exists()).toBe(false)
-  })
-
   it('says where the first threshold comes from: entered, ignored, or the default', () => {
     const note = (balance: Balance) => easyThresholdNote(balance, i18n.global.t)
-    expect(note(BALANCE)).toBe('Not set: 142 bpm by default, hence the range.')
+    expect(note(BALANCE)).toBe('Not set: 142 bpm by default.')
     expect(note({ ...BALANCE, easy_hr_entered: true })).toBe('Entered by you: 142 bpm.')
     expect(note({ ...BALANCE, easy_hr_given: 210 })).toBe(
       '210 bpm is not between your resting heart rate and your one-hour heart rate: the value is ignored.',
     )
-  })
-
-  it('lands on the settings card that holds the field, which says the same', () => {
-    const balance = { ...BALANCE, easy_hr_given: 210 }
-    const { hash } = gauges(balance).getComponent(RouterLinkStub).props('to') as { hash: string }
-    const card = mount(EasyThresholdCard, { props: { balance }, global: { plugins: [i18n] } })
-    expect(card.attributes('id')).toBe(hash.slice(1))
-    expect(card.find('#training-status-easy-hr').exists()).toBe(true)
-    const lines = card.findAll('p')
-    expect(lines[lines.length - 1]!.text()).toBe(easyThresholdNote(balance, i18n.global.t))
-  })
-
-  it('leaves the threshold out of the Today card', () => {
-    const card = gauges(BALANCE, true)
-    expect(card.findComponent(RouterLinkStub).exists()).toBe(false)
-    expect(card.text()).not.toContain('142 bpm')
   })
 })
 
@@ -1023,7 +979,6 @@ describe('the load page', () => {
     days: object[] = [],
     changes: object = {},
   ) {
-    const window = { weeks: 4, seconds: [3600, 600, 300], share: [0.8, 0.13, 0.07], sessions: {} }
     const data = {
       status: { long_change: 0.02 },
       load: {
@@ -1039,11 +994,7 @@ describe('the load page', () => {
         spike_rule: { ratio: 0.1, days: 30 },
       },
       balance: BALANCE,
-      intensity: {
-        thresholds: { lt1_hr: 141.6, lt2_hr: 168.2, lt2_personal: true },
-        four_weeks: window,
-        twelve_weeks: { ...window, weeks: 12 },
-      },
+      intensity: INTENSITY,
       activities,
       ...changes,
     }
@@ -1057,6 +1008,33 @@ describe('the load page', () => {
         },
       },
     })
+  }
+
+  // A field given as undefined is left out, as in a state cached before the server sent it.
+  function withIntensity(fields: object) {
+    const given = Object.entries({ ...INTENSITY, ...fields })
+    const intensity = Object.fromEntries(given.filter(([, v]) => v !== undefined))
+    return loadPage(0, [], [], { intensity })
+  }
+
+  function intensityCard(page: ReturnType<typeof loadPage>) {
+    const title = (card: DOMWrapper<Element>) => card.element.querySelector('h3')?.textContent
+    const cards = page
+      .findAll('[data-slot="card"]')
+      .filter((card) => title(card)?.trim() === 'Intensity · 4 weeks')
+    expect(cards.length).toBeLessThanOrEqual(1)
+    return cards[0]
+  }
+
+  function zoneRows(page: ReturnType<typeof loadPage>) {
+    const texts = (row: DOMWrapper<Element>) => row.findAll('span').map((span) => span.text())
+    const card = intensityCard(page)!
+    return card.findAll('li').map((row) => texts(row).filter(Boolean))
+  }
+
+  function lines(page: ReturnType<typeof loadPage>) {
+    const card = intensityCard(page)!
+    return card.findAll('p').map((p) => p.text().replace(/\s+/g, ' '))
   }
 
   it('names its link to the data page by the title of that page', () => {
@@ -1075,50 +1053,152 @@ describe('the load page', () => {
     )
   })
 
-  function balanceCard(page: ReturnType<typeof loadPage>) {
-    return page
-      .findAll('[data-slot="card"]')
-      .find((card) => card.element.querySelector('h3')?.textContent === 'Balance · 4 weeks')
-  }
-
-  it('shows the zones and their limits in their own card under the balance card, unfolded', () => {
+  it('shows one intensity card, unfolded, in place of the balance and the zones cards', () => {
     const page = loadPage(0)
     expect(page.find('details').exists()).toBe(false)
-    const balance = balanceCard(page)
-    expect(balance).toBeDefined()
-    expect(balance!.text()).not.toContain('Time per heart rate zone')
-    const zones = balance!.element.nextElementSibling as HTMLElement
-    expect(zones.dataset.slot).toBe('card')
-    expect(zones.textContent).toContain('Time per heart rate zone, last 4 weeks')
-    expect(zones.textContent).toContain('Time per heart rate zone, last 12 weeks')
-    expect(zones.querySelector('p:last-child')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+    const card = intensityCard(page)
+    expect(card).toBeDefined()
+    const headings = page.findAll('h3').map((h) => h.text())
+    expect(headings).not.toContain('Balance · 4 weeks')
+    expect(page.text()).not.toContain('Time per heart rate zone')
+    expect(page.text()).not.toContain('Runs:')
+    expect(page.text()).not.toContain('30-minute pace')
+    expect(page.text()).not.toContain('Other activities')
+    expect(lines(page)).toEqual([
+      'Sessions: 9 · last on Dec 5',
+      'Easy up to 142 bpm, hard above 168 bpm. Upper limit estimated from your races.',
+      'Not set: 142 bpm by default.',
+    ])
+  })
+
+  it('draws the four weeks bar without a legend, in the hues of the zone rows', () => {
+    const card = intensityCard(loadPage(0))!
+    const segments = card.findAll('[title]')
+    expect(segments.map((s) => s.attributes('title'))).toEqual([
+      'Easy: 80\u00a0%',
+      'Moderate: 13\u00a0%',
+      'Hard: 7\u00a0%',
+    ])
+    // A legend under the bar would add its own list items.
+    const dots = card.findAll('li').map((row) => row.find('[aria-hidden="true"]').classes())
+    expect(dots).toHaveLength(3)
+    const hue = (classes: string[]) => classes.filter((cls) => cls.startsWith('bg-'))
+    expect(dots.map(hue)).toEqual(segments.map((segment) => hue(segment.classes())))
+    // the share sits in its zone row alone
+    for (const share of ['80\u00a0%', '13\u00a0%', '7\u00a0%']) {
+      expect(card.text().split(share)).toHaveLength(2)
+    }
+  })
+
+  it('writes the zone rows as running text, the usual time free to wrap at 360 dp', () => {
+    const card = intensityCard(loadPage(0))!
+    const list = card.get('ul')
+    expect(list.classes()).not.toContain('text-caption')
+    expect(list.findAll('.text-caption')).toHaveLength(0)
+    const rows = list.findAll('li')
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      expect(row.classes()).toContain('flex-wrap')
+      const usual = row.findAll('span').find((span) => span.text().startsWith('usually'))!
+      expect(usual.classes()).toContain('ms-auto')
+    }
+  })
+
+  it('gives each zone its time, its share and the usual time', () => {
+    expect(zoneRows(loadPage(0))).toEqual([
+      ['Easy', '1\u00a0h\u00a000', '80\u00a0%', 'usually 0\u00a0h\u00a050'],
+      ['Moderate', '0\u00a0h\u00a010', '13\u00a0%', 'usually 0\u00a0h\u00a015'],
+      ['Hard', '0\u00a0h\u00a005', '7\u00a0%', 'usually 0\u00a0h\u00a000'],
+    ])
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+  ])('ends each zone row at its share when the usual time is %s', (_, usual) => {
+    const page = withIntensity({ usual })
+    expect(zoneRows(page)).toEqual([
+      ['Easy', '1\u00a0h\u00a000', '80\u00a0%'],
+      ['Moderate', '0\u00a0h\u00a010', '13\u00a0%'],
+      ['Hard', '0\u00a0h\u00a005', '7\u00a0%'],
+    ])
+    expect(intensityCard(page)!.text()).not.toContain('usually')
+  })
+
+  it('counts the sessions without a date when there is none', () => {
+    const page = withIntensity({ session_days: { count: 0, last_day: null } })
+    expect(lines(page)[0]).toBe('Sessions: 0')
+  })
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+  ])('leaves the sessions line out when the session days are %s', (_, sessionDays) => {
+    const page = withIntensity({ session_days: sessionDays })
+    expect(intensityCard(page)!.text()).not.toContain('Sessions')
+    expect(lines(page)[0]).toBe(
       'Easy up to 142 bpm, hard above 168 bpm. Upper limit estimated from your races.',
     )
   })
 
-  it('shows the balance card and no zones card when the state has no intensity', () => {
+  it('shows no intensity card when the state has no intensity, even with a balance', () => {
     const activity = { activity_id: 'b', name: 'Easy run', day: '2026-11-30', minutes: 40 }
     const runs = [{ ...activity, distance: 8_000, load: 50 }]
     const page = loadPage(0, runs, [], { intensity: undefined })
-    const balance = balanceCard(page)
-    expect(balance).toBeDefined()
-    expect(balance!.text()).toContain('Not set: 142 bpm by default, hence the range.')
-    expect(page.text()).not.toContain('Time per heart rate zone')
-    const next = balance!.element.nextElementSibling
+    expect(intensityCard(page)).toBeUndefined()
+    expect(page.text()).not.toContain('142 bpm by default')
+    const names = page
+      .findAllComponents(RouterLinkStub)
+      .map((link) => (link.props('to') as { name?: string }).name)
+    expect(names).not.toContain('training-status-settings')
+    const chart = page.findAll('h3').find((h) => h.text() === 'Load day by day')!
+    const next = chart.element.closest('[data-slot="card"]')!.nextElementSibling
     expect(next?.querySelector('h3')?.textContent).toBe('Latest activities')
   })
 
-  it('shows the zones card when the state has no balance', () => {
-    const page = loadPage(0, [], [], { balance: null })
-    expect(balanceCard(page)).toBeUndefined()
-    const zones = page
-      .findAll('[data-slot="card"]')
-      .filter((card) => card.text().includes('Time per heart rate zone, last 12 weeks'))
-    expect(zones).toHaveLength(1)
-    expect(zones[0]!.text()).toContain('Easy up to 142 bpm, hard above 168 bpm.')
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+  ])('leaves the threshold note and its link out when the balance is %s', (_, balance) => {
+    const page = loadPage(0, [], [], { balance })
+    const card = intensityCard(page)!
+    expect(card.findComponent(RouterLinkStub).exists()).toBe(false)
+    expect(card.text()).not.toContain('by default')
+    expect(lines(page)).toEqual([
+      'Sessions: 9 · last on Dec 5',
+      'Easy up to 142 bpm, hard above 168 bpm. Upper limit estimated from your races.',
+    ])
   })
 
-  it('puts the chart after the long run alerts and before the balance card', () => {
+  it("says when the threshold is the athlete's own", () => {
+    const page = loadPage(0, [], [], { balance: { ...BALANCE, easy_hr_entered: true } })
+    expect(lines(page)).toContain('Entered by you: 142 bpm.')
+  })
+
+  it('leads from the threshold line to its card in the settings, with no field of its own', () => {
+    const card = intensityCard(loadPage(0))!
+    const link = card.getComponent(RouterLinkStub)
+    expect(link.props('to')).toEqual({ name: 'training-status-settings', hash: '#easy-hr' })
+    expect(link.text()).toBe(i18n.global.t('trainingStatus.balance.easy.change'))
+    expect(card.find('input').exists()).toBe(false)
+  })
+
+  it('lands on the settings card that holds the field, which says the same', () => {
+    const balance = { ...BALANCE, easy_hr_given: 210 }
+    const page = loadPage(0, [], [], { balance })
+    const link = intensityCard(page)!.getComponent(RouterLinkStub)
+    const { hash } = link.props('to') as { hash: string }
+    const card = mount(EasyThresholdCard, { props: { balance }, global: { plugins: [i18n] } })
+    expect(card.attributes('id')).toBe(hash.slice(1))
+    expect(card.find('#training-status-easy-hr').exists()).toBe(true)
+    const settingsLines = card.findAll('p')
+    expect(settingsLines[settingsLines.length - 1]!.text()).toBe(
+      easyThresholdNote(balance, i18n.global.t),
+    )
+    expect(lines(page)).toContain(easyThresholdNote(balance, i18n.global.t))
+  })
+
+  it('puts the chart after the long run alerts and before the intensity card', () => {
     const activity = { activity_id: 'b', name: 'Easy run', day: '2026-11-30', minutes: 40 }
     const page = loadPage(0, [{ ...activity, distance: 8_000, load: 50 }])
     const spike = page.findAll('span').find((s) => s.text().startsWith('Run on'))
@@ -1126,7 +1206,7 @@ describe('the load page', () => {
     const order = [
       spike,
       heading('Load day by day'),
-      heading('Balance · 4 weeks'),
+      heading('Intensity · 4 weeks'),
       heading('Latest activities'),
     ].map((node) => {
       expect(node).toBeDefined()
@@ -1137,6 +1217,9 @@ describe('the load page', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
       )
     }
+    const card = (node: Element) => node.closest('[data-slot="card"]')!
+    expect(card(order[1]!).nextElementSibling).toBe(card(order[2]!))
+    expect(card(order[2]!).nextElementSibling).toBe(card(order[3]!))
   })
 
   it('chooses its period with tabs, and the chart follows', async () => {
@@ -1189,12 +1272,13 @@ describe('the cards of today that open a tab', () => {
   const href = (name: string, hash = '') => router.resolve({ name, hash }).href
   const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
 
-  async function today(days: object[] = [], predictions: object = {}) {
+  async function today(days: object[] = [], predictions: object = {}, changes: object = {}) {
     const data = {
       status: status({ code: 'maintaining', long_change: 0.03 }),
       load: { days, previous_mean: 300, week: 330 },
       recovery: { unusual: [], tracked: 3 },
       balance: BALANCE,
+      intensity: INTENSITY,
       predictions: {
         races: { '5k': race, '10k': race, half: race, marathon: race },
         evidence_day: null,
@@ -1202,6 +1286,7 @@ describe('the cards of today that open a tab', () => {
         ...predictions,
       },
       suggestion: null,
+      ...changes,
     }
     await router.push({ name: 'training-status-overview' })
     const page = mount(TrainingStatusOverviewView, {
@@ -1286,9 +1371,15 @@ describe('the cards of today that open a tab', () => {
     holdsNothingInteractive(link)
   })
 
-  it('makes the whole balance card one link to the load, named by its title', async () => {
+  function loadCardLinks(page: ReturnType<typeof mount>) {
+    return page
+      .findAll('a[data-slot="card"]')
+      .filter((a) => a.attributes('href') === href('training-status-load'))
+  }
+
+  it('makes the whole intensity card one link to the load, named by its title', async () => {
     const page = await today()
-    const title = i18n.global.t('trainingStatus.balance.title')
+    const title = i18n.global.t('trainingStatus.intensity.title')
     const { link, name } = linkHolding(page, title)
     expect(link.attributes('href')).toBe(href('training-status-load'))
     expect(name).toBe(title)
@@ -1296,6 +1387,45 @@ describe('the cards of today that open a tab', () => {
     expect(link.text()).toContain(i18n.global.t('trainingStatus.overview.details'))
     holdsNothingInteractive(link)
     onlyFromLarge(link)
+  })
+
+  it('gives on the intensity card the four weeks bar and its legend, nothing more', async () => {
+    const page = await today()
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.intensity.title'))
+    const texts = (row: DOMWrapper<Element>) => row.findAll('span').map((span) => span.text())
+    expect(link.findAll('li').map((row) => texts(row).filter(Boolean))).toEqual([
+      ['Easy', '80\u00a0%'],
+      ['Moderate', '13\u00a0%'],
+      ['Hard', '7\u00a0%'],
+    ])
+    expect(link.findAll('[title]').map((s) => s.attributes('title'))).toEqual([
+      'Easy: 80\u00a0%',
+      'Moderate: 13\u00a0%',
+      'Hard: 7\u00a0%',
+    ])
+    const text = link.text()
+    for (const share of ['66\u00a0%', '20\u00a0%', '14\u00a0%']) {
+      expect(text).not.toContain(share)
+    }
+    expect(text).not.toContain('1\u00a0h\u00a000')
+    expect(text).not.toContain('0\u00a0h\u00a010')
+    expect(text).not.toContain('usually')
+    expect(text).not.toContain('Sessions')
+    expect(text).not.toContain('bpm')
+    expect(link.findAll('p')).toHaveLength(0)
+  })
+
+  it('shows the intensity card from the intensity alone, without a balance', async () => {
+    const page = await today([], {}, { balance: undefined })
+    const { link } = linkHolding(page, i18n.global.t('trainingStatus.intensity.title'))
+    expect(loadCardLinks(page)).toHaveLength(1)
+    expect(loadCardLinks(page)[0]!.element).toBe(link.element)
+  })
+
+  it('shows no intensity card without an intensity, even with a balance', async () => {
+    const page = await today([], {}, { intensity: undefined })
+    expect(loadCardLinks(page)).toHaveLength(0)
+    expect(page.text()).not.toContain(i18n.global.t('trainingStatus.intensity.title'))
   })
 
   it('makes the whole predictions card one link to the predictions, named by its title', async () => {

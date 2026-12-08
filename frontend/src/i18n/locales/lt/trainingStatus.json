@@ -164,13 +164,16 @@
     "recent": "Latest activities"
   },
   "intensity": {
+    "title": "Intensity · 4 weeks",
     "z1": "Easy",
     "z2": "Moderate",
     "z3": "Hard",
-    "window": "Time per heart rate zone, last {weeks} weeks · {hours}",
     "thresholds": "Easy up to {lt1} bpm, hard above {lt2} bpm.",
     "personal": "Upper limit estimated from your races.",
-    "default": "Default upper limit, not personalised."
+    "default": "Default upper limit, not personalised.",
+    "usual": "usually {time}",
+    "sessions": "Sessions: {count}",
+    "sessionsLast": "Sessions: {count} · last on {day}"
   },
   "predictions": {
     "title": "Predicted times",
@@ -360,24 +363,6 @@
     "other": "Other"
   },
   "balance": {
-    "title": "Balance · 4 weeks",
-    "low": "Easy",
-    "lowHint": "easy runs, long runs",
-    "high": "Sustained",
-    "highHint": "tempo, threshold, long intervals",
-    "fast": "Fast",
-    "fastHint": "short reps, strides",
-    "describe": "{low} to {high} of your load was easy",
-    "verdict": {
-      "mostly_easy": "Almost all easy",
-      "mixed": "Mostly easy, with some sustained work",
-      "much_sustained": "A lot of sustained work"
-    },
-    "neutral": "How your last 4 weeks were split",
-    "usual": "usually {time}",
-    "sessions": "Runs: {low} easy · {high} sustained · {anaerobic} fast.",
-    "other": "Other activities: {share} of the load",
-    "fastPace": "30-minute pace: {pace} /km",
     "easy": {
       "label": "Your first threshold (VT1)",
       "hint": "The heart rate up to which you can hold a conversation while running.",
@@ -386,7 +371,7 @@
       "clear": "Back to the default",
       "change": "Change",
       "entered": "Entered by you: {hr} bpm.",
-      "default": "Not set: {hr} bpm by default, hence the range.",
+      "default": "Not set: {hr} bpm by default.",
       "ignored": "{hr} bpm is not between your resting heart rate and your one-hour heart rate: the value is ignored.",
       "error": "Value refused. Enter a heart rate in beats per minute."
     }

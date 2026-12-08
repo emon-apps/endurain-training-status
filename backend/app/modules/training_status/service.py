@@ -1304,6 +1304,9 @@ def compute_status(
 
     ordered = sorted(activities, key=status.day_order, reverse=True)
     summaries: dict[uuid.UUID, dict[str, Any]] = {a.activity_id: describe(a) for a in activities}
+    # `gather` stops on the eve of the day it is given: tomorrow, so that today counts.
+    recent = suggest.gather(activities, summaries, today + timedelta(days=1), days=status.BALANCE_DAYS)
+    held = [d.day.isoformat() for d in recent.values() if d.hard]
     context = {
         "critical_speed": critical_speed,
         "hr_max": hr_max,
@@ -1413,6 +1416,8 @@ def compute_status(
             "thresholds": thresholds,
             "four_weeks": comp.intensity(thresholds, 4),
             "twelve_weeks": comp.intensity(thresholds, 12),
+            "usual": comp.usual_intensity(thresholds),
+            "session_days": {"count": len(held), "last_day": max(held, default=None)},
         },
         "recovery": recovery,
         "quality": {

@@ -841,6 +841,39 @@ class StatusComputation:
             "verdict": verdict,
         }
 
+    def zone_seconds(self, a: Activity, thresholds: dict[str, Any]) -> tuple[int, int, int, int] | None:
+        """Seconds of an endurance activity in each of three heart rate zones.
+
+        A run faster than the second threshold speed counts in the hard zone, whatever its heart rate did.
+
+        Args:
+            a: The activity.
+            thresholds: Heart rate and speed thresholds.
+
+        Returns:
+            The easy, threshold and hard seconds and the time they were read over, which the pace can leave
+            under their sum; None when neither the heart rate nor the pace can split it.
+        """
+        paced = self.paced(a) if not a.hr_seconds and a.method == "pace" else None
+        if paced is not None:
+            _, weights, fraction = paced
+            total = int(weights.sum())
+            above = fraction > self.reserve_at(a, thresholds["lt2_hr"])
+            z3 = int(weights[above].sum())
+            z2 = int(weights[~above & (fraction > self.reserve_at(a, thresholds["lt1_hr"]))].sum())
+        elif a.hr_seconds:
+            total = sum(a.hr_seconds.values())
+            z3 = sum(s for b, s in a.hr_seconds.items() if b > thresholds["lt2_hr"])
+            z2 = sum(s for b, s in a.hr_seconds.items() if thresholds["lt1_hr"] < b <= thresholds["lt2_hr"])
+        else:
+            return None
+        if a.sport == "running" and thresholds["lt2_speed"] and a.gap_seconds:
+            fast = sum(s for b, s in a.gap_seconds.items() if b * 0.1 > thresholds["lt2_speed"])
+            if fast > z3:
+                z2 = max(0, z2 - (fast - z3))
+                z3 = fast
+        return max(0, total - z2 - z3), z2, z3, total
+
     def intensity(self, thresholds: dict[str, Any], weeks: int) -> dict[str, Any]:
         """Time in each of three heart rate zones over the last weeks, and the sessions of each kind.
 
@@ -857,25 +890,10 @@ class StatusComputation:
         for a in self.activities:
             if not (start < a.day <= self.today) or a.sport not in ENDURANCE_SPORTS:
                 continue
-            paced = self.paced(a) if not a.hr_seconds and a.method == "pace" else None
-            if paced is not None:
-                _, weights, fraction = paced
-                total = int(weights.sum())
-                above = fraction > self.reserve_at(a, thresholds["lt2_hr"])
-                z3 = int(weights[above].sum())
-                z2 = int(weights[~above & (fraction > self.reserve_at(a, thresholds["lt1_hr"]))].sum())
-            elif a.hr_seconds:
-                total = sum(a.hr_seconds.values())
-                z3 = sum(s for b, s in a.hr_seconds.items() if b > thresholds["lt2_hr"])
-                z2 = sum(s for b, s in a.hr_seconds.items() if thresholds["lt1_hr"] < b <= thresholds["lt2_hr"])
-            else:
+            split = self.zone_seconds(a, thresholds)
+            if split is None:
                 continue
-            if a.sport == "running" and thresholds["lt2_speed"] and a.gap_seconds:
-                fast = sum(s for b, s in a.gap_seconds.items() if b * 0.1 > thresholds["lt2_speed"])
-                if fast > z3:
-                    z2 = max(0, z2 - (fast - z3))
-                    z3 = fast
-            z1 = max(0, total - z2 - z3)
+            z1, z2, z3, total = split
             zones += (z1, z2, z3)
             if z3 >= 300:
                 sessions["hard"] += 1
@@ -890,6 +908,32 @@ class StatusComputation:
             "share": [float(z / all_seconds) for z in zones] if all_seconds else [0.0, 0.0, 0.0],
             "sessions": sessions,
         }
+
+    def usual_intensity(self, thresholds: dict[str, Any], days: int = BALANCE_DAYS) -> dict[str, Any] | None:
+        """Time in each zone of an ordinary period, over the periods before the last one, as `balance` reads them.
+
+        A period without sport counts as zero. Unlike the usual fast minutes, it needs no level: without one, the
+        zones follow the heart rate alone.
+
+        Args:
+            thresholds: Heart rate and speed thresholds of today, applied to every period.
+            days: Days of a period.
+
+        Returns:
+            The mean seconds in each zone per period and the weeks read, None on too short a history.
+        """
+        start = self.today - timedelta(days=days)
+        blocks = min(USUAL_BLOCKS_MAX, (start - self.first_day).days // days)
+        if blocks < USUAL_BLOCKS:
+            return None
+        zones = np.zeros(3)
+        for a in self.activities:
+            if a.sport not in ENDURANCE_SPORTS or not 0 < (start - a.day).days + 1 <= blocks * days:
+                continue
+            split = self.zone_seconds(a, thresholds)
+            if split is not None:
+                zones += split[:3]
+        return {"seconds": [float(z / blocks) for z in zones], "weeks": blocks * days // 7}
 
     def hrv_band(self, day: date) -> tuple[float, float] | None:
         """Usual range of the logarithm of HRV on a day, from the nights that end a week before it."""

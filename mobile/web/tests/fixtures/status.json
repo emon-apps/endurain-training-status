@@ -3,7 +3,7 @@
  "activities_total": 150,
  "activities_pending": 0,
  "analysing": false,
- "engine_version": 8,
+ "engine_version": 9,
  "status": {
   "code": "building",
   "reasons": [
@@ -3655,6 +3655,18 @@
     "threshold": 13,
     "hard": 14
    }
+  },
+  "usual": {
+   "seconds": [
+    29643.0,
+    23770.14285714286,
+    2748.5714285714284
+   ],
+   "weeks": 28
+  },
+  "session_days": {
+   "count": 9,
+   "last_day": "2026-12-03"
   }
  },
  "recovery": {

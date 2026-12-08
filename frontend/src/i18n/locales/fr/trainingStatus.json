@@ -164,13 +164,16 @@
     "recent": "Dernières activités"
   },
   "intensity": {
+    "title": "Intensité · 4 semaines",
     "z1": "Facile",
     "z2": "Modéré",
     "z3": "Dur",
-    "window": "Temps par zone de FC, {weeks} dernières semaines · {hours}",
     "thresholds": "Facile jusqu'à {lt1} bpm, dur au-delà de {lt2} bpm.",
     "personal": "Limite haute estimée d'après vos compétitions.",
-    "default": "Limite haute par défaut, non personnalisée."
+    "default": "Limite haute par défaut, non personnalisée.",
+    "usual": "d'habitude {time}",
+    "sessions": "Séances : {count}",
+    "sessionsLast": "Séances : {count} · dernière le {day}"
   },
   "predictions": {
     "title": "Prédictions de chronos",
@@ -360,24 +363,6 @@
     "other": "Autre"
   },
   "balance": {
-    "title": "Équilibre · 4 semaines",
-    "low": "Facile",
-    "lowHint": "footings, sorties longues",
-    "high": "Soutenu",
-    "highHint": "tempo, seuil, fractionné long",
-    "fast": "Rapide",
-    "fastHint": "fractions courtes, lignes droites",
-    "describe": "{low} à {high} de votre charge en facile",
-    "verdict": {
-      "mostly_easy": "Presque tout en facile",
-      "mixed": "Surtout du facile, avec du soutenu",
-      "much_sustained": "Beaucoup de soutenu"
-    },
-    "neutral": "Répartition des 4 dernières semaines",
-    "usual": "d'habitude {time}",
-    "sessions": "Séances de course : {low} faciles · {high} soutenues · {anaerobic} rapides.",
-    "other": "Autres activités : {share} de la charge",
-    "fastPace": "Allure 30 min : {pace} /km",
     "easy": {
       "label": "Votre premier seuil (SV1)",
       "hint": "Le premier seuil ventilatoire : la fréquence cardiaque jusqu'à laquelle vous pouvez tenir une conversation en courant.",
@@ -386,7 +371,7 @@
       "clear": "Revenir à la valeur par défaut",
       "change": "Modifier",
       "entered": "Saisi par vous : {hr} bpm.",
-      "default": "Non renseigné : {hr} bpm par défaut, d'où la fourchette.",
+      "default": "Non renseigné : {hr} bpm par défaut.",
       "ignored": "{hr} bpm n'est pas entre votre pouls au repos et votre fréquence cardiaque sur une heure : la valeur est ignorée.",
       "error": "Valeur refusée. Indiquez une fréquence cardiaque en battements par minute."
     }

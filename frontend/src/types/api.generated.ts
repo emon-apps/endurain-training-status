@@ -11135,11 +11135,29 @@ export interface components {
          *         thresholds: Zone thresholds.
          *         four_weeks: The last four weeks.
          *         twelve_weeks: The last twelve weeks.
+         *         usual: An ordinary four weeks; null on too short a history.
+         *         session_days: The session days of the last four weeks.
          */
         Intensity: {
             four_weeks: components["schemas"]["IntensityWindow"];
+            session_days?: components["schemas"]["IntensitySessionDays"] | null;
             thresholds: components["schemas"]["IntensityThresholds"];
             twelve_weeks: components["schemas"]["IntensityWindow"];
+            usual?: components["schemas"]["IntensityUsual"] | null;
+        };
+        /**
+         * IntensitySessionDays
+         * @description Days of the last four weeks, today included, that the plan counts as a session.
+         *
+         *     Attributes:
+         *         count: Number of such days.
+         *         last_day: The most recent of them; null without any.
+         */
+        IntensitySessionDays: {
+            /** Count */
+            count: number;
+            /** Last Day */
+            last_day: string | null;
         };
         /**
          * IntensitySessions
@@ -11189,6 +11207,24 @@ export interface components {
             lt2_personal: boolean;
             /** Lt2 Speed */
             lt2_speed: number | null;
+        };
+        /**
+         * IntensityUsual
+         * @description Time in each intensity zone of an ordinary four weeks, from the periods before the last four weeks.
+         *
+         *     Attributes:
+         *         seconds: Mean seconds per period in the easy, threshold and hard zones; a period without sport counts.
+         *         weeks: Weeks the mean was read over.
+         */
+        IntensityUsual: {
+            /** Seconds */
+            seconds: [
+                number,
+                number,
+                number
+            ];
+            /** Weeks */
+            weeks: number;
         };
         /**
          * IntensityWindow

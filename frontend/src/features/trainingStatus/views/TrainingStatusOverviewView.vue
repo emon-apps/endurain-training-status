@@ -8,11 +8,11 @@ import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingSt
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import BalanceGauges from '@/features/trainingStatus/components/BalanceGauges.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
+import ZoneBar from '@/features/trainingStatus/components/ZoneBar.vue'
 import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
@@ -20,12 +20,12 @@ import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/u
 
 const { t, te } = useI18n()
 
-const balanceTitle = useId()
+const intensityTitle = useId()
 const predictionsTitle = useId()
 const CARD_LINK =
   'rounded-card focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30'
 
-// The balance and the chart repeat the top of the load tab, one swipe away on a phone. Last in
+// The intensity and the chart repeat the load tab, one swipe away on a phone. Last in
 // the class list: `cn` keeps the later of `flex` and `hidden`.
 const FROM_LARGE = 'hidden lg:flex'
 
@@ -138,20 +138,20 @@ function action(status: StatusLabel): string | null {
       </Card>
 
       <Card
-        v-if="data.balance"
+        v-if="data.intensity"
         as-child
         :class="['flex flex-col gap-3 transition-colors hover:bg-accent', CARD_LINK, FROM_LARGE]"
       >
-        <RouterLink :to="{ name: 'training-status-load' }" :aria-labelledby="balanceTitle">
+        <RouterLink :to="{ name: 'training-status-load' }" :aria-labelledby="intensityTitle">
           <div class="flex items-baseline justify-between gap-2">
-            <h3 :id="balanceTitle" class="text-card-heading">
-              {{ t('trainingStatus.balance.title') }}
+            <h3 :id="intensityTitle" class="text-card-heading">
+              {{ t('trainingStatus.intensity.title') }}
             </h3>
             <span class="text-caption text-primary">{{
               t('trainingStatus.overview.details')
             }}</span>
           </div>
-          <BalanceGauges :balance="data.balance" compact />
+          <ZoneBar :share="data.intensity.four_weeks.share" legend />
         </RouterLink>
       </Card>
 
