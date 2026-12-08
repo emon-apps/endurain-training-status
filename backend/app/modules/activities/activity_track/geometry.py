@@ -85,11 +85,13 @@ class Projection:
         along_m: Distance run along the lane since the first point, in metres, never decreasing.
         lat: Latitude of each point once laid on the lane.
         lon: Longitude of each point once laid on the lane.
+        gaps: Start and end time of each gap in the positions longer than GAP_S, in seconds.
     """
 
     along_m: np.ndarray
     lat: np.ndarray
     lon: np.ndarray
+    gaps: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -301,7 +303,8 @@ def project(
     t_good = times[good]
     gaps = np.diff(t_good)
     left = [pause.seconds for pause in pauses]
-    for k in np.flatnonzero(gaps > GAP_S):
+    holes = np.flatnonzero(gaps > GAP_S)
+    for k in holes:
         stopped = 0.0
         for i, pause in enumerate(pauses):
             if pause.start < t_good[k + 1] and pause.end > t_good[k]:
@@ -319,7 +322,9 @@ def project(
     laid_s = s[good][0] + direction * along
     px, py = _point(laid_s, shape.heading_deg, shape.straight_m, radius)
     plat, plon = frame.geographic(px, py)
-    return Projection(along_m=along, lat=plat, lon=plon)
+    return Projection(
+        along_m=along, lat=plat, lon=plon, gaps=tuple((float(t_good[k]), float(t_good[k + 1])) for k in holes)
+    )
 
 
 def lay(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, shape: Shape, lane: int) -> Laid | None:
@@ -460,13 +465,28 @@ def lockable(times: np.ndarray, lat: np.ndarray, lon: np.ndarray, tracks: Sequen
     return learned is not None and lay(times, lat, lon, learned, 1) is not None
 
 
-def speeds(times: np.ndarray, along_m: np.ndarray) -> np.ndarray:
-    """Speed along the lane at each point, in metres per second, measured over a window centred on it."""
+def speeds(times: np.ndarray, along_m: np.ndarray, gaps: Sequence[tuple[float, float]] = ()) -> np.ndarray:
+    """Speed along the lane at each point, in metres per second, measured over a window centred on it.
+
+    The window does not cross a gap in the positions: across a stop the distance laid in it is a standstill made
+    up by interpolation. A point at the edge of a gap is measured on the side that has positions, a point inside
+    it on the gap alone.
+    """
     if len(times) < 2:
         return np.zeros(len(times))
-    ahead = np.interp(np.minimum(times + SPEED_HALF_WINDOW_S, times[-1]), times, along_m)
-    behind = np.interp(np.maximum(times - SPEED_HALF_WINDOW_S, times[0]), times, along_m)
-    span = np.minimum(times + SPEED_HALF_WINDOW_S, times[-1]) - np.maximum(times - SPEED_HALF_WINDOW_S, times[0])
+    lo = np.maximum(times - SPEED_HALF_WINDOW_S, times[0])
+    hi = np.minimum(times + SPEED_HALF_WINDOW_S, times[-1])
+    cut_lo, cut_hi = lo, hi
+    for start, end in gaps:
+        cut_hi = np.minimum(cut_hi, np.where(times <= start, start, np.where(times < end, end, np.inf)))
+        cut_lo = np.maximum(cut_lo, np.where(times >= end, end, np.where(times > start, start, -np.inf)))
+    # a point alone between two gaps, or between a gap and an end of the part, has no window of its own: it keeps
+    # the uncut one, so the page always has a finite speed to serve
+    alone = cut_hi <= cut_lo
+    lo, hi = np.where(alone, lo, cut_lo), np.where(alone, hi, cut_hi)
+    span = hi - lo
+    ahead = np.interp(hi, times, along_m)
+    behind = np.interp(lo, times, along_m)
     return np.where(span > 0, (ahead - behind) / np.where(span > 0, span, 1), 0.0)
 
 

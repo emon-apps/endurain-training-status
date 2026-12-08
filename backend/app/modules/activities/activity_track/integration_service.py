@@ -84,7 +84,7 @@ def lay_on_lane(
     projection = geometry.project(times, lat, lon, shape, correction.lane, pauses)
     return activity_track_contracts.LaidPart(
         along_m=projection.along_m,
-        speed_ms=geometry.speeds(times, projection.along_m),
+        speed_ms=geometry.speeds(times, projection.along_m, projection.gaps),
         lat=projection.lat,
         lon=projection.lon,
     )

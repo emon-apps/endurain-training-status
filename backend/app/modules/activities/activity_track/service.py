@@ -224,7 +224,7 @@ def _layer(
     along = projection.along_m
     distance = float(along[-1])
     gps = geometry.gps_length(trace.lat[part], trace.lon[part])
-    speed = geometry.speeds(times, along)
+    speed = geometry.speeds(times, along, projection.gaps)
 
     def laid_between(first: float, last: float) -> tuple[float, float]:
         """Distance on the lane and by GPS between two times of the part."""

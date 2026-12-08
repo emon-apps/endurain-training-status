@@ -205,9 +205,12 @@ def lay_track_part(loaded: track.Track, correction: activity_track_contracts.Tra
         # after the track the distance goes on from the laid one
         loaded.dist[last + 1 :] += laid.along_m[-1] - (end - start)
         loaded.dist[part] = start + laid.along_m
-    loaded.speed[part] = laid.speed_ms
-    loaded.lat[part] = laid.lat
-    loaded.lon[part] = laid.lon
+    # A second the watch did not record keeps nothing: a speed laid across a stop is near zero, and the smoothed speed
+    # would read it in the seconds around. A second recorded without a position is laid, as the lock is there for it.
+    recorded = loaded.recorded[part]
+    loaded.speed[part] = np.where(recorded, laid.speed_ms, loaded.speed[part])
+    loaded.lat[part] = np.where(recorded, laid.lat, loaded.lat[part])
+    loaded.lon[part] = np.where(recorded, laid.lon, loaded.lon[part])
 
 
 def local_day(activity: activity_contracts.ActivityAnalysisRef) -> date:

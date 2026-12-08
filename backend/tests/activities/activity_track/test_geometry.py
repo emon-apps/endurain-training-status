@@ -133,6 +133,80 @@ def test_speed_follows_the_distance_run_along_the_lane():
     assert np.median(speed) == pytest.approx(4.5, rel=0.03)
 
 
+def run_on_lane(stop_s: float | None, every: int = 1, form: str = "page"):
+    """The track part of eight laps of lane 1 at 4 m/s, a position every ``every`` seconds.
+
+    ``stop_s`` stops the watch that long, 500 s after the first step on the track. The page form keeps the times
+    of the positions; the grid form puts them on whole seconds, NaN where there is none, as the engine does.
+    """
+    times, lat, lon, start = session(STANDARD, lane=1, laps=8, speed=4.0, noise_m=0.05)
+    times, lat, lon = times[::every], lat[::every], lon[::every]
+    pauses = []
+    if stop_s is not None:
+        times = stopped(times, start + 500, stop_s)
+        pauses = [geometry.Pause(start + 400, start + 600 + stop_s, stop_s)]
+    laid = geometry.lay(times, lat, lon, STANDARD, 1)
+    assert laid is not None
+    part = slice(laid.start, laid.end + 1)
+    times, lat, lon = times[part], lat[part], lon[part]
+    if form == "grid":
+        grid = np.arange(times[0], times[-1] + 1)
+        on = np.searchsorted(grid, times)
+        grid_lat, grid_lon = np.full(len(grid), np.nan), np.full(len(grid), np.nan)
+        grid_lat[on], grid_lon[on] = lat, lon
+        times, lat, lon = grid, grid_lat, grid_lon
+    return times, lat, lon, laid.shape, pauses, start
+
+
+@pytest.mark.parametrize("form", ["page", "grid"])
+def test_the_speed_beside_a_stop_of_the_watch_is_the_speed_run(form):
+    times, lat, lon, shape, pauses, start = run_on_lane(stop_s=90, form=form)
+    projection = geometry.project(times, lat, lon, shape, 1, pauses)
+    speed = geometry.speeds(times, projection.along_m, projection.gaps)
+    # the last position before the stop is at start + 499, the first after it at start + 590
+    before = (times >= start + 496) & (times <= start + 499)
+    after = (times >= start + 590) & (times <= start + 593)
+    assert before.sum() == after.sum() == 4
+    assert speed[before] == pytest.approx(np.full(4, 4.0), rel=0.05)
+    assert speed[after] == pytest.approx(np.full(4, 4.0), rel=0.05)
+
+
+@pytest.mark.parametrize("every", [1, 4])
+@pytest.mark.parametrize("form", ["page", "grid"])
+def test_a_run_without_a_stop_keeps_its_speeds(form, every):
+    times, lat, lon, shape, pauses, _ = run_on_lane(stop_s=None, every=every, form=form)
+    projection = geometry.project(times, lat, lon, shape, 1, pauses)
+    assert projection.gaps == ()
+    assert np.array_equal(
+        geometry.speeds(times, projection.along_m, projection.gaps), geometry.speeds(times, projection.along_m)
+    )
+
+
+@pytest.mark.parametrize("stop_s", [None, 90])
+def test_the_distance_laid_beside_a_stop_is_left_as_it_was(stop_s):
+    times, lat, lon, shape, pauses, _ = run_on_lane(stop_s=stop_s)
+    along = geometry.project(times, lat, lon, shape, 1, pauses).along_m
+    # read before the speed was cut at the gaps; the stop adds no distance
+    assert (float(along[-1]), float(along.sum())) == pytest.approx((3194.5350370538636, 1277222.5672085895), abs=1e-6)
+
+
+def test_the_speed_between_two_close_gaps_is_measured_between_them():
+    # 4 m/s, with two gaps of positions six seconds apart that cover one second of running each
+    times = np.concatenate([np.arange(0.0, 11), np.arange(40.0, 46), np.arange(80.0, 91)])
+    along = 4.0 * np.arange(len(times))
+    assert geometry.speeds(times, along, ((10.0, 40.0), (45.0, 80.0))) == pytest.approx(np.full(len(times), 4.0))
+
+
+def test_a_point_alone_beside_a_gap_keeps_the_uncut_window():
+    # a single position at each end of the part, each on its own side of a gap
+    times = np.concatenate([[0.0], np.arange(30.0, 41), [70.0]])
+    along = 4.0 * np.arange(len(times))
+    cut = geometry.speeds(times, along, ((0.0, 30.0), (40.0, 70.0)))
+    assert np.isfinite(cut).all()
+    assert cut[[0, -1]] == pytest.approx(geometry.speeds(times, along)[[0, -1]])
+    assert cut[1:-1] == pytest.approx(np.full(len(times) - 2, 4.0))
+
+
 def test_points_laid_on_the_lane_sit_on_it():
     times, lat, lon, _ = session(STANDARD, lane=3, laps=2)
     laid = geometry.lay(times, lat, lon, STANDARD, 3)
