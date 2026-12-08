@@ -695,14 +695,14 @@ class LevelVerdict(BaseModel):
 
 
 class IndexPoint(BaseModel):
-    """Easy-running pace index of one week.
+    """Easy-running pace index of one day.
 
     Attributes:
-        day: Last day of the window.
+        day: Day of the estimate.
         pace: Pace at the index heart rate, seconds per kilometre.
         pace_low: Faster end of its range.
         pace_high: Slower end of its range.
-        runs: Runs the point rests on.
+        runs: Days measured in the six weeks ending that day, 0 when none was.
     """
 
     day: datetime_date
@@ -721,7 +721,8 @@ class Fitness(BaseModel):
         fraction: Share of heart rate reserve the index is read at.
         index_hr: Heart rate the index is read at.
         verdict: The level in words.
-        index: Easy-running pace index, week by week.
+        index: Easy-running pace index every seven days from its first day, then today.
+        index_ended: Whether the index has days but none today, no run having been measured for more than 91 days.
     """
 
     thresholds: dict[Literal["30", "60"], SustainedPace]
@@ -730,6 +731,7 @@ class Fitness(BaseModel):
     index_hr: float
     verdict: LevelVerdict
     index: list[IndexPoint]
+    index_ended: bool
 
 
 class BalanceSessions(BaseModel):

@@ -1,5 +1,6 @@
 """Personal relation between heart rate and grade-adjusted running speed."""
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -16,6 +17,14 @@ WARMUP_S = 480
 HR_LAG_S = 25
 MIN_SPEED = 2.0
 MAX_BLOCK_CV = 0.06
+# Easy-pace speed followed day to day by a scalar Kalman filter. Q: random walk, m/s per sqrt(day), the user's pick of
+# 2026-12-07 at the top of the plausible 0.002 to 0.006 (Nuuttila 2022); 0.014 would absorb breaks.
+Q = 0.006
+# One day's noise sqrt(S0**2 + S1**2 / blocks), 13 to 20 s/km: S0 after Lamberts 2004, S1 a watch's distance error.
+S0 = 0.12
+S1 = 0.15
+CAP = 15  # blocks beyond which a day weighs no more; unsourced
+CLAMP = 2.5  # standard deviations past which a day pulls no further; unsourced
 
 
 @dataclass
@@ -122,6 +131,47 @@ def fit(blocks: list[SteadyBlock], athlete: Athlete, min_blocks: int = 60) -> Hr
     if coef[1] <= 0:
         return None
     return HrSpeedModel(float(coef[0]), float(coef[1]), float(coef[2]), float(sigma), len(blocks))
+
+
+def easy_speed_filter(measures: list[tuple[int, float, int]]) -> list[tuple[float, float]]:
+    """Speed at the easy heart rate and its variance after each measured day.
+
+    Args:
+        measures: Measured days in order: day number, speed in m/s, blocks the speed rests on.
+
+    Returns:
+        Estimate and variance after each day, in the same order.
+    """
+    out: list[tuple[float, float]] = []
+    x = p = 0.0
+    last = 0
+    for day, y, n in measures:
+        r = S0**2 + S1**2 / min(n, CAP)
+        if not out:
+            x, p = y, r
+        else:
+            p += Q**2 * (day - last)
+            s = p + r
+            bound = CLAMP * math.sqrt(s)
+            k = p / s
+            x += k * min(max(y - x, -bound), bound)
+            p *= 1 - k
+        last = day
+        out.append((x, p))
+    return out
+
+
+def held_sd(variance: float, days: int) -> float:
+    """Standard deviation of an estimate held for some days without a measure.
+
+    Args:
+        variance: Variance after the last measured day.
+        days: Days since that day.
+
+    Returns:
+        The standard deviation, m/s.
+    """
+    return math.sqrt(variance + Q**2 * days)
 
 
 def expected_fraction(track: Track, model: HrSpeedModel) -> np.ndarray:

@@ -262,10 +262,15 @@ Between two reference times, your easy runs with a chest strap show which way yo
 | | |
 | --- | --- |
 | What it is | The pace you hold at **59 %** of your heart rate reserve after **30 minutes** of running, gradient taken into account |
-| Runs used | Those of the last **6 weeks** recorded with a chest strap |
+| Runs used | Those recorded with a chest strap. Each day with such a run moves the estimate a little; a run with several stretches kept weighs more than a run with one. |
 | What is kept | Two-minute stretches at an even pace, near that heart rate (within 7 % of the reserve), corrected for gradient and for heart rate drift over the run. Fast sessions are left out. |
+| Between runs | The value is held and its band widens. |
+| After a break | After **91 days** without such a run the curve stops. It starts again at the next run, from the value it held. |
+| The band | The uncertainty of the estimate, not the range of your next run. |
 
 Your heart rate reserve runs from your resting to your maximum heart rate. The resting one is the median of your last **28 nights**, or **50 bpm** without night data.
+
+The held value describes your fitness from **before** the break. The curve only reads easy runs with a chest strap and cannot tell whether you trained some other way. After several weeks of complete rest your real pace is slower, and the curve only catches up over the weeks of easy runs that follow.
 
 A faster pace at the same heart rate usually means better fitness, but heat, fatigue and terrain move it too, and trails are slower than the road. Look at the trend over several months. It drifts by several percent with season and conditions, so it does not set the race predictions.
 

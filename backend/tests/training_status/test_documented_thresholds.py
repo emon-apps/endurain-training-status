@@ -19,10 +19,11 @@ from modules.training_status import status
         ("MIN_HISTORY_DAYS", 42),
         ("HOLD_DAYS", 3),
         ("ALERT_CLEAR_DAYS", 2),
+        ("INDEX_HOLD_DAYS", 91),
     ],
 )
 def test_threshold_matches_the_documented_value(name: str, documented: float) -> None:
-    """Each threshold equals the value in the "Thresholds" table of docs/features/training-status.md.
+    """Each threshold equals the value docs/features/training-status.md states for it.
 
     A threshold change must update that page in the same change.
     """

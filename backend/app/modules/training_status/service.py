@@ -1410,6 +1410,7 @@ def compute_status(
                 }
                 for point in index
             ],
+            "index_ended": status.index_ended(index, today),
         },
         "balance": balance,
         "intensity": {

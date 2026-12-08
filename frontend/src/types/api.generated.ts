@@ -7337,13 +7337,16 @@ export interface components {
          *         fraction: Share of heart rate reserve the index is read at.
          *         index_hr: Heart rate the index is read at.
          *         verdict: The level in words.
-         *         index: Easy-running pace index, week by week.
+         *         index: Easy-running pace index every seven days from its first day, then today.
+         *         index_ended: Whether the index has days but none today, no run having been measured for more than 91 days.
          */
         Fitness: {
             /** Fraction */
             fraction: number;
             /** Index */
             index: components["schemas"]["IndexPoint"][];
+            /** Index Ended */
+            index_ended: boolean;
             /** Index Hr */
             index_hr: number;
             /** Threshold History */
@@ -11092,14 +11095,14 @@ export interface components {
         ImportFailure: "invalid_file" | "too_large" | "too_many_activities" | "timed_out" | "wrong_account" | "older_version" | "files_incomplete" | "processing_failed";
         /**
          * IndexPoint
-         * @description Easy-running pace index of one week.
+         * @description Easy-running pace index of one day.
          *
          *     Attributes:
-         *         day: Last day of the window.
+         *         day: Day of the estimate.
          *         pace: Pace at the index heart rate, seconds per kilometre.
          *         pace_low: Faster end of its range.
          *         pace_high: Slower end of its range.
-         *         runs: Runs the point rests on.
+         *         runs: Days measured in the six weeks ending that day, 0 when none was.
          */
         IndexPoint: {
             /**

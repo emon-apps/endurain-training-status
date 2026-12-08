@@ -12,6 +12,7 @@ from modules.training_status import analysis, load, schema, service, status, str
 
 from . import frozen, histories
 from .helpers import activity, track
+from .test_easy_pace import FIRST_SLOPE, daily, slope_runs
 from .test_suggest import MONDAY, view
 
 HEAD = {
@@ -210,6 +211,24 @@ def test_a_race_goal(kind, days_ahead, phase):
 
 def test_without_a_goal_the_suggestion_has_no_goal_field():
     assert "goal" not in synthetic(histories.constant(race_days_ago=100))["suggestion"]
+
+
+@pytest.mark.parametrize(("days_after", "ended"), [(5, False), (92, True)])
+def test_the_easy_pace_says_when_it_ended(days_after, ended):
+    last = FIRST_SLOPE + timedelta(days=9)
+    today = last + timedelta(days=days_after)
+    activities = [*slope_runs(), *daily(FIRST_SLOPE, 10)]
+    body, _, _ = service.compute_status(activities, [], 190.0, "profile", "male", today)
+    fitness = sent(schema.TrainingStatus, {**HEAD, **body})["fitness"]
+    assert fitness["index"]
+    assert (fitness["index"][-1]["day"] == today.isoformat()) is not ended
+    assert fitness["index_ended"] is ended
+
+
+def test_without_an_easy_pace_it_has_not_ended():
+    fitness = sent(schema.TrainingStatus, synthetic(histories.constant()))["fitness"]
+    assert fitness["index"] == []
+    assert fitness["index_ended"] is False
 
 
 def test_a_field_missing_from_the_schema_is_noticed():

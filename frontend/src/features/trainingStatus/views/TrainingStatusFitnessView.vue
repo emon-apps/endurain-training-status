@@ -88,7 +88,7 @@ function verdict(data: TrainingStatus) {
 }
 
 function latest(data: TrainingStatus) {
-  return last(data.fitness!.index) ?? null
+  return data.fitness!.index_ended ? null : (last(data.fitness!.index) ?? null)
 }
 </script>
 
@@ -180,7 +180,7 @@ function latest(data: TrainingStatus) {
         <div v-if="latest(data)" class="flex flex-col gap-0.5">
           <span class="text-metric tabular-nums">{{ formatPaceKm(latest(data)!.pace) }}</span>
           <span class="text-hint">{{
-            t('trainingStatus.fitness.runsOnly', { runs: latest(data)!.runs })
+            t('trainingStatus.fitness.runsOnly', { runs: latest(data)!.runs }, latest(data)!.runs)
           }}</span>
         </div>
         <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
@@ -191,7 +191,7 @@ function latest(data: TrainingStatus) {
           :height="280"
           :format="formatPace"
           invert
-          :max-gap-days="35"
+          :max-gap-days="10"
           :label="
             t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) })
           "

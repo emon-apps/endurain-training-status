@@ -484,6 +484,8 @@ export interface TrainingStatus {
     index_hr: number
     verdict: { code: 'uncertain' | 'rising' | 'stable'; weeks: number | null }
     index: IndexPoint[]
+    // Optional: a response cached by the app before the field existed lacks it.
+    index_ended?: boolean
   }
   balance?: Balance
   intensity?: {

@@ -10,11 +10,11 @@ from typing import Any
 
 import numpy as np
 
-from . import analysis, predict
+from . import analysis, hrspeed, predict
 from . import load as load_model
 from .hrspeed import HrSpeedModel, SteadyBlock, fit
 from .load import Athlete
-from .signal import mad_sigma, robust_line
+from .signal import robust_line
 
 # Usual convention; no primary source was found for 42 and 7 days.
 LONG_TAU = 42
@@ -32,7 +32,8 @@ ASSUMED_RESERVE = {"running": 0.65, "cycling": 0.65, "swimming": 0.65, "rowing":
 ASSUMED_RESERVE_OTHER = 0.40
 INDEX_FRACTION = 0.59  # easy running; 130 bpm for the athlete the module was tuned on
 INDEX_NEAR = 0.07  # only running done this close to it counts
-INDEX_WINDOW_DAYS = 42
+INDEX_WINDOW_DAYS = 42  # only counts the days measured, shown beside the estimate
+INDEX_HOLD_DAYS = 91  # days the easy pace is held without a measured run, the user's choice of 2026-12-07
 # Training efforts listed under the predictions: how recent, how close to the level, how many.
 KEY_SESSION_DAYS = 56
 KEY_SESSION_MARGIN = 0.06
@@ -336,6 +337,19 @@ def level_verdict(levels: list[predict.DayLevel]) -> dict[str, Any]:
             break
         held += 1
     return {"code": "stable", "weeks": held // 7}
+
+
+def index_ended(points: list[dict[str, Any]], today: date) -> bool:
+    """Whether the easy pace has points but none today, no run having been measured for `INDEX_HOLD_DAYS`.
+
+    Args:
+        points: Days served by `StatusComputation.fitness_index`.
+        today: Day the status is for.
+
+    Returns:
+        True when the series stopped before today.
+    """
+    return bool(points) and points[-1]["day"] != today
 
 
 def recorded_share(i: int, tau: float) -> float:
@@ -645,42 +659,78 @@ class StatusComputation:
         runs = [((end - a.day).days, a.distance / 1000) for a in before]
         return predict.weekly_volume(runs), predict.long_run_support(runs)
 
+    def index_slope(self, key: int) -> tuple[float, float] | None:
+        """Reserve fraction per m/s and per minute run, from the year of blocks before the first day of a slice.
+
+        Args:
+            key: The 30-day slice, `toordinal() // 30` of its days.
+
+        Returns:
+            Slope and drift, None with too few blocks or a slope that is not positive.
+        """
+        first = date.fromordinal(key * 30)
+        year = self.blocks_between(first - timedelta(days=365), first)
+        if len(year) < 200:
+            return None
+        athlete = self.athlete(first)
+        fractions = (np.array([b.hr for b in year]) - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
+        x = np.column_stack([[b.speed for b in year], [min(b.elapsed_min, 120) for b in year]])
+        coef, _ = robust_line(x, fractions)
+        return (float(coef[1]), float(coef[2])) if coef[1] > 0 else None
+
     def fitness_index(self) -> list[dict[str, Any]]:
-        """Pace at an easy share of heart rate reserve, from steady running done near it with a chest strap."""
-        out = []
+        """Pace at an easy share of heart rate reserve, from steady running done near it with a chest strap.
+
+        Returns:
+            Days served in order, each with the estimated speed, its standard deviation and the days measured in
+            the `INDEX_WINDOW_DAYS` up to it.
+        """
+        # A run is read with the slope of its slice, else the last one found before it, never a later one, so
+        # that a day served says what was known that day. Runs from before any slope wait for the first one.
         slopes: dict[int, tuple[float, float] | None] = {}
-        day = self.first_day + timedelta(days=INDEX_WINDOW_DAYS)
-        while day <= self.today:
-            key = day.toordinal() // 30
+        per_day: dict[date, list[float]] = {}
+        last: tuple[float, float] | None = None
+        waiting: list[Activity] = []
+        start: date | None = None
+        for a in self.activities:
+            if not a.blocks or a.day > self.today:
+                continue
+            key = a.day.toordinal() // 30
             if key not in slopes:
-                year = self.blocks_between(day - timedelta(days=365), day)
-                slopes[key] = None
-                if len(year) >= 200:
-                    athlete = self.athlete(day)
-                    fractions = (np.array([b.hr for b in year]) - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
-                    x = np.column_stack([[b.speed for b in year], [min(b.elapsed_min, 120) for b in year]])
-                    coef, _ = robust_line(x, fractions)
-                    if coef[1] > 0:
-                        slopes[key] = (float(coef[1]), float(coef[2]))
-            blocks = self.blocks_between(day - timedelta(days=INDEX_WINDOW_DAYS), day + timedelta(days=1))
-            slope_drift = slopes[key]
-            if slope_drift and len(blocks) >= 30:
-                slope, drift = slope_drift
-                athlete = self.athlete(day)
-                span = athlete.hr_max - athlete.hr_rest
-                per_run: dict[int, list[float]] = {}
-                for b in blocks:
-                    fraction = (b.hr - athlete.hr_rest) / span
+                slopes[key] = self.index_slope(key)
+            last = slopes[key] or last
+            if last is None:
+                waiting.append(a)
+                continue
+            start = start or a.day
+            slope, drift = last
+            for run in [*waiting, a]:
+                athlete = self.athlete(run.day)
+                for elapsed, speed, hr, *_ in run.blocks:
+                    fraction = (hr - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
                     if abs(fraction - INDEX_FRACTION) > INDEX_NEAR:
                         continue
-                    speed = b.speed + (INDEX_FRACTION - fraction + drift * (min(b.elapsed_min, 120) - 30)) / slope
-                    per_run.setdefault(b.day, []).append(speed)
-                runs = np.array([np.median(v) for v in per_run.values()])
-                if len(runs) >= 4:
-                    centre = float(np.median(runs))
-                    spread = mad_sigma(runs) / np.sqrt(len(runs))
-                    out.append({"day": day, "speed": centre, "sd": float(spread), "runs": len(runs)})
-            day += timedelta(days=7)
+                    corrected = speed + (INDEX_FRACTION - fraction + drift * (min(elapsed, 120) - 30)) / slope
+                    per_day.setdefault(run.day, []).append(corrected)
+            waiting = []
+        if start is None or not per_day:
+            return []
+        measured = sorted(per_day)
+        states = hrspeed.easy_speed_filter(
+            [(d.toordinal(), float(np.median(per_day[d])), len(per_day[d])) for d in measured]
+        )
+        days = [start + timedelta(days=i) for i in range(0, (self.today - start).days + 1, 7)]
+        if days[-1] != self.today:
+            days.append(self.today)
+        out = []
+        for day in days:
+            i = bisect_left(measured, day + timedelta(days=1)) - 1
+            if i < 0 or (day - measured[i]).days > INDEX_HOLD_DAYS:
+                continue
+            speed, variance = states[i]
+            runs = i + 1 - bisect_left(measured, day - timedelta(days=INDEX_WINDOW_DAYS - 1))
+            sd = hrspeed.held_sd(variance, (day - measured[i]).days)
+            out.append({"day": day, "speed": speed, "sd": sd, "runs": runs})
         return out
 
     def thresholds(self, level: float | None) -> dict[str, Any]:

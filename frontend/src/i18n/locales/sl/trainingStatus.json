@@ -222,7 +222,7 @@
     "title": "Fitness",
     "subtitle": "The paces you can hold, and how they change",
     "series": "Aerobic base pace",
-    "runsOnly": "From {runs} runs over 6 weeks",
+    "runsOnly": "{runs} run measured in 6 weeks | {runs} runs measured in 6 weeks | {runs} runs measured in 6 weeks | {runs} runs measured in 6 weeks",
     "noIndex": "Needs regular easy runs with a chest strap.",
     "chartTitle": "Aerobic base pace, at {hr} bpm",
     "threshold30": "30-min pace",

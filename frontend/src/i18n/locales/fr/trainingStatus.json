@@ -222,7 +222,7 @@
     "title": "Forme",
     "subtitle": "Les allures que vous tenez, et leur évolution",
     "series": "Allure d'endurance fondamentale",
-    "runsOnly": "D'après {runs} sorties sur 6 semaines",
+    "runsOnly": "{runs} sortie mesurée en 6 semaines | {runs} sorties mesurées en 6 semaines",
     "noIndex": "Nécessite des footings réguliers avec une ceinture cardio.",
     "chartTitle": "Allure d'endurance fondamentale, à {hr} bpm",
     "threshold30": "Allure 30 min",
