@@ -315,6 +315,7 @@ export function useDeclaredLevelQuery() {
 export function useDeclaredLevelMutation() {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: queryKeys.trainingStatus.declaredLevel(),
     mutationFn: (input: { level: DeclaredLevelFields; version: number }) =>
       saveDeclaredLevel(input.level, input.version),
     onSuccess: (saved) => {

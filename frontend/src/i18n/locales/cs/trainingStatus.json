@@ -855,5 +855,13 @@
   },
   "settings": {
     "title": "Nastavení"
+  },
+  "welcome": {
+    "title": "A few answers to fit the plan",
+    "optional": "Optional",
+    "heartRate": "My heart rate",
+    "save": "Save",
+    "birthdateFuture": "Choose a day in the past.",
+    "done": "Done"
   }
 }

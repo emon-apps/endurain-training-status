@@ -9,9 +9,10 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
+import WelcomeQuestions from '@/features/trainingStatus/components/WelcomeQuestions.vue'
 import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 
-defineProps<{ title: string; subtitle?: string; subPage?: boolean }>()
+defineProps<{ title: string; subtitle?: string; subPage?: boolean; welcome?: boolean }>()
 
 const { t } = useI18n()
 const query = useTrainingStatusQuery()
@@ -32,6 +33,8 @@ const pending = computed(() => data.value?.activities_pending ?? 0)
       </div>
       <p v-if="subtitle" class="hidden text-body lg:block">{{ subtitle }}</p>
     </header>
+
+    <WelcomeQuestions v-if="welcome" />
 
     <Card v-if="pending > 0" padding="sm" class="flex items-center gap-2 text-hint">
       <Loader class="size-4 shrink-0 animate-spin" aria-hidden="true" />

@@ -3362,6 +3362,106 @@ try {
     }
   })
 
+  // ---- the questions of a first visit: asked on Today while the level was never saved --------
+  const welcome = () => page.locator(shownOnly('[data-test="welcome"]'))
+  const recoveryTile = () => page.locator(shownOnly('main a[href$="fitness#recovery"]'))
+  const levelLog = async (method, since = 0) =>
+    (await mockLog()).filter((e) => e.method === method && e.path === '/training_status/declared-level' && e.at >= since)
+  // the phone answers from a copy younger than 20 s without asking: let it age so a reload asks the server
+  async function levelCopyAged() {
+    const last = Math.max(0, ...(await levelLog('GET')).map((e) => e.at))
+    await sleep(Math.max(0, last + 21_000 - Date.now()))
+  }
+
+  await check('welcome: a level saved once asks nothing on Today', async () => {
+    const { version } = await mockRecord('declared-level')
+    if (version < 1) throw new Error(`the level starts at version ${version}, not saved once`)
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    await recoveryTile().waitFor({ timeout: 10_000 })
+    await sleep(1500)
+    if (await welcome().count()) throw new Error(`the questions are shown with the level at version ${version}`)
+  })
+
+  await check('welcome: a level never saved asks four questions above Today, at 390 and 360 px and wide', async () => {
+    try {
+      await levelCopyAged()
+      await fetch(`${BASE}/__mock/level-never-saved`)
+      await page.goto(`${BASE}/index.html#/training-status/overview`)
+      await page.reload()
+      await welcome().waitFor({ timeout: 10_000 })
+      for (const title of ['Mon niveau', 'Votre course', 'Ma semaine de course', 'Mon pouls']) {
+        await welcome().getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 8000 })
+      }
+      await recoveryTile().waitFor({ timeout: 8000 })
+      const [panel, tile] = await Promise.all([welcome().boundingBox(), recoveryTile().boundingBox()])
+      if (!(panel.y + panel.height <= tile.y)) throw new Error(`the verdict starts at ${tile.y}px, inside the questions (${panel.y} to ${panel.y + panel.height}px)`)
+      for (const [tag, viewport] of [['390', { width: 390, height: 844 }], ['360', { width: 360, height: 760 }], ['wide', { width: 1280, height: 800 }]]) {
+        await page.setViewportSize(viewport)
+        await page.evaluate(() => window.scrollTo(0, 0))
+        await sleep(400)
+        await noSideScroll(`the questions at ${tag}`)
+        await shot(`30-welcome-${tag}`)
+        await page.screenshot({ path: `${SHOTS}30-welcome-${tag}-full.png`, fullPage: true })
+        await recoveryTile().scrollIntoViewIfNeeded()
+        await sleep(300)
+        await shot(`30-welcome-${tag}-verdict`)
+      }
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+  })
+
+  await check('welcome: offline, "Terminé" is refused, the questions stay and the verdict below still reads', async () => {
+    const started = Date.now()
+    try {
+      await welcome().waitFor({ timeout: 5000 })
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await welcome().waitFor({ timeout: 8000 })
+      await welcome().getByRole('button', { name: 'Terminé', exact: true }).click()
+      await welcome().locator(':scope > [role="alert"]').getByText('Pas enregistré. Réessayez.').waitFor({ timeout: 10_000 })
+      await recoveryTile().scrollIntoViewIfNeeded()
+      await recoveryTile().waitFor({ state: 'visible', timeout: 5000 })
+      await shot('30-welcome-offline-refused')
+      const puts = await levelLog('PUT', started)
+      if (puts.length) throw new Error(`offline, ${puts.length} PUT reached the server`)
+    } finally {
+      await setMode('ok')
+    }
+  })
+
+  await check('welcome: "Terminé" saves the level empty at version 0, and a reload asks no more', async () => {
+    const none = { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null }
+    try {
+      await page.reload()
+      await welcome().waitFor({ timeout: 10_000 })
+      const started = Date.now()
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/declared-level'),
+        { timeout: 8000 },
+      )
+      await welcome().getByRole('button', { name: 'Terminé', exact: true }).click()
+      const answer = await saved
+      const puts = await levelLog('PUT', started)
+      const sent = puts.at(-1)
+      if (answer.status() !== 200 || puts.length !== 1 || sent.headers['if-match'] !== '"0"' || sent.body !== JSON.stringify(none)) {
+        throw new Error(`expected one PUT of five nulls at If-Match "0" answered 200, saw ${puts.length}: ${sent?.body} at ${sent?.headers?.['if-match']} -> ${answer.status()}`)
+      }
+      await welcome().waitFor({ state: 'detached', timeout: 8000 })
+      // the phone's copy is the read from before the write until it is asked again (findings: appli-cache-lecture-apres-ecriture)
+      await levelCopyAged()
+      await page.reload()
+      await recoveryTile().waitFor({ timeout: 10_000 })
+      // a copy older than 20 s is shown at once and asked again behind: judge once that answer is in
+      await sleep(3000)
+      if (await welcome().count()) throw new Error('the questions came back after the reload')
+    } finally {
+      const { version } = await mockRecord('declared-level')
+      if (version === 0) await fetch(`${BASE}/__mock/advance?key=declared-level`, { method: 'POST', body: '{}' })
+    }
+  })
+
   // ---- dark theme and narrow screen -------------------------------------------
   await check('dark theme follows the system', async () => {
     await page.emulateMedia({ colorScheme: 'dark' })

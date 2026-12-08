@@ -234,7 +234,10 @@ const profile = {
   gender: 'male',
   height: 178,
   max_heart_rate: 190,
+  version: 1,
 }
+// versioned like the other records, so that PATCH /profile and /__mock/advance follow it
+versioned.profile = profile
 
 const serverSettings = {
   login_photo_set: false,
@@ -815,7 +818,14 @@ function api(method, path, body, headers) {
   if (path.startsWith('/public/')) return json(null)
   if (!authed) return problem(401, 'invalid-token', 'Access token missing')
 
-  if (route === 'GET /profile') return json(profile)
+  if (route === 'GET /profile') return json(versioned.profile)
+  if (route === 'PATCH /profile') {
+    // the server takes every field of the profile; the mock keeps the two the training status reads
+    const sent = JSON.parse(body || '{}')
+    const kept = Object.fromEntries(['birthdate', 'max_heart_rate'].filter((f) => f in sent).map((f) => [f, sent[f]]))
+    const answer = versionedWrite('profile', headers, JSON.stringify(kept))
+    return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
+  }
   if (route === 'GET /activities/feed') {
     return json({ items: activities, next_cursor: null, num_records: 25, users: { [USER_ID]: { id: USER_ID, name: profile.name, username: profile.username, photo_path: profile.photo_path } } })
   }
@@ -972,6 +982,13 @@ function handle(req, res) {
   if (url.pathname === '/__mock/ahead') {
     ahead = url.searchParams.get('m') ?? 'weeks'
     res.end(ahead)
+    return
+  }
+  // an account that never saved its level, as the server reads a missing row; the start stays "saved once"
+  if (url.pathname === '/__mock/level-never-saved') {
+    versioned['declared-level'] = { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null, version: 0 }
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(versioned['declared-level']))
     return
   }
   // another device wrote: the record takes the fields sent and moves to its next version

@@ -855,5 +855,13 @@
   },
   "settings": {
     "title": "Réglages"
+  },
+  "welcome": {
+    "title": "Quelques réponses pour adapter le plan",
+    "optional": "Facultatif",
+    "heartRate": "Mon pouls",
+    "save": "Enregistrer",
+    "birthdateFuture": "Choisissez un jour passé.",
+    "done": "Terminé"
   }
 }

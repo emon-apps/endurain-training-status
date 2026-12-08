@@ -94,6 +94,21 @@ export function invalidateHeightDependentQueries(
 }
 
 /**
+ * Invalidates the training status when an edit sent a birthdate or a max heart rate.
+ * @param client - The active query client.
+ * @param input - The fields the edit sent.
+ */
+function invalidateHeartRateDependentQueries(
+  client: ReturnType<typeof useQueryClient>,
+  input: Partial<ProfileEditInput>,
+): void {
+  if (input.birthdate === undefined && input.maxHeartRate === undefined) {
+    return
+  }
+  void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() })
+}
+
+/**
  * Switches the interface to a newly saved preferred language, so a profile
  * edit takes effect without a reload.
  *
@@ -128,6 +143,7 @@ export function useUpdateProfileMutation() {
     onSuccess: async (_data, { input }) => {
       invalidateWeekDependentQueries(client, input.firstDayOfWeek)
       invalidateHeightDependentQueries(client, input.height)
+      invalidateHeartRateDependentQueries(client, input)
       await applyChangedLanguage(client, input.preferredLanguage)
     },
     onSettled: () => invalidateProfileAndShell(client),

@@ -75,6 +75,7 @@ function action(status: StatusLabel): string | null {
   <StatusGate
     :title="t('trainingStatus.overview.title')"
     :subtitle="t('trainingStatus.overview.subtitle')"
+    welcome
   >
     <template #default="{ data }">
       <Card class="flex flex-col gap-3">
