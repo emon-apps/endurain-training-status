@@ -20,6 +20,22 @@ def test_uphill_lap_is_worth_more_than_its_speed():
     assert speed > 3.3
 
 
+def test_watch_pause_does_not_speed_up_a_flat_lap():
+    run = track(300, speed=4.0)
+    run.speed[135:165] = np.nan
+    assert laps.flat_speeds(run, [(0, 300, 4.0 * 270, 270.0)]) == [pytest.approx(4.0)]
+
+
+def test_watch_pause_leaves_the_uphill_factor_unchanged():
+    steady = track(600, speed=3.0)
+    steady.ele = 100.0 + 0.05 * steady.dist
+    paused = track(600, speed=3.0)
+    paused.ele = 100.0 + 0.05 * paused.dist
+    paused.speed[285:315] = np.nan
+    lap = [(100, 500, 3.0 * 370, 370.0)]
+    assert laps.flat_speeds(paused, lap) == [pytest.approx(laps.flat_speeds(steady, lap)[0])]
+
+
 def test_lap_outside_the_recording_has_no_speed():
     run = track(600, speed=3.0)
     assert laps.flat_speeds(run, [(700, 900, 600.0, 200.0), (0, 300, 0.0, 300.0)]) == [None, None]

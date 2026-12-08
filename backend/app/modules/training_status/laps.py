@@ -23,8 +23,10 @@ def flat_speeds(track: Track, bounds: list[tuple[int, int, float, float]]) -> li
     Returns:
         The speed of each lap in m/s, None for a lap too short to tell.
     """
-    adjusted = gap_speed(track)
-    raw = np.where(np.isnan(adjusted), np.nan, track.speed)
+    gap = gap_speed(track)
+    both = np.isfinite(gap) & np.isfinite(track.speed)
+    adjusted = np.where(both, gap, np.nan)
+    raw = np.where(both, track.speed, np.nan)
     out: list[float | None] = []
     for start, end, distance, seconds in bounds:
         start, end = max(start, 0), min(end, track.n)
