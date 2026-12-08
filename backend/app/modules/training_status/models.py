@@ -254,6 +254,34 @@ class TrainingStatusGoal(Base):
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
+class TrainingStatusDeclaredLevel(Base):
+    """A race time and a VMA the athlete gave, each with its day; every field null once cleared."""
+
+    __tablename__ = "training_status_declared_levels"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the declared level belongs",
+    )
+    race_kind: Mapped[str | None] = mapped_column(String(10), nullable=True, comment="5k, 10k, half or marathon")
+    race_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True, comment="Time of the race in seconds")
+    race_day: Mapped[date_type | None] = mapped_column(nullable=True, comment="Day the race was run")
+    vma_kmh: Mapped[float | None] = mapped_column(Float, nullable=True, comment="VMA in km/h")
+    vma_day: Mapped[date_type | None] = mapped_column(nullable=True, comment="Day the VMA was measured")
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
 class TrainingStatusIntent(Base):
     """The state of mind the athlete trains in, which sets how far a usual week is raised."""
 

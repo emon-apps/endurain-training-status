@@ -682,6 +682,8 @@ try {
     const read = async (path) => (await mockLog()).filter((e) => e.method === 'GET' && e.path === path).length
     const daysAsked = await read('/training_status/session-days')
     const goalAsked = await read('/training_status/goal')
+    const levelAsked = await read('/training_status/declared-level')
+    if (!levelAsked) throw new Error('the declared level was not prefetched (no GET /training_status/declared-level)')
     const opened = visited.filter((url) => url.includes('#/training-status/settings'))
     if (opened.length) throw new Error(`the settings page was opened online before this check: ${opened.join(', ')}`)
     await setMode('refuse')
@@ -719,6 +721,15 @@ try {
       if (!(await raceShown())) {
         const shown = (await race.innerText().catch(() => 'no race card')).replace(/\s+/g, ' ').slice(0, 160)
         missing.push(`the race card does not show the half set on the server: "${shown}" (GET /training_status/goal seen ${goalAsked} time(s) online)`)
+      }
+      const levelForm = page.locator(shownOnly('#level #training-status-level-race-kind'))
+      try {
+        await levelForm.waitFor({ timeout: 8000 })
+      } catch {
+        missing.push(`no level card ready to fill (GET /training_status/declared-level seen ${levelAsked} time(s) online)`)
+      }
+      if (await page.locator(shownOnly('#level')).getByText("n'a pas pu être lu").count()) {
+        missing.push(`the level card could not be read offline (GET /training_status/declared-level seen ${levelAsked} time(s) online)`)
       }
       if (givenEasyHr == null) missing.push('the fixture carries no first threshold to show')
       else {
@@ -1287,8 +1298,14 @@ try {
   })
 
   // ---- a first visit to the settings at an anchor: the four cards above fill after the arrival -------------
-  const cardPaths = ['/training_status/goal', '/training_status/intent', '/training_status/session-days', '/training_status/strength-settings']
-  const heldCards = /\/api\/v1\/training_status\/(goal|intent|session-days|strength-settings)(\?|$)/
+  const cardPaths = [
+    '/training_status/goal',
+    '/training_status/declared-level',
+    '/training_status/intent',
+    '/training_status/session-days',
+    '/training_status/strength-settings',
+  ]
+  const heldCards = /\/api\/v1\/training_status\/(goal|declared-level|intent|session-days|strength-settings)(\?|$)/
   const released = () => {
     let open
     const gate = new Promise((resolve) => (open = resolve))
@@ -3255,6 +3272,51 @@ try {
     if (!(await intentLog('GET', reloaded)).length) throw new Error('the reloaded page did not ask the server')
     await noSideScroll('settings with the state of mind')
     await shot('10e-week-intent-saved')
+  })
+
+  await check('declared level: the settings card is read, then a 10 km and a VMA are saved at its version, then cleared', async () => {
+    const levelPuts = async (since) =>
+      (await mockLog()).filter((e) => e.method === 'PUT' && e.path === '/training_status/declared-level' && e.at >= since)
+    const now = new Date()
+    const ago = (days) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
+    const card = page.locator(shownOnly('#level'))
+    await card.locator('#training-status-level-race-kind').waitFor({ timeout: 10_000 })
+    await card.getByText('Mon niveau', { exact: true }).waitFor({ timeout: 5000 })
+    const { version } = await mockRecord('declared-level')
+    const started = Date.now()
+    await card.locator('#training-status-level-race-kind').selectOption('10k')
+    await card.locator('#training-status-level-race-time').fill('45:00')
+    await card.locator('#training-status-level-race-day').fill(ago(60))
+    await card.locator('#training-status-level-vma').fill('16,5')
+    await card.locator('#training-status-level-vma-day').fill(ago(30))
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/declared-level'),
+      { timeout: 8000 },
+    )
+    await card.getByRole('button', { name: 'Enregistrer' }).click()
+    const answer = await saved
+    const wanted = { race_kind: '10k', race_seconds: 2700, race_day: ago(60), vma_kmh: 16.5, vma_day: ago(30) }
+    const puts = await levelPuts(started)
+    const sent = puts.at(-1)
+    if (answer.status() !== 200 || puts.length !== 1 || sent.headers['if-match'] !== `"${version}"` || sent.body !== JSON.stringify(wanted)) {
+      throw new Error(`expected one PUT of ${JSON.stringify(wanted)} at If-Match "${version}" answered 200, saw ${puts.length}: ${sent?.body} at ${sent?.headers?.['if-match']} -> ${answer.status()}`)
+    }
+    await card.getByText(/10 km en 45:00 le /).waitFor({ timeout: 8000 })
+    await card.getByText(/VMA 16,5.km\/h le /).waitFor({ timeout: 8000 })
+    await noSideScroll('settings with the level')
+    await card.screenshot({ path: `${SHOTS}10g-declared-level.png` })
+    const clearing = Date.now()
+    await card.getByRole('button', { name: 'Effacer' }).click()
+    await card.locator('#training-status-level-race-kind').waitFor({ timeout: 8000 })
+    const cleared = (await levelPuts(clearing)).at(-1)
+    const none = { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null }
+    if (!cleared || cleared.body !== JSON.stringify(none) || cleared.headers['if-match'] !== `"${version + 1}"`) {
+      throw new Error(`"Effacer" sent ${cleared?.body ?? 'nothing'} at ${cleared?.headers?.['if-match']}`)
+    }
   })
 
   await check('settings page: a state of mind changed elsewhere shows the message, then the one the server holds', async () => {

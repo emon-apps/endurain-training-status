@@ -583,6 +583,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         intent=ts_crud.get_intent(user_id, db).intent,
         recorded_roles=recorded_roles,
         runs_per_week=session_days.runs_per_week,
+        declared=declarations_of(ts_crud.get_declared_level(user_id, db)),
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -811,6 +812,73 @@ def set_goal(user_id: uuid.UUID, goal: ts_schema.Goal, db: Session, *, if_match:
     invalidate(user_id)
     logger.debug("Goal race saved", extra=core_logger.context(user_id=user_id))
     return saved
+
+
+def read_declared_level(user_id: uuid.UUID, db: Session) -> ts_schema.DeclaredLevelRead:
+    """Return the race time and the VMA the athlete gave.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The declared level, empty at version 0 until first saved.
+    """
+    return ts_crud.get_declared_level(user_id, db)
+
+
+def set_declared_level(
+    user_id: uuid.UUID, level: ts_schema.DeclaredLevel, db: Session, *, if_match: str
+) -> ts_schema.DeclaredLevelRead:
+    """Replace the declared level the client read; every field null clears it.
+
+    Args:
+        user_id: The athlete.
+        level: The new declared level.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved level.
+
+    Raises:
+        PreconditionFailedError: The level changed since the client read it.
+    """
+    with core_etag.refuse_stale_write(db, "declared level", lambda: True, "The declared level was not found"):
+        saved = ts_crud.save_declared_level(user_id, level, if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("Declared level saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
+def declarations_of(level: ts_schema.DeclaredLevelFields) -> list[predict.Declaration]:
+    """What the engine reads of a declared level: the race on its own time, the VMA on six minutes.
+
+    Args:
+        level: The declared level.
+
+    Returns:
+        The race, then the VMA, each when given.
+    """
+    out: list[predict.Declaration] = []
+    if level.race_kind is not None and level.race_seconds is not None and level.race_day is not None:
+        out.append(
+            predict.Declaration(
+                level.race_day.toordinal(),
+                float(level.race_seconds),
+                predict.RACE_DISTANCES[level.race_kind] / level.race_seconds,
+                predict.SIGMA_DECLARED_RACE,
+            )
+        )
+    if level.vma_kmh is not None and level.vma_day is not None:
+        # The VMA is held some six minutes on average (Billat 1994, 1996), where the endurance curve is anchored.
+        out.append(
+            predict.Declaration(
+                level.vma_day.toordinal(), float(predict.MIN_TEST_S), level.vma_kmh / 3.6, predict.SIGMA_DECLARED_VMA
+            )
+        )
+    return out
 
 
 def read_intent(user_id: uuid.UUID, db: Session) -> ts_schema.IntentRead:
@@ -1068,6 +1136,7 @@ def compute_status(
     intent: suggest.StateOfMind = "normal",
     recorded_roles: dict[date, str] | None = None,
     runs_per_week: int | None = None,
+    declared: Sequence[predict.Declaration] = (),
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1090,6 +1159,7 @@ def compute_status(
         intent: The state of mind, which sets how far a usual week is raised.
         recorded_roles: The role the recorded suggestion gave each past day of the week.
         runs_per_week: The running days a week the athlete set; None follows their habits.
+        declared: Times and speeds the athlete gave; one after today or older than two years is left out.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1100,10 +1170,13 @@ def compute_status(
     first_ordinal, last_ordinal = comp.first_day.toordinal(), today.toordinal()
 
     level_efforts = comp.efforts()
-    history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"])
+    declared = [d for d in declared if 0 <= last_ordinal - d.day <= predict.DECLARED_MAX_AGE_DAYS]
+    history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared)
     current = history.days[-1]
     # Past days are shown as they stood then, not redrawn with what later races taught.
-    known = predict.track_level_as_known(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"])
+    known = predict.track_level_as_known(
+        level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared
+    )
     weekly_km, _, longest_km = comp.training_summary()
 
     def blend(day_level: predict.DayLevel, levels: predict.LevelHistory, day: date) -> predict.MarathonEstimate:
@@ -1387,6 +1460,7 @@ def compute_status(
             "reference_age_days": status.reference_age(history.days),
             "reference_fresh": (status.reference_age(history.days) or 0) <= status.REFERENCE_MAX_AGE
             and current.evidence_day is not None,
+            "declared": current.declared,
             "accuracy": accuracy,
             "evidence_day": date.fromordinal(current.evidence_day).isoformat() if current.evidence_day else None,
             "reference": reference,
@@ -1560,6 +1634,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         tuple((m.role, m.day) for m in ts_crud.get_moves(user_id, suggest.monday(date.today()), db)),
         ts_crud.get_goal(user_id, db).version,
         ts_crud.get_intent(user_id, db).version,
+        ts_crud.get_declared_level(user_id, db).version,
     )
     key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:

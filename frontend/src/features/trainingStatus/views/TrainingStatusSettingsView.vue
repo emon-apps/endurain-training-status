@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
+import DeclaredLevelCard from '@/features/trainingStatus/components/DeclaredLevelCard.vue'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -10,6 +11,7 @@ import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCar
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import StrengthSettingsCard from '@/features/trainingStatus/components/StrengthSettingsCard.vue'
 import {
+  useDeclaredLevelQuery,
   useGoalQuery,
   useIntentQuery,
   useSessionDaysQuery,
@@ -31,6 +33,7 @@ const queries = [
   useStrengthSettingsQuery(),
   useIntentQuery(),
   useGoalQuery(),
+  useDeclaredLevelQuery(),
 ]
 const loading = computed(() => queries.some((query) => query.isPending.value))
 const GESTURES = ['touchstart', 'wheel', 'keydown'] as const
@@ -64,6 +67,7 @@ onBeforeUnmount(() => stopWaiting())
           :shown="data.suggestion.goal"
           :read-at="status.dataUpdatedAt.value"
         />
+        <DeclaredLevelCard />
         <IntentCard />
         <SessionDaysCard />
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />

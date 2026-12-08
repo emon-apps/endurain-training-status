@@ -45,6 +45,7 @@ _TABLES_CREATED_AFTER_THE_SEED = {
     "training_status_strength_settings",
     "training_status_goals",
     "training_status_intents",
+    "training_status_declared_levels",
     "activity_tracks",
     "activity_track_locks",
     "training_status_suggestions",

@@ -1,6 +1,8 @@
 import type {
   ActivityDetail,
   ActivitySummary,
+  DeclaredLevel,
+  DeclaredLevelFields,
   EffortFlagResult,
   FatigueRating,
   Intent,
@@ -178,6 +180,22 @@ export function saveGoal(goal: RaceGoalFields, version: number): Promise<RaceGoa
     method: 'PUT',
     headers: ifMatchHeaders(version),
     body: JSON.stringify(goal),
+  })
+}
+
+export function fetchDeclaredLevel(signal?: AbortSignal): Promise<DeclaredLevel> {
+  return apiFetch<DeclaredLevel>('/training_status/declared-level', { signal })
+}
+
+/** Replaces the race time and VMA the caller read at `version`, or clears them with every field null; a stale copy is refused with 412. */
+export function saveDeclaredLevel(
+  level: DeclaredLevelFields,
+  version: number,
+): Promise<DeclaredLevel> {
+  return apiFetch<DeclaredLevel>('/training_status/declared-level', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify(level),
   })
 }
 

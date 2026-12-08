@@ -106,6 +106,8 @@ What is done and what is planned until Sunday.
 
 **Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it.
 
+**Your level.** A recent race, 5 km to marathon, with its time and date, and your VMA with the date of the test, each optional. They place your level, and with it the paces of your sessions and the predicted times, while no race nor all-out effort has, and weigh less once one has; see [Which runs count](#which-runs-count). **Clear** removes them.
+
 **State of mind.** How fast your usual week rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
 **My running week: running days a week.** *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside.
@@ -220,7 +222,7 @@ Sustainable speed falls with the logarithm of duration, a model fitted to large 
 
 ### Which runs count
 
-Races, and runs done almost all-out.
+Races, and runs done almost all-out. Until one of them does, a race time or a VMA you entered in **Settings** sets your level, mixed with your first runs when it is dated after them.
 
 | Run | What it does to your level |
 | --- | -------------------------- |
@@ -230,6 +232,7 @@ Races, and runs done almost all-out.
 | Run only **detected** as a race | A little less than a confirmed one. |
 | Training effort | Only when it shows you are better than assumed. Unless chest strap heart rate shows it was all-out, it proves you are at least that good, no more. |
 | Run marked **Not a race** | Plain training again. |
+| Race time or VMA entered in **Settings** | Your level starts from it when it is dated no later than your first run your level can be read from; dated later, it is mixed with the level read from your runs and pulls it strongly toward it. Once a race or an all-out effort has placed your level, it moves it only part of the way, and a slower time than your level counts no more than a disappointing race. It counts less as it gets older and not at all after **2 years**. It is never a reference time: **Predictions** says the times come from the level you entered, and it never shows a progress. A training effort does not lower a time entered too fast: only a slower race, a break or a correction in **Settings** does. The VMA is the one of a test on a track or a treadmill, not the speed of the last stage of a shuttle test. Your endurance profile never reads them. |
 
 To change what counts:
 

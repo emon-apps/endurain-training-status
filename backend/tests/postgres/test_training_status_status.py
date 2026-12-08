@@ -35,7 +35,7 @@ import modules.training_status.models as ts_models
 import modules.training_status.schema as ts_schema
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
-from modules.training_status import analysis, laps, strength, suggest
+from modules.training_status import analysis, laps, predict, strength, suggest
 from tests._helpers.db import ensure_user
 from tests.activities.activity_track.synthetic import STANDARD, session
 from tests.training_status import histories
@@ -91,6 +91,7 @@ class _Recorder:
         intent="normal",
         recorded_roles=None,
         runs_per_week=None,
+        declared=(),
     ):
         self.calls.append(
             SimpleNamespace(
@@ -111,6 +112,7 @@ class _Recorder:
                 intent=intent,
                 recorded_roles=recorded_roles,
                 runs_per_week=runs_per_week,
+                declared=declared,
             )
         )
         summaries = {
@@ -581,6 +583,12 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the state of mind": lambda db, scene: ts_crud.save_intent(
         _USER, ts_schema.Intent(intent="performance"), '"0"', db
     ),
+    "the declared level": lambda db, scene: ts_crud.save_declared_level(
+        _USER,
+        ts_schema.DeclaredLevel(race_kind=None, race_seconds=None, race_day=None, vma_kmh=16.0, vma_day=_day(3)),
+        '"0"',
+        db,
+    ),
 }
 
 
@@ -633,6 +641,25 @@ def test_the_status_hands_the_stored_state_of_mind_to_the_engine(pg_factory, sce
     _build(pg_factory)
 
     assert [call.intent for call in recorder.calls] == ["normal", "performance"]
+
+
+def test_the_status_hands_the_stored_declared_level_to_the_engine(pg_factory, scene, recorder):
+    _build(pg_factory)
+    stored = ts_schema.DeclaredLevel(
+        race_kind="half", race_seconds=4955, race_day=_day(60), vma_kmh=18.0, vma_day=_day(9)
+    )
+    with pg_factory() as db:
+        ts_service.set_declared_level(_OTHER, stored.model_copy(update={"vma_kmh": 12.6}), db, if_match='"0"')
+        ts_service.set_declared_level(_USER, stored, db, if_match='"0"')
+    _build(pg_factory)
+
+    assert [call.declared for call in recorder.calls] == [
+        [],
+        [
+            predict.Declaration(_day(60).toordinal(), 4955.0, 21097.5 / 4955, 0.03),
+            predict.Declaration(_day(9).toordinal(), 360.0, 5.0, 0.05),
+        ],
+    ]
 
 
 @contextmanager

@@ -65,6 +65,8 @@ const versioned = {
   'strength-settings': { enabled: true, equipment: [], day_a: null, day_b: null, version: 0 },
   // a missing row reads as normal at version 0
   intent: { intent: 'normal', version: 0 },
+  // already saved once and cleared, so that a check opening the card writes at version 1
+  'declared-level': { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null, version: 1 },
 }
 
 // Every run summary of a status, wherever the status lists it.
@@ -305,6 +307,29 @@ function goalRefused(goal) {
   if (kind === 'trail') return ascent == null ? race('A trail needs its climb, 0 when flat') : null
   if (ascent != null) return race('Only a trail has a climb')
   if (distance !== ROAD_METRES[kind]) return race(`A ${kind} is ${ROAD_METRES[kind]} metres`)
+  return null
+}
+
+// The rules of the server's `DeclaredLevel` schema; every field null clears it.
+const LEVEL_FIELDS = ['race_kind', 'race_seconds', 'race_day', 'vma_kmh', 'vma_day']
+function levelRefused(level) {
+  const refused = (message) => problem(422, 'validation-failed', message)
+  const fields = Object.keys(level)
+  if (fields.length !== LEVEL_FIELDS.length || !LEVEL_FIELDS.every((field) => field in level)) {
+    return refused(`expected exactly the fields ${LEVEL_FIELDS.join(', ')}`)
+  }
+  const { race_kind: kind, race_seconds: seconds, race_day: raceDay, vma_kmh: vma, vma_day: vmaDay } = level
+  const race = [kind, seconds, raceDay]
+  if (race.some((v) => v == null) && race.some((v) => v != null)) return refused('A race needs its distance, time and day')
+  if ((vma == null) !== (vmaDay == null)) return refused('A VMA needs its speed and day')
+  if (kind != null && !(kind in ROAD_METRES)) return refused('Input should be a race kind')
+  if (seconds != null && (!Number.isInteger(seconds) || !(ROAD_METRES[kind] / seconds >= 1.5 && ROAD_METRES[kind] / seconds <= 7))) {
+    return refused('The race time is not one a runner can run')
+  }
+  if (vma != null && !(vma >= 8 && vma <= 26)) return refused('A VMA is between 8 and 26 km/h')
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  if ([raceDay, vmaDay].some((day) => day != null && day > today)) return refused('The day is in the future')
   return null
 }
 
@@ -828,6 +853,11 @@ function api(method, path, body, headers) {
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {
     const answer = method === 'GET' ? json(versioned.goal) : versionedWrite('goal', headers, body, goalRefused)
+    return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
+  }
+  if (route === 'GET /training_status/declared-level' || route === 'PUT /training_status/declared-level') {
+    const key = 'declared-level'
+    const answer = method === 'GET' ? json(versioned[key]) : versionedWrite(key, headers, body, levelRefused)
     return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
   }
   if (route === 'GET /training_status/intent' || route === 'PUT /training_status/intent') {

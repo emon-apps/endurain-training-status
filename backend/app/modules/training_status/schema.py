@@ -621,6 +621,7 @@ class Predictions(BaseModel):
         level_sd: Uncertainty of the level.
         reference_age_days: Days since the effort that set the level; null without one.
         reference_fresh: Whether that effort is recent enough to trust the level.
+        declared: Whether the level rests on a time or a VMA the athlete gave, no reference effort having come since.
         accuracy: How well past predictions matched confirmed races.
         evidence_day: Day of the effort that set the level; null without one.
         reference: The training run that sets the level; null when a race does or there is none.
@@ -637,6 +638,7 @@ class Predictions(BaseModel):
     level_sd: float
     reference_age_days: int | None
     reference_fresh: bool
+    declared: bool
     accuracy: Accuracy
     evidence_day: datetime_date | None
     reference: ReferenceEffort | None
@@ -1526,6 +1528,70 @@ class GoalRead(GoalFields):
     model_config = ConfigDict(extra="ignore")
 
     version: int = Field(ge=0, description="0 until the goal is first saved; also sent as the ETag")
+
+
+class DeclaredLevelFields(BaseModel):
+    """A race time and a VMA the athlete gave, each with its day; every field null when not given.
+
+    Attributes:
+        race_kind: Distance of the race.
+        race_seconds: Time of the race, in seconds.
+        race_day: Day the race was run.
+        vma_kmh: VMA from a track or treadmill test, in km/h.
+        vma_day: Day of that test.
+    """
+
+    race_kind: RaceKey | None = Field(description="Distance of the race")
+    race_seconds: int | None = Field(gt=0, description="Time of the race, in seconds")
+    race_day: datetime_date | None = Field(description="Day the race was run")
+    vma_kmh: float | None = Field(description="VMA from a track or treadmill test, in km/h")
+    vma_day: datetime_date | None = Field(description="Day of that test")
+
+
+class DeclaredLevel(DeclaredLevelFields):
+    """A race time and a VMA to start the level from, or every field null to clear them.
+
+    The race is given whole (distance, time, day) or not at all, and so is the VMA (speed, day). The race speed is
+    1.5 to 7 m/s, the VMA 8 to 26 km/h, and each day is today or up to two years before.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def _check_level(self) -> Self:
+        race = (self.race_kind, self.race_seconds, self.race_day)
+        if any(v is not None for v in race) and any(v is None for v in race):
+            raise ValueError("A race needs its distance, time and day, or all three null")
+        if (self.vma_kmh is None) != (self.vma_day is None):
+            raise ValueError("A VMA needs its speed and day, or both null")
+        if self.race_kind is not None and self.race_seconds is not None:
+            speed = predict.RACE_DISTANCES[self.race_kind] / self.race_seconds
+            if not 1.5 <= speed <= 7.0:
+                raise ValueError("The race time is not one a runner can run")
+        if self.vma_kmh is not None and not 8.0 <= self.vma_kmh <= 26.0:
+            raise ValueError("A VMA is between 8 and 26 km/h")
+        today = datetime_date.today()
+        for day in (self.race_day, self.vma_day):
+            if day is not None and day > today:
+                raise ValueError("The day is in the future")
+            if day is not None and (today - day).days > predict.DECLARED_MAX_AGE_DAYS:
+                raise ValueError("The day is more than two years ago")
+        return self
+
+
+class DeclaredLevelRead(DeclaredLevelFields):
+    """The declared level as stored, with its version.
+
+    The stored days may have grown older than two years since they were saved, so the read schema does not re-check
+    the request's rules.
+
+    Attributes:
+        version: 0 until the level is first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int = Field(ge=0, description="0 until the level is first saved; also sent as the ETag")
 
 
 class Intent(BaseModel):

@@ -3,6 +3,7 @@ Synthetic training histories of an athlete whose level is known. They cover what
 a complete stop, and the first weeks of a new user.
 """
 
+import dataclasses
 import math
 from datetime import date, timedelta
 
@@ -78,6 +79,30 @@ def with_break(break_days: int = 21, back_days: int = 60) -> tuple[list[status.A
 
 def newcomer(days: int = 60) -> list[status.Activity]:
     return training(END - timedelta(days=days - 1), END)
+
+
+def jogs(days: int = 120) -> list[status.Activity]:
+    """An easy run every other day and nothing else: no effort the level can be read from."""
+    first = END - timedelta(days=days - 1)
+    return [easy_run(first + timedelta(days=k), 1 + k) for k in range(0, days, 2)]
+
+
+def ride(day: date, activity_id: int) -> status.Activity:
+    return activity(day, activity_id, minutes=90, bpm=135, sport="cycling", distance=90 * 60 * 7.0)
+
+
+def cyclist(days: int = 300, efforts: dict[float, float] | None = None) -> list[status.Activity]:
+    """A ride every other day and one easy run a week; the runs carry `efforts` when given, as recordings do."""
+    first = END - timedelta(days=days - 1)
+    out = []
+    for k in range(days):
+        day = first + timedelta(days=k)
+        if k % 7 == 3:
+            run = easy_run(day, 1 + k)
+            out.append(run if efforts is None else dataclasses.replace(run, efforts=efforts))
+        elif k % 2 == 0:
+            out.append(ride(day, 1 + k))
+    return out
 
 
 def until(activities: list[status.Activity], day: date) -> list[status.Activity]:

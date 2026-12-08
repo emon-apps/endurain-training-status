@@ -52,9 +52,12 @@ const range = ref<keyof typeof RANGES>('730')
 const MINUTE_STEPS = [60, 120, 300, 600, 900, 1800, 3600]
 
 function verdict(data: TrainingStatus) {
-  const { reference_age_days: days, reference_fresh: fresh } = data.predictions!
+  const { reference_age_days: days, reference_fresh: fresh, declared } = data.predictions!
   if (days === null)
-    return { tone: 'neutral' as const, title: t('trainingStatus.predictions.verdict.none') }
+    return {
+      tone: 'neutral' as const,
+      title: t(`trainingStatus.predictions.verdict.${declared ? 'declared' : 'none'}`),
+    }
   return {
     tone: fresh ? ('good' as const) : ('neutral' as const),
     title: t(`trainingStatus.predictions.verdict.${fresh ? 'fresh' : 'stale'}`),

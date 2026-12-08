@@ -306,6 +306,7 @@ _TIERED_ENDPOINTS = [
     ),
     pytest.param(training_status_router.set_goal, core_rate_limit.WRITE, id="training-status-goal"),
     pytest.param(training_status_router.set_intent, core_rate_limit.WRITE, id="training-status-intent"),
+    pytest.param(training_status_router.set_declared_level, core_rate_limit.WRITE, id="training-status-declared-level"),
     pytest.param(training_status_router.create_move, core_rate_limit.WRITE, id="training-status-move"),
     pytest.param(training_status_router.cancel_move, core_rate_limit.WRITE, id="training-status-move-cancel"),
     pytest.param(training_status_router.set_fatigue_rating, core_rate_limit.WRITE, id="training-status-fatigue"),

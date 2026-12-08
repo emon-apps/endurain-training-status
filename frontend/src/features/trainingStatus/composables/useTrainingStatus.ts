@@ -5,6 +5,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 
 import { useAuthStore } from '@/features/auth/stores/auth'
 import type {
+  DeclaredLevelFields,
   Intent,
   RaceGoalFields,
   SessionDays,
@@ -15,6 +16,7 @@ import type {
 import {
   cancelMove,
   endPause,
+  fetchDeclaredLevel,
   fetchFatigueRating,
   fetchGoal,
   fetchIntent,
@@ -24,6 +26,7 @@ import {
   fetchActivityDetail,
   fetchPastWeek,
   fetchTrainingStatus,
+  saveDeclaredLevel,
   saveEffortFlag,
   saveFatigueRating,
   saveGoal,
@@ -295,6 +298,36 @@ export function useGoalMutation() {
     onError: (error) => {
       if (isStaleWrite(error))
         void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.goal() })
+    },
+  })
+}
+
+export function useDeclaredLevelQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.declaredLevel(),
+    queryFn: ({ signal }) => fetchDeclaredLevel(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/** Saves or clears the declared level at the version read; the level moves the paces and the predictions. */
+export function useDeclaredLevelMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { level: DeclaredLevelFields; version: number }) =>
+      saveDeclaredLevel(input.level, input.version),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.declaredLevel(), saved)
+      // Not the level just answered, for the reason given in `useSettingsMutation`.
+      void client.invalidateQueries({
+        queryKey: queryKeys.trainingStatus.all(),
+        predicate: (query) => query.queryKey[1] !== 'declaredLevel',
+      })
+    },
+    onError: (error) => {
+      if (isStaleWrite(error))
+        void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.declaredLevel() })
     },
   })
 }

@@ -8,6 +8,7 @@ for each side: an effort that was not all-out says nothing about how much faster
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -32,6 +33,10 @@ SIGMA_RACE_BELOW = 0.05  # judgement
 SIGMA_EFFORT = 0.03
 SIGMA_TEST = 0.02  # 1 to 2 % between two all-out tests of 4 and 5 minutes, Dabonneville et al. 2003, McGawley 2017
 EFFORT_MARGIN = 0.005  # judgement
+# Spread of a declared time or speed: judgement, from 3 to 4 % between amateur races (Hopkins and Hewson 2001).
+SIGMA_DECLARED_RACE = 0.03
+SIGMA_DECLARED_VMA = 0.05
+DECLARED_MAX_AGE_DAYS = 730
 # 0.1 to 0.3 %/sqrt(day), computed from Hopkins 2005 (0.1, elites) and Hopkins and Hewson 2001 (0.2 to 0.3, club
 # runners); this value is in the upper half. A replay on seven flat races prefers 0.0010, at the edge of the grid tried
 # and on the width of the ranges alone. Judgement.
@@ -225,6 +230,49 @@ class Effort:
         return duration >= MIN_EFFORT_S or (duration >= MIN_TEST_S and not self.interrupted)
 
 
+@dataclass(frozen=True)
+class Declaration:
+    """A time or a speed the athlete gave: where the level starts from, never a reference effort."""
+
+    day: int
+    duration_s: float
+    speed: float  # m/s
+    sd: float
+
+
+def declare(
+    level: float, fast: float, slow: float, replaces: bool, declaration: Declaration, gamma: float, gamma_sd: float
+) -> tuple[float, float, float, float]:
+    """Level and its variances once a declaration is taken in, with the gain it had.
+
+    A declaration that replaces the level is where it starts from. Otherwise the level moves only part of the way,
+    and a slower declaration weighs no more than a disappointing race.
+
+    Args:
+        level: The level so far.
+        fast: Variance of the faster side.
+        slow: Variance of the slower side.
+        replaces: Whether nothing placed the level before the declaration.
+        declaration: What the athlete gave.
+        gamma: Endurance coefficient.
+        gamma_sd: Standard deviation of the endurance coefficient.
+
+    Returns:
+        (level, fast, slow, gain).
+    """
+    shown = implied_level(declaration.speed, declaration.duration_s, gamma)
+    spread = profile_sd(declaration.duration_s, REFERENCE_S, gamma, gamma_sd)
+    if replaces:
+        variance = declaration.sd**2 + spread**2
+        return shown, variance, variance, 1.0
+    innovation = shown - level
+    base = declaration.sd if innovation >= 0 else max(declaration.sd, SIGMA_RACE_BELOW)
+    variance = base**2 + spread**2
+    side = fast if innovation >= 0 else slow
+    gain = side / (side + variance)
+    return level + gain * innovation, fast * variance / (fast + variance), slow * variance / (slow + variance), gain
+
+
 @dataclass
 class DayLevel:
     """The level on one day, how far it is known on each side, and what it rests on."""
@@ -238,11 +286,18 @@ class DayLevel:
     declined: float = 0.0  # level taken away by detraining since the first day
     aged: float = 0.0  # variance the slow side gained since the first day
     slow_duration: float | None = None  # duration of the effort the slow side rests on
+    declared_shift: float = 0.0
+    declared_durations: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         """Make the slow side as wide as the fast side when it is not given."""
         if self.sd_slow is None:
             self.sd_slow = self.sd
+
+    @property
+    def declared(self) -> bool:
+        """Whether the level rests on what the athlete gave rather than on a reference effort."""
+        return bool(self.declared_durations)
 
 
 @dataclass
@@ -264,8 +319,9 @@ def run_filter(
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
     gamma_sd: float = GAMMA_PRIOR[1],
+    declared: Sequence[Declaration] = (),
 ) -> list[DayLevel]:
-    """Level of each day from first_day to last_day, from the efforts and the training load.
+    """Level of each day from first_day to last_day, from the efforts, the declarations and the training load.
 
     The level holds as long as training goes on. It only falls after some ten days of near rest, or slowly
     after six weeks well below the load it rests on; in between, a lower load widens the slow side of the range
@@ -279,16 +335,41 @@ def run_filter(
         chronic_load: Usual training load of each day, or None to leave detraining out.
         daily_load: Training load of each day.
         gamma_sd: Standard deviation of the endurance coefficient.
+        declared: Times and speeds the athlete gave; the first one dated no later than the first effort that shows
+            a level replaces the level, the others mix into it.
 
     Returns:
         The level of each day.
     """
+    # The reference effort comes from the measurements alone: a declaration moves the level and would pick it.
+    plain = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load, gamma_sd) if declared else None
     by_day: dict[int, list[Effort]] = {}
     for effort in efforts:
         by_day.setdefault(effort.day, []).append(effort)
     early = [lv for e in sorted(efforts, key=lambda e: e.day)[:10] if (lv := e.level(gamma)) is not None]
     level = max(early) if early else float(np.log(3.0))
     fast = slow = 0.08**2
+    # `early` reads efforts ahead: a declaration made by the first one's day replaces what they give, not mixes in.
+    replace_until = min((e.day for e in efforts if e.level(gamma) is not None), default=last_day)
+    unplaced = True
+    said: tuple[float, ...] = ()
+    shift = 0.0
+    declared_by_day: dict[int, list[Declaration]] = {}
+    for declaration in declared:
+        declared_by_day.setdefault(declaration.day, []).append(declaration)
+    earlier = sorted((d for d in declared if d.day < first_day), key=lambda d: d.day)
+    for i, declaration in enumerate(earlier):
+        if i:
+            fast += DRIFT**2 * (declaration.day - earlier[i - 1].day)
+            slow += DRIFT**2 * (declaration.day - earlier[i - 1].day)
+        before = level
+        replaces = unplaced and declaration.day <= replace_until
+        level, fast, slow, _ = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
+        shift += level - before
+        unplaced, said = False, (*said, declaration.duration_s)
+    if earlier:
+        fast += DRIFT**2 * (first_day - 1 - earlier[-1].day)
+        slow += DRIFT**2 * (first_day - 1 - earlier[-1].day)
     reference_load = None  # load the level rests on
     shown_load = None  # usual load when the level was last shown
     load_now = load_before = 0.0
@@ -332,6 +413,19 @@ def run_filter(
                 widening = DRIFT**2 * (1.0 if reduced else idle)
                 slow += widening
                 aged += widening
+        for declaration in declared_by_day.get(day, []):
+            # Never `evidence_day`: a progress is proved by a measurement, a declaration is no reference time.
+            before = level
+            replaces = unplaced and declaration.day <= replace_until
+            level, fast, slow, gain = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
+            shift += level - before
+            unplaced, said = False, (*said, declaration.duration_s)
+            if reference_load is not None:
+                reference_load = (1 - gain) * reference_load + gain * load_before
+            shown_load = load_before if shown_load is None else (1 - gain) * shown_load + gain * load_before
+            reduced_days *= 1 - gain
+            lost_stopped *= 1 - gain
+            lost_reduced *= 1 - gain
         for effort in by_day.get(day, []):
             best = effort.best(gamma)
             short_test = best is None
@@ -377,6 +471,8 @@ def run_filter(
                 sigma = None
                 gain = 1.0
             level += gain * innovation
+            shift *= 1 - gain
+            unplaced = False
             if sigma is None:
                 slow = min(slow, SIGMA_EFFORT**2)
             else:
@@ -400,7 +496,25 @@ def run_filter(
             held = 1 - ramp(load_now / shown_load, *FAST_HOLD_SHARE)
             better -= held * max(0.0, better - (lost_stopped + lost_reduced) / BAND_Z)
         slower = float(np.sqrt(slow))
-        out.append(DayLevel(day, float(level), better, evidence_day, evidence, slower, declined, aged, slow_duration))
+        reference = evidence_day, evidence, slow_duration
+        if plain is not None and plain[day - first_day].evidence_day is not None:
+            measured = plain[day - first_day]
+            reference = measured.evidence_day, measured.evidence, measured.slow_duration
+        out.append(
+            DayLevel(
+                day,
+                float(level),
+                better,
+                reference[0],
+                reference[1],
+                slower,
+                declined,
+                aged,
+                reference[2],
+                declared_durations=() if reference[0] is not None else said,
+                declared_shift=shift,
+            )
+        )
     return out
 
 
@@ -452,6 +566,7 @@ def track_level(
     last_day: int,
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
+    declared: Sequence[Declaration] = (),
 ) -> LevelHistory:
     """Level of each day from first_day to last_day, with the endurance coefficient of all the races.
 
@@ -461,12 +576,13 @@ def track_level(
         last_day: Last day, as a date ordinal.
         chronic_load: Usual training load of each day, or None to leave detraining out.
         daily_load: Training load of each day.
+        declared: Times and speeds the athlete gave; the endurance coefficient never reads them.
 
     Returns:
         The levels and the coefficient.
     """
     gamma, personal, gamma_sd, pair_day = estimate_gamma(efforts)
-    days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load, gamma_sd)
+    days = run_filter(efforts, gamma, first_day, last_day, chronic_load, daily_load, gamma_sd, declared)
     return LevelHistory(gamma, personal, days, gamma_sd, pair_day)
 
 
@@ -476,6 +592,7 @@ def track_level_as_known(
     last_day: int,
     chronic_load: np.ndarray | None = None,
     daily_load: np.ndarray | None = None,
+    declared: Sequence[Declaration] = (),
 ) -> list[tuple[DayLevel, LevelHistory]]:
     """The level of each day as it stood that day, with the endurance coefficient the races run until then gave.
 
@@ -491,6 +608,7 @@ def track_level_as_known(
             end,
             None if chronic_load is None else chronic_load[:n],
             None if daily_load is None else daily_load[:n],
+            [d for d in declared if d.day <= end],
         )
         view = LevelHistory(levels.gamma, levels.gamma_personal, [], levels.gamma_sd, levels.last_pair_day)
         out += [(day_level, view) for day_level in levels.days[start - first_day :]]
@@ -595,11 +713,40 @@ def reference_duration(day_level: DayLevel, gamma: float) -> float:
     return best[1] if best else REFERENCE_S
 
 
+def declared_profile_sd(day_level: DayLevel, seconds: float, history: LevelHistory) -> float:
+    """What the endurance coefficient adds to a range carried from a declared duration, the widest of them.
+
+    The coefficient's error is one and the same from the declared duration to the one predicted: it does not add
+    up in quadrature through the hour. The leg from the declared duration to the hour is already in the variance
+    of the level (`declare`), so only the rest is added here. Zero once the athlete's races give the coefficient.
+
+    Args:
+        day_level: Level of the day.
+        seconds: Duration predicted.
+        history: Endurance coefficient and its spread.
+
+    Returns:
+        A standard deviation in log time, 0 without a declaration.
+    """
+    if history.gamma_personal:
+        return 0.0
+    widest = 0.0
+    for duration in day_level.declared_durations:
+        along = profile_sd(seconds, duration, history.gamma, history.gamma_sd)
+        held = profile_sd(duration, REFERENCE_S, history.gamma, history.gamma_sd)
+        widest = max(widest, float(np.sqrt(max(along**2 - held**2, 0.0))))
+    return widest
+
+
 def profile_extras(day_level: DayLevel, seconds: float, history: LevelHistory) -> tuple[float, float]:
     """What the endurance profile adds to each side of a range: (fast, slow)."""
     reference = reference_duration(day_level, history.gamma)
     fast = profile_sd(seconds, reference, history.gamma, history.gamma_sd)
     slow = profile_sd(seconds, day_level.slow_duration or reference, history.gamma, history.gamma_sd)
+    declared = declared_profile_sd(day_level, seconds, history)
+    fast = max(fast, declared)
+    if day_level.slow_duration is None:
+        slow = max(slow, declared)
     return fast, slow
 
 

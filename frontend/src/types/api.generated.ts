@@ -4222,6 +4222,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status/declared-level": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Declared Level
+         * @description The race time and the VMA the athlete gave, with its ETag. Every field null and version 0 until first saved.
+         */
+        get: operations["read_declared_level"];
+        /**
+         * Set Declared Level
+         * @description Replace the race time and the VMA the athlete gave, or clear them with every field null.
+         *
+         *     A race is given whole, distance, time and day, or not at all; a VMA with its day, or not at all. Each day is today
+         *     or up to two years before. Until a race or an all-out effort is measured, they place the level.
+         */
+        put: operations["set_declared_level"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training_status/fatigue/{day}": {
         parameters: {
             query?: never;
@@ -7019,6 +7046,82 @@ export interface components {
              * @default 0
              */
             total_elevation_gain: number;
+        };
+        /**
+         * DeclaredLevel
+         * @description A race time and a VMA to start the level from, or every field null to clear them.
+         *
+         *     The race is given whole (distance, time, day) or not at all, and so is the VMA (speed, day). The race speed is
+         *     1.5 to 7 m/s, the VMA 8 to 26 km/h, and each day is today or up to two years before.
+         */
+        DeclaredLevel: {
+            /**
+             * Race Day
+             * @description Day the race was run
+             */
+            race_day: string | null;
+            /**
+             * Race Kind
+             * @description Distance of the race
+             */
+            race_kind: ("5k" | "10k" | "half" | "marathon") | null;
+            /**
+             * Race Seconds
+             * @description Time of the race, in seconds
+             */
+            race_seconds: number | null;
+            /**
+             * Vma Day
+             * @description Day of that test
+             */
+            vma_day: string | null;
+            /**
+             * Vma Kmh
+             * @description VMA from a track or treadmill test, in km/h
+             */
+            vma_kmh: number | null;
+        };
+        /**
+         * DeclaredLevelRead
+         * @description The declared level as stored, with its version.
+         *
+         *     The stored days may have grown older than two years since they were saved, so the read schema does not re-check
+         *     the request's rules.
+         *
+         *     Attributes:
+         *         version: 0 until the level is first saved; also sent as the ETag.
+         */
+        DeclaredLevelRead: {
+            /**
+             * Race Day
+             * @description Day the race was run
+             */
+            race_day: string | null;
+            /**
+             * Race Kind
+             * @description Distance of the race
+             */
+            race_kind: ("5k" | "10k" | "half" | "marathon") | null;
+            /**
+             * Race Seconds
+             * @description Time of the race, in seconds
+             */
+            race_seconds: number | null;
+            /**
+             * Version
+             * @description 0 until the level is first saved; also sent as the ETag
+             */
+            readonly version: number;
+            /**
+             * Vma Day
+             * @description Day of that test
+             */
+            vma_day: string | null;
+            /**
+             * Vma Kmh
+             * @description VMA from a track or treadmill test, in km/h
+             */
+            vma_kmh: number | null;
         };
         /**
          * EffortFlag
@@ -13397,6 +13500,7 @@ export interface components {
          *         level_sd: Uncertainty of the level.
          *         reference_age_days: Days since the effort that set the level; null without one.
          *         reference_fresh: Whether that effort is recent enough to trust the level.
+         *         declared: Whether the level rests on a time or a VMA the athlete gave, no reference effort having come since.
          *         accuracy: How well past predictions matched confirmed races.
          *         evidence_day: Day of the effort that set the level; null without one.
          *         reference: The training run that sets the level; null when a race does or there is none.
@@ -13409,6 +13513,8 @@ export interface components {
          */
         Predictions: {
             accuracy: components["schemas"]["Accuracy"];
+            /** Declared */
+            declared: boolean;
             /** Evidence Day */
             evidence_day: string | null;
             /** Gamma */
@@ -40522,6 +40628,220 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_declared_level: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclaredLevelRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_declared_level: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeclaredLevel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeclaredLevelRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

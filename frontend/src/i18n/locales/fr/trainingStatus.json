@@ -211,7 +211,8 @@
     "verdict": {
       "fresh": "Prédictions appuyées sur un chrono récent",
       "stale": "Prédictions à confirmer",
-      "none": "Aucun chrono de référence pour l'instant"
+      "none": "Aucun chrono de référence pour l'instant",
+      "declared": "D'après le niveau que vous avez indiqué"
     },
     "verdictLine": {
       "fresh": "Dernier chrono de référence il y a {days} jours.",
@@ -678,6 +679,35 @@
       "raceDay": "jour de course",
       "recovery": "récupération",
       "after": "retour au cycle habituel"
+    }
+  },
+  "declaredLevel": {
+    "title": "Mon niveau",
+    "race": "Une course récente",
+    "kind": "Distance",
+    "pick": "Choisir…",
+    "time": "Temps",
+    "timeHint": "h:mm:ss ou mm:ss",
+    "raceDay": "Date de la course",
+    "vma": "VMA",
+    "vmaDay": "Date du test",
+    "raceLine": "{race} en {time} le {day}",
+    "vmaLine": "VMA {speed} le {day}",
+    "set": "Enregistrer",
+    "save": "Enregistrer",
+    "change": "Modifier",
+    "clear": "Effacer",
+    "cancel": "Annuler",
+    "stale": "Votre niveau a été modifié sur un autre appareil : le voici tel qu'il est maintenant.",
+    "errors": {
+      "kind": "Choisissez une distance.",
+      "time": "Indiquez le temps en h:mm:ss ou mm:ss.",
+      "raceDay": "Choisissez le jour de la course, aujourd'hui au plus tard.",
+      "vma": "Indiquez une VMA entre 8 et 26 km/h.",
+      "vmaDay": "Choisissez le jour du test, aujourd'hui au plus tard.",
+      "invalid": "Votre niveau n'a pas été enregistré : vérifiez le temps et les dates, deux ans au plus.",
+      "failed": "Votre niveau n'a pas pu être enregistré. Réessayez.",
+      "read": "Votre niveau n'a pas pu être lu. Réessayez plus tard."
     }
   },
   "strengthSettings": {

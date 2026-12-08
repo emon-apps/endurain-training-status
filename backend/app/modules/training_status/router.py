@@ -247,6 +247,46 @@ def set_goal(
 
 
 @router.get(
+    "/declared-level",
+    response_model=ts_schema.DeclaredLevelRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_declared_level(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.DeclaredLevelRead:
+    """The race time and the VMA the athlete gave, with its ETag. Every field null and version 0 until first saved."""
+    level = ts_service.read_declared_level(token_user_id, db)
+    core_etag.set_etag(response, level.version)
+    return level
+
+
+@router.put(
+    "/declared-level",
+    response_model=ts_schema.DeclaredLevelRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_declared_level(
+    request: Request,
+    response: Response,
+    payload: ts_schema.DeclaredLevel,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.DeclaredLevelRead:
+    """Replace the race time and the VMA the athlete gave, or clear them with every field null.
+
+    A race is given whole, distance, time and day, or not at all; a VMA with its day, or not at all. Each day is today
+    or up to two years before. Until a race or an all-out effort is measured, they place the level.
+    """
+    level = ts_service.set_declared_level(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, level.version)
+    return level
+
+
+@router.get(
     "/intent",
     response_model=ts_schema.IntentRead,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],

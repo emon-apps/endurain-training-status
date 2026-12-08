@@ -443,6 +443,8 @@ export interface TrainingStatus {
     /** Days since the last effort that set the level, and whether that still counts as recent. */
     reference_age_days: number | null
     reference_fresh: boolean
+    /** Whether the level rests on a race time or a VMA the athlete gave, no reference effort having come since. */
+    declared: boolean
     accuracy: { races: number; mean_error: number | null; too_slow: number }
     evidence_day: string | null
     reference: ReferenceEffort | null
@@ -595,6 +597,10 @@ export type OutlineDay = Schemas['SuggestionOutlineDay']
 export type RaceGoal = Schemas['GoalRead']
 /** The race to aim at as sent, every field null to remove it. */
 export type RaceGoalFields = Schemas['Goal']
+/** The race time and the VMA the athlete gave as stored, with its version: every field null at version 0. */
+export type DeclaredLevel = Schemas['DeclaredLevelRead']
+/** The race time and the VMA as sent, every field null to clear them. */
+export type DeclaredLevelFields = Schemas['DeclaredLevel']
 /** The strength sessions of this week, done or to come; kept out of `days`, even on a day with a run. */
 export type StrengthWeek = Schemas['StrengthWeek']
 export type StrengthSession = Schemas['StrengthSession']

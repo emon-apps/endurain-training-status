@@ -812,6 +812,7 @@ describe('the predictions page', () => {
     accuracy = { races: 0, too_slow: 0, mean_error: null as number | null },
     marathon = { cost: 0, parts: {} as Record<string, number> },
     history: object[] = [],
+    reference: object = {},
   ) {
     const race = { seconds: 1200, low: 1170, high: 1230, pace: 240 }
     const data = {
@@ -828,6 +829,7 @@ describe('the predictions page', () => {
         gamma_personal: false,
         marathon,
         accuracy,
+        ...reference,
       },
     }
     return mount(TrainingStatusPredictionsView, {
@@ -874,6 +876,28 @@ describe('the predictions page', () => {
   /** The four race tiles, told apart by the pace they end on. */
   const raceTiles = (page: ReturnType<typeof predictionsView>) =>
     page.findAll('[data-slot="card"]').filter((card) => card.text().includes(formatPaceKm(240)))
+
+  it('says the times come from the level entered while no time was measured, and only then', () => {
+    const titles = (reference: object) =>
+      predictionsView(null, undefined, undefined, [], reference)
+        .findAll('.text-item-title')
+        .map((title) => title.text())
+    const NONE = i18n.global.t('trainingStatus.predictions.verdict.none')
+    const DECLARED = i18n.global.t('trainingStatus.predictions.verdict.declared')
+
+    expect(DECLARED).toBe('From the level you entered')
+    expect(titles({ declared: true })).toContain(DECLARED)
+    expect(titles({ declared: true })).not.toContain(NONE)
+    expect(titles({ declared: false })).toContain(NONE)
+    expect(titles({})).toContain(NONE)
+    expect(
+      predictionsView(null, undefined, undefined, [], {
+        declared: true,
+        reference_age_days: 12,
+        reference_fresh: true,
+      }).text(),
+    ).toContain(i18n.global.t('trainingStatus.predictions.verdict.fresh'))
+  })
 
   it('heads each race tile with a caption, its time the largest text of the tile', () => {
     const tiles = raceTiles(predictionsView(null))

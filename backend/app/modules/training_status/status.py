@@ -322,6 +322,38 @@ def reference_age(levels: list[predict.DayLevel]) -> int | None:
     return None if now.evidence_day is None else now.day - now.evidence_day
 
 
+def measured_change(now: predict.DayLevel, before: predict.DayLevel) -> float:
+    """Change of the level from one day to another, without what the declarations moved.
+
+    A progress is proved by a measurement: what a declaration moved never reads as one, and neither does a
+    measurement that only brings back what a declaration took down.
+
+    Args:
+        now: The later day.
+        before: The earlier day.
+
+    Returns:
+        The change, in log speed.
+    """
+    return min(
+        now.level - before.level,
+        (now.level - now.declared_shift) - (before.level - before.declared_shift),
+    )
+
+
+def measured_rise(now: predict.DayLevel, before: predict.DayLevel) -> bool:
+    """Whether the level rose from one day to another by more than it is known to, without the declarations.
+
+    Args:
+        now: The later day.
+        before: The earlier day.
+
+    Returns:
+        Whether the rise is larger than the slow side of the level.
+    """
+    return measured_change(now, before) > (now.sd if now.sd_slow is None else now.sd_slow)
+
+
 def level_verdict(levels: list[predict.DayLevel]) -> dict[str, Any]:
     """The level in words: uncertain without a recent reference effort, else rising or stable."""
     age = reference_age(levels)
@@ -329,7 +361,7 @@ def level_verdict(levels: list[predict.DayLevel]) -> dict[str, Any]:
         return {"code": "uncertain", "weeks": None if age is None else age // 7}
     now = levels[-1]
     before = levels[max(0, len(levels) - 1 - PROGRESS_DAYS)]
-    if now.level - before.level > (now.sd if now.sd_slow is None else now.sd_slow):
+    if measured_rise(now, before):
         return {"code": "rising", "weeks": PROGRESS_DAYS // 7}
     held = 0
     for day_level in reversed(levels):
@@ -1196,10 +1228,10 @@ class StatusComputation:
         progress = False
         if i > 43 and len(levels) >= i:
             now = levels[i - 1]
-            level_change = now.level - levels[i - 43].level
+            level_change = measured_change(now, levels[i - 43])
             # Progress needs a recent reference effort and a gain larger than what the level is known to.
             fresh = now.evidence_day is not None and day.toordinal() - now.evidence_day <= REFERENCE_MAX_AGE
-            progress = fresh and level_change > (now.sd if now.sd_slow is None else now.sd_slow)
+            progress = fresh and measured_rise(now, levels[i - 43])
 
         recovery = self.markers(day)
         strain = strain_reasons(recovery)

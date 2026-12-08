@@ -294,6 +294,67 @@ def save_goal(user_id: uuid.UUID, goal: ts_schema.Goal, if_match: str, db: Sessi
     return _goal_read(row)
 
 
+def _declared_level_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusDeclaredLevel | None:
+    return db.execute(
+        select(ts_models.TrainingStatusDeclaredLevel).where(ts_models.TrainingStatusDeclaredLevel.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def _declared_level_read(row: ts_models.TrainingStatusDeclaredLevel | None) -> ts_schema.DeclaredLevelRead:
+    if row is None:
+        return ts_schema.DeclaredLevelRead(
+            race_kind=None, race_seconds=None, race_day=None, vma_kmh=None, vma_day=None, version=0
+        )
+    return ts_schema.DeclaredLevelRead.model_validate(row, from_attributes=True)
+
+
+def get_declared_level(user_id: uuid.UUID, db: Session) -> ts_schema.DeclaredLevelRead:
+    """Return the race time and VMA a user gave, all empty at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The declared level.
+    """
+    return _declared_level_read(_declared_level_row(user_id, db))
+
+
+def save_declared_level(
+    user_id: uuid.UUID, level: ts_schema.DeclaredLevel, if_match: str, db: Session
+) -> ts_schema.DeclaredLevelRead:
+    """Stage the declared level, replacing the one the client read; every field null clears it.
+
+    Args:
+        user_id: The athlete.
+        level: The new declared level.
+        if_match: The version the client read, 0 before the first save.
+        db: Database session.
+
+    Returns:
+        The saved level.
+
+    Raises:
+        PreconditionFailedError: The level changed since the client read it.
+    """
+    row = _declared_level_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "declared level")
+    if row is None:
+        row = ts_models.TrainingStatusDeclaredLevel(user_id=user_id)
+        db.add(row)
+    row.race_kind, row.race_seconds, row.race_day = level.race_kind, level.race_seconds, level.race_day
+    row.vma_kmh, row.vma_day = level.vma_kmh, level.vma_day
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The declared level was modified by someone else; re-read it and retry"
+        ) from err
+    return _declared_level_read(row)
+
+
 def _intent_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusIntent | None:
     return db.execute(
         select(ts_models.TrainingStatusIntent).where(ts_models.TrainingStatusIntent.user_id == user_id)

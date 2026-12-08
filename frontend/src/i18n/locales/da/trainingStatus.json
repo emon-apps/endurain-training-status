@@ -211,7 +211,8 @@
     "verdict": {
       "fresh": "Predictions backed by a recent time",
       "stale": "Predictions to be confirmed",
-      "none": "No reference time yet"
+      "none": "No reference time yet",
+      "declared": "From the level you entered"
     },
     "verdictLine": {
       "fresh": "Last reference time {days} days ago.",
@@ -678,6 +679,35 @@
       "raceDay": "race day",
       "recovery": "recovery",
       "after": "back to the usual cycle"
+    }
+  },
+  "declaredLevel": {
+    "title": "Your level",
+    "race": "A recent race",
+    "kind": "Distance",
+    "pick": "Choose…",
+    "time": "Time",
+    "timeHint": "h:mm:ss or mm:ss",
+    "raceDay": "Date of the race",
+    "vma": "VMA",
+    "vmaDay": "Date of the test",
+    "raceLine": "{race} in {time} on {day}",
+    "vmaLine": "VMA {speed} on {day}",
+    "set": "Save",
+    "save": "Save",
+    "change": "Change",
+    "clear": "Clear",
+    "cancel": "Cancel",
+    "stale": "Your level was changed on another device: here it is as it stands now.",
+    "errors": {
+      "kind": "Choose a distance.",
+      "time": "Enter the time as h:mm:ss or mm:ss.",
+      "raceDay": "Choose the day of the race, today at the latest.",
+      "vma": "Enter a VMA between 8 and 26 km/h.",
+      "vmaDay": "Choose the day of the test, today at the latest.",
+      "invalid": "Your level was not saved: check the time and the dates, two years old at most.",
+      "failed": "Your level could not be saved. Try again.",
+      "read": "Your level could not be read. Try again later."
     }
   },
   "strengthSettings": {

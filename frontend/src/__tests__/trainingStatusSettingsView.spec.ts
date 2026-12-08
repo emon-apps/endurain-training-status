@@ -19,6 +19,7 @@ const loading = {
   strength: ref(false),
   intent: ref(false),
   goal: ref(false),
+  declaredLevel: ref(false),
 }
 const pendingQuery = (pending: Ref<boolean>) => ({ data: ref(undefined), isPending: pending })
 
@@ -38,6 +39,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useStrengthSettingsQuery: () => pendingQuery(loading.strength),
   useIntentQuery: () => pendingQuery(loading.intent),
   useGoalQuery: () => pendingQuery(loading.goal),
+  useDeclaredLevelQuery: () => pendingQuery(loading.declaredLevel),
 }))
 
 const GOAL: SuggestionGoal = {
@@ -90,6 +92,7 @@ async function mountSettings(hash = '', balance: Balance | null = BALANCE) {
       plugins: [i18n, router, createPinia()],
       stubs: {
         RaceGoalCard: true,
+        DeclaredLevelCard: true,
         SessionDaysCard: true,
         StrengthSettingsCard: true,
         IntentCard: true,
@@ -102,12 +105,13 @@ async function mountSettings(hash = '', balance: Balance | null = BALANCE) {
 }
 
 describe('the settings page', () => {
-  it('holds the five setting cards: the race, state of mind, days, first threshold, then strength', async () => {
+  it('holds the six setting cards: the race, the level, state of mind, days, first threshold, then strength', async () => {
     const { w } = await mountSettings()
 
     const html = w.html()
     const at = [
       'race-goal-card-stub',
+      'declared-level-card-stub',
       'intent-card-stub',
       'session-days-card-stub',
       'easy-threshold-card-stub',
