@@ -7,7 +7,7 @@ import numpy as np
 
 from .load import Athlete
 from .quality import Quality
-from .signal import robust_line, rolling_mean
+from .signal import robust_line, rolling_mean, runs
 from .terrain import grade_adjusted_speed, gradient
 from .track import Track
 
@@ -17,6 +17,10 @@ WARMUP_S = 480
 HR_LAG_S = 25
 MIN_SPEED = 2.0
 MAX_BLOCK_CV = 0.06
+# Judgement, measured on 2026-12-07 over 2,126 blocks of 168 runs: after a stop of STOP_S or more, the heart rate
+# stays more than 2.7 bpm under its settled value for RECOVERY_S, and 1.4 under it beyond.
+STOP_S = 30
+RECOVERY_S = 240
 # Easy-pace speed followed day to day by a scalar Kalman filter. Q: random walk, m/s per sqrt(day), the user's pick of
 # 2026-12-07 at the top of the plausible 0.002 to 0.006 (Nuuttila 2022); 0.014 would absorb breaks.
 Q = 0.006
@@ -58,8 +62,11 @@ def steady_blocks(track: Track, quality: Quality) -> list[SteadyBlock]:
     speed = gap_speed(track)
     valid = quality.hr_ok & quality.speed_ok & quality.grade_ok & quality.moving
     day = int(track.start.timestamp() // 86400)
+    stop_ends = [end for begin, end in runs(~quality.moving) if end - begin >= STOP_S]
     blocks = []
     for start in range(WARMUP_S, track.n - BLOCK_S - HR_LAG_S, BLOCK_S):
+        if any(start - RECOVERY_S < end <= start + BLOCK_S for end in stop_ends):
+            continue
         window = slice(start, start + BLOCK_S)
         if valid[window].mean() < 0.95:
             continue

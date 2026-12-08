@@ -21,6 +21,8 @@ PARTS = {
         "HR_LAG_S",
         "MIN_SPEED",
         "MAX_BLOCK_CV",
+        "STOP_S",
+        "RECOVERY_S",
         "SteadyBlock",
         "gap_speed",
         "steady_blocks",
@@ -48,7 +50,7 @@ CALCULATION = (
 )
 # Recorded with the version. When the test fails: either the change does not alter what is stored (then
 # record the new fingerprint), or it does (then raise ENGINE_VERSION as well, which re-analyses every activity).
-RECORDED = (9, "5e7fd819e9bf3d13")
+RECORDED = (10, "9617c316986c9465")
 
 
 def without_docstrings(tree: ast.AST) -> ast.AST:
