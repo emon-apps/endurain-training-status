@@ -126,6 +126,13 @@ export function weekDays(suggestion: Suggestion): WeekDay[] {
   ]
 }
 
+/** Where the done line of today leads: the run the answer names, once today counts as done. */
+export function ranTodayLink(suggestion: Suggestion) {
+  const id = suggestion.done_today?.activity_id
+  if (id == null || !suggestion.days[0]?.is_done) return null
+  return { name: 'training-status-activity', params: { id } }
+}
+
 export function weekFromSuggestion(suggestion: Suggestion): FiguredWeek {
   const w = suggestion.week
   return { kind: 'current', start: w.start, days: weekDays(suggestion), block: w, figures: w }

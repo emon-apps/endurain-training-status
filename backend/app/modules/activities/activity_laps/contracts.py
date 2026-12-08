@@ -23,6 +23,7 @@ class ActivityLapRef:
         total_timer_time: Timed duration, in seconds.
         total_distance: Distance, in metres.
         intensity: Step the device gave it, if any.
+        max_heart_rate: Highest heart rate, in beats per minute, if recorded.
     """
 
     id: uuid.UUID
@@ -31,3 +32,4 @@ class ActivityLapRef:
     total_timer_time: Decimal | None
     total_distance: Decimal | None
     intensity: str | None
+    max_heart_rate: int | None

@@ -1946,6 +1946,52 @@ class FastBout(BaseModel):
     max_hr: float | None
 
 
+class HeldRepetition(BaseModel):
+    """One repetition as it was run.
+
+    Attributes:
+        seconds: Duration on the watch's timer, in seconds.
+        metres: Distance, in metres; on the lane for a lap that crosses a locked track.
+        max_bpm: Highest heart rate of its laps, in beats per minute; null when none was recorded.
+    """
+
+    seconds: float = Field(description="Duration on the watch's timer, in seconds")
+    metres: float = Field(description="Distance, in metres; on the lane for a lap that crosses a locked track")
+    max_bpm: int | None = Field(
+        description="Highest heart rate of its laps, in beats per minute; null when none was recorded"
+    )
+
+
+class HeldRecovery(BaseModel):
+    """What was run between two repetitions.
+
+    Attributes:
+        seconds: Duration on the watch's timer, in seconds.
+        metres: Distance, in metres.
+    """
+
+    seconds: float = Field(description="Duration on the watch's timer, in seconds")
+    metres: float = Field(description="Distance, in metres")
+
+
+class HeldSession(BaseModel):
+    """The quality session kept for the day of a run, beside what was held, read on the laps the watch labelled.
+
+    Attributes:
+        planned: The last suggestion kept for the day, from before the run.
+        warmup_seconds: Everything run before the first repetition, in seconds.
+        cooldown_seconds: Everything run after the last repetition, in seconds.
+        repetitions: The repetitions, in the order run.
+        recoveries: What was run between each repetition and the next.
+    """
+
+    planned: SuggestedDay = Field(description="The last suggestion kept for the day, from before the run")
+    warmup_seconds: float = Field(description="Everything run before the first repetition, in seconds")
+    cooldown_seconds: float = Field(description="Everything run after the last repetition, in seconds")
+    repetitions: list[HeldRepetition] = Field(description="The repetitions, in the order run")
+    recoveries: list[HeldRecovery] = Field(description="What was run between each repetition and the next")
+
+
 class ActivityDetail(ActivitySummary):
     """One activity with its stretches run faster than the 30-minute speed.
 
@@ -1953,11 +1999,20 @@ class ActivityDetail(ActivitySummary):
         critical_pace: The 30-minute pace, seconds per kilometre.
         fast_min_seconds: Shortest stretch counted, in seconds.
         bouts: The stretches.
+        session: The quality session kept for its day beside what was held; null unless the run followed that
+            session on a watch that labels its steps.
     """
 
     critical_pace: float
     fast_min_seconds: int
     bouts: list[FastBout]
+    session: HeldSession | None = Field(
+        default=None,
+        description=(
+            "The quality session kept for its day beside what was held; null unless the run followed that session"
+            " on a watch that labels its steps"
+        ),
+    )
 
 
 class LapLabel(BaseModel):

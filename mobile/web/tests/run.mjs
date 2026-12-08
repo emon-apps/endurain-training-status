@@ -1341,7 +1341,12 @@ try {
   // a relaunch with nothing of the four cards on the phone: the query cache dies with the reload, the stored answers here
   const relaunchWithoutCards = async (tab) => {
     await page.goto(`${BASE}/index.html#/training-status/${tab}`)
-    await page.evaluate(
+    await dropStoredAnswers(cardPaths)
+    await page.reload()
+  }
+  /** Deletes the phone's stored answers to `paths`; the app only sees it once reloaded. */
+  const dropStoredAnswers = (paths) =>
+    page.evaluate(
       (paths) =>
         new Promise((resolve, reject) => {
           const open = indexedDB.open('endurain-responses')
@@ -1359,10 +1364,8 @@ try {
             tx.onerror = () => reject(tx.error)
           }
         }),
-      cardPaths,
+      paths,
     )
-    await page.reload()
-  }
 
   // ---- the race aimed at: a versioned record the plan reads ----------------------------
   const goalWrites = async (since) =>
@@ -3656,7 +3659,139 @@ try {
     }
   }
 
-  // last two: the app keeps the language it switched to
+  const HELD_RUN = (() => {
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
+    return day ? runOfDay(day) : null
+  })()
+  const HELD_PATH = `/training_status/activities/${HELD_RUN}`
+  const heldCard = () => page.locator(shownOnly('[data-test="held-session"]'))
+  const mainText = async () => (await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
+
+  async function heldSessionFits(label, hrHeader) {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.goto(`${BASE}/index.html#/training-status/activity/${HELD_RUN}`)
+    // a goto to the URL already shown changes nothing: the card measured is the one drawn at this width
+    await page.reload()
+    await heldCard().waitFor({ timeout: 10_000 }).catch(async () => {
+      await pageRendered(label)
+      throw new Error(`${label}: no held session card; the page shows: ${await mainText()}`)
+    })
+    await page.evaluate(() => document.fonts.ready)
+    const tables = await heldCard().locator('table').evaluateAll((all) =>
+      all.map((el) => {
+        const card = el.parentElement.getBoundingClientRect()
+        const cut = [...el.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth)
+        return { table: Math.round(el.getBoundingClientRect().right), card: Math.round(card.right), cut: cut.map((cell) => cell.textContent.trim()) }
+      }),
+    )
+    if (tables.length !== 2) throw new Error(`${label}: ${tables.length} tables in the card, not 2`)
+    const faults = []
+    for (const fit of tables) {
+      if (fit.table > fit.card) faults.push(`a table ends at ${fit.table}px, past its card at ${fit.card}px`)
+      if (fit.cut.length) faults.push(`cut in their cell: ${fit.cut.join(', ')}`)
+    }
+    // a value split over two lines is not cut; the run's recovery cell may wrap between its values
+    const lines = await heldCard()
+      .locator('table')
+      .evaluateAll((all) => {
+        const cells = [...all[0].querySelectorAll('tbody td:nth-child(2)'), ...all[1].querySelectorAll('th, td')]
+        return cells.map((cell) => {
+          const range = document.createRange()
+          range.selectNodeContents(cell)
+          const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)))
+          return { text: cell.textContent.trim(), lines: tops.size }
+        })
+      })
+    const wrapped = lines.filter((cell) => cell.lines > 1).map((cell) => `"${cell.text}" on ${cell.lines} lines`)
+    if (wrapped.length) faults.push(`wrapped: ${wrapped.join(', ')}`)
+    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
+    const hr = heldCard().locator('table').nth(1).locator('thead th').last()
+    const shown = await hr.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+      const box = el.getBoundingClientRect()
+      return { text: el.textContent.trim(), left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width), screen: window.innerWidth }
+    })
+    if (shown.text !== hrHeader) throw new Error(`${label}: the last column of the repetitions is "${shown.text}", not "${hrHeader}"`)
+    if (shown.width === 0 || shown.left < 0 || shown.right > shown.screen) {
+      throw new Error(`${label}: "${hrHeader}" is not on screen: ${JSON.stringify(shown)}`)
+    }
+    await noSideScroll(label)
+    await heldCard().screenshot({ path: `${SHOTS}21-held-session-${label.replace(/\W+/g, '-')}.png` })
+  }
+
+  await check('held session: offline, an analysis cached before it carried the session shows without the card and without an error', async () => {
+    const isRun = (url) => url.pathname.endsWith(HELD_PATH)
+    let keylessServed
+    const served = new Promise((resolve) => (keylessServed = resolve))
+    const keyless = async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      delete json.session
+      await route.fulfill({ response, json })
+      keylessServed(true)
+    }
+    const errorsBefore = consoleErrors.length
+    const opened = () => page.getByRole('link', { name: "Ouvrir l'activité" })
+    await page.route(isRun, keyless)
+    try {
+      await dropStoredAnswers([HELD_PATH])
+      await page.reload()
+      await page.goto(`${BASE}/index.html#/training-status/activity/${HELD_RUN}`)
+      if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) throw new Error(`the analysis of ${HELD_RUN} was not asked`)
+      await opened().waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the analysis without its session, online')
+        throw new Error(`the analysis without its session shows no "Ouvrir l'activité" online; it shows: ${await mainText()}`)
+      })
+      await page.unroute(isRun, keyless)
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await opened().waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the analysis cached without its session')
+        throw new Error(`the analysis cached without its session shows no "Ouvrir l'activité"; it shows: ${await mainText()}`)
+      })
+      await pageRendered('the analysis cached without its session')
+      if (await page.locator('[data-test="held-session"]').count()) throw new Error('the analysis cached without its session shows the card')
+      const errors = consoleErrors.slice(errorsBefore).filter((error) => !/OfflineError/.test(error))
+      if (errors.length) throw new Error(`page errors: ${errors.join(' / ').slice(0, 300)}`)
+    } finally {
+      await page.unroute(isRun, keyless)
+      await setMode('ok')
+      // the copy without its session would be shown first to every later check for 20 s
+      await dropStoredAnswers([HELD_PATH])
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  await check("held session: the done line of Today's card opens the run's analysis, which shows its card", async () => {
+    try {
+      const card = await todayCard('held')
+      const link = card.locator(`a[href$="#/training-status/activity/${HELD_RUN}"]`)
+      await link.waitFor({ timeout: 15_000 }).catch(async () => {
+        throw new Error(`Today's card has no link to ${HELD_RUN}; it shows: ${spaced(await card.innerText())}`)
+      })
+      const line = spaced(await link.innerText())
+      if (!line.startsWith("Séance faite aujourd'hui")) throw new Error(`the link of Today's card reads "${line}", not the done line`)
+      await link.tap()
+      await page.waitForURL((url) => url.hash === `#/training-status/activity/${HELD_RUN}`, { timeout: 8000 }).catch(() => {
+        throw new Error(`the tap on the done line stayed on ${page.url()}`)
+      })
+      await heldCard().waitFor({ timeout: 15_000 }).catch(async () => {
+        await pageRendered("the run's analysis from Today")
+        throw new Error(`the run's analysis from Today shows no held session card; it shows: ${await mainText()}`)
+      })
+    } finally {
+      await setTodayRun('fixture')
+    }
+  })
+
+  await check('held session: the card at 360 px in French: inside the screen and its card, no cell cut, "FC max" shown', async () => {
+    await heldSessionFits('fr 360', 'FC max')
+  })
+
+  // the checks below run last: the app keeps the language it switched to
   await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
     await inLanguage('en', '#/training-status/recovery', async () => {
       const buttons = page.locator('[data-test="fatigue-levels"] button')
@@ -3725,6 +3860,16 @@ try {
     await page.setViewportSize({ width: 360, height: 760 })
     await tabsFit(['Today', 'My week', 'Load', 'Predictions', 'Fitness'], 'tabs 360 en')
     await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-en.png` })
+  })
+
+  // the German file still holds the English "Max HR" for the column of "FC max"
+  await check('held session: the card at 360 px in German: inside the screen and its card, no cell cut, its heart rate column shown', async () => {
+    await inLanguage('de', `#/training-status/activity/${HELD_RUN}`, async () => {
+      await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
+        throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+      })
+      await heldSessionFits('de 360', 'Max HR')
+    })
   })
 } finally {
   await browser.close()

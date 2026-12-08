@@ -35,6 +35,7 @@ CALCULATION = (
     "ahead.py",
     "analysis.py",
     "efforts.py",
+    "held.py",
     "hrspeed.py",
     "laps.py",
     "load.py",

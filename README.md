@@ -37,7 +37,7 @@ It's made for runners. It reads the activities and the nights you already have i
 
 - **Today**: one verdict on your form, the figures behind it, and a session for the day.
 - **My week**: what's done and what's planned until Sunday. You can move a session to another day, and look at past and coming weeks.
-- **Sessions**: a planned run opens part by part, with its paces. With Garmin Connect linked, you can send it to your watch.
+- **Sessions**: a planned run opens part by part, with its paces. With Garmin Connect linked, you can send it to your watch. Once run, it reads beside what was planned.
 - **Track runs**: a run on an athletics track can be laid on the lane you ran, for its distance, pace and laps.
 - **Strength training**: two sessions a week, built from the equipment you have. You can switch it off.
 - **Load**: your training load over time, all sports together, split by intensity.

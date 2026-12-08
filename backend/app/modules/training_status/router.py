@@ -437,6 +437,7 @@ def search_activities(
 @router.get(
     "/activities/{activity_id}",
     response_model=ts_schema.ActivityDetail,
+    response_model_exclude_unset=True,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
 )
 def read_training_status_activity(

@@ -548,10 +548,21 @@ export interface FastBout {
   max_hr: number | null
 }
 
+/** A quality session kept for the day of a run, beside what was held on the laps the watch labelled. */
+export interface HeldSession {
+  planned: SuggestedDay
+  warmup_seconds: number
+  cooldown_seconds: number
+  repetitions: { seconds: number; metres: number; max_bpm: number | null }[]
+  recoveries: { seconds: number; metres: number }[]
+}
+
 export interface ActivityDetail extends ActivitySummary {
   critical_pace: number
   fast_min_seconds: number
   bouts: FastBout[]
+  /** Absent from an answer kept by the app before it was sent. */
+  session?: HeldSession | null
 }
 
 export interface LapLabels {

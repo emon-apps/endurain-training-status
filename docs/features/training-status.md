@@ -142,6 +142,22 @@ A past week sets what you ran beside what its Monday planned, in three figures.
 - There is no table when nothing was kept on the Monday, when the Monday was in a break, or when three days or more of the week were.
 - The figures are shown, never used: the plan already follows what you run.
 
+### A session beside its plan
+
+The **Analysis** page of a run sets the proposed session beside what you ran, under its tiles: **Planned:** and the session's name, with its pace target when it has one.
+
+| Row | Planned | Run |
+| --- | ------- | --- |
+| Warm-up, cool-down | Duration. | Duration. |
+| Recovery | Duration. | Duration, one value or the range. The range of paces when the session has a pace target. |
+| Each repetition | – | Its duration, mean pace (none on hills) and highest heart rate (none when no lap has it). |
+
+- It shows for a threshold, VO2max, race-pace or hill session, run on the day it was proposed, on a watch that marks its steps (laps labelled warm-up, interval, recovery, cool-down), with repetitions of the planned length.
+- It does not show for an easy run or a long run, blocks or not, for a session run with the lap button or without laps, on another day, or from another tool.
+- *Planned* is the last suggestion kept before the run was recorded.
+- The pace is the pace you ran, on the lane when the run is laid on a track.
+- A day with two runs opens the heavier one from **Today** and **My week**. If that is not the session, open the session from **Data** or **Load**.
+
 ## Load
 
 What you did, all sports together.
@@ -217,7 +233,7 @@ Races, and runs done almost all-out.
 
 To change what counts:
 
-- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions** or a day already run in **My week**. An all-out test must be marked to count.
+- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions** or a day already run in **Today** or **My week**. An all-out test must be marked to count.
 - **Add a race**, on **Predictions**, finds an older race by its name or date.
 - **Leave it out** sets aside a training session that sets your level (listed first) when it was badly measured: treadmill, GPS fault. It can be counted again later.
 

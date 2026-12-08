@@ -61,7 +61,15 @@ def get_activity_lap_refs(activity_id: uuid.UUID, db: Session) -> list[activity_
     """
     lap = activity_laps_models.ActivityLaps
     rows = db.execute(
-        select(lap.id, lap.start_time, lap.total_elapsed_time, lap.total_timer_time, lap.total_distance, lap.intensity)
+        select(
+            lap.id,
+            lap.start_time,
+            lap.total_elapsed_time,
+            lap.total_timer_time,
+            lap.total_distance,
+            lap.intensity,
+            lap.max_heart_rate,
+        )
         .where(lap.activity_id == activity_id)
         .order_by(lap.start_time, lap.id)
     )
@@ -73,6 +81,7 @@ def get_activity_lap_refs(activity_id: uuid.UUID, db: Session) -> list[activity_
             total_timer_time=row.total_timer_time,
             total_distance=row.total_distance,
             intensity=row.intensity,
+            max_heart_rate=row.max_heart_rate,
         )
         for row in rows
     ]

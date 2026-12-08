@@ -5311,6 +5311,8 @@ export interface components {
          *         critical_pace: The 30-minute pace, seconds per kilometre.
          *         fast_min_seconds: Shortest stretch counted, in seconds.
          *         bouts: The stretches.
+         *         session: The quality session kept for its day beside what was held; null unless the run followed that
+         *             session on a watch that labels its steps.
          */
         ActivityDetail: {
             /** Activity Id */
@@ -5366,6 +5368,8 @@ export interface components {
             name: string;
             /** Race */
             race: boolean;
+            /** @description The quality session kept for its day beside what was held; null unless the run followed that session on a watch that labels its steps */
+            session?: components["schemas"]["HeldSession"] | null;
             /** Speed Score */
             speed_score: number;
             /** Sport */
@@ -10421,6 +10425,87 @@ export interface components {
             time?: string | number | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * HeldRecovery
+         * @description What was run between two repetitions.
+         *
+         *     Attributes:
+         *         seconds: Duration on the watch's timer, in seconds.
+         *         metres: Distance, in metres.
+         */
+        HeldRecovery: {
+            /**
+             * Metres
+             * @description Distance, in metres
+             */
+            metres: number;
+            /**
+             * Seconds
+             * @description Duration on the watch's timer, in seconds
+             */
+            seconds: number;
+        };
+        /**
+         * HeldRepetition
+         * @description One repetition as it was run.
+         *
+         *     Attributes:
+         *         seconds: Duration on the watch's timer, in seconds.
+         *         metres: Distance, in metres; on the lane for a lap that crosses a locked track.
+         *         max_bpm: Highest heart rate of its laps, in beats per minute; null when none was recorded.
+         */
+        HeldRepetition: {
+            /**
+             * Max Bpm
+             * @description Highest heart rate of its laps, in beats per minute; null when none was recorded
+             */
+            max_bpm: number | null;
+            /**
+             * Metres
+             * @description Distance, in metres; on the lane for a lap that crosses a locked track
+             */
+            metres: number;
+            /**
+             * Seconds
+             * @description Duration on the watch's timer, in seconds
+             */
+            seconds: number;
+        };
+        /**
+         * HeldSession
+         * @description The quality session kept for the day of a run, beside what was held, read on the laps the watch labelled.
+         *
+         *     Attributes:
+         *         planned: The last suggestion kept for the day, from before the run.
+         *         warmup_seconds: Everything run before the first repetition, in seconds.
+         *         cooldown_seconds: Everything run after the last repetition, in seconds.
+         *         repetitions: The repetitions, in the order run.
+         *         recoveries: What was run between each repetition and the next.
+         */
+        HeldSession: {
+            /**
+             * Cooldown Seconds
+             * @description Everything run after the last repetition, in seconds
+             */
+            cooldown_seconds: number;
+            /** @description The last suggestion kept for the day, from before the run */
+            planned: components["schemas"]["SuggestedDay"];
+            /**
+             * Recoveries
+             * @description What was run between each repetition and the next
+             */
+            recoveries: components["schemas"]["HeldRecovery"][];
+            /**
+             * Repetitions
+             * @description The repetitions, in the order run
+             */
+            repetitions: components["schemas"]["HeldRepetition"][];
+            /**
+             * Warmup Seconds
+             * @description Everything run before the first repetition, in seconds
+             */
+            warmup_seconds: number;
         };
         /**
          * HrZone

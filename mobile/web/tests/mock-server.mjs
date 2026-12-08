@@ -89,7 +89,8 @@ function record(key) {
 let moves = []
 let moveCount = 0
 const MOVE_ROLES = ['main', 'upkeep', 'long', 'strength_a', 'strength_b']
-// What today is, as /__mock/today-run sets it: the fixture's own day, or a Sunday long run with or without blocks.
+// What today is, as /__mock/today-run sets it: the fixture's own day, a Sunday long run with or without blocks, or
+// `held`: the fixture's day with its 6 × 2 min done, whose run is the only one the mock has an analysis for.
 let todayRun = 'fixture'
 // Where /__mock/strength-b puts session B: as the fixture places it, or today, to do or done.
 let strengthB = 'fixture'
@@ -455,6 +456,88 @@ function easyRun(day) {
   }
 }
 
+// The fixture's day with a 6 × 2 min done, as proposed and as the labelled laps held it; invented figures.
+const HELD_DAY = fixtureStatus?.suggestion?.day ?? null
+const HELD_RUN = HELD_DAY && runOf({ day: HELD_DAY, km: 1 })
+const heldPlanned = (day) => ({
+  day,
+  is_done: true,
+  kind: 'quality',
+  minutes: 45,
+  load: 80,
+  optional: false,
+  session: { type: 'vo2max', main: true, reps: 6, rep_seconds: 120, recovery_seconds: 120, pace_slow: 236, pace_fast: 231, warmup_seconds: 780, cooldown_seconds: 600, seconds: 2700 },
+  distance_km: null,
+  km: 8.5,
+  reasons: [],
+})
+const HELD_WARMUP = { seconds: 784.2, metres: 2087 }
+const HELD_COOLDOWN = { seconds: 512.6, metres: 1333 }
+// [metres in 120 s, max heart rate]
+const HELD_REPS = [
+  [518, 171],
+  [512, 175],
+  [521, 177],
+  [509, 176],
+  [515, 179],
+  [524, 181],
+]
+// one recovery walked in part: the cell shows a range of paces, its longest form
+const HELD_RECOVERIES = [262, 258, 266, 214, 255]
+const heldMetres = (list) => list.reduce((sum, metres) => sum + metres, 0)
+const HELD_FAST_METRES = heldMetres(HELD_REPS.map(([metres]) => metres))
+const HELD_DISTANCE = HELD_WARMUP.metres + HELD_FAST_METRES + heldMetres(HELD_RECOVERIES) + HELD_COOLDOWN.metres
+const HELD_SECONDS = HELD_WARMUP.seconds + 120 * HELD_REPS.length + 120 * HELD_RECOVERIES.length + HELD_COOLDOWN.seconds
+const heldDone = { load: 78, minutes: Math.round(HELD_SECONDS / 6) / 10, km: Math.round(HELD_DISTANCE / 100) / 10, hard: true }
+
+// Every field of the server's `ActivityDetail`.
+function heldRunDetail() {
+  return {
+    activity_id: HELD_RUN,
+    day: HELD_DAY,
+    name: 'Intervals 6 × 2 min',
+    sport: 'running',
+    sub_sport: 'generic',
+    minutes: heldDone.minutes,
+    distance: HELD_DISTANCE,
+    ascent: 22,
+    load: heldDone.load,
+    method: 'strap',
+    uncertainty: 0.06,
+    hr_source: 'strap',
+    hr_score: 1,
+    speed_score: 1,
+    flags: [],
+    hard: true,
+    race: false,
+    is_race: null,
+    ignored: false,
+    low: 31,
+    high: heldDone.load - 31,
+    fast_seconds: 120 * HELD_REPS.length,
+    fast_metres: HELD_FAST_METRES,
+    version: 1,
+    critical_pace: 256,
+    fast_min_seconds: 10,
+    bouts: HELD_REPS.map(([metres, hr], i) => ({
+      start: Math.round(HELD_WARMUP.seconds) + 240 * i,
+      seconds: 120,
+      mean_speed: metres / 120,
+      max_speed: metres / 110,
+      metres,
+      cadence: 182,
+      max_hr: hr,
+    })),
+    session: {
+      planned: heldPlanned(HELD_DAY),
+      warmup_seconds: HELD_WARMUP.seconds,
+      cooldown_seconds: HELD_COOLDOWN.seconds,
+      repetitions: HELD_REPS.map(([metres, hr]) => ({ seconds: 120, metres, max_bpm: hr })),
+      recoveries: HELD_RECOVERIES.map((metres) => ({ seconds: 120, metres })),
+    },
+  }
+}
+
 function addDays(day, days) {
   const date = new Date(`${day}T00:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)
@@ -585,7 +668,10 @@ function trainingStatus() {
       if (ranToday) ranToday.activity_id = runOf({ day: status.suggestion.day, ...ranToday })
       status.suggestion.moves = moves
       status.suggestion.goal = suggestionGoal(status.suggestion.day)
-      if (todayRun !== 'fixture') {
+      if (todayRun === 'held') {
+        status.suggestion.days[0] = heldPlanned(status.suggestion.day)
+        status.suggestion.done_today = { ...heldDone, activity_id: runOf({ day: status.suggestion.day, ...heldDone }) }
+      } else if (todayRun !== 'fixture') {
         status.suggestion.days[0] =
           todayRun === 'easy' ? easyRun(status.suggestion.day) : longRun(status.suggestion.day, todayRun === 'long-blocks')
         // a run recorded today would show the day as done and hide its pace
@@ -749,6 +835,7 @@ function api(method, path, body, headers) {
     return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
   }
   if (route === 'GET /training_status/activities') return runSearch(new URLSearchParams(path.split('?')[1] ?? ''))
+  if (HELD_RUN && route === `GET /training_status/activities/${HELD_RUN}`) return json(heldRunDetail())
   if (/^GET \/training_status\/activities\//.test(route)) return problem(404, 'not-found', 'not analysed')
   if ((m = route.match(/^PUT \/training_status\/activities\/([0-9a-f-]{36})\/(race|effort)$/))) {
     const answer = versionedWrite(`activity/${m[1]}`, headers, body)

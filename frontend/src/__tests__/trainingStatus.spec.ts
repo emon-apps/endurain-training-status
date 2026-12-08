@@ -56,6 +56,7 @@ import {
 import {
   dayTone,
   isDayRun,
+  ranTodayLink,
   sessionPhases,
   sessionProfile,
   weekDays,
@@ -104,6 +105,9 @@ function status(fields: Partial<StatusLabel>): StatusLabel {
     ...fields,
   }
 }
+
+// The server names a run by its UUID.
+const RUN_ID = '0b7e6c1a-0000-4000-8000-000000000042'
 
 describe('training status display helpers', () => {
   it('keeps the everyday colour of a status until the engine raises the tone', () => {
@@ -555,11 +559,46 @@ describe('a long run with blocks', () => {
     expect(text).toContain('See the session')
   })
 
+  it('leads from the done line to its run, outside the session link, only when it names one', () => {
+    const today = planned('2026-12-03', { is_done: true })
+    const ran = { load: 70, minutes: 60, km: 11, hard: false }
+    const done = `Done today: ${formatMinutes(60)}`
+    const holding = (page: VueWrapper) => page.findAll('a').filter((a) => a.text().includes(done))
+
+    const named = card(today, { ...ran, activity_id: RUN_ID })
+    expect(holding(named)).toHaveLength(1)
+    expect(holding(named)[0]!.text()).not.toContain('See the session')
+    expect(named.findAll('a a')).toHaveLength(0)
+
+    const unnamed = holding(card(today, ran))
+    expect(unnamed).toHaveLength(1)
+    expect(unnamed[0]!.text()).toContain('See the session')
+  })
+
   it('offers no session on a rest day', () => {
     const rest = planned('2026-12-03', { kind: 'rest', reasons: [{ code: 'after_long' }] })
     const text = card(rest).text()
     expect(text).not.toContain('See the session')
     expect(text).toContain('Why?')
+  })
+})
+
+describe("the link of today's run", () => {
+  const ran = { load: 70, minutes: 60, km: 11, hard: false, activity_id: RUN_ID }
+  function today(fields: Partial<Suggestion>) {
+    const days = [planned('2026-12-03', { is_done: true })]
+    return { day: '2026-12-03', days, ...fields } as Suggestion
+  }
+
+  it('names the run of a day done, and nothing without a run or before the day is done', () => {
+    expect(ranTodayLink(today({ done_today: ran }))).toEqual({
+      name: 'training-status-activity',
+      params: { id: RUN_ID },
+    })
+    expect(ranTodayLink(today({ done_today: { ...ran, activity_id: null } }))).toBeNull()
+    expect(ranTodayLink(today({ done_today: null }))).toBeNull()
+    const notDone = today({ done_today: ran, days: [planned('2026-12-03')] })
+    expect(ranTodayLink(notDone)).toBeNull()
   })
 })
 

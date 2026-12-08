@@ -113,7 +113,9 @@ class _Recorder:
                 runs_per_week=runs_per_week,
             )
         )
-        summaries = {a.activity_id: {"activity_id": a.activity_id, "name": a.name} for a in activities}
+        summaries = {
+            a.activity_id: {"activity_id": a.activity_id, "day": a.day.isoformat(), "name": a.name} for a in activities
+        }
         context = {
             "critical_speed": _CRITICAL_SPEED,
             "hr_max": hr_max,
@@ -980,6 +982,7 @@ def test_the_activity_detail_reads_the_activity_and_its_recording(pg_factory, sc
     assert (detail["activity_id"], detail["name"]) == (scene.tempo, "Tempo")
     assert detail["critical_pace"] == pytest.approx(1000.0 / _CRITICAL_SPEED)
     assert detail["bouts"], "the recording was read: its track part is run above the critical speed"
+    assert detail["session"] is None, "no suggestion was kept for its day"
     assert theirs is None
     assert unknown is None
 

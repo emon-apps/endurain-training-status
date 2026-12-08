@@ -395,7 +395,12 @@
     },
     "flagsTitle": "Set aside in this activity",
     "fast": "Fast",
-    "fastHint": "faster than {pace} /km"
+    "fastHint": "faster than {pace} /km",
+    "held": {
+      "planned": "Planned",
+      "recovery": "Recovery",
+      "rep": "Rep"
+    }
   },
   "undo": "Undo",
   "analysing": "Your training status will show once nearly all your activities are analysed.",

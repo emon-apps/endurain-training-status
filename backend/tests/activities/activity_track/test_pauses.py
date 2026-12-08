@@ -18,6 +18,7 @@ def lap(start: datetime, elapsed: str | None, timer: str | None) -> ActivityLapR
         total_timer_time=None if timer is None else Decimal(timer),
         total_distance=Decimal(1000),
         intensity=None,
+        max_heart_rate=None,
     )
 
 

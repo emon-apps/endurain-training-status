@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Check } from '@lucide/vue'
 
 import type { SuggestedDay, SuggestedSession } from '@/features/trainingStatus/types'
@@ -15,7 +15,11 @@ import SessionProfile from '@/features/trainingStatus/components/SessionProfile.
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import { canSendToWatch } from '@/features/trainingStatus/utils/goal'
-import { type PhaseKind, sessionPhases } from '@/features/trainingStatus/utils/suggestion'
+import {
+  type PhaseKind,
+  ranTodayLink,
+  sessionPhases,
+} from '@/features/trainingStatus/utils/suggestion'
 import {
   formatDay,
   formatMinutes,
@@ -39,6 +43,7 @@ const shown = computed(() => {
 const today = computed(() => !!shown.value && shown.value.day === suggestion.value?.day)
 // The server sends today's session alone: on another day it would go under that day's title.
 const sendable = computed(() => today.value && canSendToWatch(shown.value!))
+const ranTo = computed(() => (suggestion.value ? ranTodayLink(suggestion.value) : null))
 
 // A day past, of another week, or kept from yesterday's address is no longer planned.
 watchEffect(() => {
@@ -132,16 +137,29 @@ function distance(day: SuggestedDay): string {
           </p>
         </header>
 
-        <Card
-          v-if="today && text.done(suggestion)"
-          as="p"
-          padding="sm"
-          class="flex items-center gap-2 text-item-title"
-          role="status"
-        >
-          <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
-          {{ text.done(suggestion) }}
-        </Card>
+        <template v-if="today && text.done(suggestion)">
+          <Card
+            v-if="ranTo"
+            as-child
+            padding="sm"
+            class="flex items-center gap-2 text-item-title transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+          >
+            <RouterLink :to="ranTo">
+              <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
+              {{ text.done(suggestion) }}
+            </RouterLink>
+          </Card>
+          <Card
+            v-else
+            as="p"
+            padding="sm"
+            class="flex items-center gap-2 text-item-title"
+            role="status"
+          >
+            <Check class="size-5 shrink-0 text-brand" aria-hidden="true" />
+            {{ text.done(suggestion) }}
+          </Card>
+        </template>
 
         <div v-if="!['pause', 'rest', 'race'].includes(shown.kind)" class="grid grid-cols-3 gap-3">
           <StatTile

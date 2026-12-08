@@ -34,7 +34,7 @@ import modules.training_status.schema as ts_schema
 import modules.users.users.integration_service as users_integration
 import modules.users.users.schema as users_schema
 from core.database import SessionLocal
-from modules.training_status import analysis, efforts, laps, load, past_week, predict, status, suggest, track
+from modules.training_status import analysis, efforts, held, laps, load, past_week, predict, status, suggest, track
 
 # Endurain activity type to (sport, sub sport)
 logger = core_logger.get_logger(__name__)
@@ -1698,11 +1698,75 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
         "critical_pace": 1000.0 / context["critical_speed"],
         "fast_min_seconds": analysis.FAST_MIN_SECONDS,
         "bouts": [],
+        "session": None,
     }
     loaded = load_track(activity, fit_index(), db)
     if loaded is not None and loaded.is_run:
         out["bouts"] = finite(analysis.fast_bouts(loaded, context["hr_max"], context["critical_speed"]))
+        out["session"] = held_session(user_id, activity, loaded, date.fromisoformat(summary["day"]), db)
     return out
+
+
+def held_session(
+    user_id: uuid.UUID,
+    activity: activity_contracts.ActivityAnalysisRef,
+    loaded: track.Track,
+    day: date,
+    db: Session,
+) -> dict[str, Any] | None:
+    """Return the quality session kept for the day of a run beside what was held on its laps.
+
+    Args:
+        user_id: The athlete.
+        activity: The run.
+        loaded: Its recording, as `load_track` gave it.
+        day: Its local day.
+        db: Database session.
+
+    Returns:
+        The session beside what was held, or None when no quality session was kept for the day or the laps do not
+        give it.
+
+    Raises:
+        ValidationError: The suggestion kept for the day no longer reads as the schema says.
+    """
+    row = ts_crud.get_suggestions(user_id, day, day, db).get(day)
+    if row is None:
+        return None
+    planned = ts_schema.SuggestedDay.model_validate(row["days"][0])
+    # A long run with blocks carries a session too, and the watch labels its head and tail like repetitions.
+    if planned.kind != "quality" or planned.session is None:
+        return None
+    rows = activity_laps_integration.list_laps_for_derivation(activity.id, db)
+    spans = lap_spans(loaded, activity_track_integration.get_correction(activity.id, db), rows)
+    reading = held.read(
+        [
+            held.Lap(lap.intensity, seconds, metres, lap.max_heart_rate)
+            for lap, (_, _, metres, seconds) in zip(rows, spans, strict=True)
+        ]
+    )
+    if reading is None or not held.beside(planned.session, reading):
+        return None
+    return held_block(planned, reading)
+
+
+def held_block(planned: ts_schema.SuggestedDay, reading: held.Held) -> dict[str, Any]:
+    """Return a session kept for a day and what was held, as the activity page sends them.
+
+    Args:
+        planned: The day kept, a quality one.
+        reading: What was held.
+
+    Returns:
+        The block of the response.
+    """
+    return {
+        "planned": planned.model_dump(mode="json", by_alias=True, exclude_unset=True),
+        "warmup_seconds": reading.warmup_seconds,
+        "cooldown_seconds": reading.cooldown_seconds,
+        "repetitions": [rep._asdict() for rep in reading.repetitions],
+        "recoveries": [recovery._asdict() for recovery in reading.recoveries],
+    }
 
 
 def lap_flat_speeds(
@@ -1723,21 +1787,39 @@ def lap_flat_speeds(
     loaded = load_track(activity, fit_index(), db)
     if loaded is None:
         return {}
+    bounds = lap_spans(loaded, activity_track_integration.get_correction(activity.id, db), rows)
+    return {str(lap.id): speed for lap, speed in zip(rows, laps.flat_speeds(loaded, bounds), strict=True)}
+
+
+def lap_spans(
+    loaded: track.Track,
+    correction: activity_track_contracts.TrackCorrection | None,
+    rows: Sequence[activity_laps_contracts.ActivityLapRef],
+) -> list[tuple[int, int, float, float]]:
+    """Return where each lap lies in a recording, with its distance and its timed duration.
+
+    Args:
+        loaded: The recording, its part on a track already laid on the lane by `load_track`.
+        correction: Its track lock, if any.
+        rows: Its laps.
+
+    Returns:
+        First second, last second (excluded), metres and timed seconds of each lap; a lap that crosses the part on
+        the track takes the distance laid on the lane, any other the watch's.
+    """
     origin = loaded.start.astimezone(UTC)
-    correction = activity_track_integration.get_correction(activity.id, db)
-    bounds = []
+    out = []
     for lap in rows:
         start = int((lap.start_time.astimezone(UTC) - origin).total_seconds())
         seconds = float(lap.total_timer_time or lap.total_elapsed_time or 0)
         end = start + int(float(lap.total_elapsed_time or seconds))
         distance = float(lap.total_distance or 0)
         if correction is not None and track_overlaps(correction, origin, start, end):
-            # a lap on the track is measured on the laid distance, not by the watch
             covered = loaded.dist[max(start, 0) : min(end, loaded.n)]
             covered = covered[~np.isnan(covered)]
             distance = float(covered[-1] - covered[0]) if len(covered) > 1 else distance
-        bounds.append((start, end, distance, seconds))
-    return {str(lap.id): speed for lap, speed in zip(rows, laps.flat_speeds(loaded, bounds), strict=True)}
+        out.append((start, end, distance, seconds))
+    return out
 
 
 def track_overlaps(

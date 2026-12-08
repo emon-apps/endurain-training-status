@@ -8,7 +8,7 @@ from typing import get_args
 import numpy as np
 import pytest
 
-from modules.training_status import analysis, load, schema, service, status, strength, suggest
+from modules.training_status import analysis, held, load, schema, service, status, strength, suggest
 
 from . import frozen, histories
 from .helpers import activity, track
@@ -85,7 +85,8 @@ def test_nothing_to_show_yet(reason):
     assert set(out) == {*HEAD, "status"}
 
 
-def test_activity_detail():
+def _detail() -> tuple[dict, dict]:
+    """An activity detail without its session, and the summaries of the status it comes from."""
     activities = histories.constant(race_days_ago=100)
     _, summaries, context = service.compute_status(
         activities, histories.health(), 190.0, "profile", "male", histories.END
@@ -102,9 +103,36 @@ def test_activity_detail():
         "fast_min_seconds": analysis.FAST_MIN_SECONDS,
         "bouts": bouts,
     }
+    return detail, summaries
+
+
+def test_activity_detail():
+    detail, summaries = _detail()
     saved("contract_activity_detail.json", sent(schema.ActivityDetail, detail))
     for summary in summaries.values():
         sent(schema.ActivitySummary, summary)
+
+
+def test_activity_detail_with_the_session_held():
+    plan, _ = suggest.plan(view(MONDAY))
+    days = [schema.SuggestedDay.model_validate(suggest.describe(s)) for s in plan.values()]
+    planned = next(d for d in days if d.kind == "quality" and d.session is not None and d.session.reps > 1)
+    assert planned.session is not None
+    rep = planned.session.rep_seconds
+    laps = [held.Lap("warmup", 600.0, 1800.0, 140), held.Lap("active", rep, rep * 4.5, 172)]
+    for i in range(planned.session.reps - 1):
+        laps += [held.Lap("recovery", 90.0, 200.0, None), held.Lap("active", rep, rep * 4.5, 173 + i)]
+    laps.append(held.Lap("cooldown", 600.0, 1800.0, 150))
+    reading = held.read(laps)
+    assert reading is not None and held.beside(planned.session, reading)
+    detail, _ = _detail()
+
+    out = sent(schema.ActivityDetail, {**detail, "session": service.held_block(planned, reading)})
+
+    assert len(out["session"]["repetitions"]) == planned.session.reps
+    assert out["session"]["repetitions"][0]["max_bpm"] == 172
+    assert out["session"]["recoveries"][0] == {"seconds": 90.0, "metres": 200.0}
+    assert sent(schema.ActivityDetail, {**detail, "session": None})["session"] is None
 
 
 def test_small_answers():

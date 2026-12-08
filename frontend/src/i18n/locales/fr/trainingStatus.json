@@ -395,7 +395,12 @@
     },
     "flagsTitle": "Écarté dans cette activité",
     "fast": "Rapide",
-    "fastHint": "plus vite que {pace} /km"
+    "fastHint": "plus vite que {pace} /km",
+    "held": {
+      "planned": "Prévu",
+      "recovery": "Récupération",
+      "rep": "Rép."
+    }
   },
   "undo": "Annuler",
   "analysing": "Votre statut d'entraînement s'affichera quand presque toutes vos activités seront analysées.",

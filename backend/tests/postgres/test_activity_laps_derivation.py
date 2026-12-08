@@ -75,6 +75,7 @@ def _lap(activity_id: uuid.UUID, number: int, *, lap_id: uuid.UUID | None = None
         total_timer_time=Decimal("460.5") + number,
         total_distance=Decimal("1000.125"),
         intensity="active" if number % 2 else None,
+        max_heart_rate=150 + number if number % 3 else None,
     )
 
 
@@ -107,6 +108,7 @@ def test_every_lap_comes_back_in_the_order_it_was_run(db):
             total_timer_time=seeded[row.id].total_timer_time,
             total_distance=seeded[row.id].total_distance,
             intensity=seeded[row.id].intensity,
+            max_heart_rate=seeded[row.id].max_heart_rate,
         )
         for row in rows
     ]

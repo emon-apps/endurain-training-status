@@ -5,7 +5,7 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
-import type { ActivityDetail } from '@/features/trainingStatus/types'
+import type { ActivityDetail, HeldSession } from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
@@ -84,6 +84,89 @@ async function mountWith(activity: ActivityDetail) {
   })
   await flushPromises()
   return wrapper
+}
+
+/** The VO2max session of 2026-12-04 as it was proposed and as it was run. */
+function held(overrides: Partial<HeldSession> = {}): HeldSession {
+  return {
+    planned: {
+      day: '2026-12-04',
+      is_done: true,
+      kind: 'quality',
+      minutes: 47,
+      load: 80,
+      optional: false,
+      distance_km: null,
+      km: 9,
+      reasons: [],
+      session: {
+        type: 'vo2max',
+        main: true,
+        reps: 6,
+        rep_seconds: 120,
+        recovery_seconds: 120,
+        pace_slow: 208.0,
+        pace_fast: 200.5,
+        warmup_seconds: 780,
+        cooldown_seconds: 600,
+        seconds: 2820,
+      },
+    },
+    warmup_seconds: 780,
+    cooldown_seconds: 441,
+    repetitions: [
+      { seconds: 120, metres: 585, max_bpm: 169 },
+      { seconds: 120, metres: 600, max_bpm: 175 },
+      { seconds: 120, metres: 603, max_bpm: 177 },
+      { seconds: 120, metres: 588, max_bpm: 176 },
+      { seconds: 120, metres: 585, max_bpm: 177 },
+      { seconds: 120, metres: 569, max_bpm: 177 },
+    ],
+    // 119.6 s and 120.4 s are the same second: one duration, not a range.
+    recoveries: [
+      { seconds: 120, metres: 448 },
+      { seconds: 119.6, metres: 400 },
+      { seconds: 120, metres: 370 },
+      { seconds: 120.4, metres: 420 },
+      { seconds: 120, metres: 390 },
+    ],
+    ...overrides,
+  }
+}
+
+function hills(): HeldSession {
+  const base = held()
+  return {
+    ...base,
+    planned: {
+      ...base.planned,
+      session: {
+        ...base.planned.session!,
+        type: 'hills',
+        reps: 8,
+        rep_seconds: 45,
+        recovery_seconds: 90,
+        pace_slow: null,
+        pace_fast: null,
+      },
+    },
+    repetitions: base.repetitions.map((rep) => ({ ...rep, seconds: 45, metres: 200 })),
+    recoveries: base.recoveries.map((r) => ({ ...r, seconds: 90, metres: 180 })),
+  }
+}
+
+type Wrapper = Awaited<ReturnType<typeof mountWith>>
+
+const plain = (text: string) => text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim()
+
+function heldCard(wrapper: Wrapper) {
+  return wrapper.find('[data-test="held-session"]')
+}
+
+/** Rows of a table of the card, each the text of its header and cells. */
+function rows(wrapper: Wrapper, table: number): string[][] {
+  const tables = heldCard(wrapper).findAll('table')
+  return tables[table]!.findAll('tr').map((tr) => tr.findAll('th, td').map((c) => plain(c.text())))
 }
 
 function hasFastTile(wrapper: Awaited<ReturnType<typeof mountWith>>): boolean {
@@ -265,5 +348,168 @@ describe('the training status page of one activity', () => {
   it('does not name a plain run a race', async () => {
     const wrapper = await mountWith(detail({ race: false }))
     expect(wrapper.findAll('span').some((span) => span.text() === raceLabel())).toBe(false)
+  })
+
+  it('sets the proposed session beside what was run', async () => {
+    const wrapper = await mountWith(detail({ session: held() }))
+    const card = heldCard(wrapper)
+    expect(card.exists(), 'no session card').toBe(true)
+    expect(plain(card.get('h3').text())).toBe('Planned: VO2max: 6 × 2 min')
+    expect(plain(card.text())).toContain('Between 3:28 /km and 3:21 /km')
+    expect(rows(wrapper, 0)).toEqual([
+      ['', 'Planned', 'Run'],
+      ['Warm-up', '13 min', '13 min 00'],
+      ['Recovery', '2 min', '2 min 00 · 4:28 to 5:24 /km'],
+      ['Cool-down', '10 min', '7 min 21'],
+    ])
+    expect(rows(wrapper, 1)).toEqual([
+      ['Rep', 'Duration', 'Average pace', 'Max HR'],
+      ['1', '2 min 00', '3:25', '169'],
+      ['2', '2 min 00', '3:20', '175'],
+      ['3', '2 min 00', '3:19', '177'],
+      ['4', '2 min 00', '3:24', '176'],
+      ['5', '2 min 00', '3:25', '177'],
+      ['6', '2 min 00', '3:31', '177'],
+    ])
+  })
+
+  it('hides no column of the session behind a breakpoint', async () => {
+    const wrapper = await mountWith(detail({ session: held() }))
+    const card = heldCard(wrapper)
+    const classes = [card, ...card.findAll('*')].flatMap((el) => el.classes())
+    expect(classes.length).toBeGreaterThan(0)
+    const hiding = /^(hidden|invisible|sr-only)$|^(max-)?(sm|md|lg|xl|2xl):|^overflow-|subgrid/
+    expect(classes.filter((c) => hiding.test(c))).toEqual([])
+  })
+
+  it('names neither a pace target nor paces on a hill session', async () => {
+    const wrapper = await mountWith(detail({ session: hills() }))
+    expect(plain(heldCard(wrapper).get('h3').text())).toBe('Planned: Hills: 8 × 45 s')
+    expect(plain(heldCard(wrapper).text())).not.toContain('/km')
+    expect(rows(wrapper, 0)[2]).toEqual(['Recovery', '1 min 30', '1 min 30'])
+    expect(rows(wrapper, 1)[0]).toEqual(['Rep', 'Duration', 'Max HR'])
+    expect(rows(wrapper, 1)[1]).toEqual(['1', '45 s', '169'])
+  })
+
+  it('leaves out the heart rate column when no repetition has one', async () => {
+    const session = held()
+    const wrapper = await mountWith(
+      detail({
+        session: {
+          ...session,
+          repetitions: session.repetitions.map((rep) => ({ ...rep, max_bpm: null })),
+        },
+      }),
+    )
+    expect(rows(wrapper, 1)[0]).toEqual(['Rep', 'Duration', 'Average pace'])
+    expect(rows(wrapper, 1)[1]).toEqual(['1', '2 min 00', '3:25'])
+  })
+
+  it('leaves out the recovery of a single repetition', async () => {
+    const session = held()
+    const wrapper = await mountWith(
+      detail({
+        session: { ...session, repetitions: session.repetitions.slice(0, 1), recoveries: [] },
+      }),
+    )
+    expect(rows(wrapper, 0).map((row) => row[0])).toEqual(['', 'Warm-up', 'Cool-down'])
+    expect(rows(wrapper, 1)).toHaveLength(2)
+  })
+
+  it('gives the shortest and longest recovery when they differ', async () => {
+    const wrapper = await mountWith(
+      detail({
+        session: held({
+          recoveries: [
+            { seconds: 110, metres: 400 },
+            { seconds: 135, metres: 450 },
+            { seconds: 120, metres: 400 },
+          ],
+        }),
+      }),
+    )
+    expect(rows(wrapper, 0)[2]).toEqual([
+      'Recovery',
+      '2 min',
+      '1 min 50 to 2 min 15 · 4:35 to 5:00 /km',
+    ])
+  })
+
+  it('gives what was run where it differs from the proposal', async () => {
+    const session = held()
+    const repetitions = session.repetitions.map((rep, i) =>
+      i === 2 ? { seconds: 104, metres: 520, max_bpm: 171 } : rep,
+    )
+    const wrapper = await mountWith(
+      detail({ session: { ...session, warmup_seconds: 700, repetitions } }),
+    )
+    expect(rows(wrapper, 0)[1]).toEqual(['Warm-up', '13 min', '11 min 40'])
+    expect(rows(wrapper, 1)[3]).toEqual(['3', '1 min 44', '3:20', '171'])
+  })
+
+  it('keeps the heart rate column when one repetition has none', async () => {
+    const session = held()
+    const repetitions = session.repetitions.map((rep, i) =>
+      i === 1 ? { ...rep, max_bpm: null } : rep,
+    )
+    const wrapper = await mountWith(detail({ session: { ...session, repetitions } }))
+    expect(rows(wrapper, 1)[0]).toEqual(['Rep', 'Duration', 'Average pace', 'Max HR'])
+    expect(rows(wrapper, 1)[2]).toEqual(['2', '2 min 00', '3:20', '–'])
+    expect(rows(wrapper, 1)[3]).toEqual(['3', '2 min 00', '3:19', '177'])
+  })
+
+  it('gives one recovery pace when they all read the same', async () => {
+    const wrapper = await mountWith(
+      detail({
+        session: held({
+          recoveries: [
+            { seconds: 120, metres: 448 },
+            { seconds: 120, metres: 447 },
+          ],
+        }),
+      }),
+    )
+    expect(rows(wrapper, 0)[2]).toEqual(['Recovery', '2 min', '2 min 00 · 4:28 /km'])
+  })
+
+  it('counts a recovery without distance in the durations but not in the paces', async () => {
+    const wrapper = await mountWith(
+      detail({
+        session: held({
+          recoveries: [
+            { seconds: 120, metres: 448 },
+            { seconds: 120, metres: 0 },
+            { seconds: 130, metres: 370 },
+          ],
+        }),
+      }),
+    )
+    expect(rows(wrapper, 0)[2]).toEqual([
+      'Recovery',
+      '2 min',
+      '2 min 00 to 2 min 10 · 4:28 to 5:51 /km',
+    ])
+    expect(heldCard(wrapper).text()).not.toMatch(/Infinity|NaN/)
+  })
+
+  it('shows no session card when the run is not compared', async () => {
+    const wrapper = await mountWith(detail({ session: null }))
+    expect(heldCard(wrapper).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Planned')
+  })
+
+  it('shows no session card on an answer kept without the field', async () => {
+    const wrapper = await mountWith(detail({}))
+    expect(heldCard(wrapper).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Planned')
+  })
+
+  it('puts the session card between the tiles and the fast stretches', async () => {
+    const wrapper = await mountWith(detail({ session: held(), bouts: [BOUT], fast_seconds: 60 }))
+    const html = wrapper.html()
+    const card = html.indexOf('data-test="held-session"')
+    expect(card).toBeGreaterThan(html.indexOf(loadLabel()))
+    expect(card).toBeGreaterThan(html.indexOf(fastLabel()))
+    expect(card).toBeLessThan(html.indexOf(boutsTitle()))
   })
 })

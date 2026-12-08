@@ -20,6 +20,7 @@ import SessionProfile from '@/features/trainingStatus/components/SessionProfile.
 import {
   type DayTone,
   dayTone,
+  ranTodayLink,
   strengthOn,
   weekDays,
   weekFromSuggestion,
@@ -59,6 +60,7 @@ const goalLine = computed(() => text.goalLine(props.suggestion.goal))
 const predicted = computed(() => text.predicted(props.suggestion.goal))
 
 const done = computed(() => text.done(props.suggestion))
+const ranTo = computed(() => ranTodayLink(props.suggestion))
 
 const DOT: Record<DayTone, string> = {
   easy: 'bg-brand border-brand',
@@ -123,6 +125,17 @@ const weekKm = computed(() => {
       <span v-if="predicted" class="text-body tabular-nums">{{ predicted }}</span>
     </RouterLink>
 
+    <!-- Beside the session link, never inside it: a link in a link is no place to press. -->
+    <RouterLink
+      v-if="done && ranTo"
+      :to="ranTo"
+      class="flex items-start gap-2 text-card-heading"
+      :class="LINK"
+    >
+      <Check class="mt-1.5 size-5 shrink-0 text-brand" aria-hidden="true" />
+      {{ done }}
+    </RouterLink>
+
     <component
       :is="opens ? RouterLink : 'div'"
       v-bind="opens ? { to: { name: 'training-status-session' } } : {}"
@@ -130,7 +143,7 @@ const weekKm = computed(() => {
       :class="opens ? LINK : ''"
     >
       <div v-if="done" class="flex flex-col gap-1">
-        <span class="flex items-start gap-2 text-card-heading">
+        <span v-if="!ranTo" class="flex items-start gap-2 text-card-heading">
           <Check class="mt-1.5 size-5 shrink-0 text-brand" aria-hidden="true" />
           {{ done }}
         </span>

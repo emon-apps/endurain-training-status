@@ -138,6 +138,11 @@ function makeRouter() {
         component: { render: () => null },
       })),
       {
+        path: '/activity/:id',
+        name: 'training-status-activity',
+        component: { render: () => null },
+      },
+      {
         path: '/strength/:slot',
         name: 'training-status-strength',
         component: { render: () => null },
@@ -155,6 +160,9 @@ afterEach(() => {
 })
 
 const t = (key: string) => i18n.global.t(`trainingStatus.${key}`)
+
+// The server names a run by its UUID.
+const RUN_ID = '0b7e6c1a-0000-4000-8000-000000000042'
 
 describe('the session page of a day', () => {
   async function sessionPage(day: string | null, s: Suggestion = suggestion()) {
@@ -223,11 +231,14 @@ describe('the session page of a day', () => {
   })
 
   it('says nothing of a run done today on the page of another day', async () => {
-    const s = suggestion({ done_today: { load: 50, minutes: 40, km: 8, hard: false } })
+    const s = suggestion({
+      done_today: { load: 50, minutes: 40, km: 8, hard: false, activity_id: RUN_ID },
+    })
     s.days[0] = { ...s.days[0]!, is_done: true }
     const { page } = await sessionPage(SUNDAY, s)
 
     expect(page.find('[role="status"]').exists()).toBe(false)
+    expect(page.find('a[href^="/activity"]').exists()).toBe(false)
     expect(page.find('h3.text-card-heading').text()).toBe(t('today.titles.long'))
   })
 
@@ -328,6 +339,98 @@ describe('the session of the today card', () => {
 
     expect(wrapper.find('a[href^="/session"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain(t('today.openSession'))
+  })
+})
+
+describe('the run done today', () => {
+  const DONE = `Done today: ${formatMinutes(40)}`
+
+  function ranToday(activityId: string | null, today: Partial<SuggestedDay> = {}) {
+    const s = suggestion({
+      done_today: { load: 50, minutes: 40, km: 8, hard: false, activity_id: activityId },
+    })
+    s.days[0] = { ...s.days[0]!, is_done: true, ...today }
+    return s
+  }
+
+  function todayCard(s: Suggestion) {
+    wrapper = mount(TodayCard, {
+      props: { suggestion: s },
+      global: { plugins: [i18n, makeRouter()] },
+    })
+    return wrapper
+  }
+
+  async function sessionPage(s: Suggestion) {
+    status = { activities_pending: 0, load: {}, suggestion: s } as unknown as TrainingStatus
+    const router = makeRouter()
+    await router.push({ name: 'training-status-session' })
+    wrapper = mount(TrainingStatusSessionView, {
+      global: {
+        plugins: [i18n, router],
+        stubs: {
+          StatusGate: {
+            setup: () => ({ data: status }),
+            template: '<div><slot :data="data" /></div>',
+          },
+          SubPageHeader: true,
+          SendToWatch: true,
+        },
+      },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('leads from the card to its analysis, beside the session link and never inside it', () => {
+    const card = todayCard(ranToday(RUN_ID))
+
+    const ran = card.findAll('a').filter((a) => a.attributes('href') === `/activity/${RUN_ID}`)
+    expect(ran).toHaveLength(1)
+    expect(ran[0]!.text()).toContain(DONE)
+    expect(ran[0]!.text()).not.toContain(t('today.openSession'))
+    expect(ran[0]!.element.closest('a[href="/session"]')).toBeNull()
+
+    const session = card.findAll('a').filter((a) => a.attributes('href') === '/session')
+    expect(session).toHaveLength(1)
+    expect(session[0]!.text()).toContain(
+      i18n.global.t('trainingStatus.today.planned', { title: t('today.titles.easy') }),
+    )
+    expect(session[0]!.text()).toContain(t('today.openSession'))
+    expect(session[0]!.text()).not.toContain(DONE)
+    expect(card.findAll('a a')).toHaveLength(0)
+  })
+
+  it('leads to its analysis on a day with no run planned', () => {
+    const card = todayCard(ranToday(RUN_ID, { kind: 'rest', minutes: 0, load: 0, km: 0 }))
+
+    expect(card.get(`a[href="/activity/${RUN_ID}"]`).text()).toContain(DONE)
+    expect(card.find('a[href="/session"]').exists()).toBe(false)
+  })
+
+  it('keeps the done line in the session link when the answer names no run', () => {
+    const card = todayCard(ranToday(null))
+
+    expect(card.find('a[href^="/activity"]').exists()).toBe(false)
+    expect(card.get('a[href="/session"]').text()).toContain(DONE)
+  })
+
+  it('leads from the banner of the session page to its analysis', async () => {
+    const page = await sessionPage(ranToday(RUN_ID))
+
+    const banner = page.get(`a[href="/activity/${RUN_ID}"]`)
+    expect(banner.attributes('data-slot')).toBe('card')
+    expect(banner.text()).toContain(DONE)
+    expect(page.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('keeps the banner of the session page a status when the answer names no run', async () => {
+    const page = await sessionPage(ranToday(null))
+
+    expect(page.find('a[href^="/activity"]').exists()).toBe(false)
+    const banner = page.get('[role="status"]')
+    expect(banner.element.tagName).toBe('P')
+    expect(banner.text()).toContain(DONE)
   })
 })
 

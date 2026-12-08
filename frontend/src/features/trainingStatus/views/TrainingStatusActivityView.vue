@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
+import HeldSessionCard from '@/features/trainingStatus/components/HeldSessionCard.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
 import {
@@ -141,6 +142,8 @@ function share(detail: ActivityDetail, value: number): string {
           "
         />
       </div>
+
+      <HeldSessionCard v-if="query.data.value.session" :session="query.data.value.session" />
 
       <Card v-if="query.data.value.flags.length > 0" class="flex flex-col gap-2">
         <h3 class="text-card-heading">{{ t('trainingStatus.activity.flagsTitle') }}</h3>
