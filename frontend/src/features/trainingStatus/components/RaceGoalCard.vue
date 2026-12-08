@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { RaceGoalFields, SuggestionGoal } from '@/features/trainingStatus/types'
+import type { GoalKind, RaceGoalFields, SuggestionGoal } from '@/features/trainingStatus/types'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -20,6 +20,7 @@ import {
   currentGoal,
   goalBody,
   goalDraft,
+  racePlanLine,
   serverGoalErrors,
   trailKm,
   type GoalDraft,
@@ -29,8 +30,8 @@ import {
 import { formatDay, formatKm, formatNumber, withUnit } from '@/features/trainingStatus/utils/format'
 import { isStaleWrite, rowVersion } from '@/services/ifMatch'
 
-/** `today` is the day of the plan and `shown` the race as the plan reads it, to tell whether it is still aimed at. */
-const props = defineProps<{ today: string; shown?: SuggestionGoal | null }>()
+/** `today` is the day of the plan, `shown` the race as it reads it, `readAt` when the plan was last read. */
+const props = defineProps<{ today: string; shown?: SuggestionGoal | null; readAt: number }>()
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
@@ -71,6 +72,26 @@ const summary = computed(() => {
   return `${line} · ${withUnit(trailKm(read.distance_m / 1000), 'km')} · ${withUnit(formatNumber(read.ascent_m ?? 0), 'm')}`
 })
 
+// The race just saved on this page, and `readAt` when the save answered: until the plan is read again, `shown` is the
+// plan from before the save, maybe of the same race. Two reads in the same millisecond would hide the line, never
+// show the wrong one.
+const saved = ref<{ day: string; kind: GoalKind; readAt: number } | null>(null)
+
+const planLine = computed(() => {
+  const race = saved.value
+  if (!race || props.readAt <= race.readAt) return null
+  const line = racePlanLine(race, props.shown)
+  if (!line) return null
+  if ('days' in line) {
+    return t('trainingStatus.raceGoal.taperOnly', { n: formatNumber(line.days) }, line.days)
+  }
+  return t(
+    'trainingStatus.raceGoal.specificLeft',
+    { left: formatNumber(line.left), total: formatNumber(line.total) },
+    line.left,
+  )
+})
+
 const named = computed(() => serverGoalErrors(save.error.value))
 const errors = computed<GoalErrors>(() => ({ ...named.value, ...checked.value }))
 
@@ -86,7 +107,22 @@ const message = computed(() => {
 
 function send(fields: RaceGoalFields): void {
   const read = query.data.value
-  if (read) save.mutate({ goal: fields, version: rowVersion(read.version) })
+  if (!read) return
+  saved.value = null
+  const { day, kind } = fields
+  save.mutate(
+    { goal: fields, version: rowVersion(read.version) },
+    {
+      onSuccess: () => {
+        if (day && kind) saved.value = { day, kind, readAt: props.readAt }
+      },
+    },
+  )
+}
+
+function edit(): void {
+  saved.value = null
+  editing.value = true
 }
 
 function submit(): void {
@@ -124,8 +160,9 @@ const official = computed(() => {
 
     <template v-if="goal && !open">
       <p class="text-body text-foreground">{{ summary }}</p>
+      <p v-if="planLine" class="text-body">{{ planLine }}</p>
       <div class="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" :disabled="busy" @click="editing = true">
+        <Button size="sm" variant="outline" :disabled="busy" @click="edit">
           {{ t('trainingStatus.raceGoal.change') }}
         </Button>
         <Button size="sm" variant="ghost" :disabled="busy" @click="send(NO_GOAL)">

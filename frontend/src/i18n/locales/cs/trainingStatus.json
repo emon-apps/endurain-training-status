@@ -643,6 +643,8 @@
     "ascent": "Climb",
     "line": "{race} on {day}",
     "countdown": "{days} day to go | {days} days to go | {days} days to go",
+    "taperOnly": "Race in {n} day: taper only. | Race in {n} days: taper only. | Race in {n} days: taper only.",
+    "specificLeft": "Specific preparation: {left} of {total} week left. | Specific preparation: {left} of {total} weeks left. | Specific preparation: {left} of {total} weeks left.",
     "predicted": "Predicted time on the day: {time} (between {low} and {high})",
     "past": "Your race of {day} is behind you: the plan is back to your usual cycle. You can set another one.",
     "stale": "This race was changed on another device: here it is as it stands now.",

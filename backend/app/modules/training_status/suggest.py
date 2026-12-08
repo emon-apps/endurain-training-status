@@ -413,6 +413,7 @@ class Countdown:
     phase: str  # general, lead, specific, taper, race, recovery or after
     first_taper_day: date
     first_specific: date
+    specific_weeks: int
     excluded: frozenset[date]  # Mondays of the weeks holding a taper day or the race
     recovery_days: frozenset[date]
     pace: tuple[float, float]  # race pace, slow and fast ends, s/km
@@ -494,7 +495,9 @@ def countdown(view: View, start: date) -> Countdown | None:
     ):
         phase = "lead"
     grade = goal.ascent_m / (goal.distance_m / 1000) if goal.kind == "trail" else 0.0
-    c = Countdown(goal, road, expected, phase, first_taper_day, first_specific, excluded, recovery, pace, grade, index)
+    c = Countdown(
+        goal, road, expected, phase, first_taper_day, first_specific, weeks, excluded, recovery, pace, grade, index
+    )
     if phase in ("taper", "race"):
         taper = [d for k in range(7) if c.taper_day(d := start + timedelta(days=k))]
         if taper:
@@ -1793,10 +1796,13 @@ def goal_of(view: View) -> dict[str, Any] | None:
             "low_seconds": predict.projection(race["low"], start, c.first_taper_day),
             "high_seconds": predict.projection(race["high"], start, c.first_taper_day),
         }
+    left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
     return {
         "kind": c.goal.kind,
         "day": c.goal.day.isoformat(),
         "days_left": (c.goal.day - view.day).days,
         "phase": c.phase,
+        "specific_weeks": c.specific_weeks,
+        "specific_weeks_left": left.get(c.phase, 0),
         **times,
     }

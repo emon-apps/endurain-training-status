@@ -49,6 +49,23 @@ export function currentGoal(
   return read.day >= today || !after ? read : null
 }
 
+/**
+ * What the plan leaves the race `saved` before its day: only the taper, or part of the specific preparation. Nothing
+ * when `shown` names another race, gives the whole preparation, is the race day, or comes from a body without the
+ * weeks (an older server's, or a copy kept by an older app).
+ */
+export function racePlanLine(
+  saved: { day: string; kind: GoalKind },
+  shown: SuggestionGoal | null | undefined,
+): { days: number } | { left: number; total: number } | null {
+  if (!shown || shown.day !== saved.day || shown.kind !== saved.kind) return null
+  const left: unknown = shown.specific_weeks_left
+  const total: unknown = shown.specific_weeks
+  if (typeof left !== 'number' || typeof total !== 'number') return null
+  if (left === 0) return shown.days_left >= 1 ? { days: shown.days_left } : null
+  return left < total ? { left, total } : null
+}
+
 /** A trail's length keeps its decimal, written the way the interface language writes it. */
 export function trailKm(km: number): string {
   return formatNumber(km, Number.isInteger(km) ? 0 : 1)

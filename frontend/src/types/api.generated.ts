@@ -15482,6 +15482,9 @@ export interface components {
          *             expected before the taper, in seconds; null for a trail and once the race is past.
          *         low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
          *         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+         *         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
+         *         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
+         *             taper on.
          */
         SuggestionGoal: {
             /**
@@ -15519,6 +15522,16 @@ export interface components {
              * @enum {string}
              */
             phase: "general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after";
+            /**
+             * Specific Weeks
+             * @description Weeks of race-specific preparation the plan gives this race, before its taper
+             */
+            specific_weeks: number;
+            /**
+             * Specific Weeks Left
+             * @description Specific weeks still ahead of the taper, the current week counted; 0 from the taper on
+             */
+            specific_weeks_left: number;
         };
         /**
          * SuggestionNextWeek

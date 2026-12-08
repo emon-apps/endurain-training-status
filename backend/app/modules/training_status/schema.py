@@ -1332,6 +1332,9 @@ class SuggestionGoal(BaseModel):
             expected before the taper, in seconds; null for a trail and once the race is past.
         low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+        specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
+        specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
+            taper on.
     """
 
     kind: GoalKind
@@ -1347,6 +1350,12 @@ class SuggestionGoal(BaseModel):
     )
     high_seconds: float | None = Field(
         description="Slower end of its range, in seconds; null for a trail and once the race is past"
+    )
+    specific_weeks: int = Field(
+        description="Weeks of race-specific preparation the plan gives this race, before its taper"
+    )
+    specific_weeks_left: int = Field(
+        description="Specific weeks still ahead of the taper, the current week counted; 0 from the taper on"
     )
 
 

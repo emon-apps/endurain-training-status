@@ -178,17 +178,17 @@ def test_real_history(day):
 
 
 @pytest.mark.parametrize(
-    ("kind", "days_ahead", "phase"),
+    ("kind", "days_ahead", "phase", "specific_weeks", "specific_weeks_left"),
     [
-        ("10k", 6, "race"),
-        ("half", 10, "taper"),
-        ("marathon", 45, "specific"),
-        ("trail", 55, "specific"),
-        ("half", -2, "recovery"),
-        ("5k", 120, "general"),
+        ("10k", 6, "race", 6, 0),
+        ("half", 10, "taper", 8, 0),
+        ("marathon", 45, "specific", 8, 3),
+        ("trail", 55, "specific", 8, 5),
+        ("half", -2, "recovery", 8, 0),
+        ("5k", 120, "general", 6, 6),
     ],
 )
-def test_a_race_goal(kind, days_ahead, phase):
+def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_left):
     day = histories.END
     metres = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0, "trail": 25000.0}[kind]
     goal = suggest.Goal(day + timedelta(days=days_ahead), metres, kind, 1200.0 if kind == "trail" else 0.0)
@@ -204,6 +204,8 @@ def test_a_race_goal(kind, days_ahead, phase):
         "expected_seconds": race.get("seconds"),
         "low_seconds": race.get("low"),
         "high_seconds": race.get("high"),
+        "specific_weeks": specific_weeks,
+        "specific_weeks_left": specific_weeks_left,
     }
     if phase == "race":
         assert [d["kind"] for d in out["suggestion"]["days"]][-1] == "race"

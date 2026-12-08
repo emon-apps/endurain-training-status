@@ -186,7 +186,7 @@ async function raceCard(
   shown: SuggestionGoal | null = null,
 ) {
   const wrapper = mount(RaceGoalCard, {
-    props: { today, shown },
+    props: { today, shown, readAt: 0 },
     global: { plugins: [i18n, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
@@ -338,6 +338,8 @@ function shownOn(day: string, phase: SuggestionGoal['phase']): SuggestionGoal {
     expected_seconds: null,
     low_seconds: null,
     high_seconds: null,
+    specific_weeks: 8,
+    specific_weeks_left: phase === 'general' || phase === 'lead' ? 8 : 0,
   }
 }
 

@@ -141,6 +141,34 @@ def test_a_goal_closer_than_its_taper_is_a_taper_alone():
     assert week["target_why"]["code"] == "taper"
 
 
+def specific_weeks(today: date, race) -> tuple[int, int]:
+    shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES))
+    assert shown_goal is not None
+    return shown_goal["specific_weeks"], shown_goal["specific_weeks_left"]
+
+
+def test_the_goal_says_how_many_specific_weeks_the_plan_gives_it_and_how_many_are_left():
+    assert specific_weeks(RACE - timedelta(days=14), goal("marathon")) == (8, 0)
+    first_specific = RACE_WEEK - timedelta(weeks=1 + suggest.SPECIFIC_WEEKS["10k"])
+    assert phase(first_specific + timedelta(weeks=2), goal("10k")) == "specific"
+    assert specific_weeks(first_specific + timedelta(weeks=2, days=3), goal("10k")) == (6, 4)
+    assert specific_weeks(RACE - timedelta(days=120), goal("half")) == (8, 8)
+    lead = RACE_WEEK - timedelta(weeks=2 + suggest.SPECIFIC_WEEKS["marathon"] + 1)
+    assert phase(lead, goal("marathon")) == "lead"
+    assert specific_weeks(lead, goal("marathon")) == (8, 8)
+    assert specific_weeks(RACE + timedelta(days=1), goal("10k")) == (6, 0)
+
+
+def test_a_trail_gets_the_specific_weeks_of_a_10k_or_of_a_long_race_by_its_expected_time():
+    short = suggest.Goal(RACE, 12000.0, "trail", 100.0)
+    long = goal("trail", ascent_m=1200.0)
+    far = RACE_WEEK - timedelta(weeks=12)
+    for race, weeks in ((short, 6), (long, 8)):
+        c = suggest.countdown(View(far, {}, [], goal=race, races=RACES), far)
+        assert c is not None and (c.expected_s < suggest.TRAIL_LONG_S) == (weeks == 6)
+        assert specific_weeks(far, race) == (weeks, weeks)
+
+
 def test_the_taper_falls_day_by_day_to_half_the_usual_volume_on_average():
     for n in suggest.TAPER_DAYS.values():
         shares = [suggest.taper_share(n, k) for k in range(n, 0, -1)]

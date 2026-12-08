@@ -32,6 +32,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
     isPending: loading.status,
     isError: ref(false),
     refetch: vi.fn<() => void>(),
+    dataUpdatedAt: ref(1),
   }),
   useSessionDaysQuery: () => pendingQuery(loading.days),
   useStrengthSettingsQuery: () => pendingQuery(loading.strength),
@@ -47,6 +48,8 @@ const GOAL: SuggestionGoal = {
   expected_seconds: 5520,
   low_seconds: 5340,
   high_seconds: 5760,
+  specific_weeks: 8,
+  specific_weeks_left: 4,
 }
 
 const BALANCE = { easy_hr: 151, easy_hr_entered: false, easy_hr_given: null } as Balance

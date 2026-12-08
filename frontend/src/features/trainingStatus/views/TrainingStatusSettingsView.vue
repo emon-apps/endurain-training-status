@@ -24,8 +24,9 @@ const route = useRoute()
 // still loading may move it as they fill, so the page scrolls again once they all have. With
 // nothing loading on arrival, the router's scroll (or the position a back navigation restores)
 // stands.
+const status = useTrainingStatusQuery()
 const queries = [
-  useTrainingStatusQuery(),
+  status,
   useSessionDaysQuery(),
   useStrengthSettingsQuery(),
   useIntentQuery(),
@@ -58,7 +59,11 @@ onBeforeUnmount(() => stopWaiting())
   <StatusGate :title="t('trainingStatus.settings.title')" sub-page>
     <template #default="{ data }">
       <template v-if="data.suggestion">
-        <RaceGoalCard :today="data.suggestion.day" :shown="data.suggestion.goal" />
+        <RaceGoalCard
+          :today="data.suggestion.day"
+          :shown="data.suggestion.goal"
+          :read-at="status.dataUpdatedAt.value"
+        />
         <IntentCard />
         <SessionDaysCard />
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />

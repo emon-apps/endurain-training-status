@@ -104,7 +104,7 @@ What is done and what is planned until Sunday.
 
 **Settings** opens from **My week**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
 
-**Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle.
+**Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it.
 
 **State of mind.** How fast your usual week rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
