@@ -218,12 +218,16 @@ export function moveOf(suggestion: Suggestion, role: SessionRole, day: string): 
 }
 
 /**
- * Days a session can be moved to, from today to Sunday, its own day left out. A run never goes to a day
- * already run; strength, done in the evening after the run, can.
+ * Days a session can be moved to, its own day left out. A run goes to a day from today to Sunday
+ * not yet run. A strength session goes only to the days the server keeps for it, none from a copy
+ * older than that list.
  */
 export function moveTargets(suggestion: Suggestion, role: SessionRole, from: string): string[] {
-  const strength = role === 'strength_a' || role === 'strength_b'
-  return suggestion.days.filter((d) => d.day !== from && (strength || !d.is_done)).map((d) => d.day)
+  if (role === 'strength_a' || role === 'strength_b') {
+    const kept = suggestion.strength.sessions.find((s) => strengthRole(s) === role)?.move_days
+    return (kept ?? []).filter((day) => day !== from)
+  }
+  return suggestion.days.filter((d) => d.day !== from && !d.is_done).map((d) => d.day)
 }
 
 export function strengthRole(s: StrengthSession): SessionRole {

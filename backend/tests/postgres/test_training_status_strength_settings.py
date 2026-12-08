@@ -226,3 +226,42 @@ def test_a_body_that_does_not_match_writes_nothing(pg_factory, body):
 
     assert response.status_code == 422
     assert _rows(pg_factory) == []
+
+
+@pytest.mark.parametrize(("day_a", "day_b"), [(1, 2), (0, 6)])
+def test_two_sessions_on_neighbouring_days_are_refused_and_nothing_is_written(pg_factory, day_a, day_b):
+    ensure_user(pg_factory, _USER)
+
+    body = {"enabled": True, "equipment": [], "day_a": day_a, "day_b": day_b}
+    response = _client(pg_factory).put(_PATH, json=body, headers={"If-Match": '"0"'})
+
+    assert response.status_code == 422
+    assert _rows(pg_factory) == []
+
+
+def test_two_sessions_a_day_apart_are_saved(pg_factory):
+    ensure_user(pg_factory, _USER)
+
+    body = {"enabled": True, "equipment": [], "day_a": 1, "day_b": 3}
+    response = _client(pg_factory).put(_PATH, json=body, headers={"If-Match": '"0"'})
+
+    assert response.status_code == 200
+    assert _rows(pg_factory) == [([], 1, 3, 1)]
+
+
+def test_neighbouring_days_stored_before_the_rule_are_still_read_but_not_saved_again(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        db.add(ts_models.TrainingStatusStrengthSettings(user_id=_USER, equipment=[], day_a=6, day_b=0))
+        db.commit()
+    client = _client(pg_factory)
+
+    read = client.get(_PATH)
+    assert read.status_code == 200
+    assert read.json() == {"enabled": True, "equipment": [], "day_a": 6, "day_b": 0, "version": 1}
+    with pg_factory() as db:
+        assert ts_service.get_status(_USER, db)["activities_total"] == 0
+
+    body = {key: value for key, value in read.json().items() if key != "version"}
+    assert client.put(_PATH, json=body, headers={"If-Match": '"1"'}).status_code == 422
+    assert _rows(pg_factory) == [([], 6, 0, 1)]

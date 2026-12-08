@@ -67,9 +67,14 @@ function value(settings: StrengthSettings, slot: Slot): string {
   return day == null ? '' : String(day)
 }
 
-/** The server refuses both sessions on one day, so the other session's day is not offered. */
-function taken(settings: StrengthSettings, slot: Slot): number | null {
-  return settings[slot === 'day_a' ? 'day_b' : 'day_a']
+/**
+ * The server refuses both sessions on one day or on two days running, Sunday then Monday
+ * included, so neither the other session's day nor its two neighbours are offered.
+ */
+function taken(settings: StrengthSettings, slot: Slot, day: number): boolean {
+  const other = settings[slot === 'day_a' ? 'day_b' : 'day_a']
+  if (other === null) return false
+  return [0, 1, 6].includes((day - other + 7) % 7)
 }
 
 function pick(settings: StrengthSettings, slot: Slot, picked: string) {
@@ -115,7 +120,7 @@ const error = computed(() => {
             v-for="(name, i) in weekdays"
             :key="i"
             :value="String(i)"
-            :disabled="i === taken(query.data.value, slot)"
+            :disabled="taken(query.data.value, slot, i)"
           >
             {{ name }}
           </option>

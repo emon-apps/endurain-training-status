@@ -197,7 +197,10 @@ def set_strength_settings(
     db: core_dependencies.DbSession,
     if_match: core_dependencies.IfMatch,
 ) -> ts_schema.StrengthSettingsRead:
-    """Replace the strength settings. The sessions use the equipment and go on the picked days when they can."""
+    """Replace the strength settings. The sessions use the equipment and go on the picked days when they can.
+
+    Two picked days that are the same or next to each other, Sunday and Monday included, are refused with 422.
+    """
     settings = ts_service.set_strength_settings(token_user_id, payload, db, if_match=if_match)
     core_etag.set_etag(response, settings.version)
     return settings
@@ -301,8 +304,10 @@ def create_move(
 
     A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
     (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
-    `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move; it is refused while
-    strength training is turned off in the strength settings.
+    `strength_b`) moves only to one of the `move_days` that `GET /training_status` lists for it, else 400, and the
+    runs do not move. A day next to the other strength session is among them unless that one was moved too; the
+    other one then moves off it or is dropped for the week. A strength move is refused while strength training is
+    turned off in the strength settings.
     """
     return ts_service.create_move(token_user_id, payload, db)
 

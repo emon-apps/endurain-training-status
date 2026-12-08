@@ -115,6 +115,10 @@ def test_the_equipment_is_given_to_the_service_once_each_and_sorted():
         pytest.param({"enabled": True, "equipment": ["bands"], "day_a": None, "day_b": None}, id="the band"),
         pytest.param({"enabled": True, "equipment": [], "day_a": 7, "day_b": None}, id="a weekday out of range"),
         pytest.param({"enabled": False, "equipment": [], "day_a": 3, "day_b": 3}, id="both sessions on the same day"),
+        pytest.param({"enabled": True, "equipment": [], "day_a": 1, "day_b": 2}, id="two days running"),
+        pytest.param({"enabled": True, "equipment": [], "day_a": 2, "day_b": 1}, id="two days running, b first"),
+        pytest.param({"enabled": True, "equipment": [], "day_a": 0, "day_b": 6}, id="Sunday and Monday"),
+        pytest.param({"enabled": True, "equipment": [], "day_a": 6, "day_b": 0}, id="Sunday and Monday, b first"),
         pytest.param(
             {"enabled": True, "equipment": [], "day_a": None, "day_b": None, "version": 2}, id="a field it owns"
         ),
@@ -172,7 +176,11 @@ def test_the_switch_is_written_to_the_row_and_read_back(enabled):
 @contextmanager
 def _moving(enabled: bool) -> Iterator[tuple[TestClient, MagicMock]]:
     lifting = ts_schema.StrengthSettingsRead(enabled=enabled, equipment=[], day_a=None, day_b=None, version=1)
+    today = date.today().isoformat()
+    offered = {"slot": "a", "day": today, "is_done": False, "move_days": [today]}
+    week = {"suggestion": {"strength": {"sessions": [offered]}}}
     with (
+        patch.object(ts_router.ts_service, "get_status", return_value=week),
         patch.object(ts_router.ts_service.ts_crud, "get_strength_settings", return_value=lifting),
         patch.object(ts_router.ts_service.ts_crud, "replace_move") as replace,
         patch.object(ts_router.ts_service, "invalidate"),
@@ -198,3 +206,14 @@ def test_a_run_moves_while_strength_is_off_and_a_strength_session_moves_while_on
 
     assert response.status_code == 201
     assert replace.call_args.args[2] == role
+
+
+def test_two_sessions_a_day_apart_are_saved():
+    saved = ts_schema.StrengthSettingsRead(enabled=True, equipment=[], day_a=1, day_b=3, version=1)
+    with patch.object(ts_router.ts_service, "set_strength_settings", return_value=saved) as save:
+        response = _client().put(
+            _PATH, json={"enabled": True, "equipment": [], "day_a": 1, "day_b": 3}, headers={"If-Match": '"0"'}
+        )
+
+    assert response.status_code == 200
+    assert (save.call_args.args[1].day_a, save.call_args.args[1].day_b) == (1, 3)

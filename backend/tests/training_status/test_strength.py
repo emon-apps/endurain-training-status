@@ -5,6 +5,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from garminconnect.exercises import EXERCISES
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from modules.training_status import service, strength, suggest
 
@@ -435,8 +437,9 @@ def test_the_order_of_the_sessions_turns_from_week_to_week():
 
 
 def test_a_move_to_the_eve_of_a_quality_run_is_kept():
-    a = by_slot(plan(MONDAY, heavy_history(), moves={"strength_a": MONDAY}))["a"]
-    assert a["day"] == MONDAY.isoformat()
+    thursday = MONDAY + timedelta(days=3)
+    a = by_slot(plan(MONDAY, heavy_history(), moves={"strength_a": thursday}))["a"]
+    assert a["day"] == thursday.isoformat()
     assert a["reasons"][0] == {"code": "moved", "left": None}
 
 
@@ -514,20 +517,22 @@ def test_the_same_morning_gives_the_same_week():
 
 def test_the_eve_of_a_quality_run_is_given_when_no_other_day_is_left_and_says_so():
     thursday = MONDAY + timedelta(days=3)
-    sessions = by_slot(plan(thursday, heavy_history(), kinds=on(thursday, "easy", "quality", "pause", "pause")))
+    saturday = thursday + timedelta(days=2)
+    week = on(thursday, "easy", "quality", "easy", "pause")
+    sessions = by_slot(plan(thursday, heavy_history(), kinds=week, moves={"strength_b": saturday}))
     assert sessions["a"]["day"] == thursday.isoformat()
     assert sessions["a"]["reasons"][0] == {"code": "eve_of_quality", "left": None}
-    assert sessions["b"]["day"] == (thursday + timedelta(days=1)).isoformat()
-    assert sessions["b"]["reasons"][0] == {"code": "after_quality", "left": None}
+    assert sessions["b"]["day"] == saturday.isoformat()
 
 
 def test_a_day_avoided_for_another_reason_than_a_quality_run_the_next_day_gives_no_placement_reason():
     saturday = MONDAY + timedelta(days=5)
     (held,) = plan(saturday, heavy_history(), kinds=on(saturday, "easy", "pause"), held=True)
     assert (held["day"], placement(held)) == (saturday.isoformat(), [])
-    eve_of_long = by_slot(plan(saturday, kinds=on(saturday, "easy", "long")))
-    assert (eve_of_long["a"]["day"], placement(eve_of_long["a"])) == (saturday.isoformat(), [])
-    assert (eve_of_long["b"]["day"], placement(eve_of_long["b"])) == ((saturday + timedelta(days=1)).isoformat(), [])
+    thursday = MONDAY + timedelta(days=3)
+    week = on(thursday, "easy", "long", "easy", "pause")
+    eve_of_long = by_slot(plan(thursday, kinds=week, moves={"strength_b": thursday + timedelta(days=2)}))
+    assert (eve_of_long["a"]["day"], placement(eve_of_long["a"])) == (thursday.isoformat(), [])
     friday = MONDAY + timedelta(days=4)
     two_days_before = by_slot(plan(friday, kinds=on(friday, "easy", "easy", "quality")))
     assert (two_days_before["a"]["day"], placement(two_days_before["a"])) == (friday.isoformat(), [])
@@ -563,30 +568,34 @@ def test_a_rest_day_is_placed_as_an_easy_day():
 
 
 def test_a_race_day_is_never_given_and_its_eve_is_avoided():
-    thursday = MONDAY + timedelta(days=3)
-    week = on(thursday, "easy", "easy", "easy", "race")
+    wednesday = MONDAY + timedelta(days=2)
+    week = on(wednesday, "easy", "easy", "easy", "easy", "race")
     for activities in ([], heavy_history()):
-        sessions = plan(thursday, activities, kinds=week)
-        assert days_of(sessions) == {"a": thursday.isoformat(), "b": (thursday + timedelta(days=1)).isoformat()}
+        sessions = plan(wednesday, activities, kinds=week)
+        assert days_of(sessions) == {"a": wednesday.isoformat(), "b": (wednesday + timedelta(days=2)).isoformat()}
     saturday = MONDAY + timedelta(days=5)
     (only,) = plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"))
     assert (only["day"], placement(only)) == (saturday.isoformat(), [])
     sunday = saturday + timedelta(days=1)
     kept = by_slot(plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"), preferred={"b": 6}))
     assert (kept["b"]["day"], kept["b"]["reasons"][0]["code"]) == (sunday.isoformat(), "preferred")
+    assert set(kept) == {"b"}, "the only other day left is its neighbour"
     moved = by_slot(plan(saturday, heavy_history(), kinds=on(saturday, "easy", "race"), moves={"strength_a": sunday}))
     assert (moved["a"]["day"], moved["a"]["reasons"][0]["code"]) == (sunday.isoformat(), "moved")
+    assert set(moved) == {"a"}
 
 
 def test_a_preferred_day_that_already_holds_a_session_done_leaves_the_next_one_to_the_default():
     thursday = MONDAY + timedelta(days=3)
     done = [*heavy_history(), lift(thursday, 1)]
+    saturday = (thursday + timedelta(days=2)).isoformat()
     sessions = by_slot(plan(thursday, done, preferred={"b": 3}))
     assert (sessions["a"]["is_done"], sessions["a"]["day"]) == (True, thursday.isoformat())
-    assert sessions["b"]["day"] == (thursday + timedelta(days=1)).isoformat()
+    assert sessions["b"]["day"] == saturday
     assert "preferred" not in codes(sessions["b"])
     moved = by_slot(plan(thursday, done, preferred={"b": 3}, moves={"strength_b": thursday}))
-    assert (moved["b"]["day"], moved["b"]["reasons"][0]["code"]) == (thursday.isoformat(), "moved")
+    assert moved["b"]["day"] == saturday
+    assert "moved" not in codes(moved["b"])
 
 
 def test_a_preferred_day_free_of_any_session_done_is_kept_once_another_session_is_done():
@@ -595,6 +604,139 @@ def test_a_preferred_day_free_of_any_session_done_is_kept_once_another_session_i
     sessions = by_slot(plan(wednesday, done, kinds=on(wednesday, *["easy"] * 5), preferred={"b": 4}))
     assert (sessions["a"]["is_done"], sessions["a"]["day"]) == (True, tuesday.isoformat())
     assert (sessions["b"]["day"], sessions["b"]["reasons"][0]["code"]) == (friday.isoformat(), "preferred")
+
+
+# No two strength sessions on one day or on two days running
+
+DECEMBER = date(2026, 12, 7)  # the Monday of an odd week: b comes first
+SEASONED = history(10, date(2026, 11, 26))  # the heavy stage, last session on a Thursday
+KINDS = ("easy", "quality", "long", "rest", "pause", "race")
+
+
+def day(offset: int) -> date:
+    return DECEMBER + timedelta(days=offset)
+
+
+def isos(*offsets: int) -> list[str]:
+    return [day(k).isoformat() for k in offsets]
+
+
+def to_come(sessions: list[dict[str, Any]]) -> list[str]:
+    return sorted(s["day"] for s in sessions if not s["is_done"])
+
+
+def test_a_friday_before_a_quality_run_on_saturday_gives_saturday_alone():
+    week = ("easy", "quality", "easy", "easy", "easy", "quality", "long")
+    sessions = plan(day(4), SEASONED, kinds=kinds(day(4), week))
+    assert to_come(sessions) == isos(5)
+    assert [s["move_days"] for s in sessions] == [isos(4, 5, 6)]
+
+
+def test_a_saturday_before_the_long_run_gives_saturday_alone():
+    week = ("easy", "quality", "easy", "rest", "easy", "easy", "long")
+    assert to_come(plan(day(5), SEASONED, kinds=kinds(day(5), week))) == isos(5)
+
+
+def test_the_day_after_a_session_done_is_not_given():
+    week = ("easy", "easy", "quality", "easy", "easy", "easy", "long")
+    sessions = by_slot(plan(day(2), [*SEASONED, lift(day(1), 1)], kinds=kinds(day(2), week)))
+    assert (sessions["b"]["is_done"], sessions["b"]["move_days"]) == (True, [])
+    assert sessions["a"]["day"] == day(3).isoformat()
+    assert sessions["a"]["move_days"] == isos(3, 4, 5, 6)
+
+
+def test_a_session_done_on_sunday_keeps_monday_free():
+    week = ("quality", "easy", "easy", "quality", "easy", "easy", "long")
+    sessions = plan(DECEMBER, history(10, day(-1)), kinds=kinds(DECEMBER, week))
+    assert to_come(sessions) == isos(1, 3)
+    assert [s["move_days"] for s in sessions] == [isos(1, 2, 3, 4, 5, 6)] * 2
+
+
+def test_on_sunday_the_session_left_after_one_done_on_saturday_is_not_given():
+    sunday, saturday = day(-1), day(-2)
+    sessions = plan(sunday, [*SEASONED, lift(saturday, 1)], kinds=on(sunday, "long"))
+    assert [(s["slot"], s["is_done"], s["day"]) for s in sessions] == [("a", True, saturday.isoformat())]
+
+
+def test_a_third_session_of_the_week_done_on_sunday_keeps_monday_free():
+    week = ("quality", "easy", "easy", "quality", "easy", "easy", "long")
+    two = [*SEASONED, lift(date(2026, 12, 1), 1), lift(date(2026, 12, 3), 2)]
+    assert DECEMBER.isoformat() in to_come(plan(DECEMBER, two, kinds=kinds(DECEMBER, week)))
+    sessions = plan(DECEMBER, [*two, lift(day(-1), 3)], kinds=kinds(DECEMBER, week))
+    assert to_come(sessions) == isos(1, 3)
+    assert [s["move_days"] for s in sessions] == [isos(1, 2, 3, 4, 5, 6)] * 2
+
+
+def test_a_strength_activity_that_does_not_count_keeps_no_day_free():
+    week = ("quality", "easy", "easy", "quality", "easy", "easy", "long")
+    for other in (lift(day(-1), 1, minutes=7.0), lift(day(-1), 1, sub_sport="crossfit")):
+        sessions = plan(DECEMBER, [*SEASONED, other], kinds=kinds(DECEMBER, week))
+        assert DECEMBER.isoformat() in to_come(sessions)
+        assert [s["move_days"] for s in sessions] == [isos(0, 1, 2, 3, 4, 5, 6)] * 2
+    counts = plan(DECEMBER, [*SEASONED, lift(day(-1), 1, minutes=8.0)], kinds=kinds(DECEMBER, week))
+    assert DECEMBER.isoformat() not in to_come(counts)
+
+
+def test_a_move_next_to_a_session_done_is_not_kept_and_leaves_the_preferred_day_or_the_default():
+    week = kinds(day(2), ("easy", "easy", "quality", "easy", "easy", "easy", "long"))
+    done = [*SEASONED, lift(day(1), 1)]
+    move = {"strength_a": day(2)}
+    preferred = by_slot(plan(day(2), done, kinds=week, moves=move, preferred={"a": 4}))["a"]
+    assert (preferred["day"], codes(preferred)[0]) == (day(4).isoformat(), "preferred")
+    assert preferred["move_days"] == isos(3, 4, 5, 6)
+    default = by_slot(plan(day(2), done, kinds=week, moves=move))["a"]
+    assert default["day"] == day(3).isoformat()
+    assert "moved" not in codes(default)
+    kept = by_slot(plan(day(2), SEASONED, kinds=week, moves=move))["a"]
+    assert (kept["day"], codes(kept)[0]) == (day(2).isoformat(), "moved")
+
+
+def test_of_two_moves_next_to_each_other_the_first_of_the_week_is_kept():
+    sessions = by_slot(plan(DECEMBER, SEASONED, moves={"strength_b": day(3), "strength_a": day(2)}))
+    assert (sessions["b"]["day"], codes(sessions["b"])[0]) == (day(3).isoformat(), "moved")
+    assert (sessions["a"]["day"], codes(sessions["a"])[0]) == (day(1).isoformat(), "after_quality")
+    assert sessions["a"]["move_days"] == isos(0, 1, 5, 6)
+    assert sessions["b"]["move_days"] == isos(0, 1, 2, 3, 4, 5, 6)
+
+
+def test_a_move_next_to_the_preferred_day_of_the_other_session_is_kept_and_the_other_steps_aside():
+    sessions = by_slot(plan(DECEMBER, SEASONED, moves={"strength_a": day(2)}, preferred={"b": 3}))
+    assert (sessions["a"]["day"], codes(sessions["a"])[0]) == (day(2).isoformat(), "moved")
+    assert (sessions["b"]["day"], codes(sessions["b"])[0]) == (day(4).isoformat(), "after_quality")
+    assert sessions["a"]["move_days"] == isos(0, 1, 2, 3, 4, 5, 6)
+    assert sessions["b"]["move_days"] == isos(0, 4, 5, 6)
+
+
+def test_of_two_preferred_days_next_to_each_other_the_first_of_the_week_is_kept():
+    sessions = by_slot(plan(DECEMBER, SEASONED, preferred={"b": 3, "a": 2}))
+    assert (sessions["b"]["day"], codes(sessions["b"])[0]) == (day(3).isoformat(), "preferred")
+    assert (sessions["a"]["day"], codes(sessions["a"])[0]) == (day(1).isoformat(), "after_quality")
+    assert [s["move_days"] for s in sessions.values()] == [isos(0, 1, 2, 3, 4, 5, 6)] * 2
+
+
+@settings(max_examples=500, deadline=None, derandomize=True, database=None)
+@given(
+    today=st.integers(0, 6),
+    week=st.tuples(*[st.sampled_from(KINDS)] * 7),
+    lifted=st.sets(st.integers(-1, 6)),
+    moved=st.dictionaries(st.sampled_from(("strength_a", "strength_b")), st.integers(0, 6)),
+    preferred=st.dictionaries(st.sampled_from(strength.SLOTS), st.integers(0, 6)),
+    held=st.booleans(),
+    seasoned=st.booleans(),
+)
+def test_no_session_to_come_is_a_neighbour_of_another_strength_session(
+    today, week, lifted, moved, preferred, held, seasoned
+):
+    now = day(today)
+    recorded = [day(k) for k in sorted(lifted) if k <= today]
+    activities = [*(SEASONED if seasoned else []), *(lift(d, 1 + i) for i, d in enumerate(recorded))]
+    moves = {role: day(k) for role, k in moved.items()}
+    sessions = plan(now, activities, kinds=kinds(now, week), moves=moves, preferred=preferred, held=held)
+    coming = [date.fromisoformat(d) for d in to_come(sessions)]
+    for i, d in enumerate(coming):
+        assert all(abs((d - other).days) >= 2 for other in [*recorded, *coming[i + 1 :]]), (d, recorded, coming)
+    for s in sessions:
+        assert (s["move_days"] == []) if s["is_done"] else (s["day"] in s["move_days"]), s
 
 
 def test_the_status_hands_the_equipment_and_the_preferred_days_to_the_week():
@@ -643,6 +785,16 @@ def run_days(out: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {d["day"]: d for d in out["days"]}
 
 
+def keeps_away_from_a(out: dict[str, Any], moved: date) -> None:
+    """Session a, moved to `moved`, may still be moved anywhere; the other session keeps off its neighbours."""
+    sessions = by_slot(out["strength"]["sessions"])
+    assert sessions["a"]["move_days"] == [(histories.END + timedelta(days=k)).isoformat() for k in range(7)]
+    near = {(moved + timedelta(days=k)).isoformat() for k in (-1, 0, 1)}
+    for other in (s for slot, s in sessions.items() if slot != "a"):
+        assert other["day"] not in near
+        assert near.isdisjoint(other["move_days"])
+
+
 def test_the_status_keeps_a_strength_session_moved_to_the_eve_of_a_quality_run():
     usual = suggestion()
     quality = [date.fromisoformat(d["day"]) for d in usual["days"] if d["kind"] == "quality"]
@@ -653,6 +805,7 @@ def test_the_status_keeps_a_strength_session_moved_to_the_eve_of_a_quality_run()
 
     a = by_slot(moved["strength"]["sessions"])["a"]
     assert (a["day"], a["reasons"][0]) == (eve.isoformat(), {"code": "moved", "left": None})
+    keeps_away_from_a(moved, eve)
     assert moved["days"] == usual["days"]
 
 
@@ -666,6 +819,7 @@ def test_the_status_keeps_a_strength_session_moved_to_a_day_the_run_plan_holds()
 
     a = by_slot(both["strength"]["sessions"])["a"]
     assert (a["day"], a["reasons"][0]["code"]) == (wednesday.isoformat(), "moved")
+    keeps_away_from_a(both, wednesday)
     assert both["days"] == run_moved["days"]
 
 
@@ -682,4 +836,5 @@ def test_the_status_keeps_a_strength_session_moved_to_the_preferred_day_of_a_run
 
     a = by_slot(both["strength"]["sessions"])["a"]
     assert (a["day"], a["reasons"][0]["code"]) == (thursday.isoformat(), "moved")
+    keeps_away_from_a(both, thursday)
     assert both["days"] == preferred["days"]

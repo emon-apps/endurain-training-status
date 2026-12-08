@@ -7340,7 +7340,8 @@
        "code": "no_heavy_load",
        "left": null
       }
-     ]
+     ],
+     "move_days": []
     },
     {
      "slot": "b",
@@ -7443,6 +7444,11 @@
        "code": "no_heavy_load",
        "left": null
       }
+     ],
+     "move_days": [
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06"
      ]
     }
    ]

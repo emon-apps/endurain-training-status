@@ -71,6 +71,8 @@ PLYO_BY_BLOCK = {
 # Definition: the rank of a day for the default placement, after a quality run first.
 DAY_RANK = {"quality": 0, "easy": 1, "rest": 1, "long": 2}
 AVOID_RANK = 3  # definition
+# Judgement: a caution the athlete asked for, never two strength sessions on one day or on two days running.
+STRENGTH_GAP_DAYS = 2
 NOT_GIVEN = ("pause", "race")  # definition: days the default placement never gives
 
 # Definition: the Garmin Connect catalogue pair of each exercise, by what carries its load (garminconnect 0.3.20).
@@ -125,12 +127,12 @@ GARMIN = {
 GARMIN_ON_BENCH = {"single_leg_hip_raise": ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH")}  # definition
 
 
-def counted(activities: Iterable[Activity], today: date, history_days: int) -> list[date]:
-    """Days of the strength sessions that count, oldest first: one a day, two a week from Monday to Sunday.
+def lifting_days(activities: Iterable[Activity], today: date, history_days: int) -> list[date]:
+    """Days of the strength sessions recorded, oldest first, one a day and with no cap on a week.
 
     The day is the one the activity was recorded on in its own time zone, never its start in UTC.
     """
-    days = sorted(
+    return sorted(
         {
             a.day
             for a in activities
@@ -140,9 +142,13 @@ def counted(activities: Iterable[Activity], today: date, history_days: int) -> l
             and 0 <= (today - a.day).days <= history_days
         }
     )
+
+
+def counted(activities: Iterable[Activity], today: date, history_days: int) -> list[date]:
+    """Days of the strength sessions that count, oldest first: one a day, two a week from Monday to Sunday."""
     per_week: dict[date, int] = {}
     out = []
-    for d in days:
+    for d in lifting_days(activities, today, history_days):
         start = d - timedelta(days=d.weekday())
         if per_week.get(start, 0) < WEEK_SESSIONS:
             per_week[start] = per_week.get(start, 0) + 1
@@ -376,27 +382,35 @@ def rank(d: date, kinds: dict[date, str], today: date, held: bool, lead_in: bool
     return DAY_RANK[kinds[d]]
 
 
+def neighbour(d: date, others: Iterable[date]) -> bool:
+    """Whether a day is one of `others`, the day before one of them or the day after."""
+    return any(abs((d - o).days) < STRENGTH_GAP_DAYS for o in others)
+
+
+def offered(today: date, fixed: Collection[date]) -> list[date]:
+    """Days from today to Sunday that are no neighbour of a fixed day."""
+    days = (today + timedelta(days=k) for k in range(7 - today.weekday()))
+    return [d for d in days if not neighbour(d, fixed)]
+
+
 def default_days(
-    count: int, today: date, kinds: dict[date, str], taken: set[date], held: bool, lead_in: bool
+    count: int, today: date, kinds: dict[date, str], fixed: Collection[date], held: bool, lead_in: bool
 ) -> list[tuple[date, int]]:
     """Days picked one by one for the sessions with no day of their own, earliest first, with their rank.
 
-    taken: the days from yesterday on that already hold a strength session, done or placed.
+    fixed: the days that already hold a strength session, done or given. A day is picked best rank first, then
+    earliest, among the days from today to Sunday the default placement gives that are no neighbour of a fixed
+    day or of a day picked before it; fewer than `count` are picked when no such day is left.
     """
-    near = set(taken)
-
-    def key(d: date) -> tuple[int, int, date]:
-        close = any(abs((d - o).days) < 2 for o in near)
-        return rank(d, kinds, today, held, lead_in), int(close), d
-
-    sunday = today + timedelta(days=6 - today.weekday())
-    free = [d for d in sorted(kinds) if today <= d <= sunday and kinds[d] not in NOT_GIVEN and d not in taken]
+    taken = list(fixed)
     picked: list[tuple[date, int]] = []
-    while free and len(picked) < count:
-        best = min(free, key=key)
-        picked.append((best, key(best)[0]))
-        free.remove(best)
-        near.add(best)
+    while len(picked) < count:
+        free = [d for d in offered(today, taken) if d in kinds and kinds[d] not in NOT_GIVEN]
+        if not free:
+            break
+        best = min(free, key=lambda d: (rank(d, kinds, today, held, lead_in), d))
+        picked.append((best, rank(best, kinds, today, held, lead_in)))
+        taken.append(best)
     return sorted(picked)
 
 
@@ -420,10 +434,14 @@ def week(
     cycle_week: weeks from the start of the cycle to this Monday, whose parity sets the order. kinds: the run
     of each day from today to Sunday. preferred: weekday the athlete picked for session a or b. moves: day a
     session ("strength_a" or "strength_b") was moved to this week. history_days: how far back a session counts.
-    The n-th session done this week, whatever its day, is the n-th of the order. A session not done keeps its
-    move to a day from today to Sunday whatever that day holds, else its preferred day unless past or already
-    holding a session done. enabled: false when the athlete turned strength training off, which empties the
-    week as a pause does.
+    The n-th session done this week, whatever its day, is the n-th of the order. No session to come is given on
+    a neighbour of another strength session: one recorded, even past the two of a week, then one moved, then one
+    on its preferred day unless past, each in the order of the week, then the default placement. A move or a
+    preferred day that is a neighbour of a session already given is not kept, and a session left with no day is
+    not listed.
+    move_days: the days from today to Sunday a session to come can be moved to, no neighbour of a session
+    recorded nor of the other one's kept move. enabled: false when the athlete turned strength training off,
+    which empties the week as a pause does.
     """
     if paused or not enabled:
         return {"sessions": []}
@@ -437,7 +455,6 @@ def week(
     light = mode == "light"
 
     out: list[dict[str, Any]] = []
-    days: list[date | None] = []
     for i, slot in enumerate(order):
         reasons: list[dict[str, Any]] = []
         if levels[i] < LEAD_IN_SESSIONS:
@@ -451,26 +468,41 @@ def week(
             reasons.append({"code": "light_week", "left": None})
         if session["stage"] == "heavy" and not session["is_heavy"]:
             reasons.append({"code": "no_heavy_load", "left": None})
-        day: date | None = None
-        if i < len(done):
-            day = done[i]
-        elif (moved := moves.get(f"strength_{slot}")) is not None and today <= moved <= sunday:
-            day = moved
-            reasons.insert(0, {"code": "moved", "left": None})
-        elif slot in preferred and (chosen := start + timedelta(days=preferred[slot])) >= today and chosen not in done:
-            day = chosen
-            reasons.insert(0, {"code": "preferred", "left": None})
         session["reasons"] = reasons
         out.append(session)
-        days.append(day)
+
+    days: list[date | None] = [done[i] if i < len(done) else None for i in range(len(order))]
+    recorded = lifting_days(activities, today, history_days)
+    fixed = list(recorded)
+    kept: dict[int, date] = {}
+    for i, slot in enumerate(order):
+        moved = moves.get(f"strength_{slot}")
+        if days[i] is not None or moved is None or not today <= moved <= sunday:
+            continue
+        if not neighbour(moved, fixed):
+            days[i] = kept[i] = moved
+            fixed.append(moved)
+            out[i]["reasons"].insert(0, {"code": "moved", "left": None})
+    for i, slot in enumerate(order):
+        if days[i] is not None or slot not in preferred:
+            continue
+        chosen = start + timedelta(days=preferred[slot])
+        if chosen >= today and not neighbour(chosen, fixed):
+            days[i] = chosen
+            fixed.append(chosen)
+            out[i]["reasons"].insert(0, {"code": "preferred", "left": None})
 
     waiting = [i for i, d in enumerate(days) if d is None]
-    taken = {d for d in days if d is not None} | {d for d in sessions if d >= today - timedelta(days=1)}
     lead_in = any(levels[i] < LEAD_IN_SESSIONS for i in waiting)
-    for i, (d, r) in zip(waiting, default_days(len(waiting), today, kinds, taken, held, lead_in), strict=False):
+    for i, (d, r) in zip(waiting, default_days(len(waiting), today, kinds, fixed, held, lead_in), strict=False):
         days[i] = d
         if r == 0:
             out[i]["reasons"].insert(0, {"code": "after_quality", "left": None})
         elif r == AVOID_RANK and kinds.get(d + timedelta(days=1)) == "quality":
             out[i]["reasons"].insert(0, {"code": "eve_of_quality", "left": None})
+
+    for i, session in enumerate(out):
+        other_moves = [d for j, d in kept.items() if j != i]
+        free = [] if session["is_done"] else offered(today, [*recorded, *other_moves])
+        session["move_days"] = [d.isoformat() for d in free]
     return {"sessions": [{**s, "day": d.isoformat()} for s, d in zip(out, days, strict=True) if d is not None]}

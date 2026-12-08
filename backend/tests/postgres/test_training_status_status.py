@@ -407,7 +407,8 @@ def test_the_status_reads_the_pause_and_the_plan(pg_factory, scene, recorder):
 def test_the_status_hands_a_moved_strength_session_to_the_week(pg_factory, scene, recorder):
     sunday = suggest.monday(date.today()) + timedelta(days=6)
     with pg_factory() as db:
-        ts_service.create_move(_USER, ts_schema.MoveCreate(role="strength_a", day=sunday), db)
+        ts_crud.replace_move(_USER, suggest.monday(date.today()), "strength_a", sunday, db)
+        db.commit()
 
     _build(pg_factory)
 

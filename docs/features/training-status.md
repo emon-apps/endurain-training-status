@@ -118,8 +118,9 @@ What is done and what is planned until Sunday.
 
 **My running week: session days.** The day you have a track or a hill. The session goes there when it can.
 
-**My strength training.** Two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have. With nothing ticked, body weight alone.
+**My strength training.** Up to two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have. With nothing ticked, body weight alone.
 
+- Two strength sessions never fall on the same day or on two days running. A session with no day that keeps this gap is dropped for the week.
 - Without a barbell or heavy dumbbells, the load stays moderate: a real effect, more modest than with heavy loads.
 - A session opens on its own page: its blocks, and each exercise with its dose and its cues.
 - The first sessions are for learning, with light loads. After a break, a few light sessions come before progression resumes.

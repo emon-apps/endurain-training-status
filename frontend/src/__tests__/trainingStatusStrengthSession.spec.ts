@@ -160,6 +160,7 @@ function strength(slot: 'a' | 'b', day: string, fields: Partial<StrengthSession>
     stage: 'heavy',
     reasons: [],
     blocks: BLOCKS,
+    move_days: [],
     ...fields,
   }
   return session
@@ -788,8 +789,9 @@ describe('the move menu of a strength session', () => {
     return wrapper
   }
 
-  // Today's run is done; the strength session was moved to Friday.
-  const ranToday = week([strength('b', FRIDAY)], { moves: [MOVE] })
+  // Today's run is done; the session was moved to Friday, and the server keeps it off Saturday.
+  const kept = [TUESDAY, '2026-12-02', '2026-12-03', FRIDAY, '2026-12-06']
+  const ranToday = week([strength('b', FRIDAY, { move_days: kept })], { moves: [MOVE] })
   ranToday.days[0] = { ...ranToday.days[0]!, is_done: true }
 
   it('offers the evening of a day already run, and moves the session there', async () => {
@@ -800,7 +802,6 @@ describe('the move menu of a strength session', () => {
       '1 Tuesday',
       '2 Wednesday',
       '3 Thursday',
-      '5 Saturday',
       '6 Sunday',
       'Put back',
     ])

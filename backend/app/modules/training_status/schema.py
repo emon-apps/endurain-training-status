@@ -1394,8 +1394,8 @@ EquipmentItem = Literal[
 ]
 
 
-class StrengthSettings(BaseModel):
-    """What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
+class StrengthSettingsFields(BaseModel):
+    """The strength settings as stored or sent, 0 for Monday to 6 for Sunday.
 
     Attributes:
         enabled: Whether strength sessions are suggested; off, the equipment and the days are kept.
@@ -1429,7 +1429,26 @@ class StrengthSettings(BaseModel):
         return self
 
 
-class StrengthSettingsRead(StrengthSettings):
+class StrengthSettings(StrengthSettingsFields):
+    """What the athlete has for strength work and the weekday picked for each session, 0 for Monday to 6 for Sunday.
+
+    Attributes:
+        enabled: Whether strength sessions are suggested; off, the equipment and the days are kept.
+        equipment: The equipment at hand, each once and sorted; empty for body weight alone.
+        day_a: Weekday picked for session A, null for none.
+        day_b: Weekday picked for session B, null for none.
+    """
+
+    # Not on `StrengthSettingsFields`: a pair saved before this rule must still be read, and the week keeps the
+    # first session of the order on its day.
+    @model_validator(mode="after")
+    def _two_sessions_not_on_neighbouring_days(self) -> Self:
+        if self.day_a is not None and self.day_b is not None and abs(self.day_a - self.day_b) in (1, 6):
+            raise ValueError("Sessions A and B cannot be picked for two weekdays running")
+        return self
+
+
+class StrengthSettingsRead(StrengthSettingsFields):
     """The strength settings as stored, with their version.
 
     Attributes:
@@ -1662,6 +1681,7 @@ class StrengthSession(BaseModel):
         is_light: The week is a lighter one, with fewer sets and jumps.
         blocks: Its parts, in the order they are done.
         reasons: Why it is given on its day and holds what it holds.
+        move_days: The days from today to Sunday it can be moved to, its own day included; empty once done.
     """
 
     slot: Literal["a", "b"] = Field(description="Session a (knee dominant) or b (hip dominant)")
@@ -1673,6 +1693,9 @@ class StrengthSession(BaseModel):
     is_light: bool = Field(description="The week is a lighter one, with fewer sets and jumps")
     blocks: list[StrengthBlock]
     reasons: list[StrengthReason]
+    move_days: list[datetime_date] = Field(
+        description="The days from today to Sunday it can be moved to, its own day included; empty once done"
+    )
 
 
 class StrengthWeek(BaseModel):

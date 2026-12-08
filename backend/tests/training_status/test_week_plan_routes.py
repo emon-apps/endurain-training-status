@@ -1,7 +1,10 @@
 """The routes of the week plan: preferred session days under If-Match, moves created and cancelled."""
 
 import uuid
-from datetime import date
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, timedelta
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,8 +14,10 @@ from fastapi.testclient import TestClient
 import core.database as core_database
 import core.exceptions as core_exceptions
 import modules.auth.dependencies as auth_deps
+import modules.training_status.crud as ts_crud
 import modules.training_status.router as ts_router
 import modules.training_status.schema as ts_schema
+import modules.training_status.service as ts_service
 from tests._helpers.auth import MOCK_USER_ID
 
 _MOVE = uuid.UUID("a1000000-0000-4000-8000-000000000031")
@@ -117,3 +122,83 @@ def test_a_strength_session_move_is_created_then_cancelled():
     assert create.call_args.args[1] == ts_schema.MoveCreate(role="strength_a", day=date(2026, 12, 3))
     assert cancelled.status_code == 204
     cancel.assert_called_once_with(MOCK_USER_ID, _MOVE, cancel.call_args.args[2])
+
+
+def _week(*sessions: dict[str, Any]) -> dict[str, Any]:
+    """A training status whose week holds these strength sessions."""
+    return {"suggestion": {"strength": {"sessions": list(sessions)}}}
+
+
+def _session(slot: str, day: date, move_days: list[date], is_done: bool = False) -> dict[str, Any]:
+    return {"slot": slot, "day": day.isoformat(), "is_done": is_done, "move_days": [d.isoformat() for d in move_days]}
+
+
+@contextmanager
+def _moving(status: dict[str, Any]) -> Iterator[tuple[MagicMock, MagicMock]]:
+    """The real `create_move`, on a status of the moment and a store that records the move."""
+    enabled = ts_schema.StrengthSettingsRead(enabled=True, equipment=[], day_a=None, day_b=None, version=0)
+    with (
+        patch.object(ts_service, "get_status", return_value=status) as read,
+        patch.object(ts_crud, "get_strength_settings", return_value=enabled),
+        patch.object(
+            ts_crud,
+            "replace_move",
+            side_effect=lambda _user, _start, role, day, _db: ts_schema.Move(id=_MOVE, role=role, day=day),
+        ) as store,
+    ):
+        yield read, store
+
+
+def test_a_strength_session_moves_to_a_day_the_week_offers_it():
+    today = date.today()
+    with _moving(_week(_session("a", today, [today]))) as (read, store):
+        response = _client().post("/training_status/moves", json={"role": "strength_a", "day": today.isoformat()})
+
+    assert response.status_code == 201
+    read.assert_called_once()
+    assert store.call_args.args[2:4] == ("strength_a", today)
+
+
+def test_a_strength_session_does_not_move_to_a_day_the_week_does_not_offer_it():
+    today = date.today()
+    later = today + timedelta(days=3)
+    with _moving(_week(_session("a", today, [later]), _session("b", later, [today]))) as (_read, store):
+        response = _client().post("/training_status/moves", json={"role": "strength_a", "day": today.isoformat()})
+
+    assert response.status_code == 400
+    store.assert_not_called()
+
+
+def test_a_strength_session_done_does_not_move():
+    today = date.today()
+    with _moving(_week(_session("b", today, [], is_done=True))) as (_read, store):
+        response = _client().post("/training_status/moves", json={"role": "strength_b", "day": today.isoformat()})
+
+    assert response.status_code == 400
+    store.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        pytest.param(_week(), id="no session this week"),
+        pytest.param({"status": {"code": "insufficient_data"}}, id="no suggestion"),
+    ],
+)
+def test_a_strength_session_missing_from_the_week_does_not_move(status):
+    today = date.today()
+    with _moving(status) as (_read, store):
+        response = _client().post("/training_status/moves", json={"role": "strength_a", "day": today.isoformat()})
+
+    assert response.status_code == 400
+    store.assert_not_called()
+
+
+def test_a_run_moves_without_reading_the_strength_week():
+    today = date.today()
+    with _moving(_week()) as (read, store):
+        response = _client().post("/training_status/moves", json={"role": "long", "day": today.isoformat()})
+
+    assert response.status_code == 201
+    read.assert_not_called()
+    assert store.call_args.args[2:4] == ("long", today)

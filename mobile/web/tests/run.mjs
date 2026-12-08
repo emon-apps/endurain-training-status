@@ -2065,6 +2065,36 @@ try {
     }
   })
 
+  await check('week page: with Renfo B done today, Renfo A is offered neither today nor tomorrow', async () => {
+    const weekday = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('fr', { weekday: 'long', day: 'numeric' })
+    const tomorrow = new Date(Date.parse(`${fixtureToday}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const banned = [fixtureToday, tomorrow].map((d) => weekday(d).toLowerCase())
+    const moveA = page.getByRole('button', { name: /Déplacer Renfo A/ })
+    const moveB = page.getByRole('button', { name: /Déplacer Renfo B/ })
+    try {
+      await fetch(`${BASE}/__mock/strength-b?day=done`)
+      // the phone redraws once the status it stored is older than 20 s and asked again
+      await sleep(21_000)
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await page.reload()
+      await twoStrengthRows('week with Renfo B done today')
+      const started = Date.now()
+      while ((await moveB.count()) || !(await moveA.count())) {
+        if (Date.now() - started > 15_000) throw new Error('the week does not show Renfo B done and Renfo A to come')
+        await sleep(300)
+      }
+      await moveA.click()
+      await page.getByRole('menu').waitFor({ timeout: 4000 })
+      const offered = (await page.getByRole('menuitem').allInnerTexts()).map((t) => spaced(t).toLowerCase())
+      await shot('05k4-week-strength-a-menu')
+      await page.keyboard.press('Escape')
+      const wrong = offered.filter((t) => banned.includes(t))
+      if (wrong.length) throw new Error(`Renfo A is offered ${wrong.join(', ')}, next to Renfo B done today (menu: ${offered.join(', ')})`)
+    } finally {
+      await fetch(`${BASE}/__mock/strength-b?day=fixture`)
+    }
+  })
+
   await check('"Mon renfo": an equipment then a day are saved, each at the version it found', async () => {
     await page.goto(`${BASE}/index.html#/training-status/settings`)
     const card = renfoCard()

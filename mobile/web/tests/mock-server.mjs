@@ -382,13 +382,16 @@ const STRENGTH_BLOCKS = {
 
 // The fixture's own week, not today's date: A done on a day already behind, B still to come. A session moved
 // sits on the day it was moved to, as the server places it; the other runs of the week are not replanned.
+// With B put on today by /__mock/strength-b, A is still to come on the week's last day, so B's day narrows A's
+// moves.
 function simulatedStrength(suggestion) {
   const done = suggestion.week.done_days
   const doneDay = (done[1] ?? done[0])?.day
   const ahead = suggestion.days[1] ?? suggestion.days[0]
+  const bToday = strengthB !== 'fixture'
   const session = (slot, day, isDone, reason) => {
     const move = moves.find((m) => m.role === `strength_${slot}`)
-    const today = slot === 'b' && strengthB !== 'fixture'
+    const today = slot === 'b' && bToday
     return {
       slot,
       day: today ? suggestion.day : (move?.day ?? day),
@@ -401,12 +404,19 @@ function simulatedStrength(suggestion) {
       blocks: STRENGTH_BLOCKS[slot],
     }
   }
-  return {
-    sessions: [
-      doneDay ? session('a', doneDay, true, 'preferred') : session('a', suggestion.days[0].day, false, 'preferred'),
-      session('b', ahead.day, false, 'after_quality'),
-    ],
+  let a
+  if (bToday) a = session('a', suggestion.days.at(-1).day, false, 'preferred')
+  else if (doneDay) a = session('a', doneDay, true, 'preferred')
+  else a = session('a', suggestion.days[0].day, false, 'preferred')
+  const sessions = [a, session('b', ahead.day, false, 'after_quality')]
+  // The server's rule, not its code: from today to Sunday, no day on or next to a session done or to the other
+  // session moved; none once done.
+  const nextTo = (day, other) => Math.abs(Date.parse(day) - Date.parse(other)) <= 86_400_000
+  for (const s of sessions) {
+    const fixed = sessions.filter((o) => o !== s && (o.is_done || o.reasons[0].code === 'moved')).map((o) => o.day)
+    s.move_days = s.is_done ? [] : suggestion.days.map((d) => d.day).filter((d) => !fixed.some((f) => nextTo(d, f)))
   }
+  return { sessions }
 }
 
 // Every field of the server's `SuggestedDay` and `SuggestedSession`, none added: 30 min easy,

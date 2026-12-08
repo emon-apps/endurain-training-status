@@ -244,6 +244,9 @@ export function useMoveSessionMutation() {
     mutationKey: queryKeys.trainingStatus.moves(),
     mutationFn: (input: { role: SessionRole; day: string }) => moveSession(input.role, input.day),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
+    // A refusal means the days offered were out of date. The reread is not awaited, so the refusal
+    // is told at once and not after a read that may wait on the network.
+    onError: () => void client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
   })
 }
 

@@ -859,14 +859,21 @@ def create_move(user_id: uuid.UUID, move: ts_schema.MoveCreate, db: Session) -> 
 
     Raises:
         InvalidInputError: The day is not between today and Sunday, or the session is a strength session while
-            strength training is turned off.
+            strength training is turned off, or one that the training status does not offer that day.
     """
     today = date.today()
     start = suggest.monday(today)
     if not today <= move.day <= start + timedelta(days=6):
         raise core_exceptions.InvalidInputError("A session can only move to a day from today to Sunday")
-    if move.role in ("strength_a", "strength_b") and not ts_crud.get_strength_settings(user_id, db).enabled:
-        raise core_exceptions.InvalidInputError("Strength training is turned off")
+    if move.role in ("strength_a", "strength_b"):
+        if not ts_crud.get_strength_settings(user_id, db).enabled:
+            raise core_exceptions.InvalidInputError("Strength training is turned off")
+        # The days are those `GET /training_status` offers, read from the same status rather than worked out again.
+        suggestion = get_status(user_id, db).get("suggestion")
+        sessions = suggestion["strength"]["sessions"] if suggestion else []
+        session = next((s for s in sessions if f"strength_{s['slot']}" == move.role), None)
+        if session is None or move.day.isoformat() not in session["move_days"]:
+            raise core_exceptions.InvalidInputError("This strength session cannot move to that day")
     saved = ts_crud.replace_move(user_id, start, move.role, move.day, db)
     db.commit()
     invalidate(user_id)

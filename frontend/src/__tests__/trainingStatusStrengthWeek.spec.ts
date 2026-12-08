@@ -99,6 +99,7 @@ function strength(slot: 'a' | 'b', day: string, fields: Partial<StrengthSession>
     stage: 'lead_in',
     reasons: [],
     blocks: [],
+    move_days: [],
     ...fields,
   }
   return session
@@ -356,19 +357,21 @@ describe('the way to the race from the today card', () => {
 
 describe('where a session can be moved', () => {
   // Today's run is done: a run cannot go there any more, strength done in the evening can.
-  const ranToday = week([strength('b', FRIDAY)], {
-    done_today: { load: 120, minutes: 45, km: 10, hard: true },
-  })
+  const ranToday = week(
+    [strength('b', FRIDAY, { move_days: [TUESDAY, '2026-12-03', FRIDAY, SUNDAY] })],
+    { done_today: { load: 120, minutes: 45, km: 10, hard: true } },
+  )
   ranToday.days[0] = { ...ranToday.days[0]!, is_done: true }
 
-  it('offers a strength session every day to Sunday but its own, a day already run included', () => {
-    expect(moveTargets(ranToday, 'strength_b', FRIDAY)).toEqual([
-      TUESDAY,
-      '2026-12-02',
-      '2026-12-03',
-      '2026-12-05',
-      SUNDAY,
-    ])
+  it('offers a strength session the days the server keeps for it but its own, a day already run included', () => {
+    expect(moveTargets(ranToday, 'strength_b', FRIDAY)).toEqual([TUESDAY, '2026-12-03', SUNDAY])
+  })
+
+  it('offers no day to a strength session read from before the server kept its days', () => {
+    const { move_days: _, ...kept } = strength('b', FRIDAY)
+    const before = week([kept as StrengthSession])
+
+    expect(moveTargets(before, 'strength_b', FRIDAY)).toEqual([])
   })
 
   it('still keeps a run off a day already run', () => {

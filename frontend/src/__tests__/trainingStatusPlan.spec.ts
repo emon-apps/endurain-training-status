@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { ref } from 'vue'
+import { defineComponent, ref } from 'vue'
 
 import type { RaceGoal, SuggestionGoal } from '@/features/trainingStatus/types'
 
@@ -11,6 +11,10 @@ import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import { currentGoal, goalBody } from '@/features/trainingStatus/utils/goal'
+import {
+  useMoveSessionMutation,
+  useTrainingStatusQuery,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
 import {
   cancelMove,
   fetchFatigueRating,
@@ -128,6 +132,41 @@ describe('the week plan the athlete arranges', () => {
     const status = await fetchTrainingStatus()
 
     expect(status.suggestion?.moves).toEqual([])
+  })
+})
+
+describe('a move the server refuses', () => {
+  it('reads the week again, so the days offered are those the server holds now', async () => {
+    const reads = () =>
+      vi.mocked(apiFetch).mock.calls.filter(([path]) => path === '/training_status').length
+    vi.mocked(apiFetch).mockReset()
+    vi.mocked(apiFetch).mockImplementation(async (path) => {
+      if (path === '/training_status') return { suggestion: { day: '2026-12-01', days: [] } }
+      throw new HttpError(400, 'Bad Request')
+    })
+    let move!: ReturnType<typeof useMoveSessionMutation>
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useTrainingStatusQuery()
+          move = useMoveSessionMutation()
+          return () => null
+        },
+      }),
+      { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } },
+    )
+    await flushPromises()
+    expect(reads()).toBe(1)
+
+    await move.mutateAsync({ role: 'strength_a', day: '2026-12-02' }).catch(() => undefined)
+    await flushPromises()
+
+    expect(move.isError.value).toBe(true)
+    expect(reads()).toBe(2)
+    wrapper.unmount()
   })
 })
 

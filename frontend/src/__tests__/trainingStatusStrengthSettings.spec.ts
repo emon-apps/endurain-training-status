@@ -237,24 +237,37 @@ describe('the strength settings card', () => {
     expect((dayA!.element as HTMLSelectElement).selectedOptions[0]!.text).toBe('Tuesday')
   })
 
-  it('offers in each list every day but the one of the other session, and best fit always', async () => {
+  /** Values of the options of each list of days that cannot be picked, A then B. */
+  function disabled(w: ReturnType<typeof mount>) {
+    return w.findAll<HTMLSelectElement>('select').map((select) =>
+      options(select)
+        .filter(([, , off]) => off)
+        .map(([, value]) => value),
+    )
+  }
+
+  it('offers in each list no day of the other session nor next to it, and best fit always', async () => {
     stored = { enabled: true, equipment: [], day_a: 1, day_b: 4, version: 4 }
     const w = await mountCard()
 
-    const [dayA, dayB] = w.findAll('select')
-    const disabled = (select: typeof dayA) =>
-      options(select!)
-        .filter(([, , off]) => off)
-        .map(([, value]) => value)
-    expect(disabled(dayA)).toEqual(['4'])
-    expect(disabled(dayB)).toEqual(['1'])
+    expect(disabled(w)).toEqual([
+      ['3', '4', '5'],
+      ['0', '1', '2'],
+    ])
 
     stored = { enabled: true, equipment: [], day_a: 1, day_b: null, version: 4 }
     w.unmount()
-    const next = await mountCard()
-    const [nextA, nextB] = next.findAll('select')
-    expect(disabled(nextA)).toEqual([])
-    expect(disabled(nextB)).toEqual(['1'])
+    expect(disabled(await mountCard())).toEqual([[], ['0', '1', '2']])
+  })
+
+  it('holds Sunday and Monday next to each other', async () => {
+    stored = { enabled: true, equipment: [], day_a: null, day_b: 6, version: 4 }
+    const w = await mountCard()
+    expect(disabled(w)).toEqual([['0', '5', '6'], []])
+
+    stored = { enabled: true, equipment: [], day_a: 0, day_b: null, version: 4 }
+    w.unmount()
+    expect(disabled(await mountCard())).toEqual([[], ['0', '1', '6']])
   })
 
   it('saves best fit as no day', async () => {

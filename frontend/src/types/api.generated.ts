@@ -4293,8 +4293,10 @@ export interface paths {
          *
          *     A run session (`main`, `upkeep`, `long`) has the other days planned around it, and a day that must stay easy
          *     (signs of fatigue, recovery) keeps it off; the day then says so. A strength session (`strength_a`,
-         *     `strength_b`) is kept on the chosen day whatever it holds, and the runs do not move; it is refused while
-         *     strength training is turned off in the strength settings.
+         *     `strength_b`) moves only to one of the `move_days` that `GET /training_status` lists for it, else 400, and the
+         *     runs do not move. A day next to the other strength session is among them unless that one was moved too; the
+         *     other one then moves off it or is dropped for the week. A strength move is refused while strength training is
+         *     turned off in the strength settings.
          */
         post: operations["create_move"];
         delete?: never;
@@ -4431,6 +4433,8 @@ export interface paths {
         /**
          * Set Strength Settings
          * @description Replace the strength settings. The sessions use the equipment and go on the picked days when they can.
+         *
+         *     Two picked days that are the same or next to each other, Sunday and Monday included, are refused with 422.
          */
         put: operations["set_strength_settings"];
         post?: never;
@@ -15104,6 +15108,7 @@ export interface components {
          *         is_light: The week is a lighter one, with fewer sets and jumps.
          *         blocks: Its parts, in the order they are done.
          *         reasons: Why it is given on its day and holds what it holds.
+         *         move_days: The days from today to Sunday it can be moved to, its own day included; empty once done.
          */
         StrengthSession: {
             /** Blocks */
@@ -15133,6 +15138,11 @@ export interface components {
              * @description Expected duration, in minutes
              */
             minutes: number;
+            /**
+             * Move Days
+             * @description The days from today to Sunday it can be moved to, its own day included; empty once done
+             */
+            move_days: string[];
             /** Reasons */
             reasons: components["schemas"]["StrengthReason"][];
             /**
