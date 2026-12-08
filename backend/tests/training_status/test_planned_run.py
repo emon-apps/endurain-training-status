@@ -255,7 +255,7 @@ def test_a_repetition_is_written_as_the_app_writes_it(rep_seconds, name):
     assert ts_planned_run_utils.planned_run(day, "en").name == name
 
 
-@pytest.mark.parametrize("language", ["de", "xx", "", None])
+@pytest.mark.parametrize("language", ["xx", "", None])
 def test_a_language_without_its_own_titles_gets_the_english_ones(language):
     day = suggestion("quality", session=session("vo2max"))
 

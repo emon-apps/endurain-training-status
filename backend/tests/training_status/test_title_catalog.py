@@ -103,6 +103,21 @@ def test_each_strength_note_says_what_the_app_says(locale):
     assert server["strength.reserve"] in [form.strip() for form in site["reserve"].split("|")]
 
 
+@pytest.mark.parametrize(
+    "locale",
+    [
+        locale
+        for locale in sorted(core_i18n.SUPPORTED_LOCALES)
+        if _run_titles(locale)["titles.easy"] != _run_titles("en")["titles.easy"]
+    ],
+)
+def test_a_language_with_its_own_titles_writes_no_strength_note_in_english(locale):
+    english = _strength_texts("en")
+    notes = ("strength.per_side", "strength.about_reps", "strength.reserve", "strength.hold")
+
+    assert [key for key in notes if _strength_texts(locale)[key] == english[key]] == []
+
+
 def test_the_english_reserve_is_the_plural_the_watch_shows():
     assert _strength_texts("en")["strength.reserve"] == "keep {n} reps in reserve"
 

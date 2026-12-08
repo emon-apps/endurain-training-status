@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import i18n from '@/i18n'
 
 import en from './messages/en.json'
-import fr from './messages/fr.json'
 
 /**
  * Upstream types `t()` against its own English messages; the `mobile.*` keys
@@ -18,7 +17,11 @@ export function useT(): LooseT {
 
 export const tr = i18n.global.t as unknown as LooseT
 
-const MESSAGES: Record<string, typeof en> = { en, fr }
+const MESSAGES: Record<string, typeof en> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<typeof en>('./messages/*.json', { eager: true, import: 'default' }),
+  ).map(([path, messages]) => [path.slice('./messages/'.length, -'.json'.length), messages]),
+)
 
 /**
  * Adds the app's own strings under `mobile.*`. Upstream replaces a locale's

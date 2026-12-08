@@ -10,6 +10,7 @@
     "test:unit": "vitest",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "i18n:lock": "vitest run src/__tests__/i18n.locale-parity.spec.ts --mode i18n-lock",
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint": "run-s lint:oxlint lint:eslint",

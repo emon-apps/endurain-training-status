@@ -6,7 +6,7 @@
 // that chain versions mean something only after what ran before them: select their whole family with
 // a wider pattern. A selection is never the suite.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -50,6 +50,83 @@ async function check(name, fn) {
     results.push(`FAIL  ${name}: ${String(error.message ?? error).split('\n')[0]}`)
   }
 }
+
+// Only web/ is mounted in this container: the site's languages and registry are read from the copy
+// of frontend/src that the build mirrors into upstream/.
+const APP_MESSAGES = new URL('../src/locales/messages/', import.meta.url)
+const SITE_I18N = new URL('../upstream/src/i18n/', import.meta.url)
+const I18N_RULE = '.agents/skills/endurain-frontend/references/i18n.md'
+const MESSAGE_VARIABLE = /\{([A-Za-z_]\w*)\}/g
+
+function flatMessages(value, path = '', out = new Map()) {
+  if (typeof value === 'string') out.set(path, value)
+  else if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) flatMessages(child, path ? `${path}.${key}` : key, out)
+  }
+  return out
+}
+
+// union over the forms of a plural: a form may spell the number out
+const messageVariables = (message) =>
+  [...new Set([...message.matchAll(MESSAGE_VARIABLE)].map((match) => match[1]))].sort().join(', ')
+
+// must count as `pluralForms` of frontend/src/i18n/index.ts
+function pluralFormCount(locale) {
+  const rules = new Intl.PluralRules(locale)
+  const used = new Set()
+  for (let n = 0; n <= 1000; n++) used.add(rules.select(n))
+  return used.size
+}
+
+const wordCount = (message) => message.replace(/\{[^{}]*\}/g, ' ').match(/\p{L}{2,}/gu)?.length ?? 0
+
+function appMessageDefects(messages, locales, registry) {
+  const defects = []
+  const english = flatMessages(messages.en ?? {})
+  for (const [locale, file] of Object.entries(messages)) {
+    if (!locales.includes(locale)) defects.push(`${locale}: not a language of the site`)
+    const flat = flatMessages(file)
+    const forms = pluralFormCount(locale)
+    const translated = locale !== 'en' && !registry.includes(locale)
+    for (const key of flat.keys()) if (!english.has(key)) defects.push(`${locale} ${key}: not in en.json`)
+    for (const [key, source] of english) {
+      const at = `${locale} ${key}`
+      const message = flat.get(key)
+      if (message === undefined) {
+        defects.push(`${at}: missing`)
+        continue
+      }
+      if (message.trim() === '') defects.push(`${at}: empty`)
+      if (message.includes('@')) defects.push(`${at}: contains @`)
+      if (message.includes('<')) defects.push(`${at}: contains <`)
+      if (source.includes(' | ')) {
+        const count = message.split(' | ').length
+        if (count !== forms) defects.push(`${at}: ${count} forms, expected ${forms}`)
+      } else if (message.includes(' | ')) defects.push(`${at}: plural forms`)
+      if (/[{}]/.test(message.replace(MESSAGE_VARIABLE, ''))) defects.push(`${at}: orphan brace`)
+      const expected = messageVariables(source)
+      const actual = messageVariables(message)
+      if (actual !== expected) defects.push(`${at}: variables [${actual}], expected [${expected}]`)
+      if (translated && message === source && wordCount(source) >= 3) defects.push(`${at}: same as English`)
+    }
+  }
+  for (const locale of locales) {
+    if (!registry.includes(locale) && !(locale in messages)) defects.push(`${locale}: no file in src/locales/messages/`)
+  }
+  return defects
+}
+
+function readAppMessages() {
+  const files = readdirSync(APP_MESSAGES).filter((file) => file.endsWith('.json'))
+  return Object.fromEntries(
+    files.map((file) => [file.slice(0, -'.json'.length), JSON.parse(readFileSync(new URL(file, APP_MESSAGES), 'utf8'))]),
+  )
+}
+
+const siteLocales = () =>
+  readdirSync(new URL('locales/', SITE_I18N), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
 
 const setMode = (mode) => fetch(`${BASE}/__mock/mode?m=${mode}`).then((r) => r.text())
 const mockLog = () => fetch(`${BASE}/__mock/log`).then((r) => r.json())
@@ -423,6 +500,53 @@ try {
     await barsPinned('home')
     await shot('03-home-online-light')
   })
+
+  {
+    const english = { app: { title: 'Connect your server', pending: '{count} change | {count} changes' }, sync: 'Sync' }
+    const french = { app: { title: 'Connecter le serveur', pending: '{count} modification | {count} modifications' }, sync: 'Sync' }
+    const defects = (fr, locales = ['en', 'fr', 'de']) => appMessageDefects({ en: english, fr }, locales, ['de'])
+    // on one line: `check` reports only the first line of an error
+    const sameDefects = (actual, expected) => {
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+        throw new Error(`defects ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`)
+      }
+    }
+    const withApp = (app) => ({ ...french, app: { ...french.app, ...app } })
+
+    await check('app messages: sound files give no defect', () => {
+      sameDefects(defects(french), [])
+    })
+    await check('app messages: a key missing', () => {
+      sameDefects(defects({ ...french, app: { pending: french.app.pending } }), ['fr app.title: missing'])
+    })
+    await check('app messages: a variable misspelt', () => {
+      sameDefects(defects(withApp({ pending: '{cuont} modification | {count} modifications' })), [
+        'fr app.pending: variables [count, cuont], expected [count]',
+      ])
+    })
+    await check('app messages: three plural forms in a two-form language', () => {
+      sameDefects(defects(withApp({ pending: '{count} a | {count} b | {count} c' })), [
+        'fr app.pending: 3 forms, expected 2',
+      ])
+    })
+    await check('app messages: no file for a language outside the registry', () => {
+      sameDefects(defects(french, ['en', 'fr', 'de', 'it']), ['it: no file in src/locales/messages/'])
+    })
+    await check('app messages: a three-word sentence left in English', () => {
+      sameDefects(defects(withApp({ title: english.app.title })), ['fr app.title: same as English'])
+    })
+    await check('app messages: a file that is not a language of the site', () => {
+      sameDefects(appMessageDefects({ en: english, xx: english }, ['en'], ['xx']), ['xx: not a language of the site'])
+    })
+    await check('app messages: the real files hold to the rule', () => {
+      const messages = readAppMessages()
+      const locales = siteLocales()
+      if (!messages.en || !locales.includes('en')) throw new Error(`no en.json, or no site languages under ${SITE_I18N.pathname}`)
+      const registry = JSON.parse(readFileSync(new URL('untranslated-locales.json', SITE_I18N), 'utf8'))
+      const found = appMessageDefects(messages, locales, registry)
+      if (found.length) throw new Error(`${found.join('; ')} (see ${I18N_RULE})`)
+    })
+  }
 
   await check('home: map previews and avatar from the server are shown', async () => {
     await serverImagesShown('previews online', '/thumbnail', 1)

@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { defineComponent, h, ref } from 'vue'
@@ -22,6 +26,24 @@ import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import TrainingStatusStrengthView from '@/features/trainingStatus/views/TrainingStatusStrengthView.vue'
 import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
 import { apiFetch, HttpError } from '@/services/http'
+
+interface StrengthTexts {
+  label: string
+  loads: { barbell: string; heavy_dumbbells: string }
+  exercises: { deadlift: string; split_squat: string }
+  cues: { deadlift: string }
+}
+
+/** Read from disk: an import goes through the vue-i18n plugin, which compiles each text. */
+function strengthTexts(locale: string): StrengthTexts {
+  const file = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../i18n/locales',
+    locale,
+    'trainingStatus.json',
+  )
+  return JSON.parse(readFileSync(file, 'utf8')).strength
+}
 
 let status: TrainingStatus | undefined
 let garminLinked = true
@@ -416,8 +438,9 @@ describe('the strength session page', () => {
     })
   })
 
-  it('writes the name and cue of an exercise in a language with no translation of its own', async () => {
+  it("writes the name, equipment and cue of an exercise as the language's own texts say them", async () => {
     const deadlift = exercise({ code: 'deadlift', load: 'barbell', rest_seconds: 0 })
+    const { label, exercises, loads, cues } = strengthTexts('de')
     await loadLocaleMessages('de')
     i18n.global.locale.value = 'de'
     try {
@@ -427,8 +450,8 @@ describe('the strength session page', () => {
       )
 
       expect(parts(w, 0)).toMatchObject({
-        label: 'Deadlift with a barbell',
-        cue: 'Back flat, load close to the legs.',
+        label: label.replace('{name}', exercises.deadlift).replace('{load}', loads.barbell),
+        cue: cues.deadlift,
       })
     } finally {
       i18n.global.locale.value = 'en'
@@ -436,6 +459,7 @@ describe('the strength session page', () => {
   })
 
   it('lets a language put the equipment before the name of the exercise', async () => {
+    const nl = strengthTexts('nl')
     await loadLocaleMessages('nl')
     i18n.global.mergeLocaleMessage('nl', {
       trainingStatus: { strength: { label: '{load}: {name}' } },
@@ -444,7 +468,7 @@ describe('the strength session page', () => {
     try {
       const w = await mountPage('a', week([strength('a', TUESDAY)]))
 
-      expect(parts(w, 2).label).toBe('with heavy dumbbells: Split squat')
+      expect(parts(w, 2).label).toBe(`${nl.loads.heavy_dumbbells}: ${nl.exercises.split_squat}`)
     } finally {
       i18n.global.locale.value = 'en'
     }

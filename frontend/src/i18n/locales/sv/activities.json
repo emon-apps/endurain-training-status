@@ -91,7 +91,10 @@
     "elevation": "Höjd",
     "speed": "Hastighet",
     "pace": "Tempo",
-    "temperature": "Temperatur"
+    "temperature": "Temperatur",
+    "resetZoom": "Reset zoom",
+    "zoomHint": "Drag across a chart to zoom every chart on that part. Double-click to see everything again.",
+    "scopeZoom": "Zoom"
   },
   "hrZones": {
     "title": "Hjärtfrekvenszoner",
@@ -112,7 +115,34 @@
     "strides": "Steg",
     "jumps": "Hopp",
     "hr": "Hjärtfrekvens",
-    "activeSummary": "Aktiv totalt"
+    "activeSummary": "Aktiv totalt",
+    "cadence": "Cadence",
+    "maxHr": "Max HR",
+    "allLaps": "All",
+    "summary": "{count} lap | {count} laps",
+    "intensities": {
+      "warmup": "Warm-up",
+      "interval": "Interval",
+      "active": "Active",
+      "recovery": "Recovery",
+      "rest": "Rest",
+      "cooldown": "Cool-down",
+      "fast": "Fast",
+      "other": "Other"
+    },
+    "fastNote": "Fast laps are worked out from pace: quicker than {pace} once hills are levelled out.",
+    "avgHr": "Avg HR",
+    "summaryPicked": "{count} picked lap | {count} picked laps",
+    "picked": "Selection ({count})",
+    "clearPicked": "Clear",
+    "pickAll": "Select the laps shown",
+    "pickLap": "Select lap {lap}",
+    "cadenceUnits": {
+      "spm": "spm",
+      "rpm": "rpm"
+    },
+    "distanceShort": "Dist.",
+    "cadenceShort": "Cad."
   },
   "workout": {
     "title": "Träningspass",
@@ -275,5 +305,42 @@
     "inlineSkating": "Rullskridskoåkning",
     "hiit": "HIIT",
     "jumpRope": "Hopprep"
+  },
+  "track": {
+    "open": "Track…",
+    "title": "Lock on a track",
+    "description": "The part of this run on an athletics track is laid on the lane you ran, for its distance, pace and laps. The activity itself is not changed.",
+    "submit": "Lock",
+    "cancel": "Cancel",
+    "close": "Close",
+    "track": "Track",
+    "known": "{name} ({lap} m)",
+    "new": "New track",
+    "name": "Name",
+    "lapLength": "Lap length in lane 1 (m)",
+    "lapLengthHint": "400 m on a standard track.",
+    "lapLengthError": "Between 150 and 500 m.",
+    "lane": "Lane",
+    "preview": "Preview",
+    "computing": "Laying the run on the lane…",
+    "notLearned": "No track of that length was found in this run.",
+    "noLap": "This run has no full lap on that track.",
+    "choose": "Name the track to see the preview.",
+    "onTrack": "On the track from {from} to {to}",
+    "laps": "{count} lap in lane {lane} | {count} laps in lane {lane}",
+    "distance": "Distance {track} m (GPS: {gps} m)",
+    "locked": "Activity locked on the track.",
+    "lockError": "The activity could not be locked.",
+    "lockedOn": "{name} track · lane {lane}",
+    "remove": "Remove the lock",
+    "show": "Show",
+    "showGps": "GPS",
+    "showTrack": "Track",
+    "summary": "{total} in all, {track} on the track (GPS: {gps})",
+    "lapTimes": "{count} lap: {times} | {count} laps: {times}",
+    "removeTitle": "Remove the track lock?",
+    "removeDescription": "The activity will read as recorded by the watch again.",
+    "removed": "Track lock removed.",
+    "removeError": "The track lock could not be removed."
   }
 }
