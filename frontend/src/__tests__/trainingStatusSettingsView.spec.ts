@@ -51,9 +51,13 @@ const GOAL: SuggestionGoal = {
   expected_seconds: 5520,
   low_seconds: 5340,
   high_seconds: 5760,
+  target_seconds: null,
   specific_weeks: 8,
   specific_weeks_left: 4,
 }
+
+const race = (seconds: number) => ({ seconds, low: seconds - 60, high: seconds + 60, pace: 240 })
+const PREDICTIONS = { '5k': race(1200), '10k': race(2500), half: race(5520), marathon: race(11600) }
 
 const BALANCE = { easy_hr: 151, easy_hr_entered: false, easy_hr_given: null } as Balance
 
@@ -80,12 +84,18 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function mountSettings(hash = '', balance: Balance | null = BALANCE, suggestion = true) {
+async function mountSettings(
+  hash = '',
+  balance: Balance | null = BALANCE,
+  suggestion = true,
+  predicted = true,
+) {
   status = {
     activities_pending: 0,
     load: {},
     balance,
     suggestion: suggestion ? { day: '2026-12-01', goal: GOAL } : null,
+    ...(predicted && { predictions: { races: PREDICTIONS } }),
   } as unknown as TrainingStatus
   const router = moduleRouter()
   await router.push({ name: 'training-status-settings', hash })
@@ -140,6 +150,15 @@ describe('the settings page', () => {
 
     const race = w.findComponent(RaceGoalCard)
     expect(race.props()).toMatchObject({ today: '2026-12-01', shown: GOAL })
+  })
+
+  it("gives the race card today's predictions, and none when the status carries none", async () => {
+    const { w } = await mountSettings()
+    expect(w.findComponent(RaceGoalCard).props('predictions')).toEqual(PREDICTIONS)
+    wrapper!.unmount()
+
+    const { w: without } = await mountSettings('', BALANCE, true, false)
+    expect(without.findComponent(RaceGoalCard).props('predictions')).toBeUndefined()
   })
 
   it('is titled settings, with an arrow back to the week when opened first', async () => {

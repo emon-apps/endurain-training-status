@@ -61,7 +61,7 @@ const givenEasyHr = fixtureStatus?.balance?.easy_hr_given ?? null
 // No race is aimed at until one is written: every field null at version 0, as the server reads a missing row.
 const versioned = {
   settings: { easy_hr: givenEasyHr, version: givenEasyHr === null ? 0 : 1 },
-  goal: { day: null, kind: null, distance_m: null, ascent_m: null, version: 0 },
+  goal: { day: null, kind: null, distance_m: null, ascent_m: null, target_seconds: null, version: 0 },
   'strength-settings': { enabled: true, equipment: [], day_a: null, day_b: null, version: 0 },
   // a missing row reads as normal at version 0
   intent: { intent: 'normal', version: 0 },
@@ -285,7 +285,7 @@ function versionedWrite(key, headers, body, validate = () => null) {
 
 // The rules of the server's `Goal` schema; every field null removes the race.
 const ROAD_METRES = { '5k': 5000, '10k': 10000, half: 21097.5, marathon: 42195 }
-const GOAL_FIELDS = ['day', 'kind', 'distance_m', 'ascent_m']
+const GOAL_FIELDS = ['day', 'kind', 'distance_m', 'ascent_m', 'target_seconds']
 function goalRefused(goal) {
   const invalid = (field, message, type) => ({
     status: 422,
@@ -299,9 +299,19 @@ function goalRefused(goal) {
   })
   const extra = Object.keys(goal).find((field) => !GOAL_FIELDS.includes(field))
   if (extra) return invalid(`body.${extra}`, 'Extra inputs are not permitted', 'extra_forbidden')
-  const { day, kind, distance_m: distance, ascent_m: ascent } = goal
+  const missing = GOAL_FIELDS.find((field) => !(field in goal))
+  if (missing) return invalid(`body.${missing}`, 'Field required', 'missing')
+  const { day, kind, distance_m: distance, ascent_m: ascent, target_seconds: target } = goal
   if (GOAL_FIELDS.every((field) => goal[field] == null)) return null
   if (kind != null && kind !== 'trail' && !(kind in ROAD_METRES)) return invalid('body.kind', 'Input should be a race kind', 'literal_error')
+  if (target != null) {
+    const time = (message) => invalid('body.target_seconds', `Value error, ${message}`, 'value_error')
+    if (!Number.isInteger(target) || target <= 0) return time('The target time is whole seconds above 0')
+    if (kind == null) return time('A target time needs its race')
+    if (kind === 'trail') return time('A trail takes no target time')
+    const speed = ROAD_METRES[kind] / target
+    if (!(speed >= 1.5 && speed <= 7)) return time('The target time is not one a runner can run')
+  }
   const race = (message) => invalid('body', `Value error, ${message}`, 'value_error')
   if (day == null || kind == null || distance == null) return race('A goal needs its day, kind and distance, or every field null to remove it')
   // "today" is the fixture's own day, as `suggestionGoal` counts it: the machine's date would refuse the checks' race
@@ -367,6 +377,7 @@ function suggestionGoal(today) {
     expected_seconds: expected,
     low_seconds: expected === null ? null : expected - 150,
     high_seconds: expected === null ? null : expected + 180,
+    target_seconds: expected === null ? null : versioned.goal.target_seconds,
   }
 }
 

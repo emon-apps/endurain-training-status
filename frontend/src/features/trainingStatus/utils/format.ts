@@ -38,9 +38,15 @@ export function formatPaceKm(secondsPerKm: number): string {
 }
 
 /** A predicted time, no finer than it is known: to the minute from the half marathon up, to 5 s below. */
+export function roundPredicted(seconds: number, race: RaceKey): number {
+  const step = race === 'half' || race === 'marathon' ? 60 : 5
+  return Math.round(seconds / step) * step
+}
+
 export function formatPredicted(seconds: number, race: RaceKey): string {
-  if (race === 'half' || race === 'marathon') return formatHours(seconds)
-  return formatRaceTime(Math.round(seconds / 5) * 5)
+  const rounded = roundPredicted(seconds, race)
+  if (race === 'half' || race === 'marathon') return formatHours(rounded)
+  return formatRaceTime(rounded)
 }
 
 export function formatHours(seconds: number): string {

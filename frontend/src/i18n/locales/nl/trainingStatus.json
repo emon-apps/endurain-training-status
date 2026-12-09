@@ -454,6 +454,7 @@
       "race": "Je wedstrijd: {race}.",
       "goal_main": "Hoofdtraining van deze fase: {phase}.",
       "goal_upkeep": "Onderhoudstraining tijdens deze fase: {phase}.",
+      "goal_pace_capped": "Wedstrijdtempo aangehouden: {kept}, {share} sneller dan de voorspelling van vandaag; je geplande tijd geeft {goal}.",
       "taper_rest": "Rust: de wedstrijd is dichtbij, er wordt minder gelopen.",
       "long_steady": "Deze week blokken op marathontempo midden in de loop; hij wordt niet langer.",
       "long_surges": "Deze week korte versnellingen in de loop, vlot maar ontspannen.",
@@ -654,6 +655,11 @@
     "taperOnly": "Wedstrijd over {n} dag: alleen nog afbouwen. | Wedstrijd over {n} dagen: alleen nog afbouwen.",
     "specificLeft": "Specifieke voorbereiding: nog {left} week van {total}. | Specifieke voorbereiding: nog {left} weken van {total}.",
     "predicted": "Voorspelde tijd op de dag zelf: {time} (tussen {low} en {high})",
+    "target": "Geplande tijd",
+    "targetAuto": "Automatisch: volgt de voorspelling van vandaag.",
+    "targetReset": "Automatisch",
+    "targetLine": "Geplande tijd: {time}",
+    "targetToday": "Je geplande tijd. Voorspelling van vandaag: {time}, tussen {low} en {high}.",
     "past": "Je wedstrijd van {day} ligt achter je: het plan volgt weer je normale cyclus. Je kunt een nieuwe instellen.",
     "stale": "Deze wedstrijd is op een ander apparaat gewijzigd: hier is hij zoals hij nu is.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Kies een afstand.",
       "distance": "Voer de lengte in km in.",
       "ascent": "Voer de hoogtemeters in, 0 als het vlak is.",
+      "target": "Voer een tijd in, bijvoorbeeld 1:24:30, of laat het leeg.",
       "invalid": "De wedstrijd is niet opgeslagen: controleer de datum en de afstand.",
       "failed": "De wedstrijd kon niet worden opgeslagen. Probeer het opnieuw.",
       "read": "De wedstrijd kon niet worden gelezen. Probeer het later opnieuw."

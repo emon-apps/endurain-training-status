@@ -206,20 +206,21 @@ def test_real_history(day):
 
 
 @pytest.mark.parametrize(
-    ("kind", "days_ahead", "phase", "specific_weeks", "specific_weeks_left"),
+    ("kind", "days_ahead", "phase", "specific_weeks", "specific_weeks_left", "target", "shown_target"),
     [
-        ("10k", 6, "race", 6, 0),
-        ("half", 10, "taper", 8, 0),
-        ("marathon", 45, "specific", 8, 3),
-        ("trail", 55, "specific", 8, 5),
-        ("half", -2, "recovery", 8, 0),
-        ("5k", 120, "general", 6, 6),
+        ("10k", 6, "race", 6, 0, 2400, 2400),
+        ("half", 10, "taper", 8, 0, None, None),
+        ("marathon", 45, "specific", 8, 3, 12600, 12600),
+        ("trail", 55, "specific", 8, 5, 14400, None),
+        ("half", -2, "recovery", 8, 0, 5400, None),
+        ("5k", 120, "general", 6, 6, None, None),
     ],
 )
-def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_left):
+def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_left, target, shown_target):
     day = histories.END
     metres = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0, "trail": 25000.0}[kind]
-    goal = suggest.Goal(day + timedelta(days=days_ahead), metres, kind, 1200.0 if kind == "trail" else 0.0)
+    climb = 1200.0 if kind == "trail" else 0.0
+    goal = suggest.Goal(day + timedelta(days=days_ahead), metres, kind, climb, target_seconds=target)
     activities = histories.until(histories.constant(race_days_ago=100), day)
     body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
     out = sent(schema.TrainingStatus, {**HEAD, **body})
@@ -232,6 +233,7 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
         "expected_seconds": race.get("seconds"),
         "low_seconds": race.get("low"),
         "high_seconds": race.get("high"),
+        "target_seconds": shown_target,
         "specific_weeks": specific_weeks,
         "specific_weeks_left": specific_weeks_left,
     }

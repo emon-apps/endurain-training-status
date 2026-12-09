@@ -470,7 +470,7 @@ try {
   await fetch(`${BASE}/__mock/advance?key=intent`, { method: 'POST', body: JSON.stringify({ intent: 'maintain' }) })
   // and for a race, taken off again by that check: left on, it would stand in the way of the later race checks
   if (goalDay && (!selection || selection.test(NEVER_OPENED))) {
-    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null }
+    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null, target_seconds: null }
     await fetch(`${BASE}/__mock/advance?key=goal`, { method: 'POST', body: JSON.stringify(half) })
   }
 
@@ -744,7 +744,7 @@ try {
     } finally {
       await fetch(`${BASE}/__mock/advance?key=goal`, {
         method: 'POST',
-        body: JSON.stringify({ day: null, kind: null, distance_m: null, ascent_m: null }),
+        body: JSON.stringify({ day: null, kind: null, distance_m: null, ascent_m: null, target_seconds: null }),
       })
       await setMode('ok')
       await page.reload()
@@ -1518,7 +1518,7 @@ try {
   await check('race goal: the simulated server keeps it versioned and checked like the real one', async () => {
     const url = `${BASE}/api/v1/training_status/goal`
     const auth = { Authorization: 'Bearer at-check', 'Content-Type': 'application/json' }
-    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null }
+    const half = { day: goalDay, kind: 'half', distance_m: 21097.5, ascent_m: null, target_seconds: null }
     const read = await fetch(url, { headers: auth })
     const { version } = await read.json()
     const answers = []
@@ -1566,7 +1566,8 @@ try {
         writes[0].headers?.['if-match'] !== ifMatch ||
         sent.day !== goalDay ||
         sent.kind !== kind ||
-        sent.distance_m !== metres
+        sent.distance_m !== metres ||
+        sent.target_seconds !== null
       ) {
         const seen = writes.map((e) => `${e.body} If-Match ${e.headers?.['if-match'] ?? 'none'} -> ${e.status}`)
         throw new Error(`expected one PUT of a ${kind} on ${goalDay} at If-Match ${ifMatch} answered 200, saw ${seen.join('; ') || 'none'}`)
@@ -1609,6 +1610,70 @@ try {
     if (await set.count()) throw new Error('the Today card still offers "Fixer une course" with a race set')
     await noSideScroll('today with a race')
     await shot('05k-today-goal-light')
+  })
+
+  await check('race goal: a planned time typed on the settings goes out to the second, shows on the Today card, then goes back to automatic', async () => {
+    if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
+    const card = page.locator('#race')
+    const field = card.locator('#training-status-race-target')
+    const planned = 'Chrono prévu : 1:24:30'
+    const openRace = async () => {
+      await page.goto(`${BASE}/index.html#/training-status/settings#race`)
+      await card.getByRole('button', { name: 'Modifier' }).click({ timeout: 10_000 })
+      await field.waitFor({ timeout: 8000 })
+    }
+    // sends the form and checks the one PUT that went out carries this planned time
+    const send = async (seconds) => {
+      const started = Date.now()
+      const answered = page.waitForResponse(
+        (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/goal'),
+        { timeout: 8000 },
+      )
+      await card.locator('button[type=submit]').click()
+      const response = await answered
+      await sleep(300)
+      const writes = await goalWrites(started)
+      const sent = JSON.parse(writes[0]?.body || '{}')
+      if (writes.length !== 1 || response.status() !== 200 || sent.kind !== 'half' || sent.target_seconds !== seconds) {
+        const seen = writes.map((e) => `${e.body} -> ${e.status}`)
+        throw new Error(`expected one PUT of the half with target_seconds ${seconds} answered 200, saw ${seen.join('; ') || 'none'}`)
+      }
+    }
+    const todayLine = async () => {
+      await page.goto(`${BASE}/index.html#/training-status/overview`)
+      const line = page.getByRole('link', { name: goalLine })
+      await line.waitFor({ timeout: 10_000 }).catch(() => {
+        throw new Error(`the Today card does not show a line like ${goalLine}`)
+      })
+      return line
+    }
+
+    await openRace()
+    const grey = await field.getAttribute('placeholder')
+    if (!/^\d+:\d{2}:00$/.test(grey ?? '')) {
+      throw new Error(`the empty field of a half greys in "${grey}", not today's prediction to the minute`)
+    }
+    await field.fill('1:24:30')
+    await send(5070)
+    await card.getByText(planned, { exact: true }).waitFor({ timeout: 8000 }).catch(async () => {
+      throw new Error(`the race card does not sum up "${planned}": "${(await card.innerText()).replace(/\s+/g, ' ')}"`)
+    })
+    await shot('05i2-settings-goal-target')
+    const line = await todayLine()
+    if (!(await line.getByText(planned, { exact: true }).count())) {
+      throw new Error(`the Today card does not show "${planned}": "${(await line.innerText()).replace(/\s+/g, ' ')}"`)
+    }
+    await noSideScroll('today with a planned time')
+    await shot('05k2-today-goal-target')
+
+    await openRace()
+    await card.getByRole('button', { name: 'Automatique', exact: true }).click({ timeout: 8000 })
+    if ((await field.inputValue()) !== '') throw new Error(`"Automatique" left "${await field.inputValue()}" in the field`)
+    await send(null)
+    const back = await todayLine()
+    await back.getByText(/Chrono prédit le jour J : .+ \(entre .+ et .+\)/).waitFor({ timeout: 8000 }).catch(async () => {
+      throw new Error(`back to automatic, the Today card shows "${(await back.innerText()).replace(/\s+/g, ' ')}"`)
+    })
   })
 
   await check('week page: two strength rows, and a strength session moved shows "Déplacé"', async () => {

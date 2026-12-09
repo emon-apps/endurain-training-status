@@ -440,6 +440,78 @@ def test_the_specific_weeks_hold_race_pace_work_at_the_predicted_pace():
     assert week["block"] == suggest.block(today)[0]
 
 
+def pace_days(plan: dict) -> list:
+    return [s for s in plan.values() if s.kind == "quality" and s.session["type"].startswith("pace_")]
+
+
+# Paces of the race-pace session as predicted today, slow and fast ends, s/km.
+PREDICTED_PACE = {
+    "5k": (RACES["5k"]["seconds"] / 5, RACES["5k"]["low"] / 5),
+    "10k": (RACES["10k"]["seconds"] / 10, RACES["10k"]["low"] / 10),
+    "half": (RACES["half"]["high"] / 21.0975, RACES["half"]["seconds"] / 21.0975),
+}
+
+
+@pytest.mark.parametrize("kind", ["5k", "10k", "half"])
+@pytest.mark.parametrize(
+    ("share", "capped"),
+    [
+        pytest.param(1.0, False, id="equal"),
+        pytest.param(0.98, False, id="2-percent-faster"),
+        pytest.param(0.96, True, id="4-percent-faster"),
+        pytest.param(0.90, True, id="10-percent-faster"),
+        pytest.param(1.10, False, id="10-percent-slower"),
+    ],
+)
+def test_a_time_aimed_at_moves_the_race_pace_work_by_its_ratio_up_to_3_percent_faster(kind, share, capped):
+    today = RACE_WEEK - timedelta(weeks=5)
+    predicted = RACES[kind]["seconds"]
+    target = round(predicted * share)
+    ratio = 0.97 if capped else target / predicted
+    plan, _ = suggest.plan(morning(today, replace(goal(kind), target_seconds=target)))
+    automatic, _ = suggest.plan(morning(today, goal(kind)))
+    (paced,) = pace_days(plan)
+    (kept,) = pace_days(automatic)
+    slow, fast = PREDICTED_PACE[kind]
+    assert (kept.session["pace_slow"], kept.session["pace_fast"]) == pytest.approx((slow, fast))
+    assert (paced.session["pace_slow"], paced.session["pace_fast"]) == pytest.approx((slow * ratio, fast * ratio))
+    if share == 1.0:
+        assert paced.session == kept.session and paced.reasons == kept.reasons
+    capped_reasons = [r for r in paced.reasons if r["code"] == "goal_pace_capped"]
+    if not capped:
+        assert capped_reasons == []
+        return
+    metres = predict.RACE_DISTANCES[kind]
+    assert capped_reasons == [
+        {
+            "code": "goal_pace_capped",
+            "goal_pace_s_km": pytest.approx(target / metres * 1000),
+            "kept_pace_s_km": pytest.approx(predicted / metres * 1000 * 0.97),
+            "bound_share": 0.03,
+        }
+    ]
+    assert codes(paced)[codes(paced).index("goal_main") + 1] == "goal_pace_capped"
+    assert all(r["code"] != "goal_pace_capped" for s in plan.values() if s is not paced for r in s.reasons)
+
+
+def test_a_trail_with_a_time_aimed_at_keeps_the_race_pace_of_the_prediction():
+    today = RACE_WEEK - timedelta(weeks=5)
+    trail = goal("trail", ascent_m=200.0)
+    aimed = replace(trail, target_seconds=1000)
+    assert suggest.plan(morning(today, aimed))[0] == suggest.plan(morning(today, trail))[0]
+
+
+def test_the_watch_gets_the_race_pace_kept_by_the_bound():
+    today = RACE_WEEK - timedelta(weeks=5)
+    plan, _ = suggest.plan(morning(today, replace(goal("10k"), target_seconds=2142)))
+    (paced,) = pace_days(plan)
+    suggestion = {"day": paced.day.isoformat(), "days": [suggest.describe(s) for s in plan.values()]}
+    run = planned_run_utils.planned_run(suggestion, "en")
+    assert run is not None
+    rep = run.steps[1].steps[0]
+    assert (rep.pace_slow, rep.pace_fast) == (231, 225)
+
+
 def test_a_steep_trail_works_on_long_climbs():
     race = goal("trail", ascent_m=1200.0)
     today = RACE_WEEK - timedelta(weeks=5)
@@ -706,34 +778,41 @@ def test_without_a_goal_nothing_is_shown():
     assert suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), None)) is None
 
 
-def test_the_shipped_projection_keeps_the_predicted_time():
-    first_taper_day = RACE - timedelta(days=12)
-    assert predict.projection(5300.0, first_taper_day - timedelta(weeks=20), first_taper_day) == 5300.0
-    assert predict.projection(5300.0, first_taper_day - timedelta(weeks=4), first_taper_day) == 5300.0
+@pytest.mark.parametrize(
+    "today",
+    [
+        pytest.param(RACE_WEEK - timedelta(weeks=20), id="general"),
+        pytest.param(date(2027, 1, 31), id="specific-on-a-sunday"),
+        pytest.param(date(2027, 2, 15), id="first-taper-monday"),
+        pytest.param(RACE_WEEK - timedelta(weeks=1), id="taper"),
+    ],
+)
+def test_the_time_shown_is_the_prediction_of_the_day_whatever_the_weeks_left(today):
+    for kind in ("half", "marathon"):
+        assert race_time(suggest.goal_of(morning(today, goal(kind)))) == tuple(RACES[kind].values()), kind
 
 
-def test_a_projected_gain_is_capped_per_week_and_in_all_and_stops_at_the_taper(monkeypatch):
-    first_taper_day = RACE - timedelta(days=12)
-
-    def projected(before: timedelta) -> float:
-        return predict.projection(5300.0, first_taper_day - before, first_taper_day)
-
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.001)
-    assert projected(timedelta(weeks=4)) == pytest.approx(5300.0 / 1.004)
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
-    assert projected(timedelta(weeks=4)) == pytest.approx(5300.0 / 1.01)
-    assert projected(timedelta(days=13)) == pytest.approx(5300.0 / 1.0025)
-    assert projected(timedelta(weeks=20)) == pytest.approx(5300.0 / 1.02)
-    assert projected(timedelta(days=0)) == 5300.0
-    assert projected(timedelta(days=-1)) == 5300.0
+def test_a_target_time_is_shown_beside_the_prediction_until_the_race_day():
+    target = replace(goal("half"), target_seconds=5400)
+    for today in (RACE_WEEK - timedelta(weeks=5), RACE):
+        shown = suggest.goal_of(morning(today, target))
+        assert shown is not None and shown["target_seconds"] == 5400, today
+        assert race_time(shown) == (5300.0, 5170.0, 5450.0), today
+    after = suggest.goal_of(morning(RACE + timedelta(days=1), target))
+    assert after is not None and after["target_seconds"] is None
 
 
-def test_a_projected_gain_moves_the_range_with_the_time_and_none_comes_in_the_taper(monkeypatch):
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
-    far = race_time(suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), goal("half"))))
-    assert far == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
-    taper = race_time(suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=1), goal("half"))))
-    assert taper == (5300.0, 5170.0, 5450.0)
+def test_without_a_target_time_or_on_a_trail_none_is_shown():
+    today = RACE_WEEK - timedelta(weeks=5)
+    automatic = suggest.goal_of(morning(today, goal("half")))
+    trail = suggest.goal_of(morning(today, replace(goal("trail", ascent_m=500.0), target_seconds=9000)))
+    assert automatic is not None and automatic["target_seconds"] is None
+    assert trail is not None and trail["target_seconds"] is None
+
+
+def test_the_goal_shown_on_the_race_eve_is_in_its_race_phase():
+    shown_goal = suggest.goal_of(morning(RACE - timedelta(days=1), goal("10k")))
+    assert shown_goal is not None and shown_goal["phase"] == "race"
 
 
 def test_the_race_day_keeps_its_time_and_a_race_run_shows_none():
@@ -742,21 +821,6 @@ def test_the_race_day_keeps_its_time_and_a_race_run_shows_none():
         shown_goal = suggest.goal_of(morning(RACE + timedelta(days=days_after), goal("10k")))
         assert race_time(shown_goal) == (None, None, None)
         assert shown_goal is not None and shown_goal["phase"] == shown_phase
-
-
-def test_a_marathon_read_in_its_first_taper_week_gains_nothing(monkeypatch):
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
-    first_taper_monday = date(2027, 2, 15)  # the race on Sunday 7 March, its taper from Tuesday 16 February
-    view = morning(first_taper_monday, goal("marathon"))
-    assert phase(first_taper_monday, goal("marathon")) == "taper"
-    assert race_time(suggest.goal_of(view)) == (11200.0, 10900.0, 11600.0)
-
-
-def test_the_weeks_left_are_counted_from_the_monday_of_the_week(monkeypatch):
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
-    sunday = date(2027, 1, 31)  # 29 days from its Monday to the half's taper, 23 from itself
-    shown = race_time(suggest.goal_of(morning(sunday, goal("half"))))
-    assert shown == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
 
 
 def test_the_climbs_beside_a_rolling_trail_are_its_upkeep_session():
@@ -827,16 +891,13 @@ def test_a_race_not_run_leaves_its_easy_days_then_the_cycle_comes_back():
     assert types and types <= set(suggest.BLOCKS)
 
 
-def test_the_projection_is_read_again_each_week_from_the_level_of_the_day(monkeypatch):
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.0025)
+def test_the_time_shown_is_read_again_each_week_from_the_level_of_the_day():
     race = goal("half")
-    today = RACE_WEEK - timedelta(weeks=5)  # four whole weeks before the half's taper, from Tuesday 23 February
-    now = race_time(suggest.goal_of(morning(today, race)))
-    assert now == pytest.approx((5300.0 / 1.01, 5170.0 / 1.01, 5450.0 / 1.01))
+    today = RACE_WEEK - timedelta(weeks=5)
+    assert race_time(suggest.goal_of(morning(today, race))) == (5300.0, 5170.0, 5450.0)
     slower = {k: {x: v * 1.02 for x, v in r.items()} for k, r in RACES.items()}
     later = race_time(suggest.goal_of(replace(morning(today + timedelta(weeks=1), race), races=slower)))
-    half = slower["half"]
-    assert later == pytest.approx((half["seconds"] / 1.0075, half["low"] / 1.0075, half["high"] / 1.0075))
+    assert later == tuple(slower["half"].values())
 
 
 def outside_the_suggestion(body: dict) -> dict:
@@ -848,10 +909,9 @@ def outside_the_suggestion(body: dict) -> dict:
     ("kind", "days_ahead", "training_sessions"),
     [("marathon", 45, True), ("half", 10, True), ("10k", 6, False), ("half", -2, True)],
 )
-def test_a_goal_moves_neither_the_level_nor_the_predictions_nor_the_training_paces(
-    monkeypatch, kind, days_ahead, training_sessions
+def test_a_goal_without_a_time_aimed_at_moves_neither_the_level_nor_the_predictions_nor_the_training_paces(
+    kind, days_ahead, training_sessions
 ):
-    monkeypatch.setattr(predict, "GAIN_PER_WEEK", 0.01)
     day = histories.END
     metres = {"10k": 10000.0, "half": 21097.5, "marathon": 42195.0}[kind]
     race = suggest.Goal(day + timedelta(days=days_ahead), metres, kind)
@@ -869,6 +929,81 @@ def test_a_goal_moves_neither_the_level_nor_the_predictions_nor_the_training_pac
             assert (d["session"]["pace_slow"], d["session"]["pace_fast"]) == kept
             checked += 1
     assert (checked > 0) == training_sessions
+
+
+# Kilometres are read off the session pace, so a faster race pace makes its session, its week and the long run
+# projected from that week a little longer in kilometres; minutes and loads do not move.
+KM_FIGURES = frozenset({"km", "projected_km", "long_km", "cap_km", "recent_km"})
+
+
+def without_km(x):
+    if isinstance(x, dict):
+        return {k: without_km(v) for k, v in x.items() if k not in KM_FIGURES}
+    if isinstance(x, list):
+        return [without_km(v) for v in x]
+    return x
+
+
+def without_the_race_pace(suggestion: dict) -> dict:
+    """The suggestion less what a time aimed at may move: race-pace paces, their reasons, the time itself, km."""
+    out = frozen.as_json(suggestion)
+    for days in (out["days"], (out["ahead"]["next"] or {}).get("days", [])):
+        for d in days:
+            if d["kind"] == "quality" and d["session"]["type"].startswith("pace_"):
+                d["session"]["pace_slow"] = d["session"]["pace_fast"] = None
+                d["reasons"] = [r for r in d["reasons"] if r["code"] != "goal_pace_capped"]
+    if out.get("goal"):
+        out["goal"]["target_seconds"] = None
+    return without_km(out)
+
+
+@pytest.mark.parametrize(("kind", "days_ahead"), [("marathon", 45), ("half", 10), ("10k", 6), ("half", -2)])
+def test_a_time_aimed_at_moves_only_the_paces_of_the_race_pace_sessions(kind, days_ahead):
+    day = histories.END
+    metres = {"10k": 10000.0, "half": 21097.5, "marathon": 42195.0}[kind]
+    automatic = suggest.Goal(day + timedelta(days=days_ahead), metres, kind)
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    nights = histories.health(day)
+    without, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day, goal=automatic)
+    target = round(without["predictions"]["races"][kind]["seconds"] * 0.9)
+    aimed = replace(automatic, target_seconds=target)
+    with_time, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day, goal=aimed)
+    assert outside_the_suggestion(with_time) == outside_the_suggestion(without)
+    assert without_the_race_pace(with_time["suggestion"]) == without_the_race_pace(without["suggestion"])
+    moved = [
+        (a["session"]["pace_slow"], b["session"]["pace_slow"])
+        for a, b in zip(with_time["suggestion"]["days"], without["suggestion"]["days"], strict=True)
+        if a["kind"] == "quality" and a["session"]["type"].startswith("pace_")
+    ]
+    assert all(a == pytest.approx(b * 0.97) for a, b in moved)
+    assert moved or days_ahead < 0, "a week before its race holds its race-pace session"
+    if days_ahead > 0:
+        assert with_time["suggestion"]["goal"]["target_seconds"] == target
+
+
+def test_a_marathon_aimed_at_its_time_with_a_full_preparation_is_held_3_percent_under_today_s_prediction():
+    day = histories.END
+    race = suggest.Goal(day + timedelta(days=45), 42195.0, "marathon")
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    automatic, _, _ = service.compute_status(activities, [], 190.0, "profile", "male", day, goal=race)
+    marathon = automatic["predictions"]["races"]["marathon"]
+    full = round(automatic["predictions"]["marathon"]["parts"]["own"])
+    assert full / marathon["seconds"] < 0.97, "the missing preparation costs more than the bound"
+    body, _, _ = service.compute_status(
+        activities, [], 190.0, "profile", "male", day, goal=replace(race, target_seconds=full)
+    )
+    km = predict.RACE_DISTANCES["marathon"] / 1000
+    days = [d for d in body["suggestion"]["days"] if d["kind"] == "quality" and d["session"]["type"] == "pace_marathon"]
+    assert days, "the specific week holds its marathon-pace session"
+    for d in days:
+        expected = (marathon["high"] / km * 0.97, marathon["seconds"] / km * 0.97)
+        assert (d["session"]["pace_slow"], d["session"]["pace_fast"]) == pytest.approx(expected)
+        assert {
+            "code": "goal_pace_capped",
+            "goal_pace_s_km": pytest.approx(full / km),
+            "kept_pace_s_km": pytest.approx(marathon["seconds"] / km * 0.97),
+            "bound_share": 0.03,
+        } in d["reasons"]
 
 
 def test_a_low_volume_marathon_without_hrv_keeps_its_cost_and_its_plan():

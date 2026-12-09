@@ -36,7 +36,7 @@ import {
   toTime,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
-import { goalTimes } from '@/features/trainingStatus/utils/goal'
+import { goalTarget, goalTimes } from '@/features/trainingStatus/utils/goal'
 import { knownRaces, levelUnknown } from '@/features/trainingStatus/utils/level'
 import { rowVersion } from '@/services/ifMatch'
 
@@ -70,9 +70,19 @@ function verdict(data: TrainingStatus) {
   }
 }
 
-function raceDay(data: TrainingStatus) {
+/** The time in large figures, the planned one once typed, and the line below it. */
+function raceDay(data: TrainingStatus): { time: string; below: string | null } | null {
   const goal = data.suggestion?.goal
-  return goal ? goalTimes(goal) : null
+  if (!goal) return null
+  const times = goalTimes(goal)
+  const target = goalTarget(goal)
+  if (target != null) {
+    return {
+      time: formatRaceTime(target),
+      below: times && t('trainingStatus.raceGoal.targetToday', times),
+    }
+  }
+  return times && { time: times.time, below: t('trainingStatus.predictions.range', times) }
 }
 
 function accuracy(data: TrainingStatus) {
@@ -208,8 +218,8 @@ function averagePace(activity: ActivitySummary): string {
               <span class="text-metric tabular-nums sm:text-display">{{
                 raceDay(data)!.time
               }}</span>
-              <span class="text-hint tabular-nums">
-                {{ t('trainingStatus.predictions.range', raceDay(data)!) }}
+              <span v-if="raceDay(data)!.below" class="text-hint tabular-nums">
+                {{ raceDay(data)!.below }}
               </span>
             </template>
           </Card>

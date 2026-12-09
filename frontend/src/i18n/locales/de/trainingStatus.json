@@ -454,6 +454,7 @@
       "race": "Dein Wettkampf: {race}.",
       "goal_main": "Haupteinheit dieser Phase: {phase}.",
       "goal_upkeep": "Erhaltungseinheit in dieser Phase: {phase}.",
+      "goal_pace_capped": "Renntempo beibehalten: {kept}, {share} schneller als die heutige Prognose; deine Wunschzeit ergäbe {goal}.",
       "taper_rest": "Ruhe: Der Wettkampf ist nah, es wird weniger gelaufen.",
       "long_steady": "Diese Woche Blöcke in Marathon-Pace mitten im Lauf; er wird nicht länger.",
       "long_surges": "Diese Woche kurze Steigerungen im Lauf, zügig, aber locker.",
@@ -654,6 +655,11 @@
     "taperOnly": "Wettkampf in {n} Tag: nur noch Tapering. | Wettkampf in {n} Tagen: nur noch Tapering.",
     "specificLeft": "Spezifische Vorbereitung: noch {left} Woche von {total}. | Spezifische Vorbereitung: noch {left} Wochen von {total}.",
     "predicted": "Prognostizierte Zeit am Wettkampftag: {time} (zwischen {low} und {high})",
+    "target": "Wunschzeit",
+    "targetAuto": "Automatisch: folgt der heutigen Prognose.",
+    "targetReset": "Automatisch",
+    "targetLine": "Wunschzeit: {time}",
+    "targetToday": "Deine Wunschzeit. Heutige Prognose: {time}, zwischen {low} und {high}.",
     "past": "Dein Wettkampf vom {day} liegt hinter dir: Der Plan ist zurück in deinem üblichen Zyklus. Du kannst einen neuen festlegen.",
     "stale": "Dieser Wettkampf wurde auf einem anderen Gerät geändert: Hier ist sein aktueller Stand.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Wähle eine Distanz.",
       "distance": "Gib die Länge in km ein.",
       "ascent": "Gib den Anstieg in Metern ein, 0 wenn flach.",
+      "target": "Gib eine Zeit an, zum Beispiel 1:24:30, oder lass das Feld leer.",
       "invalid": "Der Wettkampf wurde nicht gespeichert: Prüfe Datum und Distanz.",
       "failed": "Der Wettkampf konnte nicht gespeichert werden. Versuche es noch einmal.",
       "read": "Der Wettkampf konnte nicht gelesen werden. Versuche es später noch einmal."

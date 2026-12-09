@@ -112,7 +112,7 @@ What is done and what is planned until Sunday.
 
 **Put the cards back in the default order** does so on the five pages, and shows only once cards were moved.
 
-**Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it. The sessions at race pace grow from the last one you ran: a race set late begins with the first and goes as far as its weeks allow.
+**Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it. The sessions at race pace grow from the last one you ran: a race set late begins with the first and goes as far as its weeks allow. You can enter the time you plan for a road race. Left empty, it follows today's prediction. Entered, it sets the race pace of the race-pace sessions, at most 3 % faster than the race pace today's prediction gives; a session held back says so. A trail race has no planned time.
 
 **Your level.** A recent race, 5 km to marathon, with its time and date, and your VMA with the date of the test, each optional. They place your level, and with it the paces of your sessions and the predicted times, while no race nor all-out effort has, and weigh less once one has; see [Which runs count](#which-runs-count). **Clear** removes them.
 

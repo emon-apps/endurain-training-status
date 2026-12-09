@@ -10,6 +10,7 @@ import i18n from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import HeartRateCard from '@/features/trainingStatus/components/HeartRateCard.vue'
+import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WelcomeQuestions from '@/features/trainingStatus/components/WelcomeQuestions.vue'
 import TrainingStatusOverviewView from '@/features/trainingStatus/views/TrainingStatusOverviewView.vue'
@@ -28,6 +29,8 @@ vi.mock('@/features/auth/stores/auth', () => ({ useAuthStore: () => ({}) }))
 const LEVEL = '/training_status/declared-level'
 const TODAY = '2026-12-08'
 const NONE = { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null }
+const race = (seconds: number) => ({ seconds, low: seconds - 60, high: seconds + 60, pace: 240 })
+const PREDICTIONS = { '5k': race(1200), '10k': race(2500), half: race(5520), marathon: race(11600) }
 const PROFILE = {
   id: '0b7a0c1e-0000-4000-8000-000000000001',
   version: 4,
@@ -111,6 +114,7 @@ function routeApi() {
         kind: null,
         distance_m: null,
         ascent_m: null,
+        target_seconds: null,
         version: 0,
       })
     }
@@ -193,6 +197,21 @@ describe('the questions of a first visit', () => {
     )
     expect(wrapper.text()).toContain(t('trainingStatus.welcome.title'))
     expect(wrapper.text()).toContain(t('trainingStatus.welcome.optional'))
+  })
+
+  it("gives the race card today's predictions, and none when the status carries none", async () => {
+    server.status = {
+      activities_pending: 0,
+      activities_total: 0,
+      predictions: { races: PREDICTIONS },
+    }
+    const wrapper = await panel()
+    expect(wrapper.findComponent(RaceGoalCard).props('predictions')).toEqual(PREDICTIONS)
+    wrapper.unmount()
+
+    server.status = { activities_pending: 0, activities_total: 0 }
+    const without = await panel()
+    expect(without.findComponent(RaceGoalCard).props('predictions')).toBeUndefined()
   })
 
   it('asks nothing once the level was saved, even empty', async () => {

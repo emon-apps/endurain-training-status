@@ -213,7 +213,7 @@ def _night(days_ago: int) -> tuple[int, int, int]:
 
 
 def _scene_goal() -> ts_schema.Goal:
-    return ts_schema.Goal(day=_day(-30), kind="10k", distance_m=10000.0, ascent_m=None)
+    return ts_schema.Goal(day=_day(-30), kind="10k", distance_m=10000.0, ascent_m=None, target_seconds=None)
 
 
 @pytest.fixture
@@ -580,7 +580,10 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     ),
     # the same day, so that only the version tells the two goals apart
     "the goal": lambda db, scene: ts_crud.save_goal(
-        _USER, ts_schema.Goal(day=_day(-30), kind="half", distance_m=21097.5, ascent_m=None), '"1"', db
+        _USER,
+        ts_schema.Goal(day=_day(-30), kind="half", distance_m=21097.5, ascent_m=None, target_seconds=None),
+        '"1"',
+        db,
     ),
     "the state of mind": lambda db, scene: ts_crud.save_intent(
         _USER, ts_schema.Intent(intent="performance"), '"0"', db
@@ -609,19 +612,21 @@ def test_a_changed_input_builds_the_cached_status_again(pg_factory, scene, chang
 
 
 @pytest.mark.parametrize(
-    ("kind", "metres", "climb", "handed_climb"),
-    [("trail", 42000.0, 2100.0, 2100.0), ("half", 21097.5, None, 0.0)],
+    ("kind", "metres", "climb", "handed_climb", "target"),
+    [("trail", 42000.0, 2100.0, 2100.0, None), ("half", 21097.5, None, 0.0, 5400)],
 )
-def test_the_status_hands_the_stored_goal_to_the_engine(pg_factory, scene, recorder, kind, metres, climb, handed_climb):
+def test_the_status_hands_the_stored_goal_to_the_engine(
+    pg_factory, scene, recorder, kind, metres, climb, handed_climb, target
+):
     _build(pg_factory)
     with pg_factory() as db:
-        goal = ts_schema.Goal(day=_day(-40), kind=kind, distance_m=metres, ascent_m=climb)
+        goal = ts_schema.Goal(day=_day(-40), kind=kind, distance_m=metres, ascent_m=climb, target_seconds=target)
         ts_service.set_goal(_USER, goal, db, if_match='"1"')
     _build(pg_factory)
 
     assert [call.goal for call in recorder.calls] == [
         suggest.Goal(_day(-30), 10000.0, "10k"),
-        suggest.Goal(_day(-40), metres, kind, handed_climb),
+        suggest.Goal(_day(-40), metres, kind, handed_climb, target_seconds=target),
     ]
 
 
@@ -698,7 +703,7 @@ def test_a_saved_goal_shapes_the_suggestion_the_same_day(pg_factory, engine):
     before = _status(pg_factory)["suggestion"]
     assert before["days"] and "goal" not in before
 
-    marathon = ts_schema.Goal(day=_day(-45), kind="marathon", distance_m=42195.0, ascent_m=None)
+    marathon = ts_schema.Goal(day=_day(-45), kind="marathon", distance_m=42195.0, ascent_m=None, target_seconds=None)
     with pg_factory() as db:
         ts_service.set_goal(_USER, marathon, db, if_match='"0"')
     after = _status(pg_factory)["suggestion"]
@@ -715,7 +720,7 @@ def test_a_saved_goal_shapes_the_suggestion_the_same_day(pg_factory, engine):
 
 def test_a_newcomer_with_a_trail_goal_still_gets_a_status(pg_factory):
     with _real_engine(pg_factory, histories.newcomer()):
-        trail = ts_schema.Goal(day=_day(-50), kind="trail", distance_m=30000.0, ascent_m=1500.0)
+        trail = ts_schema.Goal(day=_day(-50), kind="trail", distance_m=30000.0, ascent_m=1500.0, target_seconds=None)
         with pg_factory() as db:
             ts_service.set_goal(_USER, trail, db, if_match='"0"')
         goal = _status(pg_factory)["suggestion"]["goal"]
@@ -727,7 +732,10 @@ def test_nothing_is_sent_to_the_watch_on_race_day(pg_factory, engine):
     assert _today(_status(pg_factory)["suggestion"])["kind"] != "race"
     with pg_factory() as db:
         ts_service.set_goal(
-            _USER, ts_schema.Goal(day=date.today(), kind="10k", distance_m=10000.0, ascent_m=None), db, if_match='"0"'
+            _USER,
+            ts_schema.Goal(day=date.today(), kind="10k", distance_m=10000.0, ascent_m=None, target_seconds=None),
+            db,
+            if_match='"0"',
         )
 
     assert _today(_status(pg_factory)["suggestion"])["kind"] == "race"

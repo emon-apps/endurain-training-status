@@ -23,6 +23,8 @@ MIN_EFFORT_S = 720
 MIN_TEST_S = 360
 GAMMA_PRIOR = (0.07, 0.025)  # mean: judgement; spread: replay of 2026-10
 RACE_DISTANCES = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0}
+# Speeds, in m/s, outside which a race time given by the athlete is refused as one no runner runs.
+RACE_SPEED_RANGE = (1.5, 7.0)
 STANDARD_TOLERANCE = 0.03  # Emig and Peltonen 2020
 
 SIGMA_RACE = 0.02  # Hopkins 2001: 1.2 to 4.2 % from one race to the next
@@ -93,11 +95,6 @@ UNREADY_COST = 0.06
 UNREADY_SD = 0.05
 # Fading out of the last weeks of the window the weekly distance is averaged over. Judgement.
 VOLUME_DAYS = (42.0, 70.0)
-# Level projection to a race day. 07b §8: default gain 0, cap +2 % of speed over 8-12 weeks, <= 0.25 %/week,
-# none in the taper; a4.md: measured gain and taper bonus not distinguishable from noise -> gain 0, no bonus.
-GAIN_PER_WEEK = 0.0
-GAIN_CAP = 0.02
-GAIN_RATE_CAP = 0.0025
 PROJECTION_RUNS = 10
 # Share of the one-hour speed per share of heart rate reserve: Nuuttila et al. 2025 (DOI 10.1007/s00421-025-05748-8)
 PULSE_SLOPE = 1.365
@@ -874,19 +871,3 @@ def marathon(day_level: DayLevel, history: LevelHistory, weekly_km: float, long_
         extra_slow=float(np.hypot(slow, unsure)),
     )
     return MarathonEstimate(seconds, low, high, readiness >= 0.5, {"own": own}, readiness, cost, unsure)
-
-
-def projection(seconds: float, start: date, first_taper_day: date) -> float:
-    """Time expected on race day from the time predicted now.
-
-    Args:
-        seconds: Time predicted now.
-        start: Monday of the week the projection is read in.
-        first_taper_day: First day of the taper.
-
-    Returns:
-        The time, in seconds: faster by a capped gain for each whole week left before the taper.
-    """
-    weeks = max(0, (first_taper_day - start).days // 7)
-    gain = min(GAIN_CAP, min(GAIN_PER_WEEK, GAIN_RATE_CAP) * weeks)
-    return seconds / (1 + gain)

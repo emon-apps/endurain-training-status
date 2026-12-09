@@ -50,6 +50,7 @@ const HALF: SuggestionGoal = {
   high_seconds: 5760,
   specific_weeks: 8,
   specific_weeks_left: 0,
+  target_seconds: null,
 }
 
 /** A status in which every block of every screen has something to show. */

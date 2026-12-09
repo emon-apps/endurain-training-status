@@ -4,13 +4,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { defineComponent, ref } from 'vue'
 
-import type { RaceGoal, SuggestionGoal } from '@/features/trainingStatus/types'
+import type {
+  RaceGoal,
+  RaceKey,
+  RacePrediction,
+  SuggestionGoal,
+} from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
-import { currentGoal, goalBody } from '@/features/trainingStatus/utils/goal'
+import { currentGoal, goalBody, serverGoalErrors } from '@/features/trainingStatus/utils/goal'
 import {
   useMoveSessionMutation,
   useTrainingStatusQuery,
@@ -176,6 +181,7 @@ const READ: RaceGoal = {
   kind: 'half',
   distance_m: 21097.5,
   ascent_m: null,
+  target_seconds: null,
   version: 3,
 }
 
@@ -184,9 +190,10 @@ async function raceCard(
   queryClient = new QueryClient(),
   today = TODAY,
   shown: SuggestionGoal | null = null,
+  predictions?: Record<RaceKey, RacePrediction>,
 ) {
   const wrapper = mount(RaceGoalCard, {
-    props: { today, shown, readAt: 0 },
+    props: { today, shown, readAt: 0, predictions },
     global: { plugins: [i18n, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
@@ -205,6 +212,8 @@ async function moveRace(wrapper: Awaited<ReturnType<typeof raceCard>>, day: stri
   await flushPromises()
 }
 
+const NO_RACE = { day: null, kind: null, distance_m: null, ascent_m: null, target_seconds: null }
+
 const goalReads = () =>
   vi
     .mocked(apiFetch)
@@ -216,37 +225,68 @@ describe('the race the athlete aims at', () => {
   })
 
   it('sends a road race at its official distance with no climb, and a trail as typed', () => {
-    expect(goalBody({ day: '2026-12-20', kind: 'half', km: '30', ascent: '400' }, TODAY)).toEqual({
-      body: { day: '2026-12-20', kind: 'half', distance_m: 21097.5, ascent_m: null },
+    expect(
+      goalBody({ day: '2026-12-20', kind: 'half', km: '30', ascent: '400', target: '' }, TODAY),
+    ).toEqual({
+      body: {
+        day: '2026-12-20',
+        kind: 'half',
+        distance_m: 21097.5,
+        ascent_m: null,
+        target_seconds: null,
+      },
     })
-    expect(goalBody({ day: '2026-12-20', kind: 'marathon', km: '', ascent: '' }, TODAY)).toEqual({
-      body: { day: '2026-12-20', kind: 'marathon', distance_m: 42195, ascent_m: null },
+    expect(
+      goalBody({ day: '2026-12-20', kind: 'marathon', km: '', ascent: '', target: '' }, TODAY),
+    ).toEqual({
+      body: {
+        day: '2026-12-20',
+        kind: 'marathon',
+        distance_m: 42195,
+        ascent_m: null,
+        target_seconds: null,
+      },
     })
-    expect(goalBody({ day: TODAY, kind: 'trail', km: '42,5', ascent: '0' }, TODAY)).toEqual({
-      body: { day: TODAY, kind: 'trail', distance_m: 42500, ascent_m: 0 },
+    expect(
+      goalBody({ day: TODAY, kind: 'trail', km: '42,5', ascent: '0', target: '' }, TODAY),
+    ).toEqual({
+      body: { day: TODAY, kind: 'trail', distance_m: 42500, ascent_m: 0, target_seconds: null },
     })
   })
 
   it('names the fields to fix before sending: a past day, a trail without its length or climb', () => {
-    expect(goalBody({ day: '2026-11-29', kind: '5k', km: '', ascent: '' }, TODAY)).toEqual({
+    expect(
+      goalBody({ day: '2026-11-29', kind: '5k', km: '', ascent: '', target: '' }, TODAY),
+    ).toEqual({
       errors: { day: true },
     })
-    expect(goalBody({ day: '2026-12-20', kind: 'trail', km: '', ascent: '' }, TODAY)).toEqual({
+    expect(
+      goalBody({ day: '2026-12-20', kind: 'trail', km: '', ascent: '', target: '' }, TODAY),
+    ).toEqual({
       errors: { distance: true, ascent: true },
     })
-    expect(goalBody({ day: '', kind: '', km: '', ascent: '' }, TODAY)).toEqual({
+    expect(goalBody({ day: '', kind: '', km: '', ascent: '', target: '' }, TODAY)).toEqual({
       errors: { day: true, kind: true },
     })
   })
 
   it('saves the race against the version it read, which stays out of the body', async () => {
     vi.mocked(apiFetch).mockResolvedValue(undefined)
-    await saveGoal({ day: null, kind: null, distance_m: null, ascent_m: null }, 5)
+    await saveGoal(
+      { day: null, kind: null, distance_m: null, ascent_m: null, target_seconds: null },
+      5,
+    )
 
     expect(apiFetch).toHaveBeenCalledWith('/training_status/goal', {
       method: 'PUT',
       headers: { 'If-Match': '"5"' },
-      body: JSON.stringify({ day: null, kind: null, distance_m: null, ascent_m: null }),
+      body: JSON.stringify({
+        day: null,
+        kind: null,
+        distance_m: null,
+        ascent_m: null,
+        target_seconds: null,
+      }),
     })
   })
 
@@ -266,6 +306,7 @@ describe('the race the athlete aims at', () => {
         kind: 'half',
         distance_m: 21097.5,
         ascent_m: null,
+        target_seconds: null,
       }),
     })
   })
@@ -328,6 +369,263 @@ describe('the race the athlete aims at', () => {
   })
 })
 
+const prediction = (seconds: number): RacePrediction => ({
+  seconds,
+  low: seconds - 120,
+  high: seconds + 150,
+  pace: 240,
+})
+/** Today's predictions: 1:24:38 for the half, 40:43 for the 10 km. */
+const PREDICTIONS: Record<RaceKey, RacePrediction> = {
+  '5k': prediction(1203),
+  '10k': prediction(2443),
+  half: prediction(5078),
+  marathon: prediction(10650),
+}
+
+const goalWrites = () =>
+  vi
+    .mocked(apiFetch)
+    .mock.calls.filter(([path, init]) => path === '/training_status/goal' && init?.method === 'PUT')
+
+/** Sends the open form and returns the bodies that went out. */
+async function submitRace(wrapper: Awaited<ReturnType<typeof raceCard>>) {
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  await flushPromises()
+  return goalWrites().map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>)
+}
+
+async function openChange(wrapper: Awaited<ReturnType<typeof raceCard>>) {
+  await wrapper
+    .findAll('button')
+    .find((b) => b.text() === 'Change')!
+    .trigger('click')
+}
+
+const target = (wrapper: Awaited<ReturnType<typeof raceCard>>) =>
+  wrapper.find('#training-status-race-target')
+
+const automatic = (wrapper: Awaited<ReturnType<typeof raceCard>>) =>
+  wrapper.findAll('button').find((b) => b.text() === 'Automatic')
+
+describe('the planned time of the race', () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  const draft = { day: '2026-12-20', kind: 'half' as const, km: '', ascent: '' }
+
+  it('sends a typed time to the second, an empty field as null, and refuses a time it cannot read', () => {
+    expect(goalBody({ ...draft, target: ' 1:24:30 ' }, TODAY)).toEqual({
+      body: {
+        day: '2026-12-20',
+        kind: 'half',
+        distance_m: 21097.5,
+        ascent_m: null,
+        target_seconds: 5070,
+      },
+    })
+    expect(goalBody({ ...draft, kind: '5k', target: '19:45' }, TODAY)).toMatchObject({
+      body: { target_seconds: 1185 },
+    })
+    expect(goalBody({ ...draft, target: '  ' }, TODAY)).toMatchObject({
+      body: { target_seconds: null },
+    })
+    for (const unread of ['1:2', '84', 'abc', '0:00', '1:75:00'])
+      expect(goalBody({ ...draft, target: unread }, TODAY)).toEqual({ errors: { target: true } })
+  })
+
+  it('sends no time for a trail, whatever the field held', () => {
+    expect(
+      goalBody({ ...draft, kind: 'trail', km: '30', ascent: '900', target: '3:10:00' }, TODAY),
+    ).toEqual({
+      body: {
+        day: '2026-12-20',
+        kind: 'trail',
+        distance_m: 30000,
+        ascent_m: 900,
+        target_seconds: null,
+      },
+    })
+  })
+
+  it('names the field when the server refuses the time', () => {
+    const refused = new HttpError(
+      422,
+      'Unprocessable Content',
+      null,
+      'urn:endurain:error:validation-failed',
+      null,
+      [{ field: 'body.target_seconds', message: 'Value error', type: 'value_error' }],
+    )
+    expect(serverGoalErrors(refused)).toEqual({ target: true })
+  })
+
+  it('offers the field for a road race only, not for a trail nor before a distance is chosen', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    expect(target(wrapper).exists()).toBe(false)
+
+    await wrapper.find('#training-status-race-kind').setValue('10k')
+    expect(target(wrapper).exists()).toBe(true)
+    await wrapper.find('#training-status-race-kind').setValue('trail')
+    expect(target(wrapper).exists()).toBe(false)
+  })
+
+  it('greys in the prediction of the distance chosen, rounded as it is shown, and says it is automatic', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+
+    await wrapper.find('#training-status-race-kind').setValue('half')
+    expect(target(wrapper).attributes('placeholder')).toBe('1:25:00')
+    expect(wrapper.text()).toContain("Automatic: follows today's prediction.")
+    expect(automatic(wrapper)).toBeUndefined()
+
+    await wrapper.find('#training-status-race-kind').setValue('10k')
+    expect(target(wrapper).attributes('placeholder')).toBe('40:45')
+  })
+
+  it('greys in nothing without a prediction, and the field still takes a time', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? { ...READ, target_seconds: 5070, version: 4 } : READ),
+    )
+    const wrapper = await raceCard()
+    await openChange(wrapper)
+
+    expect(target(wrapper).attributes('placeholder')).toBeUndefined()
+    await target(wrapper).setValue('1:24:30')
+    expect(await submitRace(wrapper)).toEqual([
+      {
+        day: '2026-12-20',
+        kind: 'half',
+        distance_m: 21097.5,
+        ascent_m: null,
+        target_seconds: 5070,
+      },
+    ])
+  })
+
+  it('greys in nothing for a distance whose prediction is not known yet', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const unknown: RacePrediction = { seconds: null, low: null, high: null, pace: null }
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, {
+      ...PREDICTIONS,
+      half: unknown,
+    })
+
+    await wrapper.find('#training-status-race-kind').setValue('half')
+    expect(target(wrapper).attributes('placeholder')).toBeUndefined()
+    expect(wrapper.text()).toContain("Automatic: follows today's prediction.")
+
+    await wrapper.find('#training-status-race-kind').setValue('10k')
+    expect(target(wrapper).attributes('placeholder')).toBe('40:45')
+  })
+
+  it('shows the stored time to the second, and "Automatic" empties it and sends null', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? READ : { ...READ, target_seconds: 5071 }),
+    )
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    await openChange(wrapper)
+    expect((target(wrapper).element as HTMLInputElement).value).toBe('1:24:31')
+
+    await automatic(wrapper)!.trigger('click')
+    expect((target(wrapper).element as HTMLInputElement).value).toBe('')
+    expect(automatic(wrapper)).toBeUndefined()
+    expect(await submitRace(wrapper)).toEqual([
+      {
+        day: '2026-12-20',
+        kind: 'half',
+        distance_m: 21097.5,
+        ascent_m: null,
+        target_seconds: null,
+      },
+    ])
+  })
+
+  it('keeps the time typed when the distance changes, and sends none once the race is a trail', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      Promise.resolve(init?.method ? READ : { ...READ, target_seconds: 5070 }),
+    )
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    await openChange(wrapper)
+    await wrapper.find('#training-status-race-kind').setValue('marathon')
+    expect((target(wrapper).element as HTMLInputElement).value).toBe('1:24:30')
+
+    await wrapper.find('#training-status-race-kind').setValue('trail')
+    await wrapper.find('#training-status-race-km').setValue('30')
+    await wrapper.find('#training-status-race-ascent').setValue('900')
+    expect(await submitRace(wrapper)).toEqual([
+      { day: '2026-12-20', kind: 'trail', distance_m: 30000, ascent_m: 900, target_seconds: null },
+    ])
+  })
+
+  it('names a time it cannot read under the field, and sends nothing', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(READ)
+    const wrapper = await raceCard()
+    await openChange(wrapper)
+    await target(wrapper).setValue('1:2')
+
+    expect(await submitRace(wrapper)).toEqual([])
+    expect(wrapper.find('.text-field-error').text()).toBe(
+      'Enter a time, for example 1:24:30, or leave it empty.',
+    )
+    expect(target(wrapper).attributes('aria-invalid')).toBe('true')
+  })
+
+  it('puts the refusal of the time under its field', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) => {
+      if (!init?.method) return Promise.resolve(READ)
+      return Promise.reject(
+        new HttpError(
+          422,
+          'Unprocessable Content',
+          null,
+          'urn:endurain:error:validation-failed',
+          null,
+          [{ field: 'body.target_seconds', message: 'Value error', type: 'value_error' }],
+        ),
+      )
+    })
+    const wrapper = await raceCard()
+    await openChange(wrapper)
+    await target(wrapper).setValue('9:00')
+    await submitRace(wrapper)
+
+    expect(wrapper.find('.text-field-error').text()).toBe(
+      'Enter a time, for example 1:24:30, or leave it empty.',
+    )
+    expect(wrapper.text()).not.toContain(i18n.global.t('trainingStatus.raceGoal.errors.invalid'))
+  })
+
+  it('reads a race from an older server, without the field, as automatic', async () => {
+    const older: Partial<RaceGoal> = { ...READ }
+    delete older.target_seconds
+    vi.mocked(apiFetch).mockResolvedValue(older)
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    expect(wrapper.text()).not.toContain('Planned time')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    await openChange(wrapper)
+    expect((target(wrapper).element as HTMLInputElement).value).toBe('')
+    expect(target(wrapper).attributes('placeholder')).toBe('1:25:00')
+  })
+
+  it('sums up a road race with its planned time on a line below, and adds nothing when automatic', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...READ, target_seconds: 5070 })
+    const set = await raceCard()
+    const lines = set.findAll('p').map((p) => p.text())
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatch(/^Half marathon on /)
+    expect(lines[1]).toBe('Planned time: 1:24:30')
+
+    vi.mocked(apiFetch).mockResolvedValue(READ)
+    const auto = await raceCard()
+    expect(auto.findAll('p').map((p) => p.text())).toEqual([lines[0]])
+  })
+})
+
 /** `READ` as the plan shows it on `day`. */
 function shownOn(day: string, phase: SuggestionGoal['phase']): SuggestionGoal {
   return {
@@ -338,6 +636,7 @@ function shownOn(day: string, phase: SuggestionGoal['phase']): SuggestionGoal {
     expected_seconds: null,
     low_seconds: null,
     high_seconds: null,
+    target_seconds: null,
     specific_weeks: 8,
     specific_weeks_left: phase === 'general' || phase === 'lead' ? 8 : 0,
   }

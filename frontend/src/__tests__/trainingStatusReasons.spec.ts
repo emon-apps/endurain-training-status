@@ -76,3 +76,30 @@ describe('the VO2max session kept for an enduring profile', () => {
     expect(unworded).toEqual([])
   })
 })
+
+describe('a race pace kept short of the planned time', () => {
+  const capped = {
+    code: 'goal_pace_capped' as const,
+    goal_pace_s_km: 233.4,
+    kept_pace_s_km: 240.6,
+    bound_share: 0.03,
+  }
+
+  it('gives the pace kept, its share of the prediction and the pace of the planned time, in English', () => {
+    expect(suggestionText().reason(capped)).toBe(
+      "Race pace kept: 4:01 /km, 3 % faster than today's prediction; your planned time gives 3:53 /km.",
+    )
+  })
+
+  it('gives them in French', async () => {
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      expect(suggestionText().reason(capped)).toBe(
+        'Allure de course retenue : 4:01 /km, 3 % plus rapide que la prédiction du jour ; votre chrono prévu donne 3:53 /km.',
+      )
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  })
+})

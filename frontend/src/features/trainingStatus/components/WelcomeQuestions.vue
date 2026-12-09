@@ -82,6 +82,7 @@ function finish(): void {
       :today="status.data.value?.suggestion?.day ?? todayIsoDate()"
       :shown="status.data.value?.suggestion?.goal"
       :read-at="status.dataUpdatedAt.value"
+      :predictions="status.data.value?.predictions?.races"
     />
     <SessionDaysCard />
     <HeartRateCard />

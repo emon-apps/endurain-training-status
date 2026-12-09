@@ -454,6 +454,7 @@
       "race": "Dit løb: {race}.",
       "goal_main": "Hovedpasset i denne fase: {phase}.",
       "goal_upkeep": "Vedligeholdelsespas i denne fase: {phase}.",
+      "goal_pace_capped": "Løbstempo beholdt: {kept}, {share} hurtigere end dagens forventning; din planlagte tid giver {goal}.",
       "taper_rest": "Hvile: løbet nærmer sig, løbetræningen bliver lettere.",
       "long_steady": "Denne uge: blokke i maratontempo midt i turen; den bliver ikke længere.",
       "long_surges": "Denne uge: korte stigningsløb undervejs, raske men afslappede.",
@@ -654,6 +655,11 @@
     "taperOnly": "Løb om {n} dag: kun nedtrapning. | Løb om {n} dage: kun nedtrapning.",
     "specificLeft": "Specifik forberedelse: {left} af {total} uge tilbage. | Specifik forberedelse: {left} af {total} uger tilbage.",
     "predicted": "Forventet tid på dagen: {time} (mellem {low} og {high})",
+    "target": "Planlagt tid",
+    "targetAuto": "Automatisk: følger dagens forventning.",
+    "targetReset": "Automatisk",
+    "targetLine": "Planlagt tid: {time}",
+    "targetToday": "Din planlagte tid. Dagens forventning: {time}, mellem {low} og {high}.",
     "past": "Dit løb den {day} er overstået: planen følger igen din sædvanlige cyklus. Du kan angive et nyt.",
     "stale": "Løbet blev ændret på en anden enhed: her er det, som det ser ud nu.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Vælg en distance.",
       "distance": "Angiv længden i km.",
       "ascent": "Angiv stigningen i meter, 0 hvis det er fladt.",
+      "target": "Angiv en tid, for eksempel 1:24:30, eller lad feltet stå tomt.",
       "invalid": "Løbet blev ikke gemt: tjek datoen og distancen.",
       "failed": "Løbet kunne ikke gemmes. Prøv igen.",
       "read": "Løbet kunne ikke læses. Prøv igen senere."

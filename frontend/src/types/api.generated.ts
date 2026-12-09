@@ -8363,7 +8363,7 @@ export interface components {
          * @description The race to aim at, or every field null to remove the goal.
          *
          *     A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
-         *     or later.
+         *     or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s.
          */
         Goal: {
             /**
@@ -8386,6 +8386,11 @@ export interface components {
              * @description Kind of race
              */
             kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            /**
+             * Target Seconds
+             * @description Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail
+             */
+            target_seconds: number | null;
         };
         /**
          * GoalActivityType
@@ -8431,6 +8436,11 @@ export interface components {
              * @description Kind of race
              */
             kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            /**
+             * Target Seconds
+             * @description Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail
+             */
+            target_seconds: number | null;
             /**
              * Version
              * @description 0 until the goal is first saved; also sent as the ETag
@@ -15697,10 +15707,12 @@ export interface components {
          *         days_left: Days from today to the race; negative once it is past.
          *         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
          *             weeks, the taper, the race week, the easy days after it, or the weeks the cycle is back.
-         *         expected_seconds: Time predicted today for this distance, brought forward by the progression gain
-         *             expected before the taper, in seconds; null for a trail and once the race is past.
+         *         expected_seconds: Time predicted today for this distance, in seconds; null for a trail and once the race
+         *             is past.
          *         low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
          *         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+         *         target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
+         *             trail, and once the race is past.
          *         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
          *         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
          *             taper on.
@@ -15718,7 +15730,7 @@ export interface components {
             days_left: number;
             /**
              * Expected Seconds
-             * @description Time predicted today for this distance, brought forward by the progression gain expected before the taper, in seconds; null for a trail and once the race is past
+             * @description Time predicted today for this distance, in seconds; null for a trail and once the race is past
              */
             expected_seconds: number | null;
             /**
@@ -15751,6 +15763,11 @@ export interface components {
              * @description Specific weeks still ahead of the taper, the current week counted; 0 from the taper on
              */
             specific_weeks_left: number;
+            /**
+             * Target Seconds
+             * @description Time the athlete aims at, in seconds; null when the plan follows the prediction, for a trail, and once the race is past
+             */
+            target_seconds: number | null;
         };
         /**
          * SuggestionNextWeek
@@ -15853,23 +15870,32 @@ export interface components {
          *         share: Share of the past weeks that had a run on that weekday.
          *         kind: Kind of the race aimed at, on its day.
          *         phase: Phase of the race goal a session belongs to.
+         *         goal_pace_s_km: Pace of the time the athlete aims at, in seconds per kilometre.
+         *         kept_pace_s_km: Race pace the sessions keep instead, in seconds per kilometre.
+         *         bound_share: Most the time aimed at may speed up the predicted race pace, as a share of it.
          */
         SuggestionReason: {
             /** Block */
             block?: string | null;
+            /** Bound Share */
+            bound_share?: number | null;
             /** Cap Km */
             cap_km?: number | null;
             /**
              * Code
              * @enum {string}
              */
-            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "profile_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "taper_rest" | "long_steady" | "long_surges" | "long_hills" | "long_easy_light" | "long_easy_return" | "long_kept_easy";
+            code: "paused" | "restart" | "after_recover" | "after_big" | "signals" | "day_after_signals" | "block_main" | "block_upkeep" | "profile_upkeep" | "after_session" | "long_basis" | "long_shortened" | "long_halved" | "long_done" | "or_long_run" | "rare_day" | "possible_illness" | "moved" | "preferred_day" | "move_blocked" | "back_to_back" | "preferred_unavailable" | "after_long" | "rating_more_work" | "rating_less_work" | "rating_longer" | "rating_shorter" | "after_race" | "race" | "goal_main" | "goal_upkeep" | "goal_pace_capped" | "taper_rest" | "long_steady" | "long_surges" | "long_hills" | "long_easy_light" | "long_easy_return" | "long_kept_easy";
             /** Day */
             day?: string | null;
             /** Days Off */
             days_off?: number | null;
             /** Easy Days */
             easy_days?: number | null;
+            /** Goal Pace S Km */
+            goal_pace_s_km?: number | null;
+            /** Kept Pace S Km */
+            kept_pace_s_km?: number | null;
             /** Kind */
             kind?: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
             /** Phase */

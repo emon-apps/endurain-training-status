@@ -244,6 +244,9 @@ class TrainingStatusGoal(Base):
     ascent_m: Mapped[float | None] = mapped_column(
         Float, nullable=True, comment="Positive climb of a trail in meters, null for a road race"
     )
+    target_seconds: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, comment="Time the athlete aims at in seconds, null to follow the prediction"
+    )
     version: Mapped[int] = mapped_column(
         nullable=False,
         server_default="1",

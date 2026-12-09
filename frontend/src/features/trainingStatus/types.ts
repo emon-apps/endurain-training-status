@@ -289,6 +289,7 @@ export interface SuggestionReason {
     | 'race'
     | 'goal_main'
     | 'goal_upkeep'
+    | 'goal_pace_capped'
     | 'taper_rest'
     | 'long_steady'
     | 'long_surges'
@@ -307,6 +308,9 @@ export interface SuggestionReason {
   share?: number | null
   kind?: GoalKind | null
   phase?: GoalPhase | null
+  goal_pace_s_km?: number | null
+  kept_pace_s_km?: number | null
+  bound_share?: number | null
 }
 
 /** A quality session, or the blocks of a long run. */

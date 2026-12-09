@@ -380,6 +380,7 @@ const HALF: SuggestionGoal = {
   expected_seconds: 5520,
   low_seconds: 5340,
   high_seconds: 5760,
+  target_seconds: null,
   specific_weeks: 8,
   specific_weeks_left: 0,
 }
@@ -489,6 +490,17 @@ describe('the weeks before the race', () => {
       'Half marathon on Dec 20 · 45 days to go · specific preparation',
     )
     expect(text.goalLine({ ...HALF, phase: 'after', days_left: -40 })).toBeNull()
+  })
+
+  it('gives the predicted time with its range while automatic, and the planned time to the second once typed', () => {
+    const text = suggestionText()
+    const predicted =
+      'Predicted time on the day: 1\u00a0h\u00a032 (between 1\u00a0h\u00a029 and 1\u00a0h\u00a036)'
+    expect(text.predicted(HALF)).toBe(predicted)
+    expect(text.predicted({ ...HALF, target_seconds: 5071 })).toBe('Planned time: 1:24:31')
+    const older: Partial<SuggestionGoal> = { ...HALF }
+    delete older.target_seconds
+    expect(text.predicted(older as SuggestionGoal)).toBe(predicted)
   })
 })
 
@@ -877,6 +889,25 @@ describe('the predictions page', () => {
 
     const trail = goalCard(predictionsView({ ...HALF, kind: 'trail' }))!
     expect(trail.findAll(':scope > span')).toHaveLength(1)
+  })
+
+  it('sets the planned time in the large figures, to the second, with the prediction of the day below', () => {
+    const page = predictionsView({ ...HALF, target_seconds: 5071 })
+    const card = goalCard(page)!
+    const lines = card.findAll(':scope > span')
+    expect(lines.map((line) => line.text())).toEqual([
+      suggestionText().goalLine(HALF),
+      '1:24:31',
+      "Your planned time. Today's prediction: 1\u00a0h\u00a032, between 1\u00a0h\u00a029 and 1\u00a0h\u00a036.",
+    ])
+    const bare = (text: string) => text.replace(/\s+/g, '')
+    expect(bare(card.text())).toBe(bare(lines.map((line) => line.text()).join('')))
+    const tileTime = raceTiles(page)[0]!.findAll(':scope > span')[1]!
+    expect(lines[1]!.classes()).toEqual(tileTime.classes())
+    expect(lines[2]!.classes()).toContain('text-hint')
+    expect(raceTiles(page).map((tile) => tile.findAll(':scope > span')[1]!.text())).toEqual(
+      raceTiles(predictionsView(HALF)).map((tile) => tile.findAll(':scope > span')[1]!.text()),
+    )
   })
 
   /** The four race tiles, told apart by the pace they end on. */

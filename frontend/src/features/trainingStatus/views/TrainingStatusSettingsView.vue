@@ -69,6 +69,7 @@ onBeforeUnmount(() => stopWaiting())
           :today="data.suggestion.day"
           :shown="data.suggestion.goal"
           :read-at="status.dataUpdatedAt.value"
+          :predictions="data.predictions?.races"
         />
         <DeclaredLevelCard />
         <IntentCard />

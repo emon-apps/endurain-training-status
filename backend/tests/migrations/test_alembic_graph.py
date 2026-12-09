@@ -33,7 +33,7 @@ def test_revision_graph_has_exactly_one_head(script_directory: ScriptDirectory) 
 
 
 def test_the_head_is_revision_109() -> None:
-    assert alembic_chain.script_directory().get_heads() == ["4b9d2e7f1a36"]
+    assert alembic_chain.script_directory().get_heads() == ["9a3f6c1e2d58"]
 
 
 def test_the_v0_21_chain_starts_from_the_v0_20_head() -> None:

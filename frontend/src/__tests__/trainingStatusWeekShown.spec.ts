@@ -145,6 +145,7 @@ function suggestion(): Suggestion {
       expected_seconds: 5520,
       low_seconds: 5340,
       high_seconds: 5760,
+      target_seconds: null,
       specific_weeks: 8,
       specific_weeks_left: 8,
     },

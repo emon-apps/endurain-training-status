@@ -4,7 +4,16 @@ import uuid
 from datetime import date as datetime_date
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from modules.training_status import predict, suggest
 
@@ -1023,6 +1032,9 @@ class SuggestionReason(BaseModel):
         share: Share of the past weeks that had a run on that weekday.
         kind: Kind of the race aimed at, on its day.
         phase: Phase of the race goal a session belongs to.
+        goal_pace_s_km: Pace of the time the athlete aims at, in seconds per kilometre.
+        kept_pace_s_km: Race pace the sessions keep instead, in seconds per kilometre.
+        bound_share: Most the time aimed at may speed up the predicted race pace, as a share of it.
     """
 
     code: Literal[
@@ -1057,6 +1069,7 @@ class SuggestionReason(BaseModel):
         "race",
         "goal_main",
         "goal_upkeep",
+        "goal_pace_capped",
         "taper_rest",
         "long_steady",
         "long_surges",
@@ -1075,6 +1088,9 @@ class SuggestionReason(BaseModel):
     share: float | None = None
     kind: GoalKind | None = None
     phase: GoalPhase | None = None
+    goal_pace_s_km: float | None = None
+    kept_pace_s_km: float | None = None
+    bound_share: float | None = None
 
 
 class SuggestedSession(BaseModel):
@@ -1334,10 +1350,12 @@ class SuggestionGoal(BaseModel):
         days_left: Days from today to the race; negative once it is past.
         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
             weeks, the taper, the race week, the easy days after it, or the weeks the cycle is back.
-        expected_seconds: Time predicted today for this distance, brought forward by the progression gain
-            expected before the taper, in seconds; null for a trail and once the race is past.
+        expected_seconds: Time predicted today for this distance, in seconds; null for a trail and once the race
+            is past.
         low_seconds: Faster end of its range, in seconds; null for a trail and once the race is past.
         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
+        target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
+            trail, and once the race is past.
         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
             taper on.
@@ -1348,14 +1366,17 @@ class SuggestionGoal(BaseModel):
     days_left: int = Field(description="Days from today to the race; negative once it is past")
     phase: GoalPhase
     expected_seconds: float | None = Field(
-        description="Time predicted today for this distance, brought forward by the progression gain expected "
-        "before the taper, in seconds; null for a trail and once the race is past"
+        description="Time predicted today for this distance, in seconds; null for a trail and once the race is past"
     )
     low_seconds: float | None = Field(
         description="Faster end of its range, in seconds; null for a trail and once the race is past"
     )
     high_seconds: float | None = Field(
         description="Slower end of its range, in seconds; null for a trail and once the race is past"
+    )
+    target_seconds: int | None = Field(
+        description="Time the athlete aims at, in seconds; null when the plan follows the prediction, for a trail, "
+        "and once the race is past"
     )
     specific_weeks: int = Field(
         description="Weeks of race-specific preparation the plan gives this race, before its taper"
@@ -1483,6 +1504,7 @@ class GoalFields(BaseModel):
         kind: Kind of race.
         distance_m: Distance of the race, in metres.
         ascent_m: Positive climb of a trail, in metres; null for a road race.
+        target_seconds: Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail.
     """
 
     day: datetime_date | None = Field(description="Day of the race")
@@ -1491,16 +1513,37 @@ class GoalFields(BaseModel):
     ascent_m: float | None = Field(
         ge=0, le=100_000, description="Positive climb of a trail, in metres; null for a road race"
     )
+    target_seconds: int | None = Field(
+        gt=0,
+        description="Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail",
+    )
 
 
 class Goal(GoalFields):
     """The race to aim at, or every field null to remove the goal.
 
     A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
-    or later.
+    or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s.
     """
 
     model_config = ConfigDict(extra="forbid")
+
+    # A field validator rather than `_check_race`, so that the refusal names `target_seconds`: the form marks the
+    # fields a 422 names, and a model validator names none.
+    @field_validator("target_seconds")
+    @classmethod
+    def _check_target(cls, target_seconds: int | None, info: ValidationInfo) -> int | None:
+        if target_seconds is None:
+            return None
+        kind = info.data.get("kind")
+        if kind is None:
+            raise ValueError("A target time needs its race")
+        if kind == "trail":
+            raise ValueError("A trail takes no target time")
+        low, high = predict.RACE_SPEED_RANGE
+        if not low <= predict.RACE_DISTANCES[kind] / target_seconds <= high:
+            raise ValueError("The target time is not one a runner can run")
+        return target_seconds
 
     @model_validator(mode="after")
     def _check_race(self) -> Self:
@@ -1569,8 +1612,8 @@ class DeclaredLevel(DeclaredLevelFields):
         if (self.vma_kmh is None) != (self.vma_day is None):
             raise ValueError("A VMA needs its speed and day, or both null")
         if self.race_kind is not None and self.race_seconds is not None:
-            speed = predict.RACE_DISTANCES[self.race_kind] / self.race_seconds
-            if not 1.5 <= speed <= 7.0:
+            low, high = predict.RACE_SPEED_RANGE
+            if not low <= predict.RACE_DISTANCES[self.race_kind] / self.race_seconds <= high:
                 raise ValueError("The race time is not one a runner can run")
         if self.vma_kmh is not None and not 8.0 <= self.vma_kmh <= 26.0:
             raise ValueError("A VMA is between 8 and 26 km/h")

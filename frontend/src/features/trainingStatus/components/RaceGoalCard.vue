@@ -2,7 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { GoalKind, RaceGoalFields, SuggestionGoal } from '@/features/trainingStatus/types'
+import type {
+  GoalKind,
+  RaceGoalFields,
+  RaceKey,
+  RacePrediction,
+  SuggestionGoal,
+} from '@/features/trainingStatus/types'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -27,11 +33,26 @@ import {
   type GoalErrors,
   type GoalField,
 } from '@/features/trainingStatus/utils/goal'
-import { formatDay, formatKm, formatNumber, withUnit } from '@/features/trainingStatus/utils/format'
+import {
+  formatDay,
+  formatKm,
+  formatNumber,
+  formatRaceTime,
+  roundPredicted,
+  withUnit,
+} from '@/features/trainingStatus/utils/format'
 import { isStaleWrite, rowVersion } from '@/services/ifMatch'
 
-/** `today` is the day of the plan, `shown` the race as it reads it, `readAt` when the plan was last read. */
-const props = defineProps<{ today: string; shown?: SuggestionGoal | null; readAt: number }>()
+/**
+ * `today` is the day of the plan, `shown` the race as it reads it, `readAt` when the plan was last read, and
+ * `predictions` today's predicted times, greyed in the empty planned time.
+ */
+const props = defineProps<{
+  today: string
+  shown?: SuggestionGoal | null
+  readAt: number
+  predictions?: Record<RaceKey, RacePrediction> | null
+}>()
 
 const { t, locale } = useI18n()
 const text = useSuggestionText()
@@ -70,6 +91,12 @@ const summary = computed(() => {
   })
   if (read.kind !== 'trail' || read.distance_m == null) return line
   return `${line} · ${withUnit(trailKm(read.distance_m / 1000), 'km')} · ${withUnit(formatNumber(read.ascent_m ?? 0), 'm')}`
+})
+
+const targetLine = computed(() => {
+  const seconds = goal.value?.target_seconds
+  if (seconds == null || goal.value?.kind === 'trail') return null
+  return t('trainingStatus.raceGoal.targetLine', { time: formatRaceTime(seconds) })
 })
 
 // The race just saved on this page, and `readAt` when the save answered: until the plan is read again, `shown` is the
@@ -146,9 +173,22 @@ function fieldError(field: GoalField): string | null {
   return errors.value[field] ? t(`trainingStatus.raceGoal.errors.${field}`) : null
 }
 
-const official = computed(() => {
+const road = computed(() => {
   const kind = draft.value.kind
-  if (!kind || kind === 'trail') return null
+  return kind && kind !== 'trail' ? kind : null
+})
+
+const predictedTarget = computed(() => {
+  const kind = road.value
+  if (!kind) return undefined
+  const seconds = props.predictions?.[kind].seconds
+  if (seconds == null) return undefined
+  return formatRaceTime(roundPredicted(seconds, kind))
+})
+
+const official = computed(() => {
+  const kind = road.value
+  if (!kind) return null
   const metres = ROAD_METRES[kind]
   return withUnit(formatKm(metres, metres % 1000 ? 1 : 0), 'km')
 })
@@ -160,6 +200,7 @@ const official = computed(() => {
 
     <template v-if="goal && !open">
       <p class="text-body text-foreground">{{ summary }}</p>
+      <p v-if="targetLine" class="text-body tabular-nums">{{ targetLine }}</p>
       <p v-if="planLine" class="text-body">{{ planLine }}</p>
       <div class="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" :disabled="busy" @click="edit">
@@ -210,6 +251,37 @@ const official = computed(() => {
           </p>
           <p v-else-if="official" class="text-hint">
             {{ t('trainingStatus.raceGoal.official', { km: official }) }}
+          </p>
+        </div>
+        <div v-if="road" class="flex flex-col gap-1.5">
+          <label for="training-status-race-target" class="text-caption font-medium text-foreground">
+            {{ t('trainingStatus.raceGoal.target') }}
+          </label>
+          <div class="flex items-center gap-2">
+            <Input
+              id="training-status-race-target"
+              v-model="draft.target"
+              type="text"
+              inputmode="numeric"
+              class="w-28 tabular-nums"
+              :placeholder="predictedTarget"
+              :aria-invalid="Boolean(fieldError('target'))"
+            />
+            <Button
+              v-if="draft.target"
+              type="button"
+              size="sm"
+              variant="ghost"
+              @click="draft.target = ''"
+            >
+              {{ t('trainingStatus.raceGoal.targetReset') }}
+            </Button>
+          </div>
+          <p v-if="fieldError('target')" class="text-field-error" aria-live="polite">
+            {{ fieldError('target') }}
+          </p>
+          <p v-else-if="!draft.target" class="text-hint">
+            {{ t('trainingStatus.raceGoal.targetAuto') }}
           </p>
         </div>
         <template v-if="draft.kind === 'trail'">

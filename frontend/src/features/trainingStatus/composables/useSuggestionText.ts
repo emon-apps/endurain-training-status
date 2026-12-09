@@ -12,13 +12,14 @@ import type {
   SuggestionWeek,
 } from '@/features/trainingStatus/types'
 
-import { goalTimes, trailKm } from '@/features/trainingStatus/utils/goal'
+import { goalTarget, goalTimes, trailKm } from '@/features/trainingStatus/utils/goal'
 import {
   formatDay,
   formatMinutes,
   formatNumber,
   formatPaceKm,
   formatPercent,
+  formatRaceTime,
   formatSeconds,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
@@ -107,6 +108,9 @@ export function useSuggestionText() {
       cap: r.cap_km ? km(r.cap_km) : '',
       race: r.kind ? race(r.kind) : '',
       phase: r.phase ? t(`trainingStatus.raceGoal.phases.${r.phase}`) : '',
+      goal: r.goal_pace_s_km ? formatPaceKm(r.goal_pace_s_km) : '',
+      kept: r.kept_pace_s_km ? formatPaceKm(r.kept_pace_s_km) : '',
+      share: r.bound_share ? formatPercent(r.bound_share) : '',
     })
   }
 
@@ -149,8 +153,14 @@ export function useSuggestionText() {
     return parts.join(' · ')
   }
 
-  /** The time predicted for the race day, always with its range; null for a trail and once it is past. */
+  /**
+   * The planned time to the second once the athlete typed one; otherwise the time predicted for the race day, always
+   * with its range. Null for a trail and once the race is past.
+   */
   function predicted(goal: SuggestionGoal | null | undefined): string | null {
+    const target = goal ? goalTarget(goal) : null
+    if (target != null)
+      return t('trainingStatus.raceGoal.targetLine', { time: formatRaceTime(target) })
     const times = goal ? goalTimes(goal) : null
     return times ? t('trainingStatus.raceGoal.predicted', times) : null
   }

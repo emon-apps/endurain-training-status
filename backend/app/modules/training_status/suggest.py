@@ -138,6 +138,10 @@ TAPER_TAU_DAYS = 4.0  # Banister 1999: a fast decay, four days, did better than 
 # a 5 or 10 km race.
 RACE_RECOVERY = {"5k": 2, "10k": 3, "half": 3, "marathon": 10}
 TRAIL_RECOVERY = 3  # convention, as for a half
+# Judgement: the most a time the athlete aims at speeds up race pace over the prediction of the day. Between the
+# gap of their races to the eve's prediction, about 2.4 % on average, and the gap in pace between two neighbouring
+# distances, 4 to 5 %. A slower time slows it without a bound.
+GOAL_PACE_CAP = 0.03
 # A trail is run as the road distance of similar duration, its climb counted as ITRA's kilometre-effort: one
 # kilometre per hundred metres (definition).
 TRAIL_CLIMB_M_PER_KM = 100.0
@@ -255,12 +259,17 @@ class Day:
 
 @dataclass(frozen=True)
 class Goal:
-    """A race aimed at: its day, distance in metres, kind (5k, 10k, half, marathon or trail), a trail's climb."""
+    """A race aimed at.
+
+    Its day, distance in metres, kind (5k, 10k, half, marathon or trail), a trail's climb, and the time the athlete
+    aims at in seconds, None to follow the prediction.
+    """
 
     day: date
     distance_m: float
     kind: str
     ascent_m: float = 0.0
+    target_seconds: int | None = None
 
 
 StateOfMind = Literal["maintain", "normal", "performance"]
@@ -434,6 +443,8 @@ class Countdown:
     index: int = 0  # week of the phase, from 0
     share: float = 1.0  # mean share of the usual volume over the taper days of the week
     step: int = 0  # weeks before this one whose main specific session was run, the rank the table is at
+    # Set only when `GOAL_PACE_CAP` stopped the time aimed at: its pace and the race pace kept, s/km.
+    capped: tuple[float, float] | None = None
 
     def taper_day(self, d: date) -> bool:
         """A day of the taper, or of the race week after the race; the race day itself is apart."""
@@ -496,6 +507,13 @@ def countdown(view: View, start: date) -> Countdown | None:
         pace = (race["seconds"] / metres * 1000, race["low"] / metres * 1000)
     else:
         pace = (race["high"] / metres * 1000, race["seconds"] / metres * 1000)
+    capped = None
+    if goal.target_seconds is not None and goal.kind != "trail":
+        aimed = goal.target_seconds / race["seconds"]
+        ratio = max(1 - GOAL_PACE_CAP, aimed)
+        pace = (pace[0] * ratio, pace[1] * ratio)
+        if ratio > aimed:
+            capped = (goal.target_seconds / metres * 1000, race["seconds"] * ratio / metres * 1000)
     phase, index = "general", 0
     if today > goal.day:
         phase = "recovery" if today in recovery else "after"
@@ -511,7 +529,19 @@ def countdown(view: View, start: date) -> Countdown | None:
         phase = "lead"
     grade = goal.ascent_m / (goal.distance_m / 1000) if goal.kind == "trail" else 0.0
     c = Countdown(
-        goal, road, expected, phase, first_taper_day, first_specific, weeks, excluded, recovery, pace, grade, index
+        goal,
+        road,
+        expected,
+        phase,
+        first_taper_day,
+        first_specific,
+        weeks,
+        excluded,
+        recovery,
+        pace,
+        grade,
+        index,
+        capped=capped,
     )
     c = replace(c, step=steps_done(view, c, start))
     if phase in ("taper", "race"):
@@ -1413,6 +1443,15 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             spec = main_spec if main else upkeep_spec
             if c is not None and spec is not None:
                 why.append({"code": "goal_main" if main else "goal_upkeep", "phase": c.phase})
+                if c.capped is not None and isinstance(spec, Reps) and spec.type.startswith("pace_"):
+                    why.append(
+                        {
+                            "code": "goal_pace_capped",
+                            "goal_pace_s_km": c.capped[0],
+                            "kept_pace_s_km": c.capped[1],
+                            "bound_share": GOAL_PACE_CAP,
+                        }
+                    )
             else:
                 upkeep_code = "profile_upkeep" if profiled else "block_upkeep"
                 why.append({"code": "block_main" if main else upkeep_code, "block": name})
@@ -1857,21 +1896,26 @@ def build(
 def goal_of(view: View) -> dict[str, Any] | None:
     """The goal as the page shows it this morning; None without one, or once it changes nothing any more.
 
-    A road race carries the time expected on the day and its range, until the race day itself: once it is
-    past, a time expected would move as the race is uploaded. A trail carries none: read off the road
-    distance its sessions follow, its time was 7 to 10.5 % off.
+    A road race carries the time predicted today for its distance, its range and the time the athlete aims at,
+    until the race day itself: once it is past, a time predicted would move as the race is uploaded. A trail
+    carries none: read off the road distance its sessions follow, its time was 7 to 10.5 % off.
     """
-    start = monday(view.day)
-    c = countdown(view, start)
+    c = countdown(view, monday(view.day))
     if c is None:
         return None
-    times: dict[str, float | None] = {"expected_seconds": None, "low_seconds": None, "high_seconds": None}
+    times: dict[str, float | None] = {
+        "expected_seconds": None,
+        "low_seconds": None,
+        "high_seconds": None,
+        "target_seconds": None,
+    }
     if c.goal.kind != "trail" and view.day <= c.goal.day:
         race = view.races[c.road]
         times = {
-            "expected_seconds": predict.projection(race["seconds"], start, c.first_taper_day),
-            "low_seconds": predict.projection(race["low"], start, c.first_taper_day),
-            "high_seconds": predict.projection(race["high"], start, c.first_taper_day),
+            "expected_seconds": race["seconds"],
+            "low_seconds": race["low"],
+            "high_seconds": race["high"],
+            "target_seconds": c.goal.target_seconds,
         }
     left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
     return {

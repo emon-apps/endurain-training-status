@@ -454,6 +454,7 @@
       "race": "Your race: {race}.",
       "goal_main": "Main session of this phase: {phase}.",
       "goal_upkeep": "Upkeep session during this phase: {phase}.",
+      "goal_pace_capped": "Race pace kept: {kept}, {share} faster than today's prediction; your planned time gives {goal}.",
       "taper_rest": "Rest: the race is close, the running gets lighter.",
       "long_steady": "This week, blocks at marathon pace in the middle of the run; it does not get longer.",
       "long_surges": "This week, short surges in the run, brisk but relaxed.",
@@ -654,6 +655,11 @@
     "taperOnly": "Race in {n} day: taper only. | Race in {n} days: taper only. | Race in {n} days: taper only. | Race in {n} days: taper only.",
     "specificLeft": "Specific preparation: {left} of {total} week left. | Specific preparation: {left} of {total} weeks left. | Specific preparation: {left} of {total} weeks left. | Specific preparation: {left} of {total} weeks left.",
     "predicted": "Predicted time on the day: {time} (between {low} and {high})",
+    "target": "Planned time",
+    "targetAuto": "Automatic: follows today's prediction.",
+    "targetReset": "Automatic",
+    "targetLine": "Planned time: {time}",
+    "targetToday": "Your planned time. Today's prediction: {time}, between {low} and {high}.",
     "past": "Your race of {day} is behind you: the plan is back to your usual cycle. You can set another one.",
     "stale": "This race was changed on another device: here it is as it stands now.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Choose a distance.",
       "distance": "Enter the length in km.",
       "ascent": "Enter the climb in metres, 0 if flat.",
+      "target": "Enter a time, for example 1:24:30, or leave it empty.",
       "invalid": "The race was not saved: check the date and the distance.",
       "failed": "The race could not be saved. Try again.",
       "read": "The race could not be read. Try again later."

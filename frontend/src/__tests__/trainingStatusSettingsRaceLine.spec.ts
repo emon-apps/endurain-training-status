@@ -32,6 +32,7 @@ const HALF: RaceGoal = {
   kind: 'half',
   distance_m: 21097.5,
   ascent_m: null,
+  target_seconds: null,
   version: 3,
 }
 
@@ -50,6 +51,7 @@ function planned(
     expected_seconds: null,
     low_seconds: null,
     high_seconds: null,
+    target_seconds: null,
     specific_weeks: weeks,
     specific_weeks_left: weeksLeft,
   }

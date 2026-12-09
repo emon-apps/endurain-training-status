@@ -454,6 +454,7 @@
       "race": "Ditt lopp: {race}.",
       "goal_main": "Huvudpasset i den här fasen: {phase}.",
       "goal_upkeep": "Underhållspass under den här fasen: {phase}.",
+      "goal_pace_capped": "Loppfart behållen: {kept}, {share} snabbare än dagens beräkning; din planerade tid ger {goal}.",
       "taper_rest": "Vila: loppet närmar sig, löpningen blir lättare.",
       "long_steady": "Den här veckan: block i maratontempo mitt i rundan; den blir inte längre.",
       "long_surges": "Den här veckan: korta fartökningar under rundan, raska men avslappnade.",
@@ -654,6 +655,11 @@
     "taperOnly": "Lopp om {n} dag: bara nedtrappning. | Lopp om {n} dagar: bara nedtrappning.",
     "specificLeft": "Specifik förberedelse: {left} av {total} vecka kvar. | Specifik förberedelse: {left} av {total} veckor kvar.",
     "predicted": "Beräknad tid på tävlingsdagen: {time} (mellan {low} och {high})",
+    "target": "Planerad tid",
+    "targetAuto": "Automatisk: följer dagens beräkning.",
+    "targetReset": "Automatisk",
+    "targetLine": "Planerad tid: {time}",
+    "targetToday": "Din planerade tid. Dagens beräkning: {time}, mellan {low} och {high}.",
     "past": "Ditt lopp den {day} är avklarat: planen följer din vanliga cykel igen. Du kan lägga in ett nytt.",
     "stale": "Loppet ändrades på en annan enhet: här är det som det ser ut nu.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Välj en distans.",
       "distance": "Ange längden i km.",
       "ascent": "Ange stigningen i meter, 0 om det är platt.",
+      "target": "Ange en tid, till exempel 1:24:30, eller lämna fältet tomt.",
       "invalid": "Loppet sparades inte: kontrollera datum och distans.",
       "failed": "Loppet kunde inte sparas. Försök igen.",
       "read": "Loppet kunde inte läsas. Försök igen senare."

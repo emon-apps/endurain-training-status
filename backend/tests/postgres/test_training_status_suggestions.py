@@ -482,7 +482,10 @@ def _marathon_in_its_third_specific_week(pg_factory, clock) -> tuple[date, list[
     race = monday + timedelta(weeks=6, days=20)
     with pg_factory() as db:
         ts_crud.save_goal(
-            _USER, ts_schema.Goal(day=race, kind="marathon", distance_m=42195.0, ascent_m=None), '"0"', db
+            _USER,
+            ts_schema.Goal(day=race, kind="marathon", distance_m=42195.0, ascent_m=None, target_seconds=None),
+            '"0"',
+            db,
         )
         db.commit()
     weeks = [monday - timedelta(weeks=w) for w in (2, 1)]

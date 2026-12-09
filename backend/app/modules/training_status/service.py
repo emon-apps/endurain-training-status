@@ -560,7 +560,9 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     # A past day is still handed over: `suggest.countdown` keeps the race in phase `after`, its taper weeks out of the
     # usual load, until it drops the goal itself.
     if stored.day is not None and stored.kind is not None and stored.distance_m is not None:
-        goal = suggest.Goal(stored.day, stored.distance_m, stored.kind, stored.ascent_m or 0.0)
+        goal = suggest.Goal(
+            stored.day, stored.distance_m, stored.kind, stored.ascent_m or 0.0, target_seconds=stored.target_seconds
+        )
     monday = suggest.monday(today)
     first = today - timedelta(days=suggest.RECORDED_GOAL_DAYS) if goal is not None else monday
     recorded = ts_crud.get_suggested_days(user_id, first, today - timedelta(days=1), db)

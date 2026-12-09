@@ -454,6 +454,7 @@
       "race": "Votre course : {race}.",
       "goal_main": "Séance principale de cette phase : {phase}.",
       "goal_upkeep": "Séance d'entretien pendant cette phase : {phase}.",
+      "goal_pace_capped": "Allure de course retenue : {kept}, {share} plus rapide que la prédiction du jour ; votre chrono prévu donne {goal}.",
       "taper_rest": "Repos : la course approche, on court moins.",
       "long_steady": "Cette semaine, des blocs à l'allure marathon au milieu de la sortie ; elle ne s'allonge pas.",
       "long_surges": "Cette semaine, de courtes accélérations dans la sortie, franches mais relâchées.",
@@ -654,6 +655,11 @@
     "taperOnly": "Course dans {n} jour : affûtage seul. | Course dans {n} jours : affûtage seul.",
     "specificLeft": "Préparation spécifique : il reste {left} semaine sur {total}. | Préparation spécifique : il reste {left} semaines sur {total}.",
     "predicted": "Chrono prédit le jour J : {time} (entre {low} et {high})",
+    "target": "Chrono prévu",
+    "targetAuto": "Automatique : suit la prédiction du jour.",
+    "targetReset": "Automatique",
+    "targetLine": "Chrono prévu : {time}",
+    "targetToday": "Votre chrono prévu. Prédiction du jour : {time}, entre {low} et {high}.",
     "past": "Votre course du {day} est passée : le plan a repris votre cycle habituel. Vous pouvez en fixer une autre.",
     "stale": "Cette course a été modifiée sur un autre appareil : la voici telle qu'elle est maintenant.",
     "errors": {
@@ -661,6 +667,7 @@
       "kind": "Choisissez une distance.",
       "distance": "Indiquez la longueur en km.",
       "ascent": "Indiquez le dénivelé en mètres, 0 si c'est plat.",
+      "target": "Indiquez un chrono, par exemple 1:24:30, ou laissez vide.",
       "invalid": "La course n'a pas été enregistrée : vérifiez la date et la distance.",
       "failed": "La course n'a pas pu être enregistrée. Réessayez.",
       "read": "La course n'a pas pu être lue. Réessayez plus tard."

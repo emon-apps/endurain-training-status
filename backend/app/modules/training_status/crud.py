@@ -246,7 +246,7 @@ def _goal_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusGoal |
 
 def _goal_read(row: ts_models.TrainingStatusGoal | None) -> ts_schema.GoalRead:
     if row is None:
-        return ts_schema.GoalRead(day=None, kind=None, distance_m=None, ascent_m=None, version=0)
+        return ts_schema.GoalRead(day=None, kind=None, distance_m=None, ascent_m=None, target_seconds=None, version=0)
     return ts_schema.GoalRead.model_validate(row, from_attributes=True)
 
 
@@ -284,6 +284,7 @@ def save_goal(user_id: uuid.UUID, goal: ts_schema.Goal, if_match: str, db: Sessi
         row = ts_models.TrainingStatusGoal(user_id=user_id)
         db.add(row)
     row.day, row.kind, row.distance_m, row.ascent_m = goal.day, goal.kind, goal.distance_m, goal.ascent_m
+    row.target_seconds = goal.target_seconds
     try:
         db.flush()
     except IntegrityError as err:
