@@ -98,6 +98,14 @@ VOLUME_DAYS = (42.0, 70.0)
 GAIN_PER_WEEK = 0.0
 GAIN_CAP = 0.02
 GAIN_RATE_CAP = 0.0025
+PROJECTION_RUNS = 10
+# Share of the one-hour speed per share of heart rate reserve: Nuuttila et al. 2025 (DOI 10.1007/s00421-025-05748-8)
+PULSE_SLOPE = 1.365
+PROJECTION_FLOOR = 0.55  # a wrist sensor that drops out must not lift one run by more than 1 / 0.55
+PROJECTION_SPREAD = 0.35
+EASY_SHARE = 0.83  # easy speed over the one-hour speed: Emig and Peltonen 2020 (DOI 10.1038/s41467-020-18737-6)
+SIGMA_PROJECTED_BLIND = 0.15
+SIGMA_HR_MAX_AGE = 0.08
 
 
 def endurance_ratio(duration_s: float, gamma: float) -> float:
@@ -186,6 +194,9 @@ class Effort:
     activity_id: uuid.UUID | None = None
     maximal: set[float] = field(default_factory=set)  # durations whose heart rate shows an all-out effort
     interrupted: bool = False  # stopped long enough that a short race was not run at one go
+    gap: dict[float, float] = field(default_factory=dict)
+    run_speed: float | None = None
+    hr_max_sd: float = 0.0
 
     def best(self, gamma: float) -> tuple[float, float, float] | None:
         """(level, duration, speed) of the point that says most about the athlete."""
@@ -228,6 +239,48 @@ class Effort:
             return False
         duration = max(self.points)[0]
         return duration >= MIN_EFFORT_S or (duration >= MIN_TEST_S and not self.interrupted)
+
+
+def project_level(runs: Sequence[Effort], gamma: float) -> tuple[float, float] | None:
+    """Level the last training runs point to, each read at its heart rate, and its standard deviation.
+
+    The window of each run that shows the highest level is carried up by what its heart rate lacked to be that of
+    an all-out effort, and the runs are averaged by the inverse of their variance: one run near an all-out heart
+    rate outweighs several easy ones. The spread is their weighted spread, never narrowed by their number: the
+    error of the slope is the athlete's, and ten easy runs share it. Without a heart rate to read, the usual ratio
+    of easy running to the one-hour speed.
+
+    Args:
+        runs: Training efforts up to the day, in day order.
+        gamma: Endurance coefficient.
+
+    Returns:
+        (level, standard deviation), or None without a run long enough to show a level.
+    """
+    read = [effort for effort in runs if effort.best(gamma) is not None][-PROJECTION_RUNS:]
+    levels: list[float] = []
+    sds: list[float] = []
+    hr_max_sd = 0.0
+    for effort in read:
+        windows = [
+            (implied_level(v, d, gamma), effort.gap[d])
+            for d, v in effort.points
+            if d >= MIN_EFFORT_S and v > 0 and d in effort.gap
+        ]
+        if not windows:
+            continue
+        value, gap = max(windows)
+        levels.append(value - float(np.log(max(PROJECTION_FLOOR, 1 - PULSE_SLOPE * gap))))
+        sds.append(float(np.hypot(SIGMA_EFFORT, PROJECTION_SPREAD * gap)))
+        hr_max_sd = max(hr_max_sd, effort.hr_max_sd)
+    if levels:
+        weights = 1 / np.square(sds)
+        sd = float(np.average(sds, weights=weights))
+        return float(np.average(levels, weights=weights)), float(np.hypot(sd, hr_max_sd))
+    speeds = [effort.run_speed for effort in read if effort.run_speed]
+    if not speeds:
+        return None
+    return float(np.log(float(np.median(speeds)) / EASY_SHARE)), SIGMA_PROJECTED_BLIND
 
 
 @dataclass(frozen=True)
@@ -290,6 +343,9 @@ class DayLevel:
     declared_durations: tuple[float, ...] = ()
     # Still the population constant: it is nobody's measure, so nothing drawn from it is shown or paces a session.
     generic: bool = False
+    anchored: bool = False
+    projected: bool = False
+    held: float | None = None
 
     def __post_init__(self) -> None:
         """Make the slow side as wide as the fast side when it is not given."""
@@ -354,6 +410,9 @@ def run_filter(
     # `early` reads efforts ahead: a declaration made by the first one's day replaces what they give, not mixes in.
     replace_until = min((e.day for e in efforts if e.level(gamma) is not None), default=last_day)
     unplaced = True
+    anchored = False
+    runs: list[Effort] = []
+    guess: tuple[float, float] | None = None
     said: tuple[float, ...] = ()
     shift = 0.0
     declared_by_day: dict[int, list[Declaration]] = {}
@@ -368,7 +427,7 @@ def run_filter(
         replaces = unplaced and declaration.day <= replace_until
         level, fast, slow, _ = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
         shift += level - before
-        unplaced, said = False, (*said, declaration.duration_s)
+        unplaced, anchored, said = False, True, (*said, declaration.duration_s)
     if earlier:
         fast += DRIFT**2 * (first_day - 1 - earlier[-1].day)
         slow += DRIFT**2 * (first_day - 1 - earlier[-1].day)
@@ -421,7 +480,7 @@ def run_filter(
             replaces = unplaced and declaration.day <= replace_until
             level, fast, slow, gain = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
             shift += level - before
-            unplaced, said = False, (*said, declaration.duration_s)
+            unplaced, anchored, said = False, True, (*said, declaration.duration_s)
             if reference_load is not None:
                 reference_load = (1 - gain) * reference_load + gain * load_before
             shown_load = load_before if shown_load is None else (1 - gain) * shown_load + gain * load_before
@@ -436,6 +495,11 @@ def run_filter(
             if best is None:
                 continue
             value, duration, _ = best
+            # Before the branches: a race or an all-out effort below the level anchors it too.
+            anchored = anchored or effort.race or duration in effort.maximal
+            if not effort.race:
+                runs = [*runs, effort][-PROJECTION_RUNS:]
+                guess = project_level(runs, gamma)
             innovation = value - level
             race = effort.race and effort.confirmed
             if short_test:
@@ -498,6 +562,13 @@ def run_filter(
             held = 1 - ramp(load_now / shown_load, *FAST_HOLD_SHARE)
             better -= held * max(0.0, better - (lost_stopped + lost_reduced) / BAND_Z)
         slower = float(np.sqrt(slow))
+        told = float(level)
+        projected = False
+        if not anchored and guess is not None and guess[0] > level:
+            # Never enters the state of the filter: the runs that come next can bring the projection down.
+            told, better = guess
+            slower = min(better, max(SIGMA_EFFORT, (told - level) / BAND_Z))
+            projected = True
         reference = evidence_day, evidence, slow_duration
         if plain is not None and plain[day - first_day].evidence_day is not None:
             measured = plain[day - first_day]
@@ -505,7 +576,7 @@ def run_filter(
         out.append(
             DayLevel(
                 day,
-                float(level),
+                told,
                 better,
                 reference[0],
                 reference[1],
@@ -516,6 +587,9 @@ def run_filter(
                 declared_durations=() if reference[0] is not None else said,
                 declared_shift=shift,
                 generic=not early and unplaced,
+                anchored=anchored,
+                projected=projected,
+                held=float(level),
             )
         )
     return out

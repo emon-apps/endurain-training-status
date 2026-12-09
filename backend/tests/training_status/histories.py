@@ -22,7 +22,7 @@ def easy_run(day: date, activity_id: int) -> status.Activity:
     return activity(day, activity_id, minutes=50, bpm=140, distance=50 * 60 * 3.2)
 
 
-def tempo(day: date, activity_id: int) -> status.Activity:
+def tempo(day: date, activity_id: int, bpm: int = 165) -> status.Activity:
     """Twenty minutes a little under the level, among easy running: never an all-out effort."""
     speed = 0.97 * HOUR_SPEED * predict.endurance_ratio(1200.0, GAMMA)
     return activity(
@@ -30,9 +30,9 @@ def tempo(day: date, activity_id: int) -> status.Activity:
         activity_id,
         minutes=50,
         distance=30 * 60 * 3.2 + 1200 * speed,
-        hr_seconds={140: 1800, 165: 1200},
+        hr_seconds={140: 1800, bpm: 1200},
         efforts={1200: speed},
-        effort_hr={1200: 165.0},
+        effort_hr={1200: float(bpm)},
     )
 
 
@@ -49,13 +49,12 @@ def race(day: date, activity_id: int) -> status.Activity:
     )
 
 
-def training(first: date, last: date, start_id: int = 1) -> list[status.Activity]:
+def training(first: date, last: date, start_id: int = 1, tempo_bpm: int = 165) -> list[status.Activity]:
     """A run every other day, one in four of them a tempo."""
     out = []
     day, n = first, 0
     while day <= last:
-        make = tempo if n % 4 == 3 else easy_run
-        out.append(make(day, start_id + n))
+        out.append(tempo(day, start_id + n, tempo_bpm) if n % 4 == 3 else easy_run(day, start_id + n))
         day += timedelta(days=2)
         n += 1
     return out
@@ -78,13 +77,36 @@ def with_break(break_days: int = 21, back_days: int = 60) -> tuple[list[status.A
 
 
 def newcomer(days: int = 60) -> list[status.Activity]:
-    return training(END - timedelta(days=days - 1), END)
+    """A new user with no race: the level is projected from the tempos.
+
+    Their heart rate is just under the all-out one of twenty minutes: at 165 beats, twelve under it, the tempos of
+    an athlete at 97 % of the level would point to one some 10 % above it, and the history would contradict itself.
+    """
+    return training(END - timedelta(days=days - 1), END, tempo_bpm=171)
 
 
 def jogs(days: int = 120) -> list[status.Activity]:
     """An easy run every other day and nothing else: no effort the level can be read from."""
     first = END - timedelta(days=days - 1)
     return [easy_run(first + timedelta(days=k), 1 + k) for k in range(0, days, 2)]
+
+
+def jogs_read(days: int = 120, bpm: int = 140, hr_source: str = "strap") -> list[status.Activity]:
+    """Fifty minutes of easy running every other day, recorded with their best stretches and the heart rate of each."""
+    first = END - timedelta(days=days - 1)
+    return [
+        activity(
+            first + timedelta(days=k),
+            1 + k,
+            minutes=50,
+            bpm=bpm,
+            hr_source=hr_source,
+            distance=50 * 60 * 3.2,
+            efforts=dict.fromkeys((720, 1200, 1800, 2700), 3.2),
+            effort_hr=dict.fromkeys((720, 1200, 1800, 2700), float(bpm)),
+        )
+        for k in range(0, days, 2)
+    ]
 
 
 def treadmill(days: int = 60, last: date = END) -> list[status.Activity]:

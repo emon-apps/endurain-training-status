@@ -1174,7 +1174,9 @@ def compute_status(
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
     """
-    comp = status.StatusComputation(activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused)
+    comp = status.StatusComputation(
+        activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused, hr_max_source=hr_max_source
+    )
     comp.compute_loads()
     series = comp.daily_series()
     first_ordinal, last_ordinal = comp.first_day.toordinal(), today.toordinal()

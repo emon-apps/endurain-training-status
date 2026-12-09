@@ -373,7 +373,9 @@ def test_a_cyclist_s_time_joins_the_level_read_from_real_runs():
 def test_a_cyclist_s_time_given_after_runs_that_read_a_level_is_mixed_with_it_not_put_in_its_place():
     activities = histories.cyclist(efforts={720: 3.2, 1200: 3.2, 1800: 3.2, 2700: 3.2})
     comp = computation(activities, today=END)
-    efforts, first, last = comp.efforts(), comp.first_day.toordinal(), END.toordinal()
+    # the level the runs show, without the projection that stands for it until a time is given
+    efforts = [dataclasses.replace(e, gap={}, run_speed=None) for e in comp.efforts()]
+    first, last = comp.first_day.toordinal(), END.toordinal()
     said_day = (END - timedelta(days=60)).toordinal()
     declared = ten_k(END - timedelta(days=60), 2700)
     read = predict.run_filter(efforts, GAMMA, first, last)[said_day - first].level
@@ -518,13 +520,24 @@ def test_the_level_change_shown_leaves_out_a_time_given():
     # the tempos of a newcomer place the level: a jogger's would be unknown 43 days back, and show no change
     activities = histories.newcomer()
     without = shown(activities)["status"]["level_change"]
-    body = shown(activities, declared=ten_k(END - timedelta(days=20)))
+    # faster than the true level: the newcomer is projected above it, and a time at it would slow the level shown
+    body = shown(activities, declared=ten_k(END - timedelta(days=20), RACE_SECONDS / 1.05))
 
     assert hour_pace(body) < hour_pace(shown(activities)), "the time given places the level"
     assert without is not None
     assert body["status"]["level_change"] == pytest.approx(without, abs=1e-9), (
         f"level change {body['status']['level_change']:.4f} instead of {without:.4f}"
     )
+
+
+def test_a_first_race_below_the_projection_shows_no_fall_of_the_level():
+    race_day = END - timedelta(days=10)
+    activities = [a for a in histories.newcomer() if a.day != race_day] + [histories.race(race_day, 9000)]
+    before = shown(activities, race_day - timedelta(days=1))
+    body = shown(activities)
+
+    assert hour_pace(body) > hour_pace(before), "the race is slower than the projection"
+    assert body["status"]["level_change"] >= 0, f"level change {body['status']['level_change']:+.4f}"
 
 
 def test_a_slower_time_given_takes_less_off_a_measured_level_than_the_same_race_run(steady):

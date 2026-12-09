@@ -168,7 +168,7 @@ def test_a_new_user_gets_a_wide_but_right_prediction():
     body = shown(histories.newcomer(60))
     ten = body["predictions"]["races"]["10k"]
     assert ten["low"] < RACE_SECONDS < ten["high"]
-    assert ten["seconds"] > RACE_SECONDS, "tempos under the level only bound it"
+    assert abs(ten["seconds"] / RACE_SECONDS - 1) < 0.04, "tempos near an all-out pulse project the level"
     assert body["fitness"]["verdict"]["code"] == "uncertain"
 
 

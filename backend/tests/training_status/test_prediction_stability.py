@@ -116,6 +116,7 @@ SCENARIOS = {
     "steady": lambda: histories.constant(race_days_ago=30),
     "break": lambda: histories.with_break()[0],
     "newcomer": lambda: histories.newcomer(),
+    "easy runs": lambda: histories.jogs_read(),
     "marathon": lambda: marathon_build(END - timedelta(days=100)),
     "marathon missed": lambda: marathon_build(END - timedelta(days=100), slower=0.05),
     "marathon yesterday": lambda: marathon_build(END - timedelta(days=1)),

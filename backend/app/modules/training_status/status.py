@@ -335,9 +335,15 @@ def measured_change(now: predict.DayLevel, before: predict.DayLevel) -> float:
     Returns:
         The change, in log speed.
     """
+    # A projection is an estimate, not a measurement: from or to one, the change is read on what the filter holds on
+    # both days, so a projection that starts or ends is no change.
+    now_level, before_level = now.level, before.level
+    if now.projected != before.projected:
+        now_level = now.level if now.held is None else now.held
+        before_level = before.level if before.held is None else before.held
     return min(
-        now.level - before.level,
-        (now.level - now.declared_shift) - (before.level - before.declared_shift),
+        now_level - before_level,
+        (now_level - now.declared_shift) - (before_level - before.declared_shift),
     )
 
 
@@ -429,6 +435,7 @@ class StatusComputation:
         hr_rest_fallback: float | None = None,
         easy_hr: float | None = None,
         paused: frozenset[date] = frozenset(),
+        hr_max_source: str = "profile",
     ) -> None:
         """Prepare the computation.
 
@@ -441,11 +448,13 @@ class StatusComputation:
             hr_rest_fallback: Resting heart rate used when none was measured.
             easy_hr: Heart rate up to which the athlete says they can talk, if given.
             paused: Days of the pauses the athlete declared.
+            hr_max_source: Where the maximum heart rate comes from: ``profile``, ``age`` or ``default``.
         """
         # Ids are random: the outings of one day go in the order they were run.
         self.activities = sorted(activities, key=day_order)
         self.health = {h.day: h for h in health}
         self.hr_max = hr_max
+        self.hr_max_source = hr_max_source
         self.sex = sex
         self.today = today
         self.hr_rest_fallback = hr_rest_fallback or DEFAULT_HR_REST
@@ -634,23 +643,40 @@ class StatusComputation:
         races = self.race_hr()
         lt2: dict[date, float] = {}
 
+        def all_out_hr(day: date, seconds: float) -> float:
+            """Heart rate of an all-out effort of that length on that day."""
+            if day not in lt2:
+                lt2[day] = self.lt2_hr(day, races)[0]
+            return lt2[day] - race_hr_offset(seconds / 60)
+
         def all_out(a: Activity, seconds: float, bpm: float | None) -> bool:
             """Whether the heart rate held over an effort is what an all-out effort of that length gives."""
             # The wrist sensor is not trusted for this, so such an effort counts as a lower bound.
             if bpm is None or a.hr_source != "strap":
                 return False
-            if a.day not in lt2:
-                lt2[a.day] = self.lt2_hr(a.day, races)[0]
-            return bpm >= lt2[a.day] - race_hr_offset(seconds / 60) - SUBMAXIMAL_MARGIN
+            return bpm >= all_out_hr(a.day, seconds) - SUBMAXIMAL_MARGIN
 
+        def gaps(a: Activity) -> dict[float, float]:
+            """What the heart rate of each best effort lacked to be an all-out one, as a share of the reserve.
+
+            The wrist sensor is read here, its noise being in the spread of the projection. A maximum heart rate
+            that is the same default for everyone places no heart rate in a reserve.
+            """
+            if self.hr_max_source == "default":
+                return {}
+            athlete = self.athlete(a.day)
+            reserve = athlete.hr_max - athlete.hr_rest
+            return {float(d): max(0.0, (all_out_hr(a.day, d) - bpm) / reserve) for d, bpm in a.effort_hr.items()}
+
+        hr_max_sd = predict.SIGMA_HR_MAX_AGE if self.hr_max_source == "age" else 0.0
         out = []
         for a in self.activities:
             if a.sport != "running" or a.ignored:
                 continue
             ordinal = a.day.toordinal()
+            factor = min(max(a.gap_factor, 0.98), 1.12)
             if a.race and a.distance > 0 and a.moving_seconds > 0:
                 seconds = a.minutes * 60
-                factor = min(max(a.gap_factor, 0.98), 1.12)
                 speed = predict.official_distance(a.distance) / seconds * factor
                 confirmed = a.is_race is True
                 # A detected race counts as a training effort until the athlete confirms it.
@@ -670,7 +696,18 @@ class StatusComputation:
             elif a.speed_score >= 0.8 and a.efforts:
                 points = [(float(d), v) for d, v in a.efforts.items()]
                 maximal = {float(d) for d, bpm in a.effort_hr.items() if all_out(a, d, bpm)}
-                out.append(predict.Effort(ordinal, points, activity_id=a.activity_id, maximal=maximal))
+                moving = a.distance > 0 and a.moving_seconds > 0
+                out.append(
+                    predict.Effort(
+                        ordinal,
+                        points,
+                        activity_id=a.activity_id,
+                        maximal=maximal,
+                        gap=gaps(a),
+                        run_speed=a.distance / a.moving_seconds * factor if moving else None,
+                        hr_max_sd=hr_max_sd,
+                    )
+                )
         return out
 
     def training_summary(self, weeks: int = 8, day: date | None = None) -> tuple[float, float | None, float]:
