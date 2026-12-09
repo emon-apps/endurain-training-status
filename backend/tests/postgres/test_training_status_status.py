@@ -92,6 +92,7 @@ class _Recorder:
         recorded_roles=None,
         runs_per_week=None,
         declared=(),
+        recorded_goal_mains=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -113,6 +114,7 @@ class _Recorder:
                 recorded_roles=recorded_roles,
                 runs_per_week=runs_per_week,
                 declared=declared,
+                recorded_goal_mains=recorded_goal_mains,
             )
         )
         summaries = {

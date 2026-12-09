@@ -503,6 +503,38 @@ def get_suggestions(user_id: uuid.UUID, first: date, last: date, db: Session) ->
     return {row.day: row.suggestion for row in rows}
 
 
+def get_suggested_days(user_id: uuid.UUID, first: date, last: date, db: Session) -> dict[date, dict[str, Any]]:
+    """Return, from the suggestions kept for a user, the day each was for as the page received it, in part.
+
+    Args:
+        user_id: The athlete.
+        first: First day, included.
+        last: Last day, included.
+        db: Database session.
+
+    Returns:
+        By day, its kind, reasons, and the type and seconds of its session, which is None when there was none.
+    """
+    kept = ts_models.TrainingStatusSuggestion
+    rows = db.execute(
+        select(
+            kept.day,
+            kept.suggestion[("days", 0, "kind")].as_string(),
+            kept.suggestion[("days", 0, "reasons")],
+            kept.suggestion[("days", 0, "session", "type")].as_string(),
+            kept.suggestion[("days", 0, "session", "seconds")].as_float(),
+        ).where(kept.user_id == user_id, kept.day >= first, kept.day <= last)
+    )
+    return {
+        day: {
+            "kind": kind,
+            "reasons": reasons,
+            "session": None if session_type is None else {"type": session_type, "seconds": seconds},
+        }
+        for day, kind, reasons, session_type, seconds in rows
+    }
+
+
 def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
     """Stage the removal of a move.
 

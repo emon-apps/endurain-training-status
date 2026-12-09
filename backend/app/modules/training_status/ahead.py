@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
-from .suggest import SESSION_HIGH, Day, Suggestion, View, monday, plan
+from .suggest import SESSION_HIGH, Day, Suggestion, View, describe, monday, plan, recorded_goal_main
 
 AHEAD_WEEKS = 4  # asked for by the maintainer on 2026-11-30
 
@@ -43,15 +43,31 @@ def project(
     if view.day in view.paused:
         return []
     days = dict(view.days)
+    mains = dict(view.recorded_goal_mains)
+
+    def record(suggestions: dict[date, Suggestion]) -> None:
+        mains.update((d, main) for d, s in suggestions.items() if (main := recorded_goal_main(describe(s))) is not None)
+
     for d, s in week.items():
         days[d] = ran if d == view.day and ran is not None and ran.ran else as_done(s)
+    record(week)
     out = []
     for k in range(1, AHEAD_WEEKS + 1):
         start = monday(view.day) + timedelta(weeks=k)
         # Signs and moves belong to this morning and this week; what is unknown ahead is taken as clear.
         suggestions, info = plan(
-            replace(view, day=start, days=dict(days), signals=[], held=[], monday_signals=[], moves={})
+            replace(
+                view,
+                day=start,
+                days=dict(days),
+                signals=[],
+                held=[],
+                monday_signals=[],
+                moves={},
+                recorded_goal_mains=dict(mains),
+            )
         )
         days.update((d, as_done(s)) for d, s in suggestions.items())
+        record(suggestions)
         out.append((suggestions, info))
     return out

@@ -554,10 +554,6 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         if day is not None
     }
     moves = ts_crud.get_moves(user_id, suggest.monday(today), db)
-    recorded = ts_crud.get_suggestions(user_id, suggest.monday(today), today - timedelta(days=1), db)
-    recorded_roles = {
-        day: role for day, shown in recorded.items() if (role := suggest.recorded_role(shown["days"][0])) is not None
-    }
     lifting = ts_crud.get_strength_settings(user_id, db)
     stored = ts_crud.get_goal(user_id, db)
     goal = None
@@ -565,6 +561,17 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     # usual load, until it drops the goal itself.
     if stored.day is not None and stored.kind is not None and stored.distance_m is not None:
         goal = suggest.Goal(stored.day, stored.distance_m, stored.kind, stored.ascent_m or 0.0)
+    monday = suggest.monday(today)
+    first = today - timedelta(days=suggest.RECORDED_GOAL_DAYS) if goal is not None else monday
+    recorded = ts_crud.get_suggested_days(user_id, first, today - timedelta(days=1), db)
+    recorded_roles = {
+        day: role
+        for day, shown in recorded.items()
+        if day >= monday and (role := suggest.recorded_role(shown)) is not None
+    }
+    recorded_goal_mains = {
+        day: main for day, shown in recorded.items() if (main := suggest.recorded_goal_main(shown)) is not None
+    }
     body, summaries, context = compute_status(
         activities,
         health,
@@ -584,6 +591,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         recorded_roles=recorded_roles,
         runs_per_week=session_days.runs_per_week,
         declared=declarations_of(ts_crud.get_declared_level(user_id, db)),
+        recorded_goal_mains=recorded_goal_mains,
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -1137,6 +1145,7 @@ def compute_status(
     recorded_roles: dict[date, str] | None = None,
     runs_per_week: int | None = None,
     declared: Sequence[predict.Declaration] = (),
+    recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1160,6 +1169,7 @@ def compute_status(
         recorded_roles: The role the recorded suggestion gave each past day of the week.
         runs_per_week: The running days a week the athlete set; None follows their habits.
         declared: Times and speeds the athlete gave; one after today or older than two years is left out.
+        recorded_goal_mains: Type and seconds of each past day's recorded goal main session of a specific week.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1539,6 +1549,7 @@ def compute_status(
         long_end_strong=predict.long_end_strong(history, today.toordinal()),
         recorded_roles=recorded_roles,
         runs_per_week=runs_per_week,
+        recorded_goal_mains=recorded_goal_mains,
     )
     return body, summaries, context
 

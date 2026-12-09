@@ -13,7 +13,7 @@ import modules.training_status.schema as ts_schema
 from modules.training_status import ahead, suggest
 from modules.training_status.suggest import Day, Suggestion, View
 
-from .test_goal import goal, morning
+from .test_goal import MARATHON_SPECIFIC, PROPOSED_S, goal, mains_run, morning, steady
 from .test_suggest import MONDAY, QUIET, outings, routine, view
 
 Week = tuple[dict[date, Suggestion], dict[str, Any]]
@@ -201,6 +201,42 @@ RACE_DAY = SUNDAY + timedelta(weeks=3)  # the Sunday of the third week ahead
 def phase_of(v: View, start: date) -> str | None:
     c = suggest.countdown(replace(v, day=start), start)
     return None if c is None else c.phase
+
+
+MARATHON_TABLE = suggest.SPECIFIC_SESSIONS["marathon"]
+
+
+def goal_main(days: dict[date, Suggestion]) -> suggest.Reps | None:
+    """The main specific session of a goal a week proposes, as a rank of its table."""
+    mains = [s.session for s in days.values() if {"code": "goal_main", "phase": "specific"} in s.reasons]
+    if not mains:
+        return None
+    [m] = mains
+    return suggest.Reps(m["type"], m["reps"], m["rep_seconds"], m["recovery_seconds"])
+
+
+def test_a_main_session_still_ahead_this_week_moves_the_table_on_in_the_weeks_ahead():
+    today = MARATHON_SPECIFIC + timedelta(weeks=2)
+    runs, recorded = mains_run([0, 1])
+    v = morning(today, goal("marathon"), {**steady(today), **runs}, recorded_goal_mains=recorded)
+    week, _ = suggest.plan(v)
+    assert goal_main(week) == MARATHON_TABLE[2]
+    weeks = ahead.project(v, week, None)
+    first, second = (goal_main(days) for days, _ in weeks[:2])
+    assert first == MARATHON_TABLE[3]
+    # The second week ahead is a light one: it drops a repetition, never the length of one.
+    assert second is not None and (second.type, second.seconds) == (MARATHON_TABLE[4].type, MARATHON_TABLE[4].seconds)
+
+
+def test_a_main_session_missed_this_week_does_not_move_the_table_on_in_the_weeks_ahead():
+    today = MARATHON_SPECIFIC + timedelta(weeks=2, days=6)
+    missed = MARATHON_SPECIFIC + timedelta(weeks=2, days=2)
+    runs, recorded = mains_run([0, 1])
+    days = {d: x for d, x in {**steady(today), **runs}.items() if d != missed}
+    v = morning(today, goal("marathon"), days, recorded_goal_mains={**recorded, missed: ("pace_marathon", PROPOSED_S)})
+    week, _ = suggest.plan(v)
+    assert goal_main(week) is None
+    assert goal_main(ahead.project(v, week, None)[0][0]) == MARATHON_TABLE[2]
 
 
 def test_a_race_three_weeks_ahead_is_run_tapered_for_and_recovered_from():

@@ -165,6 +165,9 @@ RACE_EVE_MINUTES = 30.0  # judgement: the two days before the race
 RACE_WEEK_SESSION_DAYS = (4, 3, 5)  # convention: the last hard session 3 to 5 days before, in this order
 RACE_DONE_SHARE = 0.8  # judgement: a warm-up does not mark the race day done, most of the distance does
 LONG_DONE_SHARE = 0.85  # judgement: a long run cut a little short is still the week's long run
+MAIN_DONE_SHARE = 0.8  # judgement: a main goal session run for most of its proposed time moves its table on
+# Reaches a marathon's first specific day from its race day: eight weeks before the Monday of a 19-day taper.
+RECORDED_GOAL_DAYS = 84
 
 
 @dataclass(frozen=True)
@@ -289,6 +292,8 @@ class View:
     recorded_roles: dict[date, str] = field(default_factory=dict)
     runs_per_week: int | None = None  # set by the athlete; None follows their habits
     ran_today: Day | None = None  # what was recorded today, outside `days`; counted by the running days set
+    # past day: type and seconds of its recorded suggestion, when that was a goal's main session in a specific week
+    recorded_goal_mains: dict[date, tuple[str, float]] = field(default_factory=dict)
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -427,6 +432,7 @@ class Countdown:
     grade: float  # metres of climb per kilometre of a trail
     index: int = 0  # week of the phase, from 0
     share: float = 1.0  # mean share of the usual volume over the taper days of the week
+    step: int = 0  # weeks before this one whose main specific session was run, the rank the table is at
 
     def taper_day(self, d: date) -> bool:
         """A day of the taper, or of the race week after the race; the race day itself is apart."""
@@ -505,11 +511,34 @@ def countdown(view: View, start: date) -> Countdown | None:
     c = Countdown(
         goal, road, expected, phase, first_taper_day, first_specific, weeks, excluded, recovery, pace, grade, index
     )
+    c = replace(c, step=steps_done(view, c, start))
     if phase in ("taper", "race"):
         taper = [d for k in range(7) if c.taper_day(d := start + timedelta(days=k))]
         if taper:
             c = replace(c, share=sum(c.share_of(d) for d in taper) / len(taper))
     return c
+
+
+def main_table(c: Countdown) -> list[Reps]:
+    """The main sessions a goal follows through its specific weeks."""
+    return UPHILL if c.goal.kind == "trail" and c.grade > TRAIL_GRADE[1] else SPECIFIC_SESSIONS[c.road]
+
+
+def steps_done(view: View, c: Countdown, start: date) -> int:
+    """Weeks before `start` holding a main specific session of today's table, run for most of its proposed time.
+
+    Not `Day.hard`: a session at marathon pace run in full is not always read as one.
+    """
+    kind = main_table(c)[0].type
+    return len(
+        {
+            monday(d)
+            for d, (type_, seconds) in view.recorded_goal_mains.items()
+            if type_ == kind
+            and c.first_specific <= d < start
+            and view.get(d).all_minutes * 60 >= MAIN_DONE_SHARE * seconds
+        }
+    )
 
 
 def race_load(c: Countdown) -> float:
@@ -1009,24 +1038,29 @@ def upkeep_session(spec: Kept, view: View, slot_minutes: float, step: int, share
 
 
 def goal_sessions(c: Countdown) -> tuple[Reps | None, Reps | Kept | None]:
-    """The main and upkeep sessions of a specific, taper or race week; the race week holds the main one only."""
-    steep = c.goal.kind == "trail" and c.grade > TRAIL_GRADE[1]
-    main = UPHILL if steep else SPECIFIC_SESSIONS[c.road]
+    """The main and upkeep sessions of a specific, taper or race week; the race week holds the main one only.
+
+    A table follows the steps run, not the calendar. The taper keeps the last session run, the table's last once
+    every specific week was run, so that a goal set in time and followed gets the table week by week.
+    """
+    main = main_table(c)
+    steep = main is UPHILL
     upkeep: Reps | Kept
     if c.phase == "specific":
         if c.goal.kind == "trail" and TRAIL_GRADE[0] <= c.grade <= TRAIL_GRADE[1]:
-            upkeep = UPHILL[min(c.index, len(UPHILL) - 1)]
+            upkeep = UPHILL[min(c.step, len(UPHILL) - 1)]
         elif steep:
             upkeep = Kept(("threshold", "vo2max")[c.index % 2], "upkeep")
         else:
             turns = SPECIFIC_UPKEEP[c.road]
             upkeep = turns[c.index % len(turns)]
-        return main[min(c.index, len(main) - 1)], upkeep
+        return main[min(c.step, len(main) - 1)], upkeep
+    kept = -1 if c.step >= c.specific_weeks else max(0, c.step - 1)
     if c.phase == "race":
-        return main[-1], None
+        return main[kept], None
     if c.phase == "taper":
-        upkeep = UPHILL[-1] if c.goal.kind == "trail" and c.grade >= TRAIL_GRADE[0] else Kept("vo2max", "light")
-        return main[-1], upkeep
+        upkeep = UPHILL[kept] if c.goal.kind == "trail" and c.grade >= TRAIL_GRADE[0] else Kept("vo2max", "light")
+        return main[kept], upkeep
     return None, None
 
 
@@ -1666,6 +1700,24 @@ def recorded_role(day: dict[str, Any]) -> str | None:
     return None
 
 
+def recorded_goal_main(day: dict[str, Any]) -> tuple[str, float] | None:
+    """The session a recorded suggestion proposed on its day, when that was a goal's main one in a specific week.
+
+    A taper week keeps a session already run: proposing it again is no step of the table.
+
+    Args:
+        day: The day as the page received it.
+
+    Returns:
+        The session's type and its proposed seconds, or None.
+    """
+    session = day.get("session")
+    reasons = day.get("reasons") or []
+    if session is None or not any(r.get("code") == "goal_main" and r.get("phase") == "specific" for r in reasons):
+        return None
+    return session["type"], float(session["seconds"])
+
+
 def build(
     comp: StatusComputation,
     activities: list[Activity],
@@ -1688,6 +1740,7 @@ def build(
     long_end_strong: bool = False,
     recorded_roles: dict[date, str] | None = None,
     runs_per_week: int | None = None,
+    recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1702,6 +1755,7 @@ def build(
     long_end_strong: what `predict.long_end_strong` says this week.
     recorded_roles: the role the recorded suggestion gave each past day of the week.
     runs_per_week: the running days a week the athlete set; None follows their habits.
+    recorded_goal_mains: what `recorded_goal_main` read on each past day.
     """
 
     def signals(day: date) -> list[str]:
@@ -1736,6 +1790,7 @@ def build(
         recorded_roles=recorded_roles or {},
         runs_per_week=runs_per_week,
         ran_today=ran,
+        recorded_goal_mains=recorded_goal_mains or {},
     )
     suggestions, week = plan(view)
     start = monday(today)

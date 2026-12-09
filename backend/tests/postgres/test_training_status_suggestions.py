@@ -437,6 +437,93 @@ def test_the_roles_recorded_for_another_athlete_do_not_reach_the_plan(pg_factory
     assert seen[0] == {tuesday: "long"}
 
 
+def _goal_main_row(day: date, phase: str) -> dict[str, Any]:
+    """A row whose first day is a goal's main session at marathon pace, of `phase`, proposed for fifty minutes."""
+    row = _recorded_week(day, {day: "main"})
+    first = row["days"][0]
+    first["session"] = {**first["session"], "type": "pace_marathon", "seconds": 3000}
+    first["reasons"] = [{"code": "goal_main", "phase": phase}]
+    shown = ts_schema.Suggestion.model_validate(row)
+    return shown.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+
+def _marathon_in_its_third_specific_week(pg_factory, clock) -> tuple[date, list[date]]:
+    """Today a Monday, a marathon whose specific weeks began two weeks ago; a run day of each of those weeks."""
+    back = date.today().weekday()
+    ran = [date.today() - timedelta(days=2 * k) for k in range(1, 31)]  # the scene's runs
+    clock(-back)
+    monday = date.today() - timedelta(days=back)
+    # eight specific weeks, then a taper of 19 days starting in the week its first day falls in
+    race = monday + timedelta(weeks=6, days=20)
+    with pg_factory() as db:
+        ts_crud.save_goal(
+            _USER, ts_schema.Goal(day=race, kind="marathon", distance_m=42195.0, ascent_m=None), '"0"', db
+        )
+        db.commit()
+    weeks = [monday - timedelta(weeks=w) for w in (2, 1)]
+    return monday, [min(d for d in ran if start <= d < start + timedelta(days=7)) for start in weeks]
+
+
+def _main_session(suggestion: dict[str, Any]) -> dict[str, Any]:
+    return next(d["session"] for d in suggestion["days"] if any(r["code"] == "goal_main" for r in d["reasons"] or []))
+
+
+def test_the_goal_main_sessions_recorded_and_run_move_the_race_pace_sessions_on(pg_factory, scene, clock):
+    _, recorded = _marathon_in_its_third_specific_week(pg_factory, clock)
+    with pg_factory() as db:
+        for day in recorded:
+            ts_crud.save_suggestion(_USER, day, _goal_main_row(day, "specific"), db)
+        db.commit()
+
+    plan = suggest.plan
+    seen: list[suggest.View] = []
+
+    def spy(view: suggest.View):
+        seen.append(view)
+        return plan(view)
+
+    with patch.object(suggest, "plan", spy):
+        suggestion = _status(pg_factory)["suggestion"]
+
+    assert seen[0].recorded_goal_mains == dict.fromkeys(recorded, ("pace_marathon", 3000.0))
+    assert seen[0].recorded_roles == {}, "the roles are this week's alone"
+    assert suggestion["goal"]["phase"] == "specific"
+    third = suggest.SPECIFIC_SESSIONS["marathon"][2]
+    main = _main_session(suggestion)
+    assert (main["type"], main["reps"], main["rep_seconds"]) == (third.type, third.reps, third.seconds)
+
+
+def test_a_goal_main_session_recorded_in_a_taper_is_no_step(pg_factory, scene, clock):
+    _, recorded = _marathon_in_its_third_specific_week(pg_factory, clock)
+    with pg_factory() as db:
+        for day in recorded:
+            ts_crud.save_suggestion(_USER, day, _goal_main_row(day, "taper"), db)
+        db.commit()
+
+    main = _main_session(_status(pg_factory)["suggestion"])
+
+    first = suggest.SPECIFIC_SESSIONS["marathon"][0]
+    assert (main["type"], main["reps"], main["rep_seconds"]) == (first.type, first.reps, first.seconds)
+
+
+def test_the_suggestions_before_this_week_are_read_only_with_a_goal(pg_factory, scene, clock):
+    read = ts_crud.get_suggested_days
+    firsts: list[date] = []
+
+    def spy(user_id: uuid.UUID, first: date, last: date, db: Any) -> dict[date, dict[str, Any]]:
+        firsts.append(first)
+        return read(user_id, first, last, db)
+
+    with patch.object(ts_crud, "get_suggested_days", spy):
+        _status(pg_factory)
+        ts_service.invalidate(_USER)
+        monday, _ = _marathon_in_its_third_specific_week(pg_factory, clock)
+        _status(pg_factory)
+
+    assert firsts[0] == monday
+    assert firsts[1] == monday - timedelta(days=suggest.RECORDED_GOAL_DAYS)
+
+
 def test_the_pass_records_each_athlete_with_activities(pg_factory, scene):
     ensure_user(pg_factory, _NEIGHBOUR)
 

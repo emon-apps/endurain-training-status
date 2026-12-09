@@ -141,6 +141,183 @@ def test_a_goal_closer_than_its_taper_is_a_taper_alone():
     assert week["target_why"]["code"] == "taper"
 
 
+MARATHON_SPECIFIC = RACE_WEEK - timedelta(weeks=2 + suggest.SPECIFIC_WEEKS["marathon"])
+PROPOSED_S = 3600.0
+
+
+def followed() -> dict[date, tuple[str, float]]:
+    """A marathon preparation run in full: its main session proposed on the Tuesday of each specific week."""
+    weeks = suggest.SPECIFIC_WEEKS["marathon"]
+    return {MARATHON_SPECIFIC + timedelta(weeks=w, days=1): ("pace_marathon", PROPOSED_S) for w in range(weeks)}
+
+
+def ran_for(d: date, minutes: float) -> Day:
+    return Day(d, 0.0, 0.0, 0.0, minutes, 0.0, minutes / 6, minutes / 6, minutes)
+
+
+def mains_run(weeks: list[int], first: date = MARATHON_SPECIFIC) -> tuple[dict[date, Day], dict]:
+    """The marathon's main session proposed and run in full on the Wednesday of each week of `weeks`."""
+    wednesdays = [first + timedelta(weeks=w, days=2) for w in weeks]
+    return (
+        {d: ran_for(d, PROPOSED_S / 60) for d in wednesdays},
+        dict.fromkeys(wednesdays, ("pace_marathon", PROPOSED_S)),
+    )
+
+
+def countdown_of(today: date, race, days: dict[date, Day], recorded: dict) -> suggest.Countdown:
+    c = suggest.countdown(morning(today, race, days, recorded_goal_mains=recorded), suggest.monday(today))
+    assert c is not None
+    return c
+
+
+def main_of(today: date, race, days: dict[date, Day], recorded: dict) -> suggest.Reps | None:
+    return suggest.goal_sessions(countdown_of(today, race, days, recorded))[0]
+
+
+def test_a_marathon_set_late_starts_at_the_first_session_of_its_table():
+    today = MARATHON_SPECIFIC + timedelta(weeks=5)
+    assert phase(today, goal("marathon")) == "specific"
+    assert main_of(today, goal("marathon"), {}, {}) == suggest.SPECIFIC_SESSIONS["marathon"][0]
+    assert main_of(today, goal("marathon"), {}, {}) == suggest.Reps("pace_marathon", 2, 900, 120)
+
+
+def test_each_main_session_run_moves_the_table_one_rank():
+    days, recorded = mains_run([3, 4])
+    today = MARATHON_SPECIFIC + timedelta(weeks=5)
+    assert main_of(today, goal("marathon"), days, recorded) == suggest.Reps("pace_marathon", 2, 1200, 120)
+
+
+def test_only_a_main_specific_session_of_today_s_table_mostly_run_is_a_step():
+    today = MARATHON_SPECIFIC + timedelta(weeks=5)
+    race = goal("marathon")
+    wednesday = MARATHON_SPECIFIC + timedelta(weeks=2, days=2)
+    background = steady(today)
+    proposed = {wednesday: ("pace_marathon", PROPOSED_S)}
+
+    def step(days: dict[date, Day], recorded: dict) -> int:
+        return countdown_of(today, race, {**background, **days}, recorded).step
+
+    not_run = {d: x for d, x in background.items() if d != wednesday}
+    assert countdown_of(today, race, not_run, proposed).step == 0
+    assert step({wednesday: ran_for(wednesday, 20.0)}, proposed) == 0
+    assert step({wednesday: ran_for(wednesday, 0.75 * PROPOSED_S / 60)}, proposed) == 0
+    assert any(d.hard for d in background.values() if MARATHON_SPECIFIC <= d.day < today)
+    assert step({}, {}) == 0, "a session run on a day whose suggestion was no main specific one"
+    assert step({wednesday: ran_for(wednesday, PROPOSED_S / 60)}, {wednesday: ("pace_10k", PROPOSED_S)}) == 0
+    before = MARATHON_SPECIFIC - timedelta(days=5)
+    assert step({before: ran_for(before, PROPOSED_S / 60)}, {before: ("pace_marathon", PROPOSED_S)}) == 0
+    held = ran_for(wednesday, 0.85 * PROPOSED_S / 60)
+    assert not held.hard
+    assert step({wednesday: held}, proposed) == 1
+
+
+def test_a_recorded_day_is_a_goal_main_only_when_its_main_reason_names_a_specific_week():
+    day = {
+        "kind": "quality",
+        "session": {"type": "pace_marathon", "seconds": 3000},
+        "reasons": [{"code": "goal_main", "phase": "specific"}],
+    }
+    assert suggest.recorded_goal_main(day) == ("pace_marathon", 3000.0)
+    assert suggest.recorded_goal_main({**day, "reasons": [{"code": "goal_main", "phase": "taper"}]}) is None
+    assert suggest.recorded_goal_main({**day, "reasons": [{"code": "goal_upkeep", "phase": "specific"}]}) is None
+    split = [{"code": "goal_main", "phase": "taper"}, {"code": "moved", "phase": "specific"}]
+    assert suggest.recorded_goal_main({**day, "reasons": split}) is None
+    assert suggest.recorded_goal_main({**day, "session": None}) is None
+    assert suggest.recorded_goal_main({"kind": "rest", "session": None, "reasons": None}) is None
+
+
+def test_a_main_session_proposed_this_week_is_not_yet_a_step():
+    race = goal("marathon")
+    today = MARATHON_SPECIFIC + timedelta(weeks=2, days=3)
+    days, recorded = mains_run([2])
+    assert countdown_of(today, race, days, recorded).step == 0
+
+
+def test_a_missed_main_session_is_proposed_again_and_a_week_is_one_step():
+    race = goal("marathon")
+    table = suggest.SPECIFIC_SESSIONS["marathon"]
+    days, recorded = mains_run([0, 1])
+    missed = MARATHON_SPECIFIC + timedelta(weeks=2, days=2)
+    recorded[missed] = ("pace_marathon", PROPOSED_S)
+    assert main_of(MARATHON_SPECIFIC + timedelta(weeks=2), race, days, recorded) == table[2]
+    assert main_of(MARATHON_SPECIFIC + timedelta(weeks=3), race, days, recorded) == table[2]
+    twice, recorded_twice = mains_run([0])
+    friday = MARATHON_SPECIFIC + timedelta(days=4)
+    twice[friday] = ran_for(friday, PROPOSED_S / 60)
+    recorded_twice[friday] = ("pace_marathon", PROPOSED_S)
+    assert countdown_of(MARATHON_SPECIFIC + timedelta(weeks=3), race, twice, recorded_twice).step == 1
+
+
+@pytest.mark.parametrize(("weeks", "rank"), [([0, 1, 2], 2), ([], 0), (list(range(8)), -1)])
+def test_the_taper_keeps_the_last_session_run_shortened(weeks, rank):
+    race = goal("marathon")
+    start = RACE_WEEK - timedelta(weeks=1)
+    assert phase(start, race) == "taper"
+    runs, recorded = mains_run(weeks)
+    days = {**steady(start), **runs}
+    kept = suggest.SPECIFIC_SESSIONS["marathon"][rank]
+    assert main_of(start, race, days, recorded) == kept
+    view = morning(start, race, days, recorded_goal_mains=recorded)
+    c = suggest.countdown(view, start)
+    assert c is not None
+    plan, _ = suggest.plan(view)
+    [(d, main)] = [(d, s.session) for d, s in plan.items() if s.kind == "quality" and s.session["main"]]
+    assert (main["reps"], main["rep_seconds"]) == suggest.shrink(kept, c.share_of(d))[1:3]
+    work = main["reps"] * main["rep_seconds"] + (main["reps"] - 1) * main["recovery_seconds"]
+    assert work <= kept.reps * kept.seconds + (kept.reps - 1) * kept.recovery
+
+
+@pytest.mark.parametrize(
+    "race",
+    [goal("5k"), goal("10k"), goal("half"), goal("marathon"), goal("trail", ascent_m=1200.0)],
+    ids=["5k", "10k", "half", "marathon", "steep trail"],
+)
+def test_a_goal_set_in_time_and_followed_gets_the_sessions_of_the_calendar(race):
+    first = suggest.countdown(View(RACE_WEEK, {}, [], goal=race, races=RACES), RACE_WEEK)
+    assert first is not None
+    table = suggest.UPHILL if race.kind == "trail" else suggest.SPECIFIC_SESSIONS[race.kind]
+    days = steady(first.first_specific)
+    recorded: dict[date, tuple[str, float]] = {}
+    start = first.first_specific
+    while start <= RACE_WEEK:
+        view = morning(start, race, days, recorded_goal_mains=recorded)
+        c = suggest.countdown(view, start)
+        assert c is not None
+        expected = table[min(c.index, len(table) - 1)] if c.phase == "specific" else table[-1]
+        assert suggest.goal_sessions(c)[0] == expected, (start, c.phase, c.step)
+        plan, _ = suggest.plan(view)
+        [(d, main)] = [(d, s) for d, s in plan.items() if s.kind == "quality" and s.session["main"]]
+        assert main.session["type"] == expected.type
+        for k in range(7):
+            x = start + timedelta(days=k)
+            days[x] = ran_for(x, main.session["seconds"] / 60) if x == d else day_of(x) or Day(x)
+        if {"code": "goal_main", "phase": "specific"} in main.reasons:
+            recorded[d] = (main.session["type"], main.session["seconds"])
+        start += timedelta(weeks=1)
+
+
+def test_the_upkeep_in_turns_follows_the_calendar_and_a_rolling_trail_s_climbs_the_steps():
+    first = RACE_WEEK - timedelta(weeks=1 + suggest.SPECIFIC_WEEKS["5k"])
+    turns = suggest.SPECIFIC_UPKEEP["5k"]
+    for week in range(4):
+        c = countdown_of(first + timedelta(weeks=week), goal("5k"), {}, {})
+        assert c.step == 0 and suggest.goal_sessions(c)[1] == turns[week % len(turns)]
+    rolling = suggest.Goal(RACE, 18000.0, "trail", 300.0)
+    c = countdown_of(RACE_WEEK - timedelta(weeks=3), rolling, {}, {})
+    assert c.phase == "specific" and c.index == 4
+    road = suggest.SPECIFIC_SESSIONS[c.road][0].type
+    wednesdays = [c.first_specific + timedelta(weeks=w, days=2) for w in (0, 1)]
+    days = {d: ran_for(d, PROPOSED_S / 60) for d in wednesdays}
+    recorded = dict.fromkeys(wednesdays, (road, PROPOSED_S))
+    assert (
+        suggest.goal_sessions(countdown_of(RACE_WEEK - timedelta(weeks=3), rolling, days, recorded))[1]
+        == (suggest.UPHILL[2])
+    )
+    taper = countdown_of(RACE_WEEK - timedelta(weeks=1), rolling, days, recorded)
+    assert taper.phase == "taper" and suggest.goal_sessions(taper)[1] == suggest.UPHILL[1]
+    assert suggest.goal_sessions(countdown_of(RACE_WEEK - timedelta(weeks=1), rolling, {}, {}))[1] == suggest.UPHILL[0]
+
+
 def specific_weeks(today: date, race) -> tuple[int, int]:
     shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES))
     assert shown_goal is not None
@@ -437,7 +614,7 @@ def outings(p: dict) -> int:
 def test_a_taper_week_goes_under_its_share_of_outings_when_that_brings_it_under_the_usual_week():
     start = RACE_WEEK - timedelta(weeks=1)
     days = weekly(start, {0: 20.0, 2: 20.0, 3: 20.0, 5: 20.0}, (1,))
-    view = morning(start, goal("marathon"), days)
+    view = morning(start, goal("marathon"), days, recorded_goal_mains=followed())
     plan, week = suggest.plan(view)
     usual_plan, _ = suggest.plan(morning(start, None, days))
     assert (outings(usual_plan), outings(plan)) == (6, 3), "three outings of six, under the four of 80 %"
@@ -450,7 +627,7 @@ def test_a_taper_week_goes_under_its_share_of_outings_when_that_brings_it_under_
 def test_a_taper_week_keeps_its_outings_when_dropping_them_would_not_bring_it_under_the_usual_week():
     start = RACE_WEEK - timedelta(weeks=1)
     days = weekly(start, {3: 20.0}, (1, 4))
-    view = morning(start, goal("marathon"), days)
+    view = morning(start, goal("marathon"), days, recorded_goal_mains=followed())
     plan, week = suggest.plan(view)
     assert outings(plan) == 3
     assert not [s for s in plan.values() if s.kind == "rest"]
