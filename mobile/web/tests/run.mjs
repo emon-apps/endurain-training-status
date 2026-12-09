@@ -2171,6 +2171,225 @@ try {
     }
   })
 
+  // ---- the cards of a tab, held and dragged to another place --------------------------------
+  // Found by their heading, never by their key: before the cards could be moved, a check must still find them and fail.
+  const CARD_ORDER = 'endurain:trainingStatusCardOrder'
+  const tabCard = (heading) =>
+    page
+      .locator(shownOnly('main [data-slot="card"]'))
+      .filter({ has: page.getByRole('heading', { name: heading, exact: true }) })
+      .first()
+  const tabHeading = (heading) => tabCard(heading).getByRole('heading', { name: heading, exact: true })
+  const cardTop = async (heading) => (await tabCard(heading).boundingBox())?.y ?? NaN
+  const keptOrder = () => page.evaluate((key) => localStorage.getItem(key), CARD_ORDER)
+  // The tab on a screen tall enough to hold it whole, scrolled to its top, once `heading` shows.
+  async function tallTab(tab, heading) {
+    await page.setViewportSize({ width: 390, height: 3000 })
+    await page.goto(`${BASE}/index.html#/training-status/${tab}`)
+    await tabCard(heading).waitFor({ timeout: 10_000 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await sleep(300)
+  }
+  // The order lives in the page as well as in storage: only a reload forgets it.
+  async function forgetCardOrder() {
+    await page.evaluate((key) => localStorage.removeItem(key), CARD_ORDER)
+    await page.reload()
+    await tallScreenDone()
+  }
+  const RECENT = 'Dernières activités'
+  // day by day or week by week, after the period the tab opens on
+  const LOAD_CHART = /^Charge (jour par jour|semaine par semaine)$/
+  const PREDICTIONS = 'Prédictions de chronos'
+
+  await check('cards: a card held then dragged above another takes its place, and keeps it after a reload', async () => {
+    try {
+      await tallTab('load', RECENT)
+      const chart = await tabCard(LOAD_CHART).boundingBox()
+      if (!(await cardTop(RECENT) > chart.y)) throw new Error('the recent activities are not below the chart to begin with')
+      await drag(await centre(tabHeading(RECENT), 'the heading of the recent activities'), { x: 195, y: chart.y + 20 })
+      await sleep(600)
+      const [recent, below] = [await cardTop(RECENT), await cardTop(LOAD_CHART)]
+      if (!(recent < below)) throw new Error(`the recent activities stayed below the chart (top ${recent} against ${below})`)
+      await page.reload()
+      await tabCard(RECENT).waitFor({ timeout: 10_000 })
+      await sleep(300)
+      const [kept, chartKept] = [await cardTop(RECENT), await cardTop(LOAD_CHART)]
+      if (!(kept < chartKept)) throw new Error(`after a reload the recent activities are below the chart again (${kept} against ${chartKept})`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: held on a chart, a button or a day of the week, nothing lifts', async () => {
+    try {
+      await tallTab('load', RECENT)
+      const hold = async (point) => drag(point, { x: point.x, y: point.y + 3 }, { whileHeld: liftedRows, end: 'touchCancel' })
+      const free = await hold(await centre(tabHeading(RECENT), 'the heading of the recent activities'))
+      if (free !== 1) throw new Error(`${free} card(s) lifted by a finger held on a heading, not 1`)
+      await sleep(300)
+      const onChart = await hold(await centre(page.locator(shownOnly('main [data-swipe="chart"]')).first(), 'the load chart'))
+      if (onChart) throw new Error(`${onChart} card(s) lifted by a finger held on the chart`)
+      const onButton = await hold(await centre(tabCard(LOAD_CHART).locator('button').first(), 'a period button'))
+      if (onButton) throw new Error(`${onButton} card(s) lifted by a finger held on a button`)
+
+      await weekWithRun()
+      const daysHeading = page.locator(shownOnly('main h3')).filter({ hasText: 'Jour par jour' }).first()
+      const days = await hold(await centre(daysHeading, 'the heading of the days'))
+      if (days !== 1) throw new Error(`${days} card(s) lifted by a finger held on the heading of the days, not 1`)
+      await sleep(300)
+      const plain = dayItems().filter({ hasNot: page.locator('[data-move-role]') }).first()
+      const onDay = await hold(await centre(plain, 'a day with no session to move'))
+      if (onDay) throw new Error(`${onDay} element(s) lifted by a finger held on a day of the week`)
+      if (await keptOrder()) throw new Error(`an order was kept: ${await keptOrder()}`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: a session held and carried moves alone, no card with it', async () => {
+    try {
+      const { index, from } = await weekWithRun()
+      const started = Date.now()
+      const seen = await drag(from, await centre(dayItems().nth(index - 1), 'the day before the run'), {
+        whileHeld: () =>
+          page.evaluate(() => ({
+            lifted: [...document.querySelectorAll('[data-lifted]')].map((el) => el.hasAttribute('data-move-role')),
+            carried: [...document.querySelectorAll('main *')].filter((el) => el.style.translate && !el.hasAttribute('data-lifted')).length,
+          })),
+        end: 'touchCancel',
+      })
+      if (seen.lifted.length !== 1 || !seen.lifted[0]) throw new Error(`lifted while held: ${JSON.stringify(seen.lifted)}, not the session alone`)
+      if (seen.carried) throw new Error(`${seen.carried} element(s) moved aside by a session held`)
+      await sleep(800)
+      if ((await movesSince(started)).length) throw new Error('a cancelled drag moved the session')
+      if (await keptOrder()) throw new Error(`an order was kept: ${await keptOrder()}`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: the predictions card of today opens on a tap, not once held and let go, in place or moved', async () => {
+    try {
+      await tallTab('overview', PREDICTIONS)
+      const link = tabCard(PREDICTIONS)
+      const at = await centre(tabHeading(PREDICTIONS), 'the heading of the predictions card')
+      const stays = async (what) => {
+        await sleep(1000)
+        if (!page.url().includes('#/training-status/overview')) throw new Error(`${what} opened ${page.url()}`)
+      }
+      const inPlace = await drag(at, { x: at.x, y: at.y + 3 }, { whileHeld: liftedRows })
+      if (inPlace !== 1) throw new Error(`${inPlace} card(s) lifted by a finger held on the predictions card, not 1`)
+      await stays('the card held then let go in place')
+      const moved = await drag(at, { x: at.x, y: at.y - 160 }, { whileHeld: liftedRows })
+      if (moved !== 1) throw new Error(`${moved} card(s) lifted while the predictions card was carried, not 1`)
+      await stays('the card carried then let go')
+      const box = await link.boundingBox()
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + 24)
+      const started = Date.now()
+      while (!page.url().includes('#/training-status/predictions')) {
+        if (Date.now() - started > 5000) throw new Error(`a tap on the predictions card leads to ${page.url()}`)
+        await sleep(200)
+      }
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: a touch cancelled while a card is lifted leaves the order as it was', async () => {
+    try {
+      await tallTab('load', RECENT)
+      const chart = await tabCard(LOAD_CHART).boundingBox()
+      const lifted = await drag(await centre(tabHeading(RECENT), 'the heading of the recent activities'), { x: 195, y: chart.y + 20 }, {
+        whileHeld: liftedRows,
+        end: 'touchCancel',
+      })
+      if (lifted !== 1) throw new Error(`${lifted} card(s) lifted while held, not 1`)
+      await sleep(600)
+      if (await liftedRows()) throw new Error('the card stays lifted after the cancel')
+      if (!(await cardTop(RECENT) > await cardTop(LOAD_CHART))) throw new Error('a cancelled drag moved the recent activities above the chart')
+      if (await keptOrder()) throw new Error(`a cancelled drag kept an order: ${await keptOrder()}`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: a card dragged down from the top of the page does not pull to refresh', async () => {
+    try {
+      await tallTab('overview', PREDICTIONS)
+      if ((await page.evaluate(() => window.scrollY)) !== 0) throw new Error('today is not at the top of the page')
+      const at = await centre(tabHeading(PREDICTIONS), 'the heading of the predictions card')
+      const started = Date.now()
+      const seen = await drag(at, { x: at.x, y: at.y + 200 }, {
+        whileHeld: async () => ({
+          lifted: await liftedRows(),
+          pulled: (await page.getByText('Tirer pour actualiser').count()) + (await page.getByText('Relâcher pour actualiser').count()),
+        }),
+      })
+      await sleep(1500)
+      if (seen.lifted !== 1) throw new Error(`${seen.lifted} card(s) lifted while held, not 1`)
+      if (seen.pulled) throw new Error('the pull to refresh showed while a card was dragged')
+      const refreshes = await refreshesSince(started)
+      if (refreshes.length) throw new Error(`${refreshes.length} refresh(es) sent by the drag`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: a card lifted then slid sideways does not change the tab', async () => {
+    try {
+      await tallTab('load', RECENT)
+      const from = await centre(tabHeading(RECENT), 'the heading of the recent activities', 0.7)
+      const lifted = await drag(from, { x: from.x - 150, y: from.y + 4 }, { whileHeld: liftedRows })
+      await sleep(1200)
+      if (lifted !== 1) throw new Error(`${lifted} card(s) lifted while held, not 1`)
+      if (!page.url().includes('#/training-status/load')) throw new Error(`the tab changed under the lifted card: ${page.url()}`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: a mouse dragged across a card lifts nothing', async () => {
+    try {
+      await tallTab('load', RECENT)
+      const from = await centre(tabHeading(RECENT), 'the heading of the recent activities')
+      const chart = await tabCard(LOAD_CHART).boundingBox()
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await sleep(700)
+      await page.mouse.move(from.x, chart.y + 20, { steps: 15 })
+      const lifted = await liftedRows()
+      await page.mouse.up()
+      await sleep(400)
+      if (lifted) throw new Error(`${lifted} card(s) lifted by a mouse`)
+      if (await keptOrder()) throw new Error(`a mouse kept an order: ${await keptOrder()}`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
+  await check('cards: an order put back from the settings leaves every tab in its default order, without a reload', async () => {
+    const reset = page.locator(shownOnly('main button')).filter({ hasText: /^Remettre les cartes dans l'ordre par défaut$/ })
+    try {
+      await tallTab('load', RECENT)
+      const chart = await tabCard(LOAD_CHART).boundingBox()
+      await drag(await centre(tabHeading(RECENT), 'the heading of the recent activities'), { x: 195, y: chart.y + 20 })
+      await sleep(600)
+      if (!(await cardTop(RECENT) < await cardTop(LOAD_CHART))) throw new Error('the recent activities did not move above the chart')
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
+      await reset.waitFor({ timeout: 10_000 })
+      await reset.click()
+      await reset.waitFor({ state: 'detached', timeout: 5_000 })
+      if (await keptOrder()) throw new Error(`the order is still kept after the reset: ${await keptOrder()}`)
+      await page.goto(`${BASE}/index.html#/training-status/load`)
+      await tabCard(RECENT).waitFor({ timeout: 10_000 })
+      await sleep(300)
+      const [recent, below] = [await cardTop(RECENT), await cardTop(LOAD_CHART)]
+      if (!(recent > below)) throw new Error(`after the reset the recent activities are still above the chart (${recent} against ${below})`)
+    } finally {
+      await forgetCardOrder()
+    }
+  })
+
   // the address typed or kept, not a click: the only check of the production router's route
   await check('strength page opens by its URL with its blocks, and is sent to the watch only today and not done', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())

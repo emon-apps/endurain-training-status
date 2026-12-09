@@ -17,6 +17,8 @@ Training status reads the activities and nights you already have in Endurain and
 
 Tabs or a sideways swipe move between the five pages. **Data** opens from a link at the foot of **Fitness**.
 
+On a touch screen, holding a card then dragging it moves it elsewhere on its page. A page's verdict stays at the top. The order is kept on the device, phone or browser, not on the account.
+
 Three things hold everywhere:
 
 - **A landmark, not a diagnosis.** Overtraining can only be established from a measured drop in performance once other causes are ruled out.
@@ -25,7 +27,7 @@ Three things hold everywhere:
 
 ## Today
 
-One verdict on where your training stands, then a session for the day (see [My week](#my-week)).
+One verdict on where your training stands always comes first; a session for the day (see [My week](#my-week)) follows it until the cards are moved.
 
 The first time, the page offers four optional settings above it, until you press **Done**: your level, your race and your running week are found in [Settings](#settings) once a first activity is analysed, your birth date and maximum heart rate in your account profile.
 
@@ -106,6 +108,8 @@ What is done and what is planned until Sunday.
 ### Settings
 
 **Settings** opens from **My week**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
+
+**Put the cards back in the default order** does so on the five pages, and shows only once cards were moved.
 
 **Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it. The sessions at race pace grow from the last one you ran: a race set late begins with the first and goes as far as its weeks allow.
 

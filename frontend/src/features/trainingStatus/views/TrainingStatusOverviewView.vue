@@ -8,11 +8,13 @@ import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingSt
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import CardStack from '@/features/trainingStatus/components/CardStack.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
 import ZoneBar from '@/features/trainingStatus/components/ZoneBar.vue'
+import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
@@ -120,100 +122,133 @@ function action(status: StatusLabel): string | null {
         <WhyFigures :data="data" />
       </Card>
 
-      <TodayCard v-if="data.suggestion" :suggestion="data.suggestion" :pause="data.pause" />
+      <CardStack screen="overview">
+        <template #today>
+          <TodayCard
+            v-if="data.suggestion"
+            data-card-key="today"
+            :class="LIFTED_LOOK"
+            :suggestion="data.suggestion"
+            :pause="data.pause"
+          />
+        </template>
 
-      <Card
-        v-if="data.athlete?.hr_max_exceeded"
-        padding="sm"
-        class="flex items-start gap-2 text-hint"
-      >
-        <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-        <span>
-          {{
-            t('trainingStatus.overview.hrMaxWarning', {
-              observed: data.athlete.hr_max_observed,
-              configured: Math.round(data.athlete.hr_max),
-            })
-          }}
-        </span>
-      </Card>
+        <template #hrMax>
+          <Card
+            v-if="data.athlete?.hr_max_exceeded"
+            data-card-key="hrMax"
+            padding="sm"
+            :class="['flex items-start gap-2 text-hint', LIFTED_LOOK]"
+          >
+            <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+            <span>
+              {{
+                t('trainingStatus.overview.hrMaxWarning', {
+                  observed: data.athlete.hr_max_observed,
+                  configured: Math.round(data.athlete.hr_max),
+                })
+              }}
+            </span>
+          </Card>
+        </template>
 
-      <Card
-        v-if="data.intensity"
-        as-child
-        :class="['flex flex-col gap-3 transition-colors hover:bg-accent', CARD_LINK, FROM_LARGE]"
-      >
-        <RouterLink :to="{ name: 'training-status-load' }" :aria-labelledby="intensityTitle">
-          <div class="flex items-baseline justify-between gap-2">
-            <h3 :id="intensityTitle" class="text-card-heading">
-              {{ t('trainingStatus.intensity.title') }}
-            </h3>
-            <span class="text-caption text-primary">{{
-              t('trainingStatus.overview.details')
-            }}</span>
-          </div>
-          <ZoneBar :share="data.intensity.four_weeks.share" legend />
-        </RouterLink>
-      </Card>
+        <template #intensity>
+          <Card
+            v-if="data.intensity"
+            as-child
+            data-card-key="intensity"
+            :class="[
+              'flex flex-col gap-3 transition-colors hover:bg-accent',
+              CARD_LINK,
+              LIFTED_LOOK,
+              FROM_LARGE,
+            ]"
+          >
+            <RouterLink :to="{ name: 'training-status-load' }" :aria-labelledby="intensityTitle">
+              <div class="flex items-baseline justify-between gap-2">
+                <h3 :id="intensityTitle" class="text-card-heading">
+                  {{ t('trainingStatus.intensity.title') }}
+                </h3>
+                <span class="text-caption text-primary">{{
+                  t('trainingStatus.overview.details')
+                }}</span>
+              </div>
+              <ZoneBar :share="data.intensity.four_weeks.share" legend />
+            </RouterLink>
+          </Card>
+        </template>
 
-      <Card as-child :class="['flex flex-col gap-3 transition-colors hover:bg-accent', CARD_LINK]">
-        <RouterLink
-          :to="{ name: 'training-status-predictions' }"
-          :aria-labelledby="predictionsTitle"
-        >
-          <div class="flex items-baseline justify-between gap-2">
-            <h3 :id="predictionsTitle" class="text-card-heading">
-              {{ t('trainingStatus.predictions.title') }}
-            </h3>
-            <span class="text-caption text-primary">{{
-              t('trainingStatus.overview.details')
-            }}</span>
-          </div>
-          <div class="grid grid-cols-2 gap-4">
-            <div v-for="race in RACES" :key="race" class="flex flex-col gap-0.5">
-              <span class="text-caption">{{ t(`trainingStatus.races.${race}`) }}</span>
-              <span class="text-metric tabular-nums">{{
-                formatPredicted(data.predictions!.races[race].seconds, race)
-              }}</span>
-              <span class="text-hint tabular-nums">
+        <template #predictions>
+          <Card
+            as-child
+            data-card-key="predictions"
+            :class="[
+              'flex flex-col gap-3 transition-colors hover:bg-accent',
+              CARD_LINK,
+              LIFTED_LOOK,
+            ]"
+          >
+            <RouterLink
+              :to="{ name: 'training-status-predictions' }"
+              :aria-labelledby="predictionsTitle"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <h3 :id="predictionsTitle" class="text-card-heading">
+                  {{ t('trainingStatus.predictions.title') }}
+                </h3>
+                <span class="text-caption text-primary">{{
+                  t('trainingStatus.overview.details')
+                }}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-4">
+                <div v-for="race in RACES" :key="race" class="flex flex-col gap-0.5">
+                  <span class="text-caption">{{ t(`trainingStatus.races.${race}`) }}</span>
+                  <span class="text-metric tabular-nums">{{
+                    formatPredicted(data.predictions!.races[race].seconds, race)
+                  }}</span>
+                  <span class="text-hint tabular-nums">
+                    {{
+                      t('trainingStatus.predictions.range', {
+                        low: formatPredicted(data.predictions!.races[race].low, race),
+                        high: formatPredicted(data.predictions!.races[race].high, race),
+                      })
+                    }}
+                  </span>
+                </div>
+              </div>
+              <p v-if="data.predictions!.reference_age_days !== null" class="text-hint">
                 {{
-                  t('trainingStatus.predictions.range', {
-                    low: formatPredicted(data.predictions!.races[race].low, race),
-                    high: formatPredicted(data.predictions!.races[race].high, race),
+                  t('trainingStatus.predictions.evidenceAge', {
+                    days: data.predictions!.reference_age_days,
                   })
                 }}
-              </span>
-            </div>
-          </div>
-          <p v-if="data.predictions!.reference_age_days !== null" class="text-hint">
-            {{
-              t('trainingStatus.predictions.evidenceAge', {
-                days: data.predictions!.reference_age_days,
-              })
-            }}
-          </p>
-        </RouterLink>
-      </Card>
+              </p>
+            </RouterLink>
+          </Card>
+        </template>
 
-      <Card :class="['flex flex-col gap-3', FROM_LARGE]">
-        <div class="flex items-baseline justify-between gap-2">
-          <h3 class="text-card-heading">{{ t('trainingStatus.overview.loadChart') }}</h3>
-          <RouterLink
-            :to="{ name: 'training-status-load' }"
-            class="text-caption text-primary hover:underline"
-          >
-            {{ t('trainingStatus.overview.details') }}
-          </RouterLink>
-        </div>
-        <TimeChart
-          :times="recentLoad(data).times"
-          :series="recentLoad(data).series"
-          :height="220"
-          :cap-quantile="recentLoad(data).weekly ? undefined : LOAD_CAP"
-          zero
-          :label="t('trainingStatus.overview.loadChart')"
-        />
-      </Card>
+        <template #loadChart>
+          <Card data-card-key="loadChart" :class="['flex flex-col gap-3', LIFTED_LOOK, FROM_LARGE]">
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="text-card-heading">{{ t('trainingStatus.overview.loadChart') }}</h3>
+              <RouterLink
+                :to="{ name: 'training-status-load' }"
+                class="text-caption text-primary hover:underline"
+              >
+                {{ t('trainingStatus.overview.details') }}
+              </RouterLink>
+            </div>
+            <TimeChart
+              :times="recentLoad(data).times"
+              :series="recentLoad(data).series"
+              :height="220"
+              :cap-quantile="recentLoad(data).weekly ? undefined : LOAD_CAP"
+              zero
+              :label="t('trainingStatus.overview.loadChart')"
+            />
+          </Card>
+        </template>
+      </CardStack>
     </template>
   </StatusGate>
 </template>

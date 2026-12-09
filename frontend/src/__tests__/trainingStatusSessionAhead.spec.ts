@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -152,6 +152,11 @@ function makeRouter() {
 }
 
 let wrapper: ReturnType<typeof mount> | undefined
+
+// The screens lay out their cards in the order a Pinia store keeps.
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 afterEach(() => {
   wrapper?.unmount()

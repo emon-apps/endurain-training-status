@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 
 import {
   type DOMWrapper,
@@ -94,6 +95,11 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
 }))
 import { statusTone } from '@/features/trainingStatus/utils/verdicts'
 import { type StatusWhy, statusWhy } from '@/features/trainingStatus/utils/why'
+
+// The screens lay out their cards in the order a Pinia store keeps.
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 function status(fields: Partial<StatusLabel>): StatusLabel {
   return {

@@ -7,11 +7,13 @@ import { ChevronRight } from '@lucide/vue'
 import type { TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Card } from '@/components/ui/card'
+import CardStack from '@/features/trainingStatus/components/CardStack.vue'
 import PeriodTabs from '@/features/trainingStatus/components/PeriodTabs.vue'
 import RecoverySection from '@/features/trainingStatus/components/RecoverySection.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
+import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { formatPace, formatPaceKm, last, toTime } from '@/features/trainingStatus/utils/format'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 
@@ -117,88 +119,104 @@ function latest(data: TrainingStatus) {
         </Card>
       </RouterLink>
 
-      <div class="grid grid-cols-2 gap-3">
-        <Card
-          v-for="minutes in THRESHOLDS"
-          :key="minutes"
-          class="flex flex-col gap-2"
-          data-test="threshold"
-        >
-          <div class="flex flex-1 flex-col">
-            <span class="text-card-heading">{{
-              t(`trainingStatus.fitness.threshold${minutes}`)
-            }}</span>
-            <span class="text-hint">{{
-              t('trainingStatus.fitness.thresholdHint', { minutes })
-            }}</span>
+      <CardStack screen="fitness">
+        <template #thresholds>
+          <div data-card-key="thresholds" :class="['grid grid-cols-2 gap-3', LIFTED_LOOK]">
+            <Card
+              v-for="minutes in THRESHOLDS"
+              :key="minutes"
+              class="flex flex-col gap-2"
+              data-test="threshold"
+            >
+              <div class="flex flex-1 flex-col">
+                <span class="text-card-heading">{{
+                  t(`trainingStatus.fitness.threshold${minutes}`)
+                }}</span>
+                <span class="text-hint">{{
+                  t('trainingStatus.fitness.thresholdHint', { minutes })
+                }}</span>
+              </div>
+              <span class="flex flex-wrap items-baseline gap-x-1" data-test="pace">
+                <span class="text-display tabular-nums">{{
+                  formatPace(data.fitness!.thresholds[minutes].pace)
+                }}</span>
+                <span class="text-body" data-test="unit">/km</span>
+              </span>
+              <div class="flex flex-wrap justify-between gap-x-3 text-hint tabular-nums">
+                <span>
+                  {{
+                    t('trainingStatus.fitness.thresholdRange', {
+                      low: formatPace(data.fitness!.thresholds[minutes].pace_low),
+                      high: formatPace(data.fitness!.thresholds[minutes].pace_high),
+                    })
+                  }}
+                </span>
+                <span>
+                  {{
+                    t('trainingStatus.fitness.thresholdHrValue', {
+                      hr: Math.round(data.fitness!.thresholds[minutes].hr),
+                    })
+                  }}
+                </span>
+              </div>
+            </Card>
           </div>
-          <span class="flex flex-wrap items-baseline gap-x-1" data-test="pace">
-            <span class="text-display tabular-nums">{{
-              formatPace(data.fitness!.thresholds[minutes].pace)
-            }}</span>
-            <span class="text-body" data-test="unit">/km</span>
-          </span>
-          <div class="flex flex-wrap justify-between gap-x-3 text-hint tabular-nums">
-            <span>
+        </template>
+
+        <template #thresholdsChart>
+          <Card data-card-key="thresholdsChart" :class="['flex flex-col gap-3', LIFTED_LOOK]">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-card-heading">{{ t('trainingStatus.fitness.thresholdsChart') }}</h3>
+              <PeriodTabs v-model="range" :ranges="RANGES" />
+            </div>
+            <TimeChart
+              :times="thresholdChart(data).times"
+              :series="thresholdChart(data).series"
+              :height="280"
+              :format="formatPace"
+              invert
+              :label="t('trainingStatus.fitness.thresholdsChart')"
+            />
+          </Card>
+        </template>
+
+        <template #index>
+          <Card data-card-key="index" :class="['flex flex-col gap-3', LIFTED_LOOK]">
+            <h3 class="text-card-heading">
               {{
-                t('trainingStatus.fitness.thresholdRange', {
-                  low: formatPace(data.fitness!.thresholds[minutes].pace_low),
-                  high: formatPace(data.fitness!.thresholds[minutes].pace_high),
-                })
+                t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) })
               }}
-            </span>
-            <span>
-              {{
-                t('trainingStatus.fitness.thresholdHrValue', {
-                  hr: Math.round(data.fitness!.thresholds[minutes].hr),
-                })
-              }}
-            </span>
-          </div>
-        </Card>
-      </div>
+            </h3>
+            <div v-if="latest(data)" class="flex flex-col gap-0.5">
+              <span class="text-metric tabular-nums">{{ formatPaceKm(latest(data)!.pace) }}</span>
+              <span class="text-hint">{{
+                t(
+                  'trainingStatus.fitness.runsOnly',
+                  { runs: latest(data)!.runs },
+                  latest(data)!.runs,
+                )
+              }}</span>
+            </div>
+            <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
+            <TimeChart
+              v-if="data.fitness!.index.length > 1"
+              :times="indexChart(data).times"
+              :series="indexChart(data).series"
+              :height="280"
+              :format="formatPace"
+              invert
+              :max-gap-days="10"
+              :label="
+                t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) })
+              "
+            />
+          </Card>
+        </template>
 
-      <Card class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-card-heading">{{ t('trainingStatus.fitness.thresholdsChart') }}</h3>
-          <PeriodTabs v-model="range" :ranges="RANGES" />
-        </div>
-        <TimeChart
-          :times="thresholdChart(data).times"
-          :series="thresholdChart(data).series"
-          :height="280"
-          :format="formatPace"
-          invert
-          :label="t('trainingStatus.fitness.thresholdsChart')"
-        />
-      </Card>
-
-      <Card class="flex flex-col gap-3">
-        <h3 class="text-card-heading">
-          {{ t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) }) }}
-        </h3>
-        <div v-if="latest(data)" class="flex flex-col gap-0.5">
-          <span class="text-metric tabular-nums">{{ formatPaceKm(latest(data)!.pace) }}</span>
-          <span class="text-hint">{{
-            t('trainingStatus.fitness.runsOnly', { runs: latest(data)!.runs }, latest(data)!.runs)
-          }}</span>
-        </div>
-        <p v-else class="text-hint">{{ t('trainingStatus.fitness.noIndex') }}</p>
-        <TimeChart
-          v-if="data.fitness!.index.length > 1"
-          :times="indexChart(data).times"
-          :series="indexChart(data).series"
-          :height="280"
-          :format="formatPace"
-          invert
-          :max-gap-days="10"
-          :label="
-            t('trainingStatus.fitness.chartTitle', { hr: Math.round(data.fitness!.index_hr) })
-          "
-        />
-      </Card>
-
-      <RecoverySection :data="data" />
+        <template #recovery>
+          <RecoverySection data-card-key="recovery" :class="LIFTED_LOOK" :data="data" />
+        </template>
+      </CardStack>
 
       <RouterLink
         :to="{ name: 'training-status-data' }"

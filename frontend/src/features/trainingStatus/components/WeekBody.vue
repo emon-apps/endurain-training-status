@@ -10,7 +10,9 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DRAGGABLE_ROW, useDragToMove } from '@/features/trainingStatus/composables/useDragToMove'
+import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
+import CardStack from '@/features/trainingStatus/components/CardStack.vue'
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
@@ -280,179 +282,213 @@ function rowOf(d: WeekDay) {
     <span v-if="predicted" class="text-body tabular-nums">{{ predicted }}</span>
   </div>
 
-  <Card v-if="figured && totals" class="flex flex-col gap-4">
-    <!-- Both figures share one cell, so its height and its narrowest width are the larger figure's in either view:
-         the tabs go down a line when that figure does not fit beside them, and nothing moves on a switch. -->
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="grid flex-1">
-        <div
-          v-for="shown in heads"
-          :key="shown"
-          class="col-start-1 row-start-1 flex flex-col gap-0.5"
-          :class="{ invisible: shown !== metric }"
-        >
-          <span
-            class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
-          >
-            {{ headline(totals, shown).value }}
-          </span>
-          <span class="text-body">{{ headline(totals, shown).hint }}</span>
-        </div>
-      </div>
-      <Tabs v-model="metricTab" class="ml-auto shrink-0">
-        <TabsList>
-          <TabsTrigger value="km">{{ t('trainingStatus.week.km') }}</TabsTrigger>
-          <TabsTrigger value="load">{{ t('trainingStatus.week.load') }}</TabsTrigger>
-        </TabsList>
-      </Tabs>
-    </div>
-
-    <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
-
-    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-hint">
-      <li class="flex items-center gap-1.5">
-        <span class="size-3 rounded-sm bg-brand" aria-hidden="true" />
-        {{ t('trainingStatus.week.legend.easy') }}
-      </li>
-      <li class="flex items-center gap-1.5">
-        <span class="size-3 rounded-sm bg-effort" aria-hidden="true" />
-        {{ t('trainingStatus.week.legend.quality') }}
-      </li>
-      <li class="flex items-center gap-1.5">
-        <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
-        {{ t('trainingStatus.week.legend.long') }}
-      </li>
-      <li v-if="week.days.some((d) => dayTone(d) === 'race')" class="flex items-center gap-1.5">
-        <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
-        {{ t('trainingStatus.week.legend.race') }}
-      </li>
-    </ul>
-  </Card>
-
-  <Card v-if="review" padding="none" class="overflow-hidden">
-    <table class="w-full text-body">
-      <thead>
-        <tr class="border-b border-border text-caption">
-          <td class="px-4 py-2" />
-          <th scope="col" class="px-3 py-2 text-end align-bottom font-medium">
-            {{ t('trainingStatus.week.review.run') }}
-          </th>
-          <th scope="col" class="px-4 py-2 text-end align-bottom font-medium">
-            {{ t('trainingStatus.week.review.planned') }}
-          </th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-border">
-        <tr v-for="r in review" :key="r.label">
-          <th scope="row" class="px-4 py-2 text-start font-normal">{{ r.label }}</th>
-          <td class="px-3 py-2 text-end whitespace-nowrap tabular-nums text-foreground">
-            {{ r.done }}
-          </td>
-          <td class="px-4 py-2 text-end whitespace-nowrap tabular-nums">{{ r.planned }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </Card>
-
-  <section class="flex flex-col gap-2">
-    <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
-    <ol
-      class="flex flex-col gap-2"
-      @pointerdown="onPointerDown($event, suggestion)"
-      @touchmove="onTouchMove"
-      @contextmenu="preventOnRow"
-      @dragstart="preventOnRow"
-      @click.capture="onClickCapture"
-    >
-      <li
-        v-for="r in week.days.map(row)"
-        :key="r.day"
-        :data-day="r.day"
-        class="flex flex-col rounded-card border bg-card"
-        :class="[r.today ? 'border-effort' : 'border-transparent', dropTone(r.day)]"
+  <CardStack screen="week">
+    <template #figures>
+      <Card
+        v-if="figured && totals"
+        data-card-key="figures"
+        :class="['flex flex-col gap-4', LIFTED_LOOK]"
       >
-        <div
-          v-if="r.empty"
-          class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-1 text-hint"
-          data-test="day-empty"
-        >
-          <span class="shrink-0 whitespace-nowrap capitalize tabular-nums" data-test="day-label">
-            {{ r.dow }} {{ r.num }}
-          </span>
-          <span class="min-w-0 truncate">{{ r.title }}</span>
-        </div>
-        <div
-          v-else
-          class="flex items-center gap-1 pe-1"
-          :class="r.role ? DRAGGABLE_ROW : ''"
-          :data-move-role="r.role ?? undefined"
-          :data-move-from="r.role ? r.day : undefined"
-        >
-          <component
-            :is="r.link ? RouterLink : 'div'"
-            v-bind="r.link ? { to: r.link } : {}"
-            class="flex min-w-0 flex-1 items-center gap-3 p-3"
-          >
-            <div class="flex w-10 shrink-0 flex-col items-center" data-test="day-label">
-              <span class="text-hint capitalize">{{ r.dow }}</span>
-              <span class="text-section-heading tabular-nums">{{ r.num }}</span>
+        <!-- Both figures share one cell, so its height and its narrowest width are the larger figure's in either view:
+             the tabs go down a line when that figure does not fit beside them, and nothing moves on a switch. -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="grid flex-1">
+            <div
+              v-for="shown in heads"
+              :key="shown"
+              class="col-start-1 row-start-1 flex flex-col gap-0.5"
+              :class="{ invisible: shown !== metric }"
+            >
+              <span
+                class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
+              >
+                {{ headline(totals, shown).value }}
+              </span>
+              <span class="text-body">{{ headline(totals, shown).hint }}</span>
             </div>
-            <span class="w-1.5 self-stretch rounded-full" :class="r.stripe" aria-hidden="true" />
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span class="text-item-title">{{ r.title }}</span>
-              <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
-              <span v-if="r.planned" class="text-body tabular-nums">{{ r.planned }}</span>
-            </div>
-            <DayTag v-if="r.tag" :label="r.tag" :done="r.ran" :today="r.today" />
-          </component>
-          <MoveMenu v-if="r.role" :suggestion="suggestion" :day="r.day" :role="r.role" />
+          </div>
+          <Tabs v-model="metricTab" class="ml-auto shrink-0">
+            <TabsList>
+              <TabsTrigger value="km">{{ t('trainingStatus.week.km') }}</TabsTrigger>
+              <TabsTrigger value="load">{{ t('trainingStatus.week.load') }}</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
-        <template v-if="current">
-          <StrengthRow
-            v-for="session in strengthOn(suggestion, r.day)"
-            :key="session.slot"
-            :session="session"
-            :suggestion="suggestion"
-          />
-        </template>
-      </li>
-    </ol>
-    <p v-if="notKept" class="text-hint">{{ t('trainingStatus.week.notKept') }}</p>
-  </section>
 
-  <Card v-if="loadBar" padding="none" class="flex flex-col">
-    <!-- `MoreInfo` stays beside the link: a fold inside an <a> is invalid HTML. -->
-    <RouterLink
-      :to="{ name: 'training-status-load' }"
-      :aria-labelledby="loadTitle"
-      class="flex flex-col gap-3 rounded-card p-4 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-    >
-      <div class="flex items-baseline justify-between gap-2">
-        <h3 :id="loadTitle" class="text-item-title">{{ t('trainingStatus.week.loadTitle') }}</h3>
-        <span class="text-body tabular-nums">
-          {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
-        </span>
-      </div>
-      <div class="relative h-3.5 rounded-full bg-muted">
-        <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
-          <div class="bg-brand" :style="{ width: loadBar.done }" />
-          <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
-        </div>
-        <div
-          class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
-          :style="{ left: loadBar.target }"
-          aria-hidden="true"
-        />
-      </div>
-      <p class="text-body text-foreground">{{ loadBar.line }}</p>
-    </RouterLink>
-    <MoreInfo
-      v-if="current && text.targetWhy(suggestion.week)"
-      class="px-4 pb-4"
-      :label="t('trainingStatus.week.why')"
-    >
-      <p>{{ text.targetWhy(suggestion.week) }}</p>
-      <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
-    </MoreInfo>
-  </Card>
+        <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
+
+        <ul class="flex flex-wrap gap-x-4 gap-y-1 text-hint">
+          <li class="flex items-center gap-1.5">
+            <span class="size-3 rounded-sm bg-brand" aria-hidden="true" />
+            {{ t('trainingStatus.week.legend.easy') }}
+          </li>
+          <li class="flex items-center gap-1.5">
+            <span class="size-3 rounded-sm bg-effort" aria-hidden="true" />
+            {{ t('trainingStatus.week.legend.quality') }}
+          </li>
+          <li class="flex items-center gap-1.5">
+            <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
+            {{ t('trainingStatus.week.legend.long') }}
+          </li>
+          <li v-if="week.days.some((d) => dayTone(d) === 'race')" class="flex items-center gap-1.5">
+            <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
+            {{ t('trainingStatus.week.legend.race') }}
+          </li>
+        </ul>
+      </Card>
+    </template>
+
+    <template #review>
+      <Card
+        v-if="review"
+        data-card-key="review"
+        padding="none"
+        :class="['overflow-hidden', LIFTED_LOOK]"
+      >
+        <table class="w-full text-body">
+          <thead>
+            <tr class="border-b border-border text-caption">
+              <td class="px-4 py-2" />
+              <th scope="col" class="px-3 py-2 text-end align-bottom font-medium">
+                {{ t('trainingStatus.week.review.run') }}
+              </th>
+              <th scope="col" class="px-4 py-2 text-end align-bottom font-medium">
+                {{ t('trainingStatus.week.review.planned') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-border">
+            <tr v-for="r in review" :key="r.label">
+              <th scope="row" class="px-4 py-2 text-start font-normal">{{ r.label }}</th>
+              <td class="px-3 py-2 text-end whitespace-nowrap tabular-nums text-foreground">
+                {{ r.done }}
+              </td>
+              <td class="px-4 py-2 text-end whitespace-nowrap tabular-nums">{{ r.planned }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+    </template>
+
+    <template #days>
+      <section data-card-key="days" :class="['flex flex-col gap-2', LIFTED_LOOK]">
+        <h3 class="text-item-title">{{ t('trainingStatus.week.days') }}</h3>
+        <ol
+          class="flex flex-col gap-2"
+          data-no-card-lift
+          @pointerdown="onPointerDown($event, suggestion)"
+          @touchmove="onTouchMove"
+          @contextmenu="preventOnRow"
+          @dragstart="preventOnRow"
+          @click.capture="onClickCapture"
+        >
+          <li
+            v-for="r in week.days.map(row)"
+            :key="r.day"
+            :data-day="r.day"
+            class="flex flex-col rounded-card border bg-card"
+            :class="[r.today ? 'border-effort' : 'border-transparent', dropTone(r.day)]"
+          >
+            <div
+              v-if="r.empty"
+              class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-1 text-hint"
+              data-test="day-empty"
+            >
+              <span
+                class="shrink-0 whitespace-nowrap capitalize tabular-nums"
+                data-test="day-label"
+              >
+                {{ r.dow }} {{ r.num }}
+              </span>
+              <span class="min-w-0 truncate">{{ r.title }}</span>
+            </div>
+            <div
+              v-else
+              class="flex items-center gap-1 pe-1"
+              :class="r.role ? DRAGGABLE_ROW : ''"
+              :data-move-role="r.role ?? undefined"
+              :data-move-from="r.role ? r.day : undefined"
+            >
+              <component
+                :is="r.link ? RouterLink : 'div'"
+                v-bind="r.link ? { to: r.link } : {}"
+                class="flex min-w-0 flex-1 items-center gap-3 p-3"
+              >
+                <div class="flex w-10 shrink-0 flex-col items-center" data-test="day-label">
+                  <span class="text-hint capitalize">{{ r.dow }}</span>
+                  <span class="text-section-heading tabular-nums">{{ r.num }}</span>
+                </div>
+                <span
+                  class="w-1.5 self-stretch rounded-full"
+                  :class="r.stripe"
+                  aria-hidden="true"
+                />
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span class="text-item-title">{{ r.title }}</span>
+                  <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
+                  <span v-if="r.planned" class="text-body tabular-nums">{{ r.planned }}</span>
+                </div>
+                <DayTag v-if="r.tag" :label="r.tag" :done="r.ran" :today="r.today" />
+              </component>
+              <MoveMenu v-if="r.role" :suggestion="suggestion" :day="r.day" :role="r.role" />
+            </div>
+            <template v-if="current">
+              <StrengthRow
+                v-for="session in strengthOn(suggestion, r.day)"
+                :key="session.slot"
+                :session="session"
+                :suggestion="suggestion"
+              />
+            </template>
+          </li>
+        </ol>
+        <p v-if="notKept" class="text-hint">{{ t('trainingStatus.week.notKept') }}</p>
+      </section>
+    </template>
+
+    <template #load>
+      <Card
+        v-if="loadBar"
+        data-card-key="load"
+        padding="none"
+        :class="['flex flex-col', LIFTED_LOOK]"
+      >
+        <!-- `MoreInfo` stays beside the link: a fold inside an <a> is invalid HTML. -->
+        <RouterLink
+          :to="{ name: 'training-status-load' }"
+          :aria-labelledby="loadTitle"
+          class="flex flex-col gap-3 rounded-card p-4 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 :id="loadTitle" class="text-item-title">
+              {{ t('trainingStatus.week.loadTitle') }}
+            </h3>
+            <span class="text-body tabular-nums">
+              {{ t('trainingStatus.week.target', { target: formatNumber(target!) }) }}
+            </span>
+          </div>
+          <div class="relative h-3.5 rounded-full bg-muted">
+            <div class="absolute inset-y-0 left-0 flex w-full overflow-hidden rounded-full">
+              <div class="bg-brand" :style="{ width: loadBar.done }" />
+              <div class="bg-brand/40" :style="{ width: loadBar.planned }" />
+            </div>
+            <div
+              class="absolute -inset-y-1 w-0.5 rounded-full bg-foreground"
+              :style="{ left: loadBar.target }"
+              aria-hidden="true"
+            />
+          </div>
+          <p class="text-body text-foreground">{{ loadBar.line }}</p>
+        </RouterLink>
+        <MoreInfo
+          v-if="current && text.targetWhy(suggestion.week)"
+          class="px-4 pb-4"
+          :label="t('trainingStatus.week.why')"
+        >
+          <p>{{ text.targetWhy(suggestion.week) }}</p>
+          <p v-if="text.intentWhy(suggestion.week)">{{ text.intentWhy(suggestion.week) }}</p>
+        </MoreInfo>
+      </Card>
+    </template>
+  </CardStack>
 </template>

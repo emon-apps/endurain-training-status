@@ -854,7 +854,8 @@
     }
   },
   "settings": {
-    "title": "Indstillinger"
+    "title": "Indstillinger",
+    "resetCards": "Put the cards back in the default order"
   },
   "welcome": {
     "title": "A few answers to fit the plan",

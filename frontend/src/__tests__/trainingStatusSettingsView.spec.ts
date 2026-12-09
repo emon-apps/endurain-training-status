@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { ref, type Ref } from 'vue'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { Balance, SuggestionGoal, TrainingStatus } from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
+import { useCardOrderStore } from '@/features/trainingStatus/stores/cardOrder'
 import TrainingStatusSettingsView from '@/features/trainingStatus/views/TrainingStatusSettingsView.vue'
 
 let status: TrainingStatus | undefined
@@ -76,20 +77,23 @@ afterEach(() => {
   window.history.replaceState(null, '')
   for (const pending of Object.values(loading)) pending.value = false
   document.getElementById('easy-hr')?.remove()
+  localStorage.clear()
 })
 
-async function mountSettings(hash = '', balance: Balance | null = BALANCE) {
+async function mountSettings(hash = '', balance: Balance | null = BALANCE, suggestion = true) {
   status = {
     activities_pending: 0,
     load: {},
     balance,
-    suggestion: { day: '2026-12-01', goal: GOAL },
+    suggestion: suggestion ? { day: '2026-12-01', goal: GOAL } : null,
   } as unknown as TrainingStatus
   const router = moduleRouter()
   await router.push({ name: 'training-status-settings', hash })
+  const pinia = createPinia()
+  setActivePinia(pinia)
   wrapper = mount(TrainingStatusSettingsView, {
     global: {
-      plugins: [i18n, router, createPinia()],
+      plugins: [i18n, router, pinia],
       stubs: {
         RaceGoalCard: true,
         DeclaredLevelCard: true,
@@ -145,6 +149,55 @@ describe('the settings page', () => {
     expect(w.find('h2').text()).toBe(i18n.global.t('trainingStatus.settings.title'))
     await w.get('button[aria-label="Back"]').trigger('click')
     expect(push).toHaveBeenCalledWith({ name: 'training-status-week' })
+  })
+})
+
+describe('putting the cards back in the default order', () => {
+  const STORED = 'endurain:trainingStatusCardOrder'
+  const RESET = i18n.global.t('trainingStatus.settings.resetCards')
+  const resetButton = (w: ReturnType<typeof mount>) =>
+    w.findAll('button').filter((button) => button.text() === RESET)
+
+  function arrangeTwoScreens() {
+    localStorage.setItem(
+      STORED,
+      '{"week":["load","figures","review","days"],"load":["recent","tiles","spikes","chart","intensity"]}',
+    )
+  }
+
+  it('offers nothing while every screen is in the default order', async () => {
+    const { w } = await mountSettings()
+    expect(resetButton(w)).toHaveLength(0)
+  })
+
+  it('offers it last on the page once a screen is arranged', async () => {
+    arrangeTwoScreens()
+    const { w } = await mountSettings()
+
+    expect(resetButton(w)).toHaveLength(1)
+    expect(w.get('section').element.lastElementChild).toBe(resetButton(w)[0]!.element)
+  })
+
+  it('puts every screen back, forgets the kept order and goes once pressed', async () => {
+    arrangeTwoScreens()
+    const { w } = await mountSettings()
+    expect(resetButton(w)).toHaveLength(1)
+
+    await resetButton(w)[0]!.trigger('click')
+    const store = useCardOrderStore()
+    expect(store.arranged).toBe(false)
+    expect(store.orderOf('week')).toEqual(['figures', 'review', 'days', 'load'])
+    expect(store.orderOf('load')).toEqual(['tiles', 'spikes', 'chart', 'intensity', 'recent'])
+    expect(localStorage.getItem(STORED)).toBeNull()
+    expect(resetButton(w)).toHaveLength(0)
+  })
+
+  it('offers it without a suggestion, when no setting card shows', async () => {
+    arrangeTwoScreens()
+    const { w } = await mountSettings('', BALANCE, false)
+
+    expect(w.find('race-goal-card-stub').exists()).toBe(false)
+    expect(resetButton(w)).toHaveLength(1)
   })
 })
 

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
 import DeclaredLevelCard from '@/features/trainingStatus/components/DeclaredLevelCard.vue'
+import { Button } from '@/components/ui/button'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -18,9 +19,11 @@ import {
   useStrengthSettingsQuery,
   useTrainingStatusQuery,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { useCardOrderStore } from '@/features/trainingStatus/stores/cardOrder'
 
 const { t } = useI18n()
 const route = useRoute()
+const cardOrder = useCardOrderStore()
 
 // The router scrolls to the anchor once, on arrival, while the anchor may not exist yet or cards
 // still loading may move it as they fill, so the page scrolls again once they all have. With
@@ -73,6 +76,16 @@ onBeforeUnmount(() => stopWaiting())
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />
         <StrengthSettingsCard />
       </template>
+      <Button
+        v-if="cardOrder.arranged"
+        type="button"
+        size="sm"
+        variant="ghost"
+        class="self-start"
+        @click="cardOrder.reset()"
+      >
+        {{ t('trainingStatus.settings.resetCards') }}
+      </Button>
     </template>
   </StatusGate>
 </template>

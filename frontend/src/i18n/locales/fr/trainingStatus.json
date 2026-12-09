@@ -854,7 +854,8 @@
     }
   },
   "settings": {
-    "title": "Réglages"
+    "title": "Réglages",
+    "resetCards": "Remettre les cartes dans l'ordre par défaut"
   },
   "welcome": {
     "title": "Quelques réponses pour adapter le plan",
