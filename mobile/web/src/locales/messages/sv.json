@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Anslut till din server",
+    "intro": "Ange adressen till din Endurain-server. Appen sparar en kopia av det den har visat, så den fungerar även när du inte når servern.",
+    "label": "Serveradress",
+    "placeholder": "https://endurain.exempel.example",
+    "connect": "Anslut",
+    "checking": "Kontrollerar…",
+    "invalid": "Adressen är inte giltig.",
+    "unreachable": "Inget svar från adressen. Kontrollera den, och att telefonen når servern (Wi-Fi, VPN).",
+    "notEndurain": "En server svarade, men den ser inte ut att vara Endurain.",
+    "httpHint": "Adresser som börjar med http:// godtas (lokalt nätverk eller VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "data från {date}",
+    "noData": "inget sparat än",
+    "synced": "Synkad {date}",
+    "syncing": "Synkar…",
+    "pending": "{count} ändring väntar | {count} ändringar väntar",
+    "preparing": "Sparar för användning offline {done}/{total}",
+    "refresh": "Uppdatera",
+    "notifications": "Aviseringar",
+    "pull": "Dra för att uppdatera",
+    "release": "Släpp för att uppdatera"
+  },
+  "needsServer": "Det här kräver servern. Försök igen när den går att nå.",
+  "needsServerPage": "Offline: ändringar på den här sidan kräver servern.",
+  "queued": "Sparat på telefonen. Det skickas när servern går att nå.",
+  "sent": "Väntande ändringar har skickats till servern.",
+  "dropped": "Servern avvisade en väntande ändring; den har tagits bort. | Servern avvisade {count} väntande ändringar; de har tagits bort.",
+  "stillOffline": "Servern går fortfarande inte att nå.",
+  "pullFailed": "Nya aktiviteter kunde inte hämtas.",
+  "app": {
+    "title": "App",
+    "server": "Server",
+    "lastSync": "Senaste synk",
+    "never": "aldrig",
+    "stored": "Sparat på telefonen",
+    "storedValue": "{count} svar, {size}",
+    "syncNow": "Synka nu",
+    "prepare": "Spara för användning offline",
+    "changeServer": "Byt server",
+    "changeServerConfirm": "Byta server? Du loggas ut och data som sparats på telefonen tas bort.",
+    "clearCache": "Rensa sparade data",
+    "clearCacheConfirm": "Ta bort data som sparats på telefonen? De laddas ned från servern igen.",
+    "licence": "Fri programvara, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Ändra"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Koble til serveren din",
+    "intro": "Oppgi adressen til Endurain-serveren din. Appen tar vare på en kopi av det den har vist, så den virker også borte fra serveren.",
+    "label": "Serveradresse",
+    "placeholder": "https://endurain.eksempel.example",
+    "connect": "Koble til",
+    "checking": "Sjekker…",
+    "invalid": "Denne adressen er ikke gyldig.",
+    "unreachable": "Ingen svar fra denne adressen. Sjekk den, og at telefonen når serveren (Wi-Fi, VPN).",
+    "notEndurain": "En server svarte, men den ligner ikke på Endurain.",
+    "httpHint": "Adresser som begynner med http://, godtas (lokalt nettverk eller VPN)."
+  },
+  "status": {
+    "offline": "Frakoblet",
+    "dataFrom": "data fra {date}",
+    "noData": "ingenting lagret ennå",
+    "synced": "Synkronisert {date}",
+    "syncing": "Synkroniserer…",
+    "pending": "{count} endring venter | {count} endringer venter",
+    "preparing": "Lagrer for bruk uten nett {done}/{total}",
+    "refresh": "Oppdater",
+    "notifications": "Varsler",
+    "pull": "Dra for å oppdatere",
+    "release": "Slipp for å oppdatere"
+  },
+  "needsServer": "Dette krever serveren. Prøv igjen når den kan nås.",
+  "needsServerPage": "Frakoblet: endringer på denne siden krever serveren.",
+  "queued": "Lagret på telefonen. Det sendes når serveren kan nås.",
+  "sent": "Ventende endringer er sendt til serveren.",
+  "dropped": "Serveren avviste en ventende endring; den er forkastet. | Serveren avviste {count} ventende endringer; de er forkastet.",
+  "stillOffline": "Serveren kan fortsatt ikke nås.",
+  "pullFailed": "Nye aktiviteter kunne ikke hentes.",
+  "app": {
+    "title": "App",
+    "server": "Server",
+    "lastSync": "Siste synkronisering",
+    "never": "aldri",
+    "stored": "Lagret på telefonen",
+    "storedValue": "{count} svar, {size}",
+    "syncNow": "Synkroniser nå",
+    "prepare": "Lagre for bruk uten nett",
+    "changeServer": "Bytt server",
+    "changeServerConfirm": "Bytte server? Du blir logget ut, og dataene som er lagret på telefonen, fjernes.",
+    "clearCache": "Tøm lagrede data",
+    "clearCacheConfirm": "Fjerne dataene som er lagret på telefonen? De lastes ned fra serveren igjen.",
+    "licence": "Fri programvare, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Bytt"
+  }
+}

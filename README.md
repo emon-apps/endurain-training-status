@@ -48,7 +48,7 @@ It's made for runners. It reads the activities and the nights you already have i
 
 The [user guide](docs/features/training-status.md) explains how each figure is computed. It says when a number comes from a study and when it's only a coach's rule of thumb. None of it is medical advice.
 
-The training status is in English and French. In Endurain's other languages it shows in English.
+The training status is written in English and French. In Endurain's other languages, an AI assistant translated it and no native speaker has reviewed it yet; a language it has not reached shows in English. If a translation reads wrong, please open an issue in this repository.
 
 ### Android app
 

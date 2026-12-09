@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Verbinden met je server",
+    "intro": "Voer het adres van je Endurain-server in. De app bewaart een kopie van wat hij heeft getoond, zodat hij ook werkt als je niet bij de server bent.",
+    "label": "Serveradres",
+    "placeholder": "https://endurain.voorbeeld.example",
+    "connect": "Verbinden",
+    "checking": "Controleren…",
+    "invalid": "Dit adres is niet geldig.",
+    "unreachable": "Geen antwoord van dit adres. Controleer het, en of de telefoon de server kan bereiken (wifi, VPN).",
+    "notEndurain": "Er antwoordde een server, maar die lijkt geen Endurain te zijn.",
+    "httpHint": "Adressen die met http:// beginnen worden geaccepteerd (lokaal netwerk of VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "gegevens van {date}",
+    "noData": "nog niets opgeslagen",
+    "synced": "Gesynchroniseerd {date}",
+    "syncing": "Synchroniseren…",
+    "pending": "{count} wijziging wacht | {count} wijzigingen wachten",
+    "preparing": "Opslaan voor offline gebruik {done}/{total}",
+    "refresh": "Vernieuwen",
+    "notifications": "Meldingen",
+    "pull": "Trek omlaag om te vernieuwen",
+    "release": "Loslaten om te vernieuwen"
+  },
+  "needsServer": "Hiervoor is de server nodig. Probeer het opnieuw als hij bereikbaar is.",
+  "needsServerPage": "Offline: wijzigingen op deze pagina hebben de server nodig.",
+  "queued": "Opgeslagen op de telefoon. Wordt verstuurd zodra de server bereikbaar is.",
+  "sent": "De wachtende wijzigingen zijn naar de server verstuurd.",
+  "dropped": "De server weigerde een wachtende wijziging; die is verwijderd. | De server weigerde {count} wachtende wijzigingen; die zijn verwijderd.",
+  "stillOffline": "De server is nog steeds niet bereikbaar.",
+  "pullFailed": "Nieuwe activiteiten konden niet worden opgehaald.",
+  "app": {
+    "title": "App",
+    "server": "Server",
+    "lastSync": "Laatste synchronisatie",
+    "never": "nooit",
+    "stored": "Opgeslagen op de telefoon",
+    "storedValue": "{count} antwoorden, {size}",
+    "syncNow": "Nu synchroniseren",
+    "prepare": "Opslaan voor offline gebruik",
+    "changeServer": "Server wijzigen",
+    "changeServerConfirm": "Server wijzigen? Je wordt uitgelogd en de gegevens op de telefoon worden verwijderd.",
+    "clearCache": "Opgeslagen gegevens wissen",
+    "clearCacheConfirm": "De gegevens op de telefoon verwijderen? Ze worden opnieuw van de server gedownload.",
+    "licence": "Vrije software, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Wijzigen"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Forbind til din server",
+    "intro": "Angiv adressen på din Endurain-server. Appen gemmer en kopi af det, den har vist, så den også virker væk fra serveren.",
+    "label": "Serveradresse",
+    "placeholder": "https://endurain.eksempel.example",
+    "connect": "Forbind",
+    "checking": "Tjekker…",
+    "invalid": "Denne adresse er ikke gyldig.",
+    "unreachable": "Intet svar fra denne adresse. Tjek den, og at telefonen kan nå serveren (Wi-Fi, VPN).",
+    "notEndurain": "En server svarede, men den ligner ikke Endurain.",
+    "httpHint": "Adresser, der starter med http://, accepteres (lokalt netværk eller VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "data fra {date}",
+    "noData": "intet gemt endnu",
+    "synced": "Synkroniseret {date}",
+    "syncing": "Synkroniserer…",
+    "pending": "{count} ændring venter | {count} ændringer venter",
+    "preparing": "Gemmer til brug offline {done}/{total}",
+    "refresh": "Opdatér",
+    "notifications": "Notifikationer",
+    "pull": "Træk for at opdatere",
+    "release": "Slip for at opdatere"
+  },
+  "needsServer": "Det kræver serveren. Prøv igen, når den kan nås.",
+  "needsServerPage": "Offline: ændringer på denne side kræver serveren.",
+  "queued": "Gemt på telefonen. Det sendes, når serveren kan nås.",
+  "sent": "Ventende ændringer er sendt til serveren.",
+  "dropped": "Serveren afviste en ventende ændring; den er kasseret. | Serveren afviste {count} ventende ændringer; de er kasseret.",
+  "stillOffline": "Serveren kan stadig ikke nås.",
+  "pullFailed": "Nye aktiviteter kunne ikke hentes.",
+  "app": {
+    "title": "App",
+    "server": "Server",
+    "lastSync": "Seneste synkronisering",
+    "never": "aldrig",
+    "stored": "Gemt på telefonen",
+    "storedValue": "{count} svar, {size}",
+    "syncNow": "Synkronisér nu",
+    "prepare": "Gem til brug offline",
+    "changeServer": "Skift server",
+    "changeServerConfirm": "Skifte server? Du bliver logget ud, og de data, der er gemt på telefonen, fjernes.",
+    "clearCache": "Ryd gemte data",
+    "clearCacheConfirm": "Fjerne de data, der er gemt på telefonen? De hentes igen fra serveren.",
+    "licence": "Fri software, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Skift"
+  }
+}

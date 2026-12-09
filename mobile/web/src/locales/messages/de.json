@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Mit deinem Server verbinden",
+    "intro": "Gib die Adresse deines Endurain-Servers ein. Die App behält eine Kopie dessen, was sie angezeigt hat, und funktioniert so auch fern vom Server.",
+    "label": "Serveradresse",
+    "placeholder": "https://endurain.beispiel.org",
+    "connect": "Verbinden",
+    "checking": "Wird geprüft…",
+    "invalid": "Diese Adresse ist ungültig.",
+    "unreachable": "Keine Antwort von dieser Adresse. Prüfe sie und ob das Telefon den Server erreichen kann (WLAN, VPN).",
+    "notEndurain": "Ein Server hat geantwortet, aber er scheint kein Endurain zu sein.",
+    "httpHint": "Adressen mit http:// werden akzeptiert (lokales Netz oder VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "Daten vom {date}",
+    "noData": "noch nichts gespeichert",
+    "synced": "Synchronisiert {date}",
+    "syncing": "Wird synchronisiert…",
+    "pending": "{count} Änderung ausstehend | {count} Änderungen ausstehend",
+    "preparing": "Wird für die Offline-Nutzung gespeichert {done}/{total}",
+    "refresh": "Aktualisieren",
+    "notifications": "Benachrichtigungen",
+    "pull": "Zum Aktualisieren ziehen",
+    "release": "Zum Aktualisieren loslassen"
+  },
+  "needsServer": "Dafür wird der Server gebraucht. Versuche es noch einmal, wenn er erreichbar ist.",
+  "needsServerPage": "Offline: Änderungen auf dieser Seite brauchen den Server.",
+  "queued": "Auf dem Telefon gespeichert. Wird gesendet, sobald der Server erreichbar ist.",
+  "sent": "Ausstehende Änderungen wurden an den Server gesendet.",
+  "dropped": "Der Server hat eine ausstehende Änderung abgelehnt; sie wurde verworfen. | Der Server hat {count} ausstehende Änderungen abgelehnt; sie wurden verworfen.",
+  "stillOffline": "Der Server ist weiterhin nicht erreichbar.",
+  "pullFailed": "Neue Aktivitäten konnten nicht abgerufen werden.",
+  "app": {
+    "title": "App",
+    "server": "Server",
+    "lastSync": "Letzte Synchronisierung",
+    "never": "nie",
+    "stored": "Auf dem Telefon gespeichert",
+    "storedValue": "{count} Antworten, {size}",
+    "syncNow": "Jetzt synchronisieren",
+    "prepare": "Für die Offline-Nutzung speichern",
+    "changeServer": "Server wechseln",
+    "changeServerConfirm": "Server wechseln? Du wirst abgemeldet und die auf dem Telefon gespeicherten Daten werden gelöscht.",
+    "clearCache": "Gespeicherte Daten löschen",
+    "clearCacheConfirm": "Die auf dem Telefon gespeicherten Daten löschen? Sie werden erneut vom Server heruntergeladen.",
+    "licence": "Freie Software, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Ändern"
+  }
+}

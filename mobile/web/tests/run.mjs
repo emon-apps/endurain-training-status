@@ -4257,7 +4257,7 @@ try {
     if ((await shownText()).includes(UNKNOWN)) throw new Error(`"${UNKNOWN}" on the default status`)
   })
 
-  // the checks below run last: the app keeps the language it switched to
+  // the checks below run last: each serves the profile in its own language, and the app keeps the one it switched to
   await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
     await inLanguage('en', '#/training-status/recovery', async () => {
       const buttons = page.locator('[data-test="fatigue-levels"] button')
@@ -4318,23 +4318,25 @@ try {
       await table.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await shot('20b-week-past-360-de')
       await table.locator('..').screenshot({ path: `${SHOTS}20c-week-past-review-360-de.png` })
+      await tabsFit(['Heute', 'Woche', 'Belastung', 'Prognosen', 'Form'], 'tabs 360 de')
     })
   })
 
-  // after the check above: the app is in English
+  // the check above leaves the app in German: this one serves the profile in English again
   await check('training status tabs at 360 px in English: five on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
-    await tabsFit(['Today', 'My week', 'Load', 'Predictions', 'Fitness'], 'tabs 360 en')
-    await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-en.png` })
+    await inLanguage('en', '#/training-status/overview', async () => {
+      await tabsFit(['Today', 'My week', 'Load', 'Predictions', 'Fitness'], 'tabs 360 en')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-en.png` })
+    })
   })
 
-  // the German file still holds the English "Max HR" for the column of "FC max"
   await check('held session: the card at 360 px in German: inside the screen and its card, no cell cut, its heart rate column shown', async () => {
     await inLanguage('de', `#/training-status/activity/${HELD_RUN}`, async () => {
       await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
         throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
       })
-      await heldSessionFits('de 360', 'Max HR')
+      await heldSessionFits('de 360', 'Max. HF')
     })
   })
 
@@ -4346,14 +4348,13 @@ try {
         await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
           throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
         })
-        // German reads the English texts of the fork until translated
-        await page.locator(shownOnly('main a'), { hasText: 'Give my level' }).waitFor({ timeout: 10_000 }).catch(() => {
-          throw new Error('no "Give my level" link on the predictions page in German')
+        await page.locator(shownOnly('main a'), { hasText: 'Mein Niveau angeben' }).waitFor({ timeout: 10_000 }).catch(() => {
+          throw new Error('no "Mein Niveau angeben" link on the predictions page in German')
         })
         await noSideScroll('predictions 360 de')
         await shot('22-level-unknown-predictions-360-de')
         await page.goto(`${BASE}/index.html#/training-status/fitness`)
-        await page.locator(shownOnly('main'), { hasText: 'Level not known yet' }).first().waitFor({ timeout: 10_000 })
+        await page.locator(shownOnly('main'), { hasText: 'Niveau noch nicht bekannt' }).first().waitFor({ timeout: 10_000 })
         await noSideScroll('fitness 360 de')
         await shot('22-level-unknown-fitness-360-de')
       })
