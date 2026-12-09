@@ -87,6 +87,21 @@ def jogs(days: int = 120) -> list[status.Activity]:
     return [easy_run(first + timedelta(days=k), 1 + k) for k in range(0, days, 2)]
 
 
+def treadmill(days: int = 60, last: date = END) -> list[status.Activity]:
+    """Fifty minutes every other day with no distance, as a treadmill without a foot pod records it: no effort."""
+    first = last - timedelta(days=days - 1)
+    return [activity(first + timedelta(days=k), 1 + k, minutes=50, distance=0.0) for k in range(0, days, 2)]
+
+
+def unsure_speed(days: int = 60, last: date = END) -> list[status.Activity]:
+    """A tempo every other day, its speed too unsure for its efforts to be read; two minutes of it above 3.5 m/s."""
+    first = last - timedelta(days=days - 1)
+    return [
+        dataclasses.replace(tempo(first + timedelta(days=k), 1 + k), speed_score=0.7, fast_seconds={36: 120})
+        for k in range(0, days, 2)
+    ]
+
+
 def ride(day: date, activity_id: int) -> status.Activity:
     return activity(day, activity_id, minutes=90, bpm=135, sport="cycling", distance=90 * 60 * 7.0)
 

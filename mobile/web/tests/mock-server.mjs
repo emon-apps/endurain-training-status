@@ -103,6 +103,10 @@ let workoutJobHeld = false
 let ahead = 'weeks'
 // /__mock/heavy?on=1 triples the kilometres and quadruples the load of every week: the widest figures a week shows.
 let heavy = false
+// /__mock/level?known=0 serves the status gen_status.py built for the same athlete with no level: its goal and weeks
+// ahead are the engine's own, as the server sends them without a level, not the mock's.
+let levelKnown = true
+const UNKNOWN_FIXTURE = FIXTURE.replace(/\.json$/, '-unknown.json')
 const heavier = (figures) => (heavy ? { ...figures, km: figures.km * 3, load: figures.load * 4 } : figures)
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
@@ -688,14 +692,14 @@ function weekRoute(start) {
 
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
-    const status = JSON.parse(readFileSync(FIXTURE, 'utf8'))
+    const status = JSON.parse(readFileSync(levelKnown ? FIXTURE : UNKNOWN_FIXTURE, 'utf8'))
     if (status.suggestion) {
       // the run of a day is the mock's own, whatever the fixture holds: the checks open it by `runOf`
       for (const done of status.suggestion.week?.done_days ?? []) done.activity_id = runOf(done)
       const ranToday = status.suggestion.done_today
       if (ranToday) ranToday.activity_id = runOf({ day: status.suggestion.day, ...ranToday })
       status.suggestion.moves = moves
-      status.suggestion.goal = suggestionGoal(status.suggestion.day)
+      if (levelKnown) status.suggestion.goal = suggestionGoal(status.suggestion.day)
       if (todayRun === 'held') {
         status.suggestion.days[0] = heldPlanned(status.suggestion.day)
         status.suggestion.done_today = { ...heldDone, activity_id: runOf({ day: status.suggestion.day, ...heldDone }) }
@@ -707,7 +711,7 @@ function trainingStatus() {
       }
       // the mock does not plan: the week carries the state of mind stored, its target stays the fixture's
       if (status.suggestion.week) status.suggestion.week.intent = versioned.intent.intent
-      status.suggestion.ahead = aheadOf(status.suggestion.week)
+      if (levelKnown) status.suggestion.ahead = aheadOf(status.suggestion.week)
       if (heavy) {
         const week = status.suggestion.week
         week.done_days = week.done_days.map(heavier)
@@ -972,6 +976,11 @@ function handle(req, res) {
     strengthB = url.searchParams.get('day') ?? 'fixture'
     strengthSent.clear()
     res.end(strengthB)
+    return
+  }
+  if (url.pathname === '/__mock/level') {
+    levelKnown = url.searchParams.get('known') !== '0'
+    res.end(String(levelKnown))
     return
   }
   if (url.pathname === '/__mock/heavy') {

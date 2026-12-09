@@ -97,6 +97,7 @@ What is done and what is planned until Sunday.
 - It is worked out again every morning. A session not run moves or drops: nothing to catch up.
 - The plan sets your running. Another sport counts as fatigue: a hard ride takes the place of one of the week's sessions and asks for its easy days. The load of the week, done and aimed at, is running load; everything you did, all sports together, is on **Load**.
 - If you lose less pace than an average runner as the distance grows, the upkeep session of the block is the VO2max one, in place of the threshold one.
+- Until your level is placed (see [Predictions](#predictions)), the week holds easy runs only, and a race you set waits for it.
 
 | To | Do this |
 | -- | ------- |
@@ -218,7 +219,7 @@ A run of the last 7 days more than **10 %** longer than the longest of the previ
 
 ## Predictions
 
-What you could run today over 5 km, 10 km, half marathon and marathon, on a flat course in cool weather.
+What you could run today over 5 km, 10 km, half marathon and marathon, on a flat course in cool weather. While nothing you ran or gave places your level, the page shows no time; a race time or a VMA you give in **Settings** places it.
 
 ### The model
 
@@ -274,7 +275,7 @@ It starts from your own curve, which gives the time you could run with the prepa
 
 ## Fitness
 
-The paces you can hold, how they change, and your nights.
+The paces you can hold, how they change, and your nights. Until your level is placed (see [Predictions](#predictions)), the page shows neither the one-hour nor the 30-minute pace.
 
 ### One-hour and 30-minute paces
 

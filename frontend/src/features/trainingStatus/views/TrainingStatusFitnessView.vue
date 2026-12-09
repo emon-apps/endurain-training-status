@@ -15,11 +15,11 @@ import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
 import VerdictCard from '@/features/trainingStatus/components/VerdictCard.vue'
 import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { formatPace, formatPaceKm, last, toTime } from '@/features/trainingStatus/utils/format'
+import { knownHeldPaces, levelUnknown } from '@/features/trainingStatus/utils/level'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 
 const { t } = useI18n()
 
-const THRESHOLDS = ['30', '60'] as const
 const RANGES = { '365': 365, '730': 730, all: 0 } as const
 const range = ref<keyof typeof RANGES>('730')
 
@@ -77,6 +77,8 @@ function indexChart(data: TrainingStatus) {
 }
 
 function verdict(data: TrainingStatus) {
+  if (levelUnknown(data))
+    return { tone: 'neutral' as const, title: t('trainingStatus.predictions.verdict.unknown') }
   const { code, weeks } = data.fitness!.verdict
   return {
     tone: code === 'rising' ? ('good' as const) : ('neutral' as const),
@@ -121,42 +123,40 @@ function latest(data: TrainingStatus) {
 
       <CardStack screen="fitness">
         <template #thresholds>
-          <div data-card-key="thresholds" :class="['grid grid-cols-2 gap-3', LIFTED_LOOK]">
+          <div
+            v-if="!levelUnknown(data)"
+            data-card-key="thresholds"
+            :class="['grid grid-cols-2 gap-3', LIFTED_LOOK]"
+          >
             <Card
-              v-for="minutes in THRESHOLDS"
-              :key="minutes"
+              v-for="held in knownHeldPaces(data)"
+              :key="held.minutes"
               class="flex flex-col gap-2"
               data-test="threshold"
             >
               <div class="flex flex-1 flex-col">
                 <span class="text-card-heading">{{
-                  t(`trainingStatus.fitness.threshold${minutes}`)
+                  t(`trainingStatus.fitness.threshold${held.minutes}`)
                 }}</span>
                 <span class="text-hint">{{
-                  t('trainingStatus.fitness.thresholdHint', { minutes })
+                  t('trainingStatus.fitness.thresholdHint', { minutes: held.minutes })
                 }}</span>
               </div>
               <span class="flex flex-wrap items-baseline gap-x-1" data-test="pace">
-                <span class="text-display tabular-nums">{{
-                  formatPace(data.fitness!.thresholds[minutes].pace)
-                }}</span>
+                <span class="text-display tabular-nums">{{ formatPace(held.pace) }}</span>
                 <span class="text-body" data-test="unit">/km</span>
               </span>
               <div class="flex flex-wrap justify-between gap-x-3 text-hint tabular-nums">
                 <span>
                   {{
                     t('trainingStatus.fitness.thresholdRange', {
-                      low: formatPace(data.fitness!.thresholds[minutes].pace_low),
-                      high: formatPace(data.fitness!.thresholds[minutes].pace_high),
+                      low: formatPace(held.pace_low),
+                      high: formatPace(held.pace_high),
                     })
                   }}
                 </span>
                 <span>
-                  {{
-                    t('trainingStatus.fitness.thresholdHrValue', {
-                      hr: Math.round(data.fitness!.thresholds[minutes].hr),
-                    })
-                  }}
+                  {{ t('trainingStatus.fitness.thresholdHrValue', { hr: Math.round(held.hr) }) }}
                 </span>
               </div>
             </Card>
@@ -164,7 +164,11 @@ function latest(data: TrainingStatus) {
         </template>
 
         <template #thresholdsChart>
-          <Card data-card-key="thresholdsChart" :class="['flex flex-col gap-3', LIFTED_LOOK]">
+          <Card
+            v-if="!levelUnknown(data)"
+            data-card-key="thresholdsChart"
+            :class="['flex flex-col gap-3', LIFTED_LOOK]"
+          >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-card-heading">{{ t('trainingStatus.fitness.thresholdsChart') }}</h3>
               <PeriodTabs v-model="range" :ranges="RANGES" />

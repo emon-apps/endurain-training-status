@@ -1053,6 +1053,18 @@ def test_without_a_marathon_pace_the_long_run_has_no_blocks_and_says_nothing():
         assert not FORM_CODES & set(codes(sunday))
 
 
+@pytest.mark.parametrize("monday_", HILLS)
+def test_the_long_run_of_the_hills_block_takes_its_hills_only_with_a_known_level(monday_):
+    name, week = suggest.block(monday_)
+    assert name == "hills" and week in (0, 2)
+    known, _ = long_day(view(monday_, long_marathon_band=BAND))
+    unknown, _ = long_day(view(monday_, level_known=False))
+
+    assert "long_hills" in codes(known)
+    assert unknown.session is None
+    assert "long_hills" not in codes(unknown), codes(unknown)
+
+
 def test_a_lighter_week_keeps_the_long_run_easy_and_says_so():
     monday_ = next(iter(STEADY))
     sunday, week = long_day(view(monday_, long_marathon_band=BAND, monday_signals=["sleep_below_usual"]))

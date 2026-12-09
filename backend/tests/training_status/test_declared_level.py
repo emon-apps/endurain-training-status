@@ -289,7 +289,7 @@ def test_a_time_given_places_the_level_of_a_jogger(jogger):
 
     assert ten["seconds"] == pytest.approx(RACE_SECONDS, rel=0.03)
     assert ten["low"] < RACE_SECONDS < ten["high"]
-    assert width(ten) < width(alone)
+    assert alone["seconds"] is None, "alone, the jogger's level is not known"
     assert body["predictions"]["declared"] is True
     assert without["predictions"]["declared"] is False
 
@@ -310,7 +310,7 @@ def test_a_time_given_puts_the_threshold_pace_before_the_easy_pace(jogger):
     _, without, body = jogger
     paces = body["suggestion"]["paces"]
     assert paces["threshold"] < paces["easy"]
-    assert hour_pace(body) < hour_pace(without)
+    assert hour_pace(without) is None
 
 
 def test_the_past_predictions_start_from_the_time_given(jogger):
@@ -515,7 +515,8 @@ def test_a_time_given_well_above_a_fresh_race_is_no_progress():
 
 
 def test_the_level_change_shown_leaves_out_a_time_given():
-    activities = histories.jogs()
+    # the tempos of a newcomer place the level: a jogger's would be unknown 43 days back, and show no change
+    activities = histories.newcomer()
     without = shown(activities)["status"]["level_change"]
     body = shown(activities, declared=ten_k(END - timedelta(days=20)))
 

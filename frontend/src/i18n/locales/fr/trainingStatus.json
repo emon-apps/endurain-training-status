@@ -212,8 +212,10 @@
       "fresh": "Prédictions appuyées sur un chrono récent",
       "stale": "Prédictions à confirmer",
       "none": "Aucun chrono de référence pour l'instant",
-      "declared": "D'après le niveau que vous avez indiqué"
+      "declared": "D'après le niveau que vous avez indiqué",
+      "unknown": "Niveau pas encore connu"
     },
+    "declare": "Indiquer mon niveau",
     "verdictLine": {
       "fresh": "Dernier chrono de référence il y a {days} jours.",
       "stale": "Dernier chrono de référence il y a {days} jours : les fourchettes sont larges."

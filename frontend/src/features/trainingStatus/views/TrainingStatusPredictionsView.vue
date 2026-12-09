@@ -37,6 +37,7 @@ import {
   withUnit,
 } from '@/features/trainingStatus/utils/format'
 import { goalTimes } from '@/features/trainingStatus/utils/goal'
+import { knownRaces, levelUnknown } from '@/features/trainingStatus/utils/level'
 import { rowVersion } from '@/services/ifMatch'
 
 const { t, locale } = useI18n()
@@ -54,6 +55,8 @@ const range = ref<keyof typeof RANGES>('730')
 const MINUTE_STEPS = [60, 120, 300, 600, 900, 1800, 3600]
 
 function verdict(data: TrainingStatus) {
+  if (levelUnknown(data))
+    return { tone: 'neutral' as const, title: t('trainingStatus.predictions.verdict.unknown') }
   const { reference_age_days: days, reference_fresh: fresh, declared } = data.predictions!
   if (days === null)
     return {
@@ -182,6 +185,13 @@ function averagePace(activity: ActivitySummary): string {
   >
     <template #default="{ data }">
       <VerdictCard v-bind="verdict(data)" />
+      <RouterLink
+        v-if="levelUnknown(data)"
+        :to="{ name: 'training-status-settings', hash: '#level' }"
+        class="self-start text-caption text-primary hover:underline"
+      >
+        {{ t('trainingStatus.predictions.declare') }}
+      </RouterLink>
 
       <CardStack screen="predictions">
         <template #goal>
@@ -207,30 +217,37 @@ function averagePace(activity: ActivitySummary): string {
 
         <template #races>
           <div data-card-key="races" :class="['flex flex-col gap-3', LIFTED_LOOK]">
-            <div class="grid grid-cols-2 gap-3">
-              <Card v-for="race in RACES" :key="race" class="flex min-w-0 flex-col gap-1">
+            <div v-if="!levelUnknown(data)" class="grid grid-cols-2 gap-3">
+              <Card
+                v-for="race in knownRaces(data)"
+                :key="race.race"
+                class="flex min-w-0 flex-col gap-1"
+              >
                 <span class="text-caption">
-                  <span class="sm:hidden">{{ t(`trainingStatus.racesShort.${race}`) }}</span>
-                  <span class="hidden sm:inline">{{ t(`trainingStatus.races.${race}`) }}</span>
+                  <span class="sm:hidden">{{ t(`trainingStatus.racesShort.${race.race}`) }}</span>
+                  <span class="hidden sm:inline">{{ t(`trainingStatus.races.${race.race}`) }}</span>
                 </span>
                 <span class="text-metric tabular-nums sm:text-display">{{
-                  formatPredicted(data.predictions!.races[race].seconds, race)
+                  formatPredicted(race.seconds, race.race)
                 }}</span>
                 <div class="flex flex-wrap justify-between gap-x-3 text-hint tabular-nums">
                   <span>
                     {{
                       t('trainingStatus.predictions.range', {
-                        low: formatPredicted(data.predictions!.races[race].low, race),
-                        high: formatPredicted(data.predictions!.races[race].high, race),
+                        low: formatPredicted(race.low, race.race),
+                        high: formatPredicted(race.high, race.race),
                       })
                     }}
                   </span>
-                  <span>{{ formatPaceKm(data.predictions!.races[race].pace) }}</span>
+                  <span>{{ formatPaceKm(race.pace) }}</span>
                 </div>
               </Card>
             </div>
 
-            <Card v-if="data.predictions!.marathon.cost > 0.005" padding="sm">
+            <Card
+              v-if="!levelUnknown(data) && data.predictions!.marathon.cost > 0.005"
+              padding="sm"
+            >
               <p class="text-body tabular-nums">
                 {{
                   t('trainingStatus.predictions.marathonUnready', {
@@ -255,7 +272,11 @@ function averagePace(activity: ActivitySummary): string {
         </template>
 
         <template #history>
-          <Card data-card-key="history" :class="['flex flex-col gap-3', LIFTED_LOOK]">
+          <Card
+            v-if="!levelUnknown(data)"
+            data-card-key="history"
+            :class="['flex flex-col gap-3', LIFTED_LOOK]"
+          >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 class="text-card-heading">{{ t('trainingStatus.predictions.historyTitle') }}</h3>
               <div class="flex flex-wrap gap-2">

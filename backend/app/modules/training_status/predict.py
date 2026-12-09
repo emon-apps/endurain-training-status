@@ -288,6 +288,8 @@ class DayLevel:
     slow_duration: float | None = None  # duration of the effort the slow side rests on
     declared_shift: float = 0.0
     declared_durations: tuple[float, ...] = ()
+    # Still the population constant: it is nobody's measure, so nothing drawn from it is shown or paces a session.
+    generic: bool = False
 
     def __post_init__(self) -> None:
         """Make the slow side as wide as the fast side when it is not given."""
@@ -513,6 +515,7 @@ def run_filter(
                 reference[2],
                 declared_durations=() if reference[0] is not None else said,
                 declared_shift=shift,
+                generic=not early and unplaced,
             )
         )
     return out

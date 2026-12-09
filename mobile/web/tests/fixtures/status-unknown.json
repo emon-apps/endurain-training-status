@@ -1,0 +1,6768 @@
+{
+ "generated_at": "2026-12-04T07:42:18+00:00",
+ "activities_total": 144,
+ "activities_pending": 0,
+ "analysing": false,
+ "engine_version": 11,
+ "status": {
+  "code": "building",
+  "reasons": [
+   "load_rising"
+  ],
+  "confidence": "high",
+  "caution": false,
+  "tone": "ok",
+  "confidence_measures": {
+   "strap_share": 0.8041468123599673,
+   "estimated_share": 0.0,
+   "night_markers": 3
+  },
+  "rules": {
+   "load_high": 0.55,
+   "load_low": 0.35,
+   "load_very_low": 0.3,
+   "very_low_days": 14,
+   "trend_up": 0.05,
+   "trend_down": 0.1,
+   "idle_days": 14,
+   "break_days": 10,
+   "hold_days": 3,
+   "sleep_deficit_minutes": 45,
+   "fatigue_high": 4
+  },
+  "long_change": 0.12621597204571788,
+  "short_ratio": 1.523702743855369,
+  "level_change": null,
+  "basis": {
+   "day": "2026-12-04",
+   "long_change": 0.12621597204571788,
+   "short_ratio": 1.523702743855369
+  }
+ },
+ "athlete": {
+  "hr_max": 190.0,
+  "hr_max_source": "profile",
+  "hr_max_observed": 185.0,
+  "hr_max_exceeded": false,
+  "hr_rest": 51.5,
+  "hr_rest_measured": true
+ },
+ "load": {
+  "days": [
+   {
+    "day": "2026-04-07",
+    "load": 69.6,
+    "estimated": 0.0,
+    "short": 69.57,
+    "long": 69.57,
+    "long_low": 58.88,
+    "long_high": 80.25
+   },
+   {
+    "day": "2026-04-08",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 32.3,
+    "long": 34.37,
+    "long_low": 29.09,
+    "long_high": 39.65
+   },
+   {
+    "day": "2026-04-09",
+    "load": 54.2,
+    "estimated": 0.0,
+    "short": 40.66,
+    "long": 41.13,
+    "long_low": 37.46,
+    "long_high": 44.81
+   },
+   {
+    "day": "2026-04-10",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 28.23,
+    "long": 30.48,
+    "long_low": 27.76,
+    "long_high": 33.2
+   },
+   {
+    "day": "2026-04-11",
+    "load": 53.3,
+    "estimated": 0.0,
+    "short": 34.76,
+    "long": 35.26,
+    "long_low": 32.51,
+    "long_high": 38.01
+   },
+   {
+    "day": "2026-04-12",
+    "load": 105.7,
+    "estimated": 0.0,
+    "short": 51.17,
+    "long": 47.71,
+    "long_low": 45.15,
+    "long_high": 50.28
+   },
+   {
+    "day": "2026-04-13",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.4,
+    "long": 40.4,
+    "long_low": 38.23,
+    "long_high": 42.57
+   },
+   {
+    "day": "2026-04-14",
+    "load": 88.5,
+    "estimated": 0.0,
+    "short": 49.81,
+    "long": 46.93,
+    "long_low": 44.91,
+    "long_high": 48.96
+   },
+   {
+    "day": "2026-04-15",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.64,
+    "long": 41.21,
+    "long_low": 39.43,
+    "long_high": 42.99
+   },
+   {
+    "day": "2026-04-16",
+    "load": 60.9,
+    "estimated": 0.0,
+    "short": 44.19,
+    "long": 43.39,
+    "long_low": 41.75,
+    "long_high": 45.03
+   },
+   {
+    "day": "2026-04-17",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 36.76,
+    "long": 38.96,
+    "long_low": 37.49,
+    "long_high": 40.43
+   },
+   {
+    "day": "2026-04-18",
+    "load": 42.3,
+    "estimated": 0.0,
+    "short": 37.66,
+    "long": 39.28,
+    "long_low": 37.92,
+    "long_high": 40.63
+   },
+   {
+    "day": "2026-04-19",
+    "load": 116.0,
+    "estimated": 0.0,
+    "short": 50.01,
+    "long": 46.05,
+    "long_low": 44.65,
+    "long_high": 47.45
+   },
+   {
+    "day": "2026-04-20",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.31,
+    "long": 42.23,
+    "long_low": 40.95,
+    "long_high": 43.51
+   },
+   {
+    "day": "2026-04-21",
+    "load": 91.7,
+    "estimated": 0.0,
+    "short": 49.76,
+    "long": 46.11,
+    "long_low": 44.84,
+    "long_high": 47.38
+   },
+   {
+    "day": "2026-04-22",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.39,
+    "long": 42.68,
+    "long_low": 41.51,
+    "long_high": 43.86
+   },
+   {
+    "day": "2026-04-23",
+    "load": 57.3,
+    "estimated": 0.0,
+    "short": 44.56,
+    "long": 43.72,
+    "long_low": 42.46,
+    "long_high": 44.97
+   },
+   {
+    "day": "2026-04-24",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 38.14,
+    "long": 40.76,
+    "long_low": 39.59,
+    "long_high": 41.94
+   },
+   {
+    "day": "2026-04-25",
+    "load": 51.9,
+    "estimated": 0.0,
+    "short": 40.1,
+    "long": 41.49,
+    "long_low": 40.37,
+    "long_high": 42.6
+   },
+   {
+    "day": "2026-04-26",
+    "load": 108.9,
+    "estimated": 0.0,
+    "short": 49.82,
+    "long": 45.67,
+    "long_low": 44.54,
+    "long_high": 46.81
+   },
+   {
+    "day": "2026-04-27",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.84,
+    "long": 42.94,
+    "long_low": 41.88,
+    "long_high": 44.01
+   },
+   {
+    "day": "2026-04-28",
+    "load": 56.2,
+    "estimated": 0.0,
+    "short": 44.7,
+    "long": 43.71,
+    "long_low": 42.68,
+    "long_high": 44.73
+   },
+   {
+    "day": "2026-04-29",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 38.52,
+    "long": 41.27,
+    "long_low": 40.3,
+    "long_high": 42.24
+   },
+   {
+    "day": "2026-04-30",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 33.22,
+    "long": 39.04,
+    "long_low": 38.12,
+    "long_high": 39.95
+   },
+   {
+    "day": "2026-05-01",
+    "load": 48.4,
+    "estimated": 0.0,
+    "short": 35.29,
+    "long": 39.53,
+    "long_low": 38.58,
+    "long_high": 40.48
+   },
+   {
+    "day": "2026-05-02",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 30.48,
+    "long": 37.51,
+    "long_low": 36.61,
+    "long_high": 38.41
+   },
+   {
+    "day": "2026-05-03",
+    "load": 97.7,
+    "estimated": 0.0,
+    "short": 39.62,
+    "long": 40.5,
+    "long_low": 39.58,
+    "long_high": 41.41
+   },
+   {
+    "day": "2026-05-04",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 34.25,
+    "long": 38.54,
+    "long_low": 37.67,
+    "long_high": 39.41
+   },
+   {
+    "day": "2026-05-05",
+    "load": 80.7,
+    "estimated": 0.0,
+    "short": 40.53,
+    "long": 40.53,
+    "long_low": 39.67,
+    "long_high": 41.39
+   },
+   {
+    "day": "2026-05-06",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 35.06,
+    "long": 38.66,
+    "long_low": 37.84,
+    "long_high": 39.48
+   },
+   {
+    "day": "2026-05-07",
+    "load": 63.7,
+    "estimated": 0.0,
+    "short": 38.92,
+    "long": 39.79,
+    "long_low": 38.98,
+    "long_high": 40.6
+   },
+   {
+    "day": "2026-05-08",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 33.69,
+    "long": 38.03,
+    "long_low": 37.26,
+    "long_high": 38.81
+   },
+   {
+    "day": "2026-05-09",
+    "load": 58.6,
+    "estimated": 0.0,
+    "short": 37.03,
+    "long": 38.92,
+    "long_low": 38.09,
+    "long_high": 39.76
+   },
+   {
+    "day": "2026-05-10",
+    "load": 111.5,
+    "estimated": 0.0,
+    "short": 47.02,
+    "long": 42.0,
+    "long_low": 41.15,
+    "long_high": 42.85
+   },
+   {
+    "day": "2026-05-11",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.72,
+    "long": 40.25,
+    "long_low": 39.43,
+    "long_high": 41.07
+   },
+   {
+    "day": "2026-05-12",
+    "load": 119.0,
+    "estimated": 0.0,
+    "short": 51.21,
+    "long": 43.47,
+    "long_low": 42.63,
+    "long_high": 44.32
+   },
+   {
+    "day": "2026-05-13",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 44.36,
+    "long": 41.73,
+    "long_low": 40.92,
+    "long_high": 42.54
+   },
+   {
+    "day": "2026-05-14",
+    "load": 64.7,
+    "estimated": 0.0,
+    "short": 47.08,
+    "long": 42.64,
+    "long_low": 41.76,
+    "long_high": 43.51
+   },
+   {
+    "day": "2026-05-15",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.79,
+    "long": 40.98,
+    "long_low": 40.14,
+    "long_high": 41.82
+   },
+   {
+    "day": "2026-05-16",
+    "load": 54.3,
+    "estimated": 54.3,
+    "short": 42.6,
+    "long": 41.49,
+    "long_low": 40.15,
+    "long_high": 42.82
+   },
+   {
+    "day": "2026-05-17",
+    "load": 135.8,
+    "estimated": 0.0,
+    "short": 55.05,
+    "long": 45.05,
+    "long_low": 43.72,
+    "long_high": 46.38
+   },
+   {
+    "day": "2026-05-18",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 47.7,
+    "long": 43.37,
+    "long_low": 42.1,
+    "long_high": 44.65
+   },
+   {
+    "day": "2026-05-19",
+    "load": 92.3,
+    "estimated": 0.0,
+    "short": 53.65,
+    "long": 45.17,
+    "long_low": 43.92,
+    "long_high": 46.42
+   },
+   {
+    "day": "2026-05-20",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 46.49,
+    "long": 43.53,
+    "long_low": 42.33,
+    "long_high": 44.74
+   },
+   {
+    "day": "2026-05-21",
+    "load": 75.0,
+    "estimated": 0.0,
+    "short": 50.29,
+    "long": 44.66,
+    "long_low": 43.48,
+    "long_high": 45.83
+   },
+   {
+    "day": "2026-05-22",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 43.59,
+    "long": 43.08,
+    "long_low": 41.95,
+    "long_high": 44.21
+   },
+   {
+    "day": "2026-05-23",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 37.78,
+    "long": 41.57,
+    "long_low": 40.48,
+    "long_high": 42.67
+   },
+   {
+    "day": "2026-05-24",
+    "load": 118.0,
+    "estimated": 0.0,
+    "short": 48.46,
+    "long": 44.21,
+    "long_low": 42.99,
+    "long_high": 45.44
+   },
+   {
+    "day": "2026-05-25",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.01,
+    "long": 42.7,
+    "long_low": 41.52,
+    "long_high": 43.89
+   },
+   {
+    "day": "2026-05-26",
+    "load": 51.3,
+    "estimated": 0.0,
+    "short": 43.25,
+    "long": 42.99,
+    "long_low": 41.84,
+    "long_high": 44.14
+   },
+   {
+    "day": "2026-05-27",
+    "load": 51.1,
+    "estimated": 0.0,
+    "short": 44.29,
+    "long": 43.26,
+    "long_low": 42.12,
+    "long_high": 44.41
+   },
+   {
+    "day": "2026-05-28",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 38.39,
+    "long": 41.83,
+    "long_low": 40.73,
+    "long_high": 42.93
+   },
+   {
+    "day": "2026-05-29",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 33.28,
+    "long": 40.46,
+    "long_low": 39.39,
+    "long_high": 41.53
+   },
+   {
+    "day": "2026-05-30",
+    "load": 40.8,
+    "estimated": 0.0,
+    "short": 34.28,
+    "long": 40.47,
+    "long_low": 39.43,
+    "long_high": 41.5
+   },
+   {
+    "day": "2026-05-31",
+    "load": 94.7,
+    "estimated": 0.0,
+    "short": 42.33,
+    "long": 42.22,
+    "long_low": 41.19,
+    "long_high": 43.24
+   },
+   {
+    "day": "2026-06-01",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 36.69,
+    "long": 40.87,
+    "long_low": 39.88,
+    "long_high": 41.86
+   },
+   {
+    "day": "2026-06-02",
+    "load": 102.7,
+    "estimated": 0.0,
+    "short": 45.48,
+    "long": 42.83,
+    "long_low": 41.85,
+    "long_high": 43.81
+   },
+   {
+    "day": "2026-06-03",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 39.43,
+    "long": 41.48,
+    "long_low": 40.53,
+    "long_high": 42.43
+   },
+   {
+    "day": "2026-06-04",
+    "load": 57.1,
+    "estimated": 0.0,
+    "short": 41.78,
+    "long": 41.97,
+    "long_low": 41.01,
+    "long_high": 42.93
+   },
+   {
+    "day": "2026-06-05",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 36.21,
+    "long": 40.67,
+    "long_low": 39.74,
+    "long_high": 41.6
+   },
+   {
+    "day": "2026-06-06",
+    "load": 54.2,
+    "estimated": 0.0,
+    "short": 38.61,
+    "long": 41.09,
+    "long_low": 40.18,
+    "long_high": 41.99
+   },
+   {
+    "day": "2026-06-07",
+    "load": 131.4,
+    "estimated": 0.0,
+    "short": 50.96,
+    "long": 43.84,
+    "long_low": 42.92,
+    "long_high": 44.76
+   },
+   {
+    "day": "2026-06-08",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 44.18,
+    "long": 42.51,
+    "long_low": 41.62,
+    "long_high": 43.4
+   },
+   {
+    "day": "2026-06-09",
+    "load": 106.8,
+    "estimated": 0.0,
+    "short": 52.52,
+    "long": 44.45,
+    "long_low": 43.56,
+    "long_high": 45.33
+   },
+   {
+    "day": "2026-06-10",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 45.52,
+    "long": 43.12,
+    "long_low": 42.26,
+    "long_high": 43.98
+   },
+   {
+    "day": "2026-06-11",
+    "load": 71.0,
+    "estimated": 0.0,
+    "short": 48.91,
+    "long": 43.94,
+    "long_low": 43.1,
+    "long_high": 44.79
+   },
+   {
+    "day": "2026-06-12",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.4,
+    "long": 42.65,
+    "long_low": 41.83,
+    "long_high": 43.47
+   },
+   {
+    "day": "2026-06-13",
+    "load": 60.2,
+    "estimated": 0.0,
+    "short": 44.77,
+    "long": 43.16,
+    "long_low": 42.36,
+    "long_high": 43.97
+   },
+   {
+    "day": "2026-06-14",
+    "load": 127.5,
+    "estimated": 0.0,
+    "short": 55.78,
+    "long": 45.62,
+    "long_low": 44.81,
+    "long_high": 46.44
+   },
+   {
+    "day": "2026-06-15",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 48.35,
+    "long": 44.3,
+    "long_low": 43.51,
+    "long_high": 45.09
+   },
+   {
+    "day": "2026-06-16",
+    "load": 114.4,
+    "estimated": 0.0,
+    "short": 57.14,
+    "long": 46.32,
+    "long_low": 45.52,
+    "long_high": 47.12
+   },
+   {
+    "day": "2026-06-17",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 49.54,
+    "long": 44.99,
+    "long_low": 44.22,
+    "long_high": 45.77
+   },
+   {
+    "day": "2026-06-18",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.94,
+    "long": 43.71,
+    "long_low": 42.95,
+    "long_high": 44.46
+   },
+   {
+    "day": "2026-06-19",
+    "load": 64.3,
+    "estimated": 0.0,
+    "short": 45.78,
+    "long": 44.29,
+    "long_low": 43.51,
+    "long_high": 45.07
+   },
+   {
+    "day": "2026-06-20",
+    "load": 52.4,
+    "estimated": 0.0,
+    "short": 46.66,
+    "long": 44.52,
+    "long_low": 43.75,
+    "long_high": 45.29
+   },
+   {
+    "day": "2026-06-21",
+    "load": 155.7,
+    "estimated": 0.0,
+    "short": 61.18,
+    "long": 47.65,
+    "long_low": 46.85,
+    "long_high": 48.44
+   },
+   {
+    "day": "2026-06-22",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 53.03,
+    "long": 46.31,
+    "long_low": 45.54,
+    "long_high": 47.09
+   },
+   {
+    "day": "2026-06-23",
+    "load": 75.7,
+    "estimated": 0.0,
+    "short": 56.05,
+    "long": 47.13,
+    "long_low": 46.31,
+    "long_high": 47.95
+   },
+   {
+    "day": "2026-06-24",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 48.59,
+    "long": 45.82,
+    "long_low": 45.03,
+    "long_high": 46.62
+   },
+   {
+    "day": "2026-06-25",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.12,
+    "long": 44.56,
+    "long_low": 43.78,
+    "long_high": 45.33
+   },
+   {
+    "day": "2026-06-26",
+    "load": 61.6,
+    "estimated": 0.0,
+    "short": 44.71,
+    "long": 45.03,
+    "long_low": 44.27,
+    "long_high": 45.79
+   },
+   {
+    "day": "2026-06-27",
+    "load": 92.4,
+    "estimated": 0.0,
+    "short": 51.06,
+    "long": 46.32,
+    "long_low": 45.49,
+    "long_high": 47.16
+   },
+   {
+    "day": "2026-06-28",
+    "load": 112.2,
+    "estimated": 0.0,
+    "short": 59.19,
+    "long": 48.12,
+    "long_low": 47.29,
+    "long_high": 48.96
+   },
+   {
+    "day": "2026-06-29",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.31,
+    "long": 46.81,
+    "long_low": 46.0,
+    "long_high": 47.63
+   },
+   {
+    "day": "2026-06-30",
+    "load": 68.3,
+    "estimated": 0.0,
+    "short": 53.58,
+    "long": 47.4,
+    "long_low": 46.6,
+    "long_high": 48.2
+   },
+   {
+    "day": "2026-07-01",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 46.45,
+    "long": 46.12,
+    "long_low": 45.34,
+    "long_high": 46.9
+   },
+   {
+    "day": "2026-07-02",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.26,
+    "long": 44.88,
+    "long_low": 44.12,
+    "long_high": 45.63
+   },
+   {
+    "day": "2026-07-03",
+    "load": 65.7,
+    "estimated": 0.0,
+    "short": 43.65,
+    "long": 45.43,
+    "long_low": 44.69,
+    "long_high": 46.18
+   },
+   {
+    "day": "2026-07-04",
+    "load": 59.6,
+    "estimated": 0.0,
+    "short": 45.78,
+    "long": 45.81,
+    "long_low": 45.08,
+    "long_high": 46.55
+   },
+   {
+    "day": "2026-07-05",
+    "load": 142.4,
+    "estimated": 0.0,
+    "short": 58.64,
+    "long": 48.39,
+    "long_low": 47.64,
+    "long_high": 49.14
+   },
+   {
+    "day": "2026-07-06",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 50.84,
+    "long": 47.1,
+    "long_low": 46.37,
+    "long_high": 47.84
+   },
+   {
+    "day": "2026-07-07",
+    "load": 106.4,
+    "estimated": 0.0,
+    "short": 58.24,
+    "long": 48.68,
+    "long_low": 47.94,
+    "long_high": 49.41
+   },
+   {
+    "day": "2026-07-08",
+    "load": 91.5,
+    "estimated": 0.0,
+    "short": 62.66,
+    "long": 49.81,
+    "long_low": 49.0,
+    "long_high": 50.61
+   },
+   {
+    "day": "2026-07-09",
+    "load": 72.3,
+    "estimated": 72.3,
+    "short": 63.95,
+    "long": 50.4,
+    "long_low": 49.15,
+    "long_high": 51.65
+   },
+   {
+    "day": "2026-07-10",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 55.44,
+    "long": 49.08,
+    "long_low": 47.86,
+    "long_high": 50.3
+   },
+   {
+    "day": "2026-07-11",
+    "load": 50.8,
+    "estimated": 0.0,
+    "short": 54.83,
+    "long": 49.12,
+    "long_low": 47.93,
+    "long_high": 50.31
+   },
+   {
+    "day": "2026-07-12",
+    "load": 151.8,
+    "estimated": 0.0,
+    "short": 67.73,
+    "long": 51.8,
+    "long_low": 50.62,
+    "long_high": 52.99
+   },
+   {
+    "day": "2026-07-13",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 58.72,
+    "long": 50.45,
+    "long_low": 49.3,
+    "long_high": 51.61
+   },
+   {
+    "day": "2026-07-14",
+    "load": 104.8,
+    "estimated": 0.0,
+    "short": 64.86,
+    "long": 51.87,
+    "long_low": 50.73,
+    "long_high": 53.01
+   },
+   {
+    "day": "2026-07-15",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 56.22,
+    "long": 50.52,
+    "long_low": 49.41,
+    "long_high": 51.63
+   },
+   {
+    "day": "2026-07-16",
+    "load": 62.3,
+    "estimated": 0.0,
+    "short": 57.04,
+    "long": 50.83,
+    "long_low": 49.72,
+    "long_high": 51.94
+   },
+   {
+    "day": "2026-07-17",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 49.45,
+    "long": 49.52,
+    "long_low": 48.44,
+    "long_high": 50.6
+   },
+   {
+    "day": "2026-07-18",
+    "load": 80.4,
+    "estimated": 0.0,
+    "short": 53.57,
+    "long": 50.31,
+    "long_low": 49.21,
+    "long_high": 51.41
+   },
+   {
+    "day": "2026-07-19",
+    "load": 159.8,
+    "estimated": 0.0,
+    "short": 67.71,
+    "long": 53.13,
+    "long_low": 52.02,
+    "long_high": 54.23
+   },
+   {
+    "day": "2026-07-20",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 58.7,
+    "long": 51.76,
+    "long_low": 50.69,
+    "long_high": 52.84
+   },
+   {
+    "day": "2026-07-21",
+    "load": 58.5,
+    "estimated": 0.0,
+    "short": 58.68,
+    "long": 51.94,
+    "long_low": 50.86,
+    "long_high": 53.01
+   },
+   {
+    "day": "2026-07-22",
+    "load": 60.5,
+    "estimated": 0.0,
+    "short": 58.92,
+    "long": 52.16,
+    "long_low": 51.11,
+    "long_high": 53.21
+   },
+   {
+    "day": "2026-07-23",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.08,
+    "long": 50.83,
+    "long_low": 49.8,
+    "long_high": 51.85
+   },
+   {
+    "day": "2026-07-24",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 44.28,
+    "long": 49.54,
+    "long_low": 48.54,
+    "long_high": 50.53
+   },
+   {
+    "day": "2026-07-25",
+    "load": 113.2,
+    "estimated": 0.0,
+    "short": 53.45,
+    "long": 51.15,
+    "long_low": 50.08,
+    "long_high": 52.22
+   },
+   {
+    "day": "2026-07-26",
+    "load": 111.1,
+    "estimated": 0.0,
+    "short": 61.12,
+    "long": 52.67,
+    "long_low": 51.61,
+    "long_high": 53.72
+   },
+   {
+    "day": "2026-07-27",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 52.98,
+    "long": 51.34,
+    "long_low": 50.31,
+    "long_high": 52.37
+   },
+   {
+    "day": "2026-07-28",
+    "load": 107.6,
+    "estimated": 0.0,
+    "short": 60.26,
+    "long": 52.76,
+    "long_low": 51.74,
+    "long_high": 53.78
+   },
+   {
+    "day": "2026-07-29",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 52.24,
+    "long": 51.43,
+    "long_low": 50.44,
+    "long_high": 52.42
+   },
+   {
+    "day": "2026-07-30",
+    "load": 68.4,
+    "estimated": 0.0,
+    "short": 54.38,
+    "long": 51.85,
+    "long_low": 50.88,
+    "long_high": 52.83
+   },
+   {
+    "day": "2026-07-31",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 47.14,
+    "long": 50.55,
+    "long_low": 49.6,
+    "long_high": 51.5
+   },
+   {
+    "day": "2026-08-01",
+    "load": 53.1,
+    "estimated": 0.0,
+    "short": 47.94,
+    "long": 50.62,
+    "long_low": 49.69,
+    "long_high": 51.55
+   },
+   {
+    "day": "2026-08-02",
+    "load": 160.7,
+    "estimated": 0.0,
+    "short": 62.95,
+    "long": 53.37,
+    "long_low": 52.43,
+    "long_high": 54.31
+   },
+   {
+    "day": "2026-08-03",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 54.57,
+    "long": 52.04,
+    "long_low": 51.12,
+    "long_high": 52.96
+   },
+   {
+    "day": "2026-08-04",
+    "load": 121.9,
+    "estimated": 0.0,
+    "short": 63.53,
+    "long": 53.78,
+    "long_low": 52.86,
+    "long_high": 54.7
+   },
+   {
+    "day": "2026-08-05",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 55.07,
+    "long": 52.44,
+    "long_low": 51.55,
+    "long_high": 53.33
+   },
+   {
+    "day": "2026-08-06",
+    "load": 71.6,
+    "estimated": 0.0,
+    "short": 57.27,
+    "long": 52.92,
+    "long_low": 52.04,
+    "long_high": 53.79
+   },
+   {
+    "day": "2026-08-07",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 49.64,
+    "long": 51.6,
+    "long_low": 50.74,
+    "long_high": 52.46
+   },
+   {
+    "day": "2026-08-08",
+    "load": 108.9,
+    "estimated": 0.0,
+    "short": 57.53,
+    "long": 53.02,
+    "long_low": 52.09,
+    "long_high": 53.96
+   },
+   {
+    "day": "2026-08-09",
+    "load": 139.6,
+    "estimated": 0.0,
+    "short": 68.46,
+    "long": 55.17,
+    "long_low": 54.23,
+    "long_high": 56.11
+   },
+   {
+    "day": "2026-08-10",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 59.35,
+    "long": 53.8,
+    "long_low": 52.89,
+    "long_high": 54.72
+   },
+   {
+    "day": "2026-08-11",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.45,
+    "long": 52.47,
+    "long_low": 51.58,
+    "long_high": 53.36
+   },
+   {
+    "day": "2026-08-12",
+    "load": 42.1,
+    "estimated": 0.0,
+    "short": 50.2,
+    "long": 52.22,
+    "long_low": 51.35,
+    "long_high": 53.09
+   },
+   {
+    "day": "2026-08-13",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 43.52,
+    "long": 50.93,
+    "long_low": 50.08,
+    "long_high": 51.78
+   },
+   {
+    "day": "2026-08-14",
+    "load": 146.6,
+    "estimated": 0.0,
+    "short": 57.24,
+    "long": 53.29,
+    "long_low": 52.29,
+    "long_high": 54.28
+   },
+   {
+    "day": "2026-08-15",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 49.62,
+    "long": 51.97,
+    "long_low": 51.0,
+    "long_high": 52.95
+   },
+   {
+    "day": "2026-08-16",
+    "load": 65.5,
+    "estimated": 0.0,
+    "short": 51.73,
+    "long": 52.31,
+    "long_low": 51.35,
+    "long_high": 53.26
+   },
+   {
+    "day": "2026-08-17",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 44.85,
+    "long": 51.02,
+    "long_low": 50.09,
+    "long_high": 51.95
+   },
+   {
+    "day": "2026-08-18",
+    "load": 48.0,
+    "estimated": 0.0,
+    "short": 45.27,
+    "long": 50.95,
+    "long_low": 50.04,
+    "long_high": 51.86
+   },
+   {
+    "day": "2026-08-19",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 39.24,
+    "long": 49.7,
+    "long_low": 48.81,
+    "long_high": 50.59
+   },
+   {
+    "day": "2026-08-20",
+    "load": 111.6,
+    "estimated": 0.0,
+    "short": 48.88,
+    "long": 51.22,
+    "long_low": 50.25,
+    "long_high": 52.18
+   },
+   {
+    "day": "2026-08-21",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.37,
+    "long": 49.96,
+    "long_low": 49.02,
+    "long_high": 50.9
+   },
+   {
+    "day": "2026-08-22",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 36.73,
+    "long": 48.74,
+    "long_low": 47.82,
+    "long_high": 49.66
+   },
+   {
+    "day": "2026-08-23",
+    "load": 83.1,
+    "estimated": 0.0,
+    "short": 42.91,
+    "long": 49.58,
+    "long_low": 48.68,
+    "long_high": 50.48
+   },
+   {
+    "day": "2026-08-24",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 37.19,
+    "long": 48.37,
+    "long_low": 47.49,
+    "long_high": 49.25
+   },
+   {
+    "day": "2026-08-25",
+    "load": 84.8,
+    "estimated": 0.0,
+    "short": 43.53,
+    "long": 49.26,
+    "long_low": 48.39,
+    "long_high": 50.13
+   },
+   {
+    "day": "2026-08-26",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 37.73,
+    "long": 48.06,
+    "long_low": 47.21,
+    "long_high": 48.91
+   },
+   {
+    "day": "2026-08-27",
+    "load": 64.2,
+    "estimated": 0.0,
+    "short": 41.25,
+    "long": 48.45,
+    "long_low": 47.59,
+    "long_high": 49.31
+   },
+   {
+    "day": "2026-08-28",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 35.76,
+    "long": 47.27,
+    "long_low": 46.43,
+    "long_high": 48.11
+   },
+   {
+    "day": "2026-08-29",
+    "load": 46.6,
+    "estimated": 0.0,
+    "short": 37.21,
+    "long": 47.26,
+    "long_low": 46.43,
+    "long_high": 48.08
+   },
+   {
+    "day": "2026-08-30",
+    "load": 100.7,
+    "estimated": 0.0,
+    "short": 45.65,
+    "long": 48.55,
+    "long_low": 47.73,
+    "long_high": 49.37
+   },
+   {
+    "day": "2026-08-31",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 39.58,
+    "long": 47.38,
+    "long_low": 46.58,
+    "long_high": 48.18
+   },
+   {
+    "day": "2026-09-01",
+    "load": 96.2,
+    "estimated": 0.0,
+    "short": 47.12,
+    "long": 48.56,
+    "long_low": 47.77,
+    "long_high": 49.35
+   },
+   {
+    "day": "2026-09-02",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.85,
+    "long": 47.38,
+    "long_low": 46.61,
+    "long_high": 48.16
+   },
+   {
+    "day": "2026-09-03",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 35.41,
+    "long": 46.24,
+    "long_low": 45.48,
+    "long_high": 46.99
+   },
+   {
+    "day": "2026-09-04",
+    "load": 66.5,
+    "estimated": 0.0,
+    "short": 39.54,
+    "long": 46.73,
+    "long_low": 45.98,
+    "long_high": 47.47
+   },
+   {
+    "day": "2026-09-05",
+    "load": 52.4,
+    "estimated": 0.0,
+    "short": 41.26,
+    "long": 46.86,
+    "long_low": 46.13,
+    "long_high": 47.6
+   },
+   {
+    "day": "2026-09-06",
+    "load": 145.5,
+    "estimated": 0.0,
+    "short": 55.13,
+    "long": 49.25,
+    "long_low": 48.35,
+    "long_high": 50.14
+   },
+   {
+    "day": "2026-09-07",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 47.79,
+    "long": 48.06,
+    "long_low": 47.18,
+    "long_high": 48.93
+   },
+   {
+    "day": "2026-09-08",
+    "load": 120.5,
+    "estimated": 0.0,
+    "short": 57.47,
+    "long": 49.8,
+    "long_low": 48.93,
+    "long_high": 50.68
+   },
+   {
+    "day": "2026-09-09",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 49.82,
+    "long": 48.6,
+    "long_low": 47.75,
+    "long_high": 49.45
+   },
+   {
+    "day": "2026-09-10",
+    "load": 75.4,
+    "estimated": 0.0,
+    "short": 53.22,
+    "long": 49.25,
+    "long_low": 48.37,
+    "long_high": 50.13
+   },
+   {
+    "day": "2026-09-11",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 46.13,
+    "long": 48.06,
+    "long_low": 47.21,
+    "long_high": 48.92
+   },
+   {
+    "day": "2026-09-12",
+    "load": 56.0,
+    "estimated": 0.0,
+    "short": 47.45,
+    "long": 48.25,
+    "long_low": 47.41,
+    "long_high": 49.09
+   },
+   {
+    "day": "2026-09-13",
+    "load": 140.7,
+    "estimated": 0.0,
+    "short": 59.87,
+    "long": 50.48,
+    "long_low": 49.63,
+    "long_high": 51.33
+   },
+   {
+    "day": "2026-09-14",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.9,
+    "long": 49.27,
+    "long_low": 48.44,
+    "long_high": 50.09
+   },
+   {
+    "day": "2026-09-15",
+    "load": 61.5,
+    "estimated": 0.0,
+    "short": 53.17,
+    "long": 49.56,
+    "long_low": 48.75,
+    "long_high": 50.37
+   },
+   {
+    "day": "2026-09-16",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 46.09,
+    "long": 48.37,
+    "long_low": 47.57,
+    "long_high": 49.16
+   },
+   {
+    "day": "2026-09-17",
+    "load": 47.7,
+    "estimated": 0.0,
+    "short": 46.31,
+    "long": 48.35,
+    "long_low": 47.57,
+    "long_high": 49.13
+   },
+   {
+    "day": "2026-09-18",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.14,
+    "long": 47.19,
+    "long_low": 46.43,
+    "long_high": 47.95
+   },
+   {
+    "day": "2026-09-19",
+    "load": 31.3,
+    "estimated": 0.0,
+    "short": 38.97,
+    "long": 46.81,
+    "long_low": 46.07,
+    "long_high": 47.55
+   },
+   {
+    "day": "2026-09-20",
+    "load": 146.4,
+    "estimated": 0.0,
+    "short": 53.27,
+    "long": 49.2,
+    "long_low": 48.44,
+    "long_high": 49.96
+   },
+   {
+    "day": "2026-09-21",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 46.18,
+    "long": 48.02,
+    "long_low": 47.28,
+    "long_high": 48.76
+   },
+   {
+    "day": "2026-09-22",
+    "load": 48.0,
+    "estimated": 0.0,
+    "short": 46.42,
+    "long": 48.02,
+    "long_low": 47.29,
+    "long_high": 48.75
+   },
+   {
+    "day": "2026-09-23",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 40.24,
+    "long": 46.87,
+    "long_low": 46.16,
+    "long_high": 47.58
+   },
+   {
+    "day": "2026-09-24",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 34.89,
+    "long": 45.75,
+    "long_low": 45.06,
+    "long_high": 46.44
+   },
+   {
+    "day": "2026-09-25",
+    "load": 62.3,
+    "estimated": 0.0,
+    "short": 38.54,
+    "long": 46.14,
+    "long_low": 45.46,
+    "long_high": 46.83
+   },
+   {
+    "day": "2026-09-26",
+    "load": 53.4,
+    "estimated": 0.0,
+    "short": 40.52,
+    "long": 46.32,
+    "long_low": 45.65,
+    "long_high": 46.99
+   },
+   {
+    "day": "2026-09-27",
+    "load": 100.2,
+    "estimated": 0.0,
+    "short": 48.47,
+    "long": 47.61,
+    "long_low": 46.93,
+    "long_high": 48.28
+   },
+   {
+    "day": "2026-09-28",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.01,
+    "long": 46.47,
+    "long_low": 45.81,
+    "long_high": 47.12
+   },
+   {
+    "day": "2026-09-29",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 36.42,
+    "long": 45.36,
+    "long_low": 44.72,
+    "long_high": 46.0
+   },
+   {
+    "day": "2026-09-30",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 31.57,
+    "long": 44.28,
+    "long_low": 43.65,
+    "long_high": 44.9
+   },
+   {
+    "day": "2026-10-01",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 27.37,
+    "long": 43.22,
+    "long_low": 42.61,
+    "long_high": 43.83
+   },
+   {
+    "day": "2026-10-02",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 23.73,
+    "long": 42.19,
+    "long_low": 41.59,
+    "long_high": 42.78
+   },
+   {
+    "day": "2026-10-03",
+    "load": 37.3,
+    "estimated": 0.0,
+    "short": 25.53,
+    "long": 42.07,
+    "long_low": 41.49,
+    "long_high": 42.65
+   },
+   {
+    "day": "2026-10-04",
+    "load": 77.7,
+    "estimated": 0.0,
+    "short": 32.47,
+    "long": 42.92,
+    "long_low": 42.34,
+    "long_high": 43.5
+   },
+   {
+    "day": "2026-10-05",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 28.15,
+    "long": 41.9,
+    "long_low": 41.33,
+    "long_high": 42.46
+   },
+   {
+    "day": "2026-10-06",
+    "load": 114.8,
+    "estimated": 0.0,
+    "short": 39.69,
+    "long": 43.63,
+    "long_low": 43.05,
+    "long_high": 44.22
+   },
+   {
+    "day": "2026-10-07",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 34.4,
+    "long": 42.59,
+    "long_low": 42.03,
+    "long_high": 43.16
+   },
+   {
+    "day": "2026-10-08",
+    "load": 71.1,
+    "estimated": 0.0,
+    "short": 39.29,
+    "long": 43.27,
+    "long_low": 42.66,
+    "long_high": 43.89
+   },
+   {
+    "day": "2026-10-09",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 34.06,
+    "long": 42.24,
+    "long_low": 41.64,
+    "long_high": 42.84
+   },
+   {
+    "day": "2026-10-10",
+    "load": 59.6,
+    "estimated": 0.0,
+    "short": 37.46,
+    "long": 42.66,
+    "long_low": 42.03,
+    "long_high": 43.28
+   },
+   {
+    "day": "2026-10-11",
+    "load": 123.8,
+    "estimated": 0.0,
+    "short": 48.96,
+    "long": 44.59,
+    "long_low": 43.95,
+    "long_high": 45.23
+   },
+   {
+    "day": "2026-10-12",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 42.44,
+    "long": 43.53,
+    "long_low": 42.91,
+    "long_high": 44.15
+   },
+   {
+    "day": "2026-10-13",
+    "load": 98.6,
+    "estimated": 0.0,
+    "short": 49.92,
+    "long": 44.84,
+    "long_low": 44.21,
+    "long_high": 45.46
+   },
+   {
+    "day": "2026-10-14",
+    "load": 25.9,
+    "estimated": 0.0,
+    "short": 46.73,
+    "long": 44.39,
+    "long_low": 43.77,
+    "long_high": 45.01
+   },
+   {
+    "day": "2026-10-15",
+    "load": 112.5,
+    "estimated": 0.0,
+    "short": 55.48,
+    "long": 46.01,
+    "long_low": 45.38,
+    "long_high": 46.63
+   },
+   {
+    "day": "2026-10-16",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 48.1,
+    "long": 44.91,
+    "long_low": 44.3,
+    "long_high": 45.53
+   },
+   {
+    "day": "2026-10-17",
+    "load": 55.1,
+    "estimated": 0.0,
+    "short": 49.03,
+    "long": 45.16,
+    "long_low": 44.53,
+    "long_high": 45.79
+   },
+   {
+    "day": "2026-10-18",
+    "load": 156.2,
+    "estimated": 0.0,
+    "short": 63.3,
+    "long": 47.79,
+    "long_low": 47.14,
+    "long_high": 48.45
+   },
+   {
+    "day": "2026-10-19",
+    "load": 27.4,
+    "estimated": 0.0,
+    "short": 58.52,
+    "long": 47.31,
+    "long_low": 46.66,
+    "long_high": 47.96
+   },
+   {
+    "day": "2026-10-20",
+    "load": 132.0,
+    "estimated": 0.0,
+    "short": 68.3,
+    "long": 49.32,
+    "long_low": 48.65,
+    "long_high": 49.99
+   },
+   {
+    "day": "2026-10-21",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 59.21,
+    "long": 48.15,
+    "long_low": 47.5,
+    "long_high": 48.8
+   },
+   {
+    "day": "2026-10-22",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.32,
+    "long": 47.01,
+    "long_low": 46.37,
+    "long_high": 47.64
+   },
+   {
+    "day": "2026-10-23",
+    "load": 88.7,
+    "estimated": 0.0,
+    "short": 56.31,
+    "long": 48.0,
+    "long_low": 47.36,
+    "long_high": 48.63
+   },
+   {
+    "day": "2026-10-24",
+    "load": 64.8,
+    "estimated": 0.0,
+    "short": 57.43,
+    "long": 48.4,
+    "long_low": 47.73,
+    "long_high": 49.06
+   },
+   {
+    "day": "2026-10-25",
+    "load": 176.3,
+    "estimated": 0.0,
+    "short": 73.26,
+    "long": 51.43,
+    "long_low": 50.73,
+    "long_high": 52.13
+   },
+   {
+    "day": "2026-10-26",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 63.51,
+    "long": 50.21,
+    "long_low": 49.53,
+    "long_high": 50.9
+   },
+   {
+    "day": "2026-10-27",
+    "load": 105.4,
+    "estimated": 0.0,
+    "short": 69.08,
+    "long": 51.52,
+    "long_low": 50.83,
+    "long_high": 52.21
+   },
+   {
+    "day": "2026-10-28",
+    "load": 28.2,
+    "estimated": 0.0,
+    "short": 63.64,
+    "long": 50.97,
+    "long_low": 50.29,
+    "long_high": 51.65
+   },
+   {
+    "day": "2026-10-29",
+    "load": 123.6,
+    "estimated": 0.0,
+    "short": 71.62,
+    "long": 52.69,
+    "long_low": 52.0,
+    "long_high": 53.38
+   },
+   {
+    "day": "2026-10-30",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 62.09,
+    "long": 51.44,
+    "long_low": 50.77,
+    "long_high": 52.11
+   },
+   {
+    "day": "2026-10-31",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 53.82,
+    "long": 50.22,
+    "long_low": 49.56,
+    "long_high": 50.88
+   },
+   {
+    "day": "2026-11-01",
+    "load": 139.1,
+    "estimated": 0.0,
+    "short": 65.17,
+    "long": 52.33,
+    "long_low": 51.65,
+    "long_high": 53.0
+   },
+   {
+    "day": "2026-11-02",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 56.5,
+    "long": 51.09,
+    "long_low": 50.43,
+    "long_high": 51.74
+   },
+   {
+    "day": "2026-11-03",
+    "load": 77.4,
+    "estimated": 0.0,
+    "short": 59.27,
+    "long": 51.71,
+    "long_low": 51.05,
+    "long_high": 52.36
+   },
+   {
+    "day": "2026-11-04",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 51.38,
+    "long": 50.48,
+    "long_low": 49.85,
+    "long_high": 51.12
+   },
+   {
+    "day": "2026-11-05",
+    "load": 43.0,
+    "estimated": 0.0,
+    "short": 50.26,
+    "long": 50.31,
+    "long_low": 49.68,
+    "long_high": 50.93
+   },
+   {
+    "day": "2026-11-06",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 43.57,
+    "long": 49.12,
+    "long_low": 48.5,
+    "long_high": 49.73
+   },
+   {
+    "day": "2026-11-07",
+    "load": 26.7,
+    "estimated": 0.0,
+    "short": 41.33,
+    "long": 48.58,
+    "long_low": 47.99,
+    "long_high": 49.18
+   },
+   {
+    "day": "2026-11-08",
+    "load": 278.9,
+    "estimated": 0.0,
+    "short": 72.95,
+    "long": 54.03,
+    "long_low": 53.31,
+    "long_high": 54.76
+   },
+   {
+    "day": "2026-11-09",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 63.24,
+    "long": 52.76,
+    "long_low": 52.05,
+    "long_high": 53.46
+   },
+   {
+    "day": "2026-11-10",
+    "load": 22.7,
+    "estimated": 0.0,
+    "short": 57.85,
+    "long": 52.05,
+    "long_low": 51.35,
+    "long_high": 52.74
+   },
+   {
+    "day": "2026-11-11",
+    "load": 37.0,
+    "estimated": 0.0,
+    "short": 55.07,
+    "long": 51.69,
+    "long_low": 51.0,
+    "long_high": 52.38
+   },
+   {
+    "day": "2026-11-12",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 47.74,
+    "long": 50.47,
+    "long_low": 49.79,
+    "long_high": 51.14
+   },
+   {
+    "day": "2026-11-13",
+    "load": 52.1,
+    "estimated": 0.0,
+    "short": 48.32,
+    "long": 50.51,
+    "long_low": 49.84,
+    "long_high": 51.17
+   },
+   {
+    "day": "2026-11-14",
+    "load": 27.1,
+    "estimated": 0.0,
+    "short": 45.5,
+    "long": 49.95,
+    "long_low": 49.3,
+    "long_high": 50.61
+   },
+   {
+    "day": "2026-11-15",
+    "load": 93.9,
+    "estimated": 0.0,
+    "short": 51.95,
+    "long": 50.99,
+    "long_low": 50.34,
+    "long_high": 51.65
+   },
+   {
+    "day": "2026-11-16",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 45.03,
+    "long": 49.79,
+    "long_low": 49.15,
+    "long_high": 50.42
+   },
+   {
+    "day": "2026-11-17",
+    "load": 87.5,
+    "estimated": 0.0,
+    "short": 50.69,
+    "long": 50.68,
+    "long_low": 50.04,
+    "long_high": 51.32
+   },
+   {
+    "day": "2026-11-18",
+    "load": 25.6,
+    "estimated": 0.0,
+    "short": 47.35,
+    "long": 50.09,
+    "long_low": 49.46,
+    "long_high": 50.71
+   },
+   {
+    "day": "2026-11-19",
+    "load": 108.8,
+    "estimated": 0.0,
+    "short": 55.52,
+    "long": 51.47,
+    "long_low": 50.84,
+    "long_high": 52.11
+   },
+   {
+    "day": "2026-11-20",
+    "load": 24.4,
+    "estimated": 0.0,
+    "short": 51.38,
+    "long": 50.83,
+    "long_low": 50.21,
+    "long_high": 51.46
+   },
+   {
+    "day": "2026-11-21",
+    "load": 54.3,
+    "estimated": 0.0,
+    "short": 51.77,
+    "long": 50.92,
+    "long_low": 50.27,
+    "long_high": 51.56
+   },
+   {
+    "day": "2026-11-22",
+    "load": 106.1,
+    "estimated": 0.0,
+    "short": 59.01,
+    "long": 52.22,
+    "long_low": 51.57,
+    "long_high": 52.87
+   },
+   {
+    "day": "2026-11-23",
+    "load": 28.2,
+    "estimated": 0.0,
+    "short": 54.91,
+    "long": 51.65,
+    "long_low": 51.01,
+    "long_high": 52.29
+   },
+   {
+    "day": "2026-11-24",
+    "load": 104.9,
+    "estimated": 0.0,
+    "short": 61.57,
+    "long": 52.91,
+    "long_low": 52.27,
+    "long_high": 53.56
+   },
+   {
+    "day": "2026-11-25",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 53.37,
+    "long": 51.66,
+    "long_low": 51.03,
+    "long_high": 52.29
+   },
+   {
+    "day": "2026-11-26",
+    "load": 94.9,
+    "estimated": 0.0,
+    "short": 58.9,
+    "long": 52.68,
+    "long_low": 52.05,
+    "long_high": 53.31
+   },
+   {
+    "day": "2026-11-27",
+    "load": 22.6,
+    "estimated": 0.0,
+    "short": 54.07,
+    "long": 51.97,
+    "long_low": 51.35,
+    "long_high": 52.6
+   },
+   {
+    "day": "2026-11-28",
+    "load": 46.2,
+    "estimated": 0.0,
+    "short": 53.02,
+    "long": 51.84,
+    "long_low": 51.22,
+    "long_high": 52.45
+   },
+   {
+    "day": "2026-11-29",
+    "load": 134.9,
+    "estimated": 0.0,
+    "short": 63.92,
+    "long": 53.8,
+    "long_low": 53.17,
+    "long_high": 54.43
+   },
+   {
+    "day": "2026-11-30",
+    "load": 74.3,
+    "estimated": 0.0,
+    "short": 65.3,
+    "long": 54.28,
+    "long_low": 53.61,
+    "long_high": 54.95
+   },
+   {
+    "day": "2026-12-01",
+    "load": 127.7,
+    "estimated": 0.0,
+    "short": 73.61,
+    "long": 56.01,
+    "long_low": 55.33,
+    "long_high": 56.7
+   },
+   {
+    "day": "2026-12-02",
+    "load": 92.0,
+    "estimated": 0.0,
+    "short": 76.06,
+    "long": 56.86,
+    "long_low": 56.18,
+    "long_high": 57.55
+   },
+   {
+    "day": "2026-12-03",
+    "load": 48.0,
+    "estimated": 0.0,
+    "short": 72.32,
+    "long": 56.66,
+    "long_low": 55.99,
+    "long_high": 57.32
+   },
+   {
+    "day": "2026-12-04",
+    "load": 0.0,
+    "estimated": 0.0,
+    "short": 62.7,
+    "long": 55.32,
+    "long_low": 54.67,
+    "long_high": 55.97
+   }
+  ],
+  "week": 545.7246561145269,
+  "previous_weeks": [
+   412.88112444726465,
+   395.073314051636,
+   365.26515541079726,
+   259.4080188324042
+  ],
+  "previous_mean": 358.15690318552544,
+  "monotony": 1.6805865276048155,
+  "estimated_share_28d": 0.0,
+  "long_run_spikes": [],
+  "spike_rule": {
+   "ratio": 0.10000000000000009,
+   "days": 30
+  },
+  "weekly_km": 0.0,
+  "uncertainty": {
+   "strap": 0.05,
+   "optical": 0.12,
+   "repaired": 0.12,
+   "pace": 0.2,
+   "typical": 0.4,
+   "assumed": 0.5
+  }
+ },
+ "predictions": {
+  "gamma": 0.07,
+  "gamma_personal": false,
+  "level_sd": 0.096770346697736,
+  "reference_age_days": null,
+  "reference_fresh": false,
+  "declared": false,
+  "level_known": false,
+  "accuracy": {
+   "races": 0,
+   "mean_error": null,
+   "too_slow": 0
+  },
+  "evidence_day": null,
+  "reference": null,
+  "key_sessions": [],
+  "ignored": [],
+  "standard_tolerance": 0.03,
+  "races": {
+   "5k": {
+    "seconds": null,
+    "low": null,
+    "high": null,
+    "pace": null
+   },
+   "10k": {
+    "seconds": null,
+    "low": null,
+    "high": null,
+    "pace": null
+   },
+   "half": {
+    "seconds": null,
+    "low": null,
+    "high": null,
+    "pace": null
+   },
+   "marathon": {
+    "seconds": null,
+    "low": null,
+    "high": null,
+    "pace": null
+   }
+  },
+  "marathon": {
+   "supported": false,
+   "readiness": 0.0,
+   "cost": 0.06,
+   "parts": {},
+   "weekly_km": 0.0,
+   "longest_run_km": 0.0
+  },
+  "history": []
+ },
+ "fitness": {
+  "thresholds": {
+   "30": {
+    "pace": null,
+    "pace_low": null,
+    "pace_high": null,
+    "hr": null
+   },
+   "60": {
+    "pace": null,
+    "pace_low": null,
+    "pace_high": null,
+    "hr": null
+   }
+  },
+  "threshold_history": [],
+  "fraction": 0.59,
+  "index_hr": 133.21499999999997,
+  "verdict": {
+   "code": "uncertain",
+   "weeks": null
+  },
+  "index": [],
+  "index_ended": false
+ },
+ "balance": {
+  "days": 28,
+  "total": 1547.3529213553215,
+  "other_share": 0.09956004684500287,
+  "sessions": {
+   "low": 2,
+   "high": 15,
+   "anaerobic": 0
+  },
+  "parts": {
+   "low": {
+    "value": 552.6000419725266,
+    "share": 0.35712605336894054,
+    "share_low": null,
+    "share_high": null
+   },
+   "high": {
+    "value": 994.7528793827951,
+    "share": 0.6428739466310596,
+    "share_low": null,
+    "share_high": null
+   },
+   "fast": {
+    "minutes": null,
+    "usual_minutes": null,
+    "plain_minutes": null,
+    "usual_weeks": null
+   }
+  },
+  "easy_hr": 139.0,
+  "easy_hr_entered": true,
+  "easy_hr_given": 139.0,
+  "easy_hr_margin": 5.0,
+  "fast_min_seconds": 10,
+  "critical_pace": null,
+  "fast_full_pace": null,
+  "verdict": "much_sustained"
+ },
+ "intensity": {
+  "thresholds": {
+   "lt1_hr": 139.0,
+   "lt1_entered": true,
+   "lt2_hr": 173.94475,
+   "lt2_personal": true,
+   "lt2_speed": null,
+   "hr_rest": 51.5,
+   "hr_rest_measured": true,
+   "hr_max": 190.0
+  },
+  "four_weeks": {
+   "weeks": 4,
+   "seconds": [
+    28395.0,
+    24255.0,
+    2691.0
+   ],
+   "share": [
+    0.5130915596031875,
+    0.43828264758497315,
+    0.048625792811839326
+   ],
+   "sessions": {
+    "easy": 7,
+    "threshold": 5,
+    "hard": 5
+   }
+  },
+  "twelve_weeks": {
+   "weeks": 12,
+   "seconds": [
+    82642.0,
+    60475.0,
+    11023.0
+   ],
+   "share": [
+    0.5361489554950045,
+    0.39233813416374724,
+    0.07151291034124821
+   ],
+   "sessions": {
+    "easy": 19,
+    "threshold": 14,
+    "hard": 13
+   }
+  },
+  "usual": {
+   "seconds": [
+    28226.285714285714,
+    22533.14285714286,
+    2269.285714285714
+   ],
+   "weeks": 28
+  },
+  "session_days": {
+   "count": 11,
+   "last_day": "2026-12-03"
+  }
+ },
+ "recovery": {
+  "hrv": {
+   "recent": 4.059650091659017,
+   "low": 4.026235879464781,
+   "high": 4.249089358741824,
+   "below": false,
+   "above": false,
+   "nights": 7
+  },
+  "resting_hr": {
+   "recent": 52.0,
+   "baseline": 51.11538461538461,
+   "sd": 1.0124958908529371,
+   "nights": 7,
+   "acute": false,
+   "elevated": false
+  },
+  "sleep": {
+   "recent": 26117.14285714286,
+   "baseline": 27210.0,
+   "nights": 7,
+   "short": false,
+   "below_usual": false,
+   "short_hours": 7.0
+  },
+  "fatigue": {
+   "recent": 2.0,
+   "today": null,
+   "days": 1,
+   "high": false
+  },
+  "unusual": [],
+  "tracked": 4,
+  "series": {
+   "hrv": [
+    {
+     "day": "2026-08-06",
+     "value": 63.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-07",
+     "value": 60.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-08",
+     "value": 55.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-09",
+     "value": 58.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-10",
+     "value": 59.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-11",
+     "value": 69.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-12",
+     "value": 65.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-13",
+     "value": 56.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-14",
+     "value": 60.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-15",
+     "value": 62.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-16",
+     "value": 55.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-17",
+     "value": 63.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-18",
+     "value": 52.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-19",
+     "value": 43.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-20",
+     "value": 49.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-21",
+     "value": 51.0,
+     "low": null,
+     "high": null
+    },
+    {
+     "day": "2026-08-22",
+     "value": 55.0,
+     "low": 56.91715402623217,
+     "high": 64.22325664525734
+    },
+    {
+     "day": "2026-08-23",
+     "value": 58.0,
+     "low": 56.415168862291985,
+     "high": 63.98216526324112
+    },
+    {
+     "day": "2026-08-24",
+     "value": 56.0,
+     "low": 56.63511918926743,
+     "high": 64.11293355080898
+    },
+    {
+     "day": "2026-08-25",
+     "value": 54.0,
+     "low": 55.73060650923505,
+     "high": 64.03343930045375
+    },
+    {
+     "day": "2026-08-26",
+     "value": 67.0,
+     "low": 53.015463607637386,
+     "high": 64.89830967920356
+    },
+    {
+     "day": "2026-08-27",
+     "value": 64.0,
+     "low": 52.24437931600108,
+     "high": 64.6209022969746
+    },
+    {
+     "day": "2026-08-28",
+     "value": 56.0,
+     "low": 51.845901332540514,
+     "high": 64.27388489778426
+    },
+    {
+     "day": "2026-08-29",
+     "value": 62.0,
+     "low": 51.8345155442879,
+     "high": 63.992460934376034
+    },
+    {
+     "day": "2026-08-30",
+     "value": 67.0,
+     "low": 51.97629465506184,
+     "high": 63.85871606418424
+    },
+    {
+     "day": "2026-08-31",
+     "value": 57.0,
+     "low": 52.02115388712624,
+     "high": 63.646393880459776
+    },
+    {
+     "day": "2026-09-01",
+     "value": 67.0,
+     "low": 51.951726841053755,
+     "high": 63.395028458120855
+    },
+    {
+     "day": "2026-09-02",
+     "value": 58.0,
+     "low": 52.13874837967298,
+     "high": 63.9549795075959
+    },
+    {
+     "day": "2026-09-03",
+     "value": 68.0,
+     "low": 52.34797207428146,
+     "high": 64.2052704636038
+    },
+    {
+     "day": "2026-09-04",
+     "value": 63.0,
+     "low": 52.36952348087414,
+     "high": 64.01434542133632
+    },
+    {
+     "day": "2026-09-05",
+     "value": 65.0,
+     "low": 52.54989184938884,
+     "high": 64.107156420921
+    },
+    {
+     "day": "2026-09-06",
+     "value": 64.0,
+     "low": 52.71978092039265,
+     "high": 64.5362538653043
+    },
+    {
+     "day": "2026-09-07",
+     "value": 63.0,
+     "low": 52.764341542225544,
+     "high": 64.38270782302212
+    },
+    {
+     "day": "2026-09-08",
+     "value": 63.0,
+     "low": 52.926274350421,
+     "high": 64.76538456896617
+    },
+    {
+     "day": "2026-09-09",
+     "value": 69.0,
+     "low": 52.994205337621025,
+     "high": 64.64440489318352
+    },
+    {
+     "day": "2026-09-10",
+     "value": 63.0,
+     "low": 53.13964371134913,
+     "high": 65.05608358539767
+    },
+    {
+     "day": "2026-09-11",
+     "value": 52.0,
+     "low": 53.29126268713908,
+     "high": 65.13501235362938
+    },
+    {
+     "day": "2026-09-12",
+     "value": 54.0,
+     "low": 53.446337013344476,
+     "high": 65.31174888288447
+    },
+    {
+     "day": "2026-09-13",
+     "value": 58.0,
+     "low": 53.59371099167728,
+     "high": 65.42212024307807
+    },
+    {
+     "day": "2026-09-14",
+     "value": 47.0,
+     "low": 53.72892418243163,
+     "high": 65.476507618767
+    },
+    {
+     "day": "2026-09-15",
+     "value": 54.0,
+     "low": 53.85911895370283,
+     "high": 65.52590441660907
+    },
+    {
+     "day": "2026-09-16",
+     "value": 49.0,
+     "low": 53.980585255511095,
+     "high": 65.88228867970726
+    },
+    {
+     "day": "2026-09-17",
+     "value": 64.0,
+     "low": 54.10233023240939,
+     "high": 65.91468279027609
+    },
+    {
+     "day": "2026-09-18",
+     "value": 60.0,
+     "low": 53.8609293056305,
+     "high": 65.76469286221095
+    },
+    {
+     "day": "2026-09-19",
+     "value": 58.0,
+     "low": 53.74104894948591,
+     "high": 65.60683574174546
+    },
+    {
+     "day": "2026-09-20",
+     "value": 51.0,
+     "low": 53.77099241834441,
+     "high": 65.49871471471695
+    },
+    {
+     "day": "2026-09-21",
+     "value": 53.0,
+     "low": 53.226225509133464,
+     "high": 65.47129830907919
+    },
+    {
+     "day": "2026-09-22",
+     "value": 54.0,
+     "low": 53.13782897635994,
+     "high": 65.32103512379932
+    },
+    {
+     "day": "2026-09-23",
+     "value": 57.0,
+     "low": 52.80115024534484,
+     "high": 65.21294510064669
+    },
+    {
+     "day": "2026-09-25",
+     "value": 67.0,
+     "low": 52.997565426266746,
+     "high": 65.26710691911609
+    },
+    {
+     "day": "2026-09-26",
+     "value": 59.0,
+     "low": 53.03812239206197,
+     "high": 65.18014442149621
+    },
+    {
+     "day": "2026-09-27",
+     "value": 64.0,
+     "low": 52.84040940902539,
+     "high": 65.05280439780455
+    },
+    {
+     "day": "2026-09-28",
+     "value": 49.0,
+     "low": 52.73999264952774,
+     "high": 64.91916239864126
+    },
+    {
+     "day": "2026-09-29",
+     "value": 54.0,
+     "low": 52.680482960208934,
+     "high": 64.792143952604
+    },
+    {
+     "day": "2026-09-30",
+     "value": 49.0,
+     "low": 52.704748368506145,
+     "high": 64.70206751073715
+    },
+    {
+     "day": "2026-10-01",
+     "value": 63.0,
+     "low": 52.704748368506145,
+     "high": 64.70206751073715
+    },
+    {
+     "day": "2026-10-02",
+     "value": 77.0,
+     "low": 52.8009226805669,
+     "high": 64.91381944021694
+    },
+    {
+     "day": "2026-10-03",
+     "value": 79.0,
+     "low": 52.8579064457333,
+     "high": 64.86209859812037
+    },
+    {
+     "day": "2026-10-04",
+     "value": 78.0,
+     "low": 52.95442127221084,
+     "high": 64.9498799691888
+    },
+    {
+     "day": "2026-10-05",
+     "value": 62.0,
+     "low": 52.69204658438879,
+     "high": 64.86301299041862
+    },
+    {
+     "day": "2026-10-06",
+     "value": 72.0,
+     "low": 52.64010987901028,
+     "high": 64.74951577100333
+    },
+    {
+     "day": "2026-10-07",
+     "value": 67.0,
+     "low": 52.401171001734276,
+     "high": 64.65964520326266
+    },
+    {
+     "day": "2026-10-08",
+     "value": 62.0,
+     "low": 52.39855811933399,
+     "high": 64.5944013879422
+    },
+    {
+     "day": "2026-10-09",
+     "value": 77.0,
+     "low": 52.304334576709415,
+     "high": 65.26029874675493
+    },
+    {
+     "day": "2026-10-10",
+     "value": 78.0,
+     "low": 52.230789768412805,
+     "high": 66.0403350696643
+    },
+    {
+     "day": "2026-10-11",
+     "value": 64.0,
+     "low": 52.20236700082748,
+     "high": 66.74323383680331
+    },
+    {
+     "day": "2026-10-12",
+     "value": 59.0,
+     "low": 52.19481415040995,
+     "high": 66.7166960024539
+    },
+    {
+     "day": "2026-10-13",
+     "value": 70.0,
+     "low": 52.21798510318551,
+     "high": 67.1005200724562
+    },
+    {
+     "day": "2026-10-14",
+     "value": 61.0,
+     "low": 52.360151483195494,
+     "high": 67.36752578788271
+    },
+    {
+     "day": "2026-10-15",
+     "value": 68.0,
+     "low": 52.41510790531879,
+     "high": 67.44920382827688
+    },
+    {
+     "day": "2026-10-16",
+     "value": 73.0,
+     "low": 52.42456324829954,
+     "high": 68.04848288028258
+    },
+    {
+     "day": "2026-10-17",
+     "value": 68.0,
+     "low": 52.36474674890916,
+     "high": 68.40993744784083
+    },
+    {
+     "day": "2026-10-18",
+     "value": 62.0,
+     "low": 52.35870196382788,
+     "high": 68.38188672348986
+    },
+    {
+     "day": "2026-10-19",
+     "value": 53.0,
+     "low": 52.4191510663525,
+     "high": 68.42396517798495
+    },
+    {
+     "day": "2026-10-20",
+     "value": 56.0,
+     "low": 52.476800441114456,
+     "high": 68.70688451480669
+    },
+    {
+     "day": "2026-10-21",
+     "value": 60.0,
+     "low": 52.46491906644531,
+     "high": 68.6845744424669
+    },
+    {
+     "day": "2026-10-22",
+     "value": 55.0,
+     "low": 52.630375513569724,
+     "high": 68.96287382319166
+    },
+    {
+     "day": "2026-10-23",
+     "value": 61.0,
+     "low": 52.648800348875554,
+     "high": 69.28388495157459
+    },
+    {
+     "day": "2026-10-24",
+     "value": 61.0,
+     "low": 52.92003271587478,
+     "high": 69.55845851260663
+    },
+    {
+     "day": "2026-10-25",
+     "value": 63.0,
+     "low": 53.659555921452046,
+     "high": 69.45607014532766
+    },
+    {
+     "day": "2026-10-26",
+     "value": 55.0,
+     "low": 53.832220899600244,
+     "high": 69.41770172308256
+    },
+    {
+     "day": "2026-10-27",
+     "value": 58.0,
+     "low": 54.00921015304203,
+     "high": 69.4099255583408
+    },
+    {
+     "day": "2026-10-29",
+     "value": 57.0,
+     "low": 54.04953953122677,
+     "high": 69.43788748132964
+    },
+    {
+     "day": "2026-10-30",
+     "value": 54.0,
+     "low": 54.15794349698534,
+     "high": 69.50009170995554
+    },
+    {
+     "day": "2026-10-31",
+     "value": 62.0,
+     "low": 54.33113813678332,
+     "high": 69.5653833832378
+    },
+    {
+     "day": "2026-11-01",
+     "value": 58.0,
+     "low": 54.300082434179174,
+     "high": 69.46007548535589
+    },
+    {
+     "day": "2026-11-02",
+     "value": 60.0,
+     "low": 54.12333311762549,
+     "high": 69.3298261581902
+    },
+    {
+     "day": "2026-11-03",
+     "value": 60.0,
+     "low": 54.17441781161182,
+     "high": 69.3468920121955
+    },
+    {
+     "day": "2026-11-04",
+     "value": 57.0,
+     "low": 54.10683883673194,
+     "high": 69.40605059172688
+    },
+    {
+     "day": "2026-11-05",
+     "value": 65.0,
+     "low": 53.968102620669605,
+     "high": 69.19769946798705
+    },
+    {
+     "day": "2026-11-06",
+     "value": 68.0,
+     "low": 53.879041574424235,
+     "high": 69.18297781573395
+    },
+    {
+     "day": "2026-11-07",
+     "value": 71.0,
+     "low": 53.838687095367874,
+     "high": 69.0499177482764
+    },
+    {
+     "day": "2026-11-08",
+     "value": 73.0,
+     "low": 53.838687095367874,
+     "high": 69.0499177482764
+    },
+    {
+     "day": "2026-11-09",
+     "value": 60.0,
+     "low": 53.76714375674659,
+     "high": 68.84402566368982
+    },
+    {
+     "day": "2026-11-10",
+     "value": 78.0,
+     "low": 53.725922960100725,
+     "high": 68.78102976635373
+    },
+    {
+     "day": "2026-11-11",
+     "value": 69.0,
+     "low": 53.60680089627856,
+     "high": 68.62238739939754
+    },
+    {
+     "day": "2026-11-12",
+     "value": 55.0,
+     "low": 53.61401440622262,
+     "high": 68.64984684527163
+    },
+    {
+     "day": "2026-11-13",
+     "value": 63.0,
+     "low": 53.64177905825749,
+     "high": 68.79525155491146
+    },
+    {
+     "day": "2026-11-14",
+     "value": 64.0,
+     "low": 53.668317467781456,
+     "high": 69.04526882600264
+    },
+    {
+     "day": "2026-11-15",
+     "value": 64.0,
+     "low": 53.65742163447943,
+     "high": 69.19361616689054
+    },
+    {
+     "day": "2026-11-16",
+     "value": 58.0,
+     "low": 53.615637245571016,
+     "high": 69.1311355141082
+    },
+    {
+     "day": "2026-11-17",
+     "value": 60.0,
+     "low": 53.86956431050408,
+     "high": 69.77403068901754
+    },
+    {
+     "day": "2026-11-18",
+     "value": 63.0,
+     "low": 54.10917953259043,
+     "high": 70.05468744204545
+    },
+    {
+     "day": "2026-11-19",
+     "value": 57.0,
+     "low": 54.02685481373954,
+     "high": 70.03306076485737
+    },
+    {
+     "day": "2026-11-22",
+     "value": 59.0,
+     "low": 55.26829641550379,
+     "high": 70.20502378926786
+    },
+    {
+     "day": "2026-11-23",
+     "value": 58.0,
+     "low": 55.15792127459303,
+     "high": 70.10712733764203
+    },
+    {
+     "day": "2026-11-24",
+     "value": 55.0,
+     "low": 55.15792127459303,
+     "high": 70.10712733764203
+    },
+    {
+     "day": "2026-11-25",
+     "value": 60.0,
+     "low": 55.25571748178454,
+     "high": 70.18288298456105
+    },
+    {
+     "day": "2026-11-26",
+     "value": 64.0,
+     "low": 55.492014809709616,
+     "high": 70.15257421053268
+    },
+    {
+     "day": "2026-11-27",
+     "value": 57.0,
+     "low": 55.706953854274765,
+     "high": 70.28312308721921
+    },
+    {
+     "day": "2026-11-28",
+     "value": 56.0,
+     "low": 55.89068672840893,
+     "high": 70.42165834580699
+    },
+    {
+     "day": "2026-11-29",
+     "value": 67.0,
+     "low": 55.94869899906254,
+     "high": 70.43533752697867
+    },
+    {
+     "day": "2026-11-30",
+     "value": 63.0,
+     "low": 55.901412591693365,
+     "high": 70.29948039589435
+    },
+    {
+     "day": "2026-12-01",
+     "value": 52.0,
+     "low": 55.657190789349706,
+     "high": 70.12068864989294
+    },
+    {
+     "day": "2026-12-02",
+     "value": 58.0,
+     "low": 55.68056152665893,
+     "high": 70.13260362302894
+    },
+    {
+     "day": "2026-12-03",
+     "value": 56.0,
+     "low": 55.68056152665888,
+     "high": 70.13260362302888
+    },
+    {
+     "day": "2026-12-04",
+     "value": 55.0,
+     "low": 56.049536465424325,
+     "high": 70.04160052503208
+    }
+   ],
+   "resting_hr": [
+    {
+     "day": "2026-08-06",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-07",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-08",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-09",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-10",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-11",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-12",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-13",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-14",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-15",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-16",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-17",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-18",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-19",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-20",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-21",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-22",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-23",
+     "value": 50.0
+    },
+    {
+     "day": "2026-08-24",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-25",
+     "value": 49.0
+    },
+    {
+     "day": "2026-08-26",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-27",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-28",
+     "value": 52.0
+    },
+    {
+     "day": "2026-08-29",
+     "value": 51.0
+    },
+    {
+     "day": "2026-08-30",
+     "value": 53.0
+    },
+    {
+     "day": "2026-08-31",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-01",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-02",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-03",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-04",
+     "value": 50.0
+    },
+    {
+     "day": "2026-09-05",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-06",
+     "value": 52.0
+    },
+    {
+     "day": "2026-09-07",
+     "value": 49.0
+    },
+    {
+     "day": "2026-09-08",
+     "value": 50.0
+    },
+    {
+     "day": "2026-09-09",
+     "value": 54.0
+    },
+    {
+     "day": "2026-09-10",
+     "value": 52.0
+    },
+    {
+     "day": "2026-09-11",
+     "value": 50.0
+    },
+    {
+     "day": "2026-09-12",
+     "value": 50.0
+    },
+    {
+     "day": "2026-09-13",
+     "value": 53.0
+    },
+    {
+     "day": "2026-09-14",
+     "value": 52.0
+    },
+    {
+     "day": "2026-09-15",
+     "value": 52.0
+    },
+    {
+     "day": "2026-09-16",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-17",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-18",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-19",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-20",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-21",
+     "value": 53.0
+    },
+    {
+     "day": "2026-09-22",
+     "value": 55.0
+    },
+    {
+     "day": "2026-09-23",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-25",
+     "value": 54.0
+    },
+    {
+     "day": "2026-09-26",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-27",
+     "value": 51.0
+    },
+    {
+     "day": "2026-09-28",
+     "value": 53.0
+    },
+    {
+     "day": "2026-09-29",
+     "value": 58.0
+    },
+    {
+     "day": "2026-09-30",
+     "value": 57.0
+    },
+    {
+     "day": "2026-10-01",
+     "value": 57.0
+    },
+    {
+     "day": "2026-10-02",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-03",
+     "value": 47.0
+    },
+    {
+     "day": "2026-10-04",
+     "value": 48.0
+    },
+    {
+     "day": "2026-10-05",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-06",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-07",
+     "value": 53.0
+    },
+    {
+     "day": "2026-10-08",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-09",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-10",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-11",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-12",
+     "value": 55.0
+    },
+    {
+     "day": "2026-10-13",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-14",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-15",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-16",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-17",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-18",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-19",
+     "value": 53.0
+    },
+    {
+     "day": "2026-10-20",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-21",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-22",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-23",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-24",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-25",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-26",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-27",
+     "value": 52.0
+    },
+    {
+     "day": "2026-10-29",
+     "value": 50.0
+    },
+    {
+     "day": "2026-10-30",
+     "value": 51.0
+    },
+    {
+     "day": "2026-10-31",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-01",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-02",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-03",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-04",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-05",
+     "value": 50.0
+    },
+    {
+     "day": "2026-11-06",
+     "value": 50.0
+    },
+    {
+     "day": "2026-11-07",
+     "value": 50.0
+    },
+    {
+     "day": "2026-11-08",
+     "value": 49.0
+    },
+    {
+     "day": "2026-11-09",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-10",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-11",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-12",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-13",
+     "value": 50.0
+    },
+    {
+     "day": "2026-11-14",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-15",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-16",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-17",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-18",
+     "value": 53.0
+    },
+    {
+     "day": "2026-11-19",
+     "value": 49.0
+    },
+    {
+     "day": "2026-11-22",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-23",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-24",
+     "value": 50.0
+    },
+    {
+     "day": "2026-11-25",
+     "value": 51.0
+    },
+    {
+     "day": "2026-11-26",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-27",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-28",
+     "value": 52.0
+    },
+    {
+     "day": "2026-11-29",
+     "value": 55.0
+    },
+    {
+     "day": "2026-11-30",
+     "value": 53.0
+    },
+    {
+     "day": "2026-12-01",
+     "value": 52.0
+    },
+    {
+     "day": "2026-12-02",
+     "value": 50.0
+    },
+    {
+     "day": "2026-12-03",
+     "value": 50.0
+    },
+    {
+     "day": "2026-12-04",
+     "value": 52.0
+    }
+   ],
+   "sleep": [
+    {
+     "day": "2026-08-06",
+     "value": 26280.0
+    },
+    {
+     "day": "2026-08-07",
+     "value": 25740.0
+    },
+    {
+     "day": "2026-08-08",
+     "value": 28380.0
+    },
+    {
+     "day": "2026-08-09",
+     "value": 29880.0
+    },
+    {
+     "day": "2026-08-10",
+     "value": 30540.0
+    },
+    {
+     "day": "2026-08-11",
+     "value": 22260.0
+    },
+    {
+     "day": "2026-08-12",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-08-13",
+     "value": 27900.0
+    },
+    {
+     "day": "2026-08-14",
+     "value": 26460.0
+    },
+    {
+     "day": "2026-08-15",
+     "value": 31560.0
+    },
+    {
+     "day": "2026-08-16",
+     "value": 27720.0
+    },
+    {
+     "day": "2026-08-17",
+     "value": 24780.0
+    },
+    {
+     "day": "2026-08-18",
+     "value": 28440.0
+    },
+    {
+     "day": "2026-08-19",
+     "value": 30300.0
+    },
+    {
+     "day": "2026-08-20",
+     "value": 22260.0
+    },
+    {
+     "day": "2026-08-21",
+     "value": 26520.0
+    },
+    {
+     "day": "2026-08-22",
+     "value": 31260.0
+    },
+    {
+     "day": "2026-08-23",
+     "value": 30900.0
+    },
+    {
+     "day": "2026-08-24",
+     "value": 23940.0
+    },
+    {
+     "day": "2026-08-25",
+     "value": 30300.0
+    },
+    {
+     "day": "2026-08-26",
+     "value": 24300.0
+    },
+    {
+     "day": "2026-08-27",
+     "value": 25260.0
+    },
+    {
+     "day": "2026-08-28",
+     "value": 25500.0
+    },
+    {
+     "day": "2026-08-29",
+     "value": 29460.0
+    },
+    {
+     "day": "2026-08-30",
+     "value": 26280.0
+    },
+    {
+     "day": "2026-08-31",
+     "value": 24720.0
+    },
+    {
+     "day": "2026-09-01",
+     "value": 29940.0
+    },
+    {
+     "day": "2026-09-02",
+     "value": 25020.0
+    },
+    {
+     "day": "2026-09-03",
+     "value": 24780.0
+    },
+    {
+     "day": "2026-09-04",
+     "value": 28020.0
+    },
+    {
+     "day": "2026-09-05",
+     "value": 27480.0
+    },
+    {
+     "day": "2026-09-06",
+     "value": 26280.0
+    },
+    {
+     "day": "2026-09-07",
+     "value": 26880.0
+    },
+    {
+     "day": "2026-09-08",
+     "value": 25680.0
+    },
+    {
+     "day": "2026-09-09",
+     "value": 23820.0
+    },
+    {
+     "day": "2026-09-10",
+     "value": 28080.0
+    },
+    {
+     "day": "2026-09-11",
+     "value": 30900.0
+    },
+    {
+     "day": "2026-09-12",
+     "value": 26820.0
+    },
+    {
+     "day": "2026-09-13",
+     "value": 27180.0
+    },
+    {
+     "day": "2026-09-14",
+     "value": 26040.0
+    },
+    {
+     "day": "2026-09-15",
+     "value": 23820.0
+    },
+    {
+     "day": "2026-09-16",
+     "value": 26760.0
+    },
+    {
+     "day": "2026-09-17",
+     "value": 23760.0
+    },
+    {
+     "day": "2026-09-18",
+     "value": 29280.0
+    },
+    {
+     "day": "2026-09-19",
+     "value": 23940.0
+    },
+    {
+     "day": "2026-09-20",
+     "value": 29400.0
+    },
+    {
+     "day": "2026-09-21",
+     "value": 25140.0
+    },
+    {
+     "day": "2026-09-22",
+     "value": 29160.0
+    },
+    {
+     "day": "2026-09-23",
+     "value": 25860.0
+    },
+    {
+     "day": "2026-09-25",
+     "value": 29640.0
+    },
+    {
+     "day": "2026-09-26",
+     "value": 26640.0
+    },
+    {
+     "day": "2026-09-27",
+     "value": 27480.0
+    },
+    {
+     "day": "2026-09-28",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-09-29",
+     "value": 26640.0
+    },
+    {
+     "day": "2026-09-30",
+     "value": 24120.0
+    },
+    {
+     "day": "2026-10-01",
+     "value": 24660.0
+    },
+    {
+     "day": "2026-10-02",
+     "value": 26100.0
+    },
+    {
+     "day": "2026-10-03",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-10-04",
+     "value": 29400.0
+    },
+    {
+     "day": "2026-10-05",
+     "value": 24780.0
+    },
+    {
+     "day": "2026-10-06",
+     "value": 24960.0
+    },
+    {
+     "day": "2026-10-07",
+     "value": 30360.0
+    },
+    {
+     "day": "2026-10-08",
+     "value": 26820.0
+    },
+    {
+     "day": "2026-10-09",
+     "value": 26160.0
+    },
+    {
+     "day": "2026-10-10",
+     "value": 26700.0
+    },
+    {
+     "day": "2026-10-11",
+     "value": 26160.0
+    },
+    {
+     "day": "2026-10-12",
+     "value": 25740.0
+    },
+    {
+     "day": "2026-10-13",
+     "value": 24180.0
+    },
+    {
+     "day": "2026-10-14",
+     "value": 25080.0
+    },
+    {
+     "day": "2026-10-15",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-10-16",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-10-17",
+     "value": 30000.0
+    },
+    {
+     "day": "2026-10-18",
+     "value": 25200.0
+    },
+    {
+     "day": "2026-10-19",
+     "value": 25500.0
+    },
+    {
+     "day": "2026-10-20",
+     "value": 26100.0
+    },
+    {
+     "day": "2026-10-21",
+     "value": 27780.0
+    },
+    {
+     "day": "2026-10-22",
+     "value": 29700.0
+    },
+    {
+     "day": "2026-10-23",
+     "value": 21660.0
+    },
+    {
+     "day": "2026-10-24",
+     "value": 27060.0
+    },
+    {
+     "day": "2026-10-25",
+     "value": 24660.0
+    },
+    {
+     "day": "2026-10-26",
+     "value": 26580.0
+    },
+    {
+     "day": "2026-10-27",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-10-29",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-10-30",
+     "value": 26400.0
+    },
+    {
+     "day": "2026-10-31",
+     "value": 24900.0
+    },
+    {
+     "day": "2026-11-01",
+     "value": 24780.0
+    },
+    {
+     "day": "2026-11-02",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-11-03",
+     "value": 27720.0
+    },
+    {
+     "day": "2026-11-04",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-11-05",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-11-06",
+     "value": 26520.0
+    },
+    {
+     "day": "2026-11-07",
+     "value": 25740.0
+    },
+    {
+     "day": "2026-11-08",
+     "value": 26520.0
+    },
+    {
+     "day": "2026-11-09",
+     "value": 28200.0
+    },
+    {
+     "day": "2026-11-10",
+     "value": 25440.0
+    },
+    {
+     "day": "2026-11-11",
+     "value": 27600.0
+    },
+    {
+     "day": "2026-11-12",
+     "value": 26820.0
+    },
+    {
+     "day": "2026-11-13",
+     "value": 24660.0
+    },
+    {
+     "day": "2026-11-14",
+     "value": 28740.0
+    },
+    {
+     "day": "2026-11-15",
+     "value": 31740.0
+    },
+    {
+     "day": "2026-11-16",
+     "value": 30180.0
+    },
+    {
+     "day": "2026-11-17",
+     "value": 26280.0
+    },
+    {
+     "day": "2026-11-18",
+     "value": 28920.0
+    },
+    {
+     "day": "2026-11-19",
+     "value": 28680.0
+    },
+    {
+     "day": "2026-11-22",
+     "value": 25920.0
+    },
+    {
+     "day": "2026-11-23",
+     "value": 22680.0
+    },
+    {
+     "day": "2026-11-24",
+     "value": 23580.0
+    },
+    {
+     "day": "2026-11-25",
+     "value": 28980.0
+    },
+    {
+     "day": "2026-11-26",
+     "value": 25860.0
+    },
+    {
+     "day": "2026-11-27",
+     "value": 29160.0
+    },
+    {
+     "day": "2026-11-28",
+     "value": 27060.0
+    },
+    {
+     "day": "2026-11-29",
+     "value": 27960.0
+    },
+    {
+     "day": "2026-11-30",
+     "value": 26040.0
+    },
+    {
+     "day": "2026-12-01",
+     "value": 24360.0
+    },
+    {
+     "day": "2026-12-02",
+     "value": 25260.0
+    },
+    {
+     "day": "2026-12-03",
+     "value": 25560.0
+    },
+    {
+     "day": "2026-12-04",
+     "value": 26580.0
+    }
+   ],
+   "fatigue": [
+    {
+     "day": "2026-10-20",
+     "value": 2.0
+    },
+    {
+     "day": "2026-10-24",
+     "value": 2.0
+    },
+    {
+     "day": "2026-10-26",
+     "value": 3.0
+    },
+    {
+     "day": "2026-10-29",
+     "value": 2.0
+    },
+    {
+     "day": "2026-10-30",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-01",
+     "value": 1.0
+    },
+    {
+     "day": "2026-11-02",
+     "value": 3.0
+    },
+    {
+     "day": "2026-11-09",
+     "value": 3.0
+    },
+    {
+     "day": "2026-11-10",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-11",
+     "value": 1.0
+    },
+    {
+     "day": "2026-11-13",
+     "value": 1.0
+    },
+    {
+     "day": "2026-11-14",
+     "value": 3.0
+    },
+    {
+     "day": "2026-11-16",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-17",
+     "value": 1.0
+    },
+    {
+     "day": "2026-11-21",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-22",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-23",
+     "value": 1.0
+    },
+    {
+     "day": "2026-11-25",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-26",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-27",
+     "value": 3.0
+    },
+    {
+     "day": "2026-11-28",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-29",
+     "value": 2.0
+    },
+    {
+     "day": "2026-11-30",
+     "value": 2.0
+    },
+    {
+     "day": "2026-12-01",
+     "value": 2.0
+    },
+    {
+     "day": "2026-12-03",
+     "value": 2.0
+    }
+   ]
+  }
+ },
+ "quality": {
+  "hr_sources": {
+   "optical": 41,
+   "strap": 101,
+   "none": 2
+  },
+  "load_methods": {
+   "optical": 41,
+   "strap": 101,
+   "typical": 2
+  },
+  "short_gap_seconds": 30,
+  "max_invalid_share": 0.05,
+  "steep_grade": 0.15
+ },
+ "races": [
+  {
+   "activity_id": "f381485c-1f24-428f-bb2d-fd64902e73da",
+   "day": "2026-11-08",
+   "name": "Half marathon",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 98.9,
+   "distance": 0.0,
+   "ascent": 41.0,
+   "load": 278.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 5934
+    }
+   ],
+   "hard": true,
+   "race": true,
+   "is_race": true,
+   "ignored": false,
+   "low": 0.4,
+   "high": 278.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "8fb09548-acb2-4067-9005-bcb60017cd11",
+   "day": "2026-09-20",
+   "name": "10K race",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 44.8,
+   "distance": 0.0,
+   "ascent": 20.0,
+   "load": 146.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2686
+    }
+   ],
+   "hard": true,
+   "race": true,
+   "is_race": true,
+   "ignored": false,
+   "low": 0.3,
+   "high": 146.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  }
+ ],
+ "activities": [
+  {
+   "activity_id": "20c2e056-0692-40ae-bd5b-7abf5f8c9634",
+   "day": "2026-12-03",
+   "name": "Hill repeats 8 × 40 s",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 37.0,
+   "distance": 0.0,
+   "ascent": 78.0,
+   "load": 48.0,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2220
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 33.1,
+   "high": 14.9,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "e19ff401-36fd-4601-8758-8134bd92ca51",
+   "day": "2026-12-02",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 30.3,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 20.4,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 20.4,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "3e35a51c-50c7-43b2-9841-e36ddbf5c6aa",
+   "day": "2026-12-02",
+   "name": "Lunch run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 48.7,
+   "distance": 0.0,
+   "ascent": 86.0,
+   "load": 71.6,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2923
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 7.1,
+   "high": 64.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "bdb97e1b-d2f0-47d8-a00f-53945232aba1",
+   "day": "2026-12-01",
+   "name": "Threshold 4 × 8 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 61.0,
+   "distance": 0.0,
+   "ascent": 39.0,
+   "load": 127.7,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3660
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 29.7,
+   "high": 98.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "eb2b74b0-aac4-407c-808e-8820c2e9f572",
+   "day": "2026-11-30",
+   "name": "After-work run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 55.3,
+   "distance": 0.0,
+   "ascent": 86.0,
+   "load": 74.3,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.992,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "hr",
+     "name": "missing",
+     "seconds": 26
+    },
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3318
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 39.5,
+   "high": 34.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "3abe08e6-a3a7-40db-b556-4210a6cdcaa3",
+   "day": "2026-11-29",
+   "name": "Long run with marathon pace",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 97.3,
+   "distance": 0.0,
+   "ascent": 171.0,
+   "load": 134.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 5836
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 87.2,
+   "high": 47.7,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "82e6593c-8741-4d45-872d-65f7a9e86cfc",
+   "day": "2026-11-28",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 38.9,
+   "distance": 0.0,
+   "ascent": 56.0,
+   "load": 46.2,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2296
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 42.7,
+   "high": 3.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "909c5083-6bbe-4ea8-8636-03b422e2d390",
+   "day": "2026-11-27",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 31.7,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 22.6,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.98,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "hr",
+     "name": "missing",
+     "seconds": 38
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 22.5,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "2f4196c5-e996-49b2-9cb8-d160fe242848",
+   "day": "2026-11-26",
+   "name": "Intervals 6 × 2 min 30",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 51.5,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 94.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3090
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 36.1,
+   "high": 58.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "c9f0a918-fc63-421d-8d3e-b21b93b8d08c",
+   "day": "2026-11-24",
+   "name": "Threshold 3 × 8 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 54.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 104.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3240
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 31.2,
+   "high": 73.7,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "71fbd70f-cb68-4edf-94c5-ab5f65b292d0",
+   "day": "2026-11-23",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 43.2,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 28.2,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 28.1,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "e7cfbaff-695a-4234-ad17-af3da9eec3aa",
+   "day": "2026-11-22",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 80.6,
+   "distance": 0.0,
+   "ascent": 121.0,
+   "load": 106.1,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 4837
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 68.5,
+   "high": 37.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "4f091963-3f16-43f1-a724-a03338b8db1d",
+   "day": "2026-11-21",
+   "name": "Easy run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 37.2,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 54.3,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2235
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 10.4,
+   "high": 43.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "f5bcf9a0-a9f2-4326-9b2a-854b21862d2f",
+   "day": "2026-11-20",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 33.6,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 24.4,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.998,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 24.3,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "653ae9a7-ac74-4d4f-8ee4-029e7730d0b7",
+   "day": "2026-11-19",
+   "name": "Tempo 30 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 55.0,
+   "distance": 0.0,
+   "ascent": 36.0,
+   "load": 108.8,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3300
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 26.8,
+   "high": 82.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "28dba62d-83d3-4abc-9efb-207997f1931f",
+   "day": "2026-11-18",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 35.2,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 25.6,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.996,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 25.5,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "6fc2f9dc-e93f-46b6-ac25-3b882df076be",
+   "day": "2026-11-17",
+   "name": "Intervals 5 × 3 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 50.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 87.5,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3000
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 34.0,
+   "high": 53.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "eb5e4d81-c746-46ac-bd39-4903adab7849",
+   "day": "2026-11-15",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 70.9,
+   "distance": 0.0,
+   "ascent": 116.0,
+   "load": 93.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 4231
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 56.0,
+   "high": 38.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "c3d9e8f1-f82f-4f49-9846-b4e53327bd83",
+   "day": "2026-11-14",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 38.2,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 27.1,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.996,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 27.0,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "f3c579b7-bd4a-4b35-b801-13b0208b78ac",
+   "day": "2026-11-13",
+   "name": "After-work run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 36.5,
+   "distance": 0.0,
+   "ascent": 22.0,
+   "load": 52.1,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2147
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 11.0,
+   "high": 41.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "4b13dc71-1d07-444e-8e93-778f4c8013be",
+   "day": "2026-11-11",
+   "name": "Easy run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 27.6,
+   "distance": 0.0,
+   "ascent": 47.0,
+   "load": 37.0,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.977,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "hr",
+     "name": "missing",
+     "seconds": 38
+    },
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 1657
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 18.8,
+   "high": 17.9,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "1b7864ec-5f90-43c1-bd2c-711f4467cd7f",
+   "day": "2026-11-10",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 30.6,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 22.7,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 22.7,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "f381485c-1f24-428f-bb2d-fd64902e73da",
+   "day": "2026-11-08",
+   "name": "Half marathon",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 98.9,
+   "distance": 0.0,
+   "ascent": 41.0,
+   "load": 278.9,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 5934
+    }
+   ],
+   "hard": true,
+   "race": true,
+   "is_race": true,
+   "ignored": false,
+   "low": 0.4,
+   "high": 278.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "edf4eb93-47a2-42e8-8820-d35aed5ef918",
+   "day": "2026-11-07",
+   "name": "Easy run + strides",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 22.3,
+   "distance": 0.0,
+   "ascent": 30.0,
+   "load": 26.7,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 1338
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 20.0,
+   "high": 6.7,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "82bb80be-722a-4edd-9317-91d84d89db0f",
+   "day": "2026-11-05",
+   "name": "Evening run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 35.4,
+   "distance": 0.0,
+   "ascent": 56.0,
+   "load": 43.0,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2125
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 40.4,
+   "high": 2.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "4aeb1c22-1d83-4436-b242-7a4b74b3cb12",
+   "day": "2026-11-03",
+   "name": "Threshold 2 × 8 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 43.0,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 77.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2580
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 29.0,
+   "high": 48.3,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "1e41d8ba-ed9e-4117-89f2-a03261917291",
+   "day": "2026-11-01",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 103.7,
+   "distance": 0.0,
+   "ascent": 185.0,
+   "load": 139.1,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 6191
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 68.5,
+   "high": 70.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "303c732c-470e-4fbb-ade8-b9bc2c0dd990",
+   "day": "2026-10-29",
+   "name": "Tempo 30 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 57.0,
+   "distance": 0.0,
+   "ascent": 36.0,
+   "load": 123.6,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3420
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 28.2,
+   "high": 95.4,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "8ae02e70-90ca-4831-8656-1a5db7899238",
+   "day": "2026-10-28",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 36.0,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 28.2,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.998,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 28.2,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "567091d1-8357-459e-ac45-9aba76c7817f",
+   "day": "2026-10-27",
+   "name": "Intervals 6 × 3 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 58.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 105.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3480
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 39.2,
+   "high": 66.2,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "e5f806e3-ca39-484c-a22d-eb550a35c13c",
+   "day": "2026-10-25",
+   "name": "Long run, fast finish",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 116.9,
+   "distance": 0.0,
+   "ascent": 233.0,
+   "load": 176.3,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 6971
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 77.1,
+   "high": 99.2,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "a37f903c-de00-4a66-9ed0-6411d503506e",
+   "day": "2026-10-24",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 44.7,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 64.8,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.996,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2682
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 17.5,
+   "high": 47.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "37f82a33-8f0c-49dc-bf7c-a39f9b403a72",
+   "day": "2026-10-23",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 36.5,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 26.3,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 26.2,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "aa5d43c8-5f2a-4070-98b9-5a9d03aa9647",
+   "day": "2026-10-23",
+   "name": "Easy run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 46.4,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 62.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2784
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 29.4,
+   "high": 33.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "00020a76-3141-44ce-869e-e518d88a6cd9",
+   "day": "2026-10-20",
+   "name": "Threshold 4 × 8 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 64.0,
+   "distance": 0.0,
+   "ascent": 39.0,
+   "load": 132.0,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3840
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 31.2,
+   "high": 100.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "8ef4ff9d-d5f2-44e0-be86-596fa464ba3d",
+   "day": "2026-10-19",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 36.3,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 27.4,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.985,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "hr",
+     "name": "missing",
+     "seconds": 33
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 27.4,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "11cba788-8290-49d1-a4aa-a35760d6641d",
+   "day": "2026-10-18",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 112.4,
+   "distance": 0.0,
+   "ascent": 174.0,
+   "load": 156.2,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 6704
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 67.3,
+   "high": 88.9,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "2c6e96f3-ef7c-4317-a427-4c7d77366001",
+   "day": "2026-10-17",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 41.8,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 55.1,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.996,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2463
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 32.1,
+   "high": 22.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "cc777090-f5cf-4796-afdf-6baf80bb7af3",
+   "day": "2026-10-15",
+   "name": "Threshold 2 × 12 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 49.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 112.5,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2940
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 16.1,
+   "high": 96.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "dc9d328a-da7a-4ea4-ac53-5fc2102f389a",
+   "day": "2026-10-14",
+   "name": "Strength",
+   "sport": "strength",
+   "sub_sport": "generic",
+   "minutes": 38.1,
+   "distance": 0.0,
+   "ascent": 0.0,
+   "load": 25.9,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.98,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "hr",
+     "name": "missing",
+     "seconds": 46
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 25.4,
+   "high": 0.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "41146ce7-9056-415a-bfb0-7349f841d298",
+   "day": "2026-10-13",
+   "name": "Intervals 5 × 3 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 55.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 98.6,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3300
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 40.8,
+   "high": 57.9,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "99ca2c21-a1ad-412e-82c8-bbbecb0a9ab6",
+   "day": "2026-10-11",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 93.5,
+   "distance": 0.0,
+   "ascent": 140.0,
+   "load": 123.8,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 5610
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 71.6,
+   "high": 52.3,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "1c2f540c-fc14-489d-ae0e-40d2b0e0da81",
+   "day": "2026-10-10",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 46.5,
+   "distance": 0.0,
+   "ascent": 67.0,
+   "load": 59.6,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.997,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2789
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 46.9,
+   "high": 12.5,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "0edebafa-7816-4e50-bc17-1a6b840f3fd1",
+   "day": "2026-10-08",
+   "name": "Easy run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 50.9,
+   "distance": 0.0,
+   "ascent": 86.0,
+   "load": 71.1,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.999,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3024
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 21.6,
+   "high": 49.4,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "9de36b11-bdda-453b-935c-223885e16dde",
+   "day": "2026-10-06",
+   "name": "Threshold 3 × 8 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 54.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 114.8,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3240
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 25.6,
+   "high": 89.2,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "858a5c51-1e66-4ade-a40f-63809da19ccd",
+   "day": "2026-10-04",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 59.5,
+   "distance": 0.0,
+   "ascent": 89.0,
+   "load": 77.7,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3569
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 64.1,
+   "high": 13.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "831c5178-5707-4d2d-a2cb-c78314d556da",
+   "day": "2026-10-03",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 29.6,
+   "distance": 0.0,
+   "ascent": 48.0,
+   "load": 37.3,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 1779
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 28.0,
+   "high": 9.3,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "25bbe96c-e13a-402b-9c44-703c181530b5",
+   "day": "2026-09-27",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 76.8,
+   "distance": 0.0,
+   "ascent": 138.0,
+   "load": 100.2,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 4609
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 72.1,
+   "high": 28.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "bd0c516a-d8d3-41d5-984c-4e9ef1725367",
+   "day": "2026-09-26",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 40.4,
+   "distance": 0.0,
+   "ascent": 56.0,
+   "load": 53.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2407
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 30.6,
+   "high": 22.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "1df5aadf-cf8d-419c-962d-d133b66da823",
+   "day": "2026-09-25",
+   "name": "After-work run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 44.6,
+   "distance": 0.0,
+   "ascent": 23.0,
+   "load": 62.3,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2677
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 19.5,
+   "high": 42.8,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "54c15cd2-f474-45f2-ba0e-f31a03dabea7",
+   "day": "2026-09-22",
+   "name": "Evening run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 36.5,
+   "distance": 0.0,
+   "ascent": 56.0,
+   "load": 48.0,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2188
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 31.1,
+   "high": 17.0,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "8fb09548-acb2-4067-9005-bcb60017cd11",
+   "day": "2026-09-20",
+   "name": "10K race",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 44.8,
+   "distance": 0.0,
+   "ascent": 20.0,
+   "load": 146.4,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2686
+    }
+   ],
+   "hard": true,
+   "race": true,
+   "is_race": true,
+   "ignored": false,
+   "low": 0.3,
+   "high": 146.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "c994d5e5-8c8b-4b27-b51f-0bece1959c3c",
+   "day": "2026-09-19",
+   "name": "Easy run + strides",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 22.1,
+   "distance": 0.0,
+   "ascent": 30.0,
+   "load": 31.3,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 1328
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 12.7,
+   "high": 18.6,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "f0cc7153-653b-42f9-be38-2a4b149198d0",
+   "day": "2026-09-17",
+   "name": "After-work run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 35.1,
+   "distance": 0.0,
+   "ascent": 56.0,
+   "load": 47.7,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2106
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 20.6,
+   "high": 27.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "db5dab81-8dcd-48f4-926c-7be27756a2db",
+   "day": "2026-09-15",
+   "name": "Intervals 4 × 2 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 38.0,
+   "distance": 0.0,
+   "ascent": 22.0,
+   "load": 61.5,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2280
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 29.2,
+   "high": 32.3,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "309bb439-4699-4b81-a9ea-9b437b2e34c8",
+   "day": "2026-09-13",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 103.7,
+   "distance": 0.0,
+   "ascent": 151.0,
+   "load": 140.7,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 6182
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 67.5,
+   "high": 73.3,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "2411f7ac-5bc7-4029-9b0f-3493385ea355",
+   "day": "2026-09-12",
+   "name": "Morning run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 44.0,
+   "distance": 0.0,
+   "ascent": 59.0,
+   "load": 56.0,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 2598
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 44.1,
+   "high": 11.9,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "b3f3c180-c088-4700-ba50-03310ec90c14",
+   "day": "2026-09-10",
+   "name": "Easy run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 51.8,
+   "distance": 0.0,
+   "ascent": 86.0,
+   "load": 75.4,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.998,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3110
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 17.1,
+   "high": 58.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "06a9fa64-cecf-4517-b099-848a31f680ef",
+   "day": "2026-09-08",
+   "name": "Tempo 30 min",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 52.0,
+   "distance": 0.0,
+   "ascent": 31.0,
+   "load": 120.5,
+   "method": "strap",
+   "uncertainty": 0.05,
+   "hr_source": "strap",
+   "hr_score": 1.0,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 3120
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 23.8,
+   "high": 96.7,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  },
+  {
+   "activity_id": "e7d0ea75-0e90-4003-a84b-ed40098de84d",
+   "day": "2026-09-06",
+   "name": "Long run",
+   "sport": "running",
+   "sub_sport": "generic",
+   "minutes": 102.0,
+   "distance": 0.0,
+   "ascent": 148.0,
+   "load": 145.5,
+   "method": "optical",
+   "uncertainty": 0.12,
+   "hr_source": "optical",
+   "hr_score": 0.999,
+   "speed_score": 0.0,
+   "flags": [
+    {
+     "channel": "speed",
+     "name": "no_speed",
+     "seconds": 6044
+    }
+   ],
+   "hard": false,
+   "race": false,
+   "is_race": null,
+   "ignored": false,
+   "low": 43.3,
+   "high": 102.1,
+   "fast_seconds": 0.0,
+   "fast_metres": 0.0,
+   "version": 1
+  }
+ ],
+ "suggestion": {
+  "day": "2026-12-04",
+  "signals": [],
+  "held": [],
+  "week": {
+   "start": "2026-11-30",
+   "target": 388.775,
+   "target_why": {
+    "code": "usual",
+    "usual": 374.5,
+    "raised": 0.038117489986648864
+   },
+   "block": "hills",
+   "block_week": 1,
+   "projected": 388.775,
+   "projected_km": 10.007992059531944,
+   "long_km": 0.0,
+   "mode": "normal",
+   "done_days": [
+    {
+     "day": "2026-11-30",
+     "load": 74,
+     "minutes": 55,
+     "km": 0.0,
+     "hard": false,
+     "activity_id": "eb2b74b0-aac4-407c-808e-8820c2e9f572"
+    },
+    {
+     "day": "2026-12-01",
+     "load": 128,
+     "minutes": 61,
+     "km": 0.0,
+     "hard": true,
+     "activity_id": "bdb97e1b-d2f0-47d8-a00f-53945232aba1"
+    },
+    {
+     "day": "2026-12-02",
+     "load": 72,
+     "minutes": 49,
+     "km": 0.0,
+     "hard": true,
+     "activity_id": "3e35a51c-50c7-43b2-9841-e36ddbf5c6aa"
+    },
+    {
+     "day": "2026-12-03",
+     "load": 48,
+     "minutes": 37,
+     "km": 0.0,
+     "hard": true,
+     "activity_id": "20c2e056-0692-40ae-bd5b-7abf5f8c9634"
+    }
+   ],
+   "done": 321.6,
+   "intent": "normal"
+  },
+  "days": [
+   {
+    "day": "2026-12-04",
+    "is_done": false,
+    "kind": "easy",
+    "minutes": 30,
+    "load": 0,
+    "optional": true,
+    "session": null,
+    "distance_km": null,
+    "km": 5.9,
+    "reasons": [
+     {
+      "code": "after_recover",
+      "day": "2026-12-03",
+      "easy_days": 1
+     },
+     {
+      "code": "rare_day",
+      "share": 0.2692307692307692
+     }
+    ]
+   },
+   {
+    "day": "2026-12-05",
+    "is_done": false,
+    "kind": "easy",
+    "minutes": 51,
+    "load": 67,
+    "optional": false,
+    "session": null,
+    "distance_km": null,
+    "km": 10.0,
+    "reasons": []
+   },
+   {
+    "day": "2026-12-06",
+    "is_done": false,
+    "kind": "long",
+    "minutes": 0,
+    "load": 0,
+    "optional": false,
+    "session": null,
+    "distance_km": 0.0,
+    "km": 0.0,
+    "reasons": [
+     {
+      "code": "long_basis",
+      "recent_km": 0.0,
+      "cap_km": 0.0
+     }
+    ]
+   }
+  ],
+  "strength": {
+   "sessions": [
+    {
+     "slot": "a",
+     "day": "2026-12-02",
+     "is_done": true,
+     "minutes": 17,
+     "stage": "heavy",
+     "is_heavy": false,
+     "is_light": false,
+     "blocks": [
+      {
+       "kind": "plyometric",
+       "exercises": [
+        {
+         "code": "jump_lunge",
+         "load": "bodyweight",
+         "sets": 3,
+         "reps": 10,
+         "seconds": 20,
+         "is_per_side": false,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 30,
+         "during_rest": null
+        },
+        {
+         "code": "lateral_leap_and_hop",
+         "load": "bodyweight",
+         "sets": 2,
+         "reps": 10,
+         "seconds": 20,
+         "is_per_side": false,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 30,
+         "during_rest": null
+        }
+       ]
+      },
+      {
+       "kind": "strength",
+       "exercises": [
+        {
+         "code": "split_squat",
+         "load": "dumbbells",
+         "sets": 3,
+         "reps": 10,
+         "seconds": 40,
+         "is_per_side": true,
+         "reserve": 2,
+         "hold_seconds": null,
+         "rest_seconds": 90,
+         "during_rest": {
+          "code": "single_leg_calf_raise",
+          "load": "dumbbells",
+          "sets": 3,
+          "reps": 8,
+          "seconds": 40,
+          "is_per_side": true,
+          "reserve": null,
+          "hold_seconds": 3,
+          "rest_seconds": 30,
+          "during_rest": null
+         }
+        }
+       ]
+      },
+      {
+       "kind": "core",
+       "exercises": [
+        {
+         "code": "side_plank",
+         "load": "bodyweight",
+         "sets": 1,
+         "reps": null,
+         "seconds": 30,
+         "is_per_side": true,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 0,
+         "during_rest": null
+        },
+        {
+         "code": "dead_bug",
+         "load": "bodyweight",
+         "sets": 1,
+         "reps": 8,
+         "seconds": 35,
+         "is_per_side": true,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 0,
+         "during_rest": null
+        }
+       ]
+      }
+     ],
+     "reasons": [
+      {
+       "code": "no_heavy_load",
+       "left": null
+      }
+     ],
+     "move_days": []
+    },
+    {
+     "slot": "b",
+     "day": "2026-12-04",
+     "is_done": false,
+     "minutes": 15,
+     "stage": "heavy",
+     "is_heavy": false,
+     "is_light": false,
+     "blocks": [
+      {
+       "kind": "plyometric",
+       "exercises": [
+        {
+         "code": "jump_lunge",
+         "load": "bodyweight",
+         "sets": 3,
+         "reps": 10,
+         "seconds": 20,
+         "is_per_side": false,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 30,
+         "during_rest": null
+        },
+        {
+         "code": "lateral_leap_and_hop",
+         "load": "bodyweight",
+         "sets": 2,
+         "reps": 10,
+         "seconds": 20,
+         "is_per_side": false,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 30,
+         "during_rest": null
+        }
+       ]
+      },
+      {
+       "kind": "strength",
+       "exercises": [
+        {
+         "code": "deadlift",
+         "load": "dumbbells",
+         "sets": 3,
+         "reps": 10,
+         "seconds": 40,
+         "is_per_side": false,
+         "reserve": 2,
+         "hold_seconds": null,
+         "rest_seconds": 90,
+         "during_rest": {
+          "code": "single_leg_calf_raise",
+          "load": "dumbbells",
+          "sets": 3,
+          "reps": 8,
+          "seconds": 40,
+          "is_per_side": true,
+          "reserve": null,
+          "hold_seconds": 3,
+          "rest_seconds": 30,
+          "during_rest": null
+         }
+        }
+       ]
+      },
+      {
+       "kind": "core",
+       "exercises": [
+        {
+         "code": "side_plank",
+         "load": "bodyweight",
+         "sets": 1,
+         "reps": null,
+         "seconds": 30,
+         "is_per_side": true,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 0,
+         "during_rest": null
+        },
+        {
+         "code": "quadruped_leg_lift",
+         "load": "bodyweight",
+         "sets": 1,
+         "reps": 8,
+         "seconds": 35,
+         "is_per_side": true,
+         "reserve": null,
+         "hold_seconds": null,
+         "rest_seconds": 0,
+         "during_rest": null
+        }
+       ]
+      }
+     ],
+     "reasons": [
+      {
+       "code": "no_heavy_load",
+       "left": null
+      }
+     ],
+     "move_days": [
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06"
+     ]
+    }
+   ]
+  },
+  "ahead": {
+   "next": {
+    "week": {
+     "start": "2026-12-07",
+     "target": 393.225,
+     "target_why": {
+      "code": "usual",
+      "usual": 374.5,
+      "raised": 0.05
+     },
+     "block": "hills",
+     "block_week": 2,
+     "projected": 275.05284148934584,
+     "projected_km": 40.57466600547434,
+     "long_km": 3.4694372473044073,
+     "mode": "normal"
+    },
+    "days": [
+     {
+      "day": "2026-12-07",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 30,
+      "load": 0,
+      "optional": true,
+      "session": null,
+      "distance_km": null,
+      "km": 5.9,
+      "reasons": [
+       {
+        "code": "rare_day",
+        "share": 0.125
+       }
+      ]
+     },
+     {
+      "day": "2026-12-08",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 72,
+      "load": 94,
+      "optional": false,
+      "session": null,
+      "distance_km": null,
+      "km": 14.0,
+      "reasons": []
+     },
+     {
+      "day": "2026-12-09",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 30,
+      "load": 0,
+      "optional": true,
+      "session": null,
+      "distance_km": null,
+      "km": 5.9,
+      "reasons": [
+       {
+        "code": "rare_day",
+        "share": 0.25
+       }
+      ]
+     },
+     {
+      "day": "2026-12-10",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 65,
+      "load": 86,
+      "optional": false,
+      "session": null,
+      "distance_km": null,
+      "km": 12.8,
+      "reasons": []
+     },
+     {
+      "day": "2026-12-11",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 30,
+      "load": 0,
+      "optional": true,
+      "session": null,
+      "distance_km": null,
+      "km": 5.9,
+      "reasons": [
+       {
+        "code": "rare_day",
+        "share": 0.2692307692307692
+       }
+      ]
+     },
+     {
+      "day": "2026-12-12",
+      "is_done": false,
+      "kind": "easy",
+      "minutes": 52,
+      "load": 69,
+      "optional": false,
+      "session": null,
+      "distance_km": null,
+      "km": 10.3,
+      "reasons": []
+     },
+     {
+      "day": "2026-12-13",
+      "is_done": false,
+      "kind": "long",
+      "minutes": 18,
+      "load": 26,
+      "optional": false,
+      "session": null,
+      "distance_km": 3.4694372473044073,
+      "km": 3.5,
+      "reasons": [
+       {
+        "code": "long_basis",
+        "recent_km": 3.3359973531773144,
+        "cap_km": 11.008791265485138
+       }
+      ]
+     }
+    ]
+   },
+   "outline": [
+    {
+     "start": "2026-12-14",
+     "block": "hills",
+     "block_week": 3,
+     "days": [
+      {
+       "day": "2026-12-14",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-15",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-16",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-17",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-18",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-19",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-20",
+       "kind": "long",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "start": "2026-12-21",
+     "block": "hills",
+     "block_week": 4,
+     "days": [
+      {
+       "day": "2026-12-21",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-22",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-23",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-24",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-25",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-26",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-27",
+       "kind": "long",
+       "optional": false
+      }
+     ]
+    },
+    {
+     "start": "2026-12-28",
+     "block": "threshold",
+     "block_week": 1,
+     "days": [
+      {
+       "day": "2026-12-28",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-29",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2026-12-30",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2026-12-31",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2027-01-01",
+       "kind": "easy",
+       "optional": true
+      },
+      {
+       "day": "2027-01-02",
+       "kind": "easy",
+       "optional": false
+      },
+      {
+       "day": "2027-01-03",
+       "kind": "long",
+       "optional": false
+      }
+     ]
+    }
+   ]
+  },
+  "done_today": null,
+  "paces": {
+   "threshold": null,
+   "vo2max_slow": null,
+   "vo2max_fast": null,
+   "easy": 306.0
+  },
+  "moves": []
+ }
+}

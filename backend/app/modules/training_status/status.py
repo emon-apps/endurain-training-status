@@ -361,7 +361,8 @@ def level_verdict(levels: list[predict.DayLevel]) -> dict[str, Any]:
         return {"code": "uncertain", "weeks": None if age is None else age // 7}
     now = levels[-1]
     before = levels[max(0, len(levels) - 1 - PROGRESS_DAYS)]
-    if measured_rise(now, before):
+    # A rise from the population constant would be read off nobody's level.
+    if not before.generic and measured_rise(now, before):
         return {"code": "rising", "weeks": PROGRESS_DAYS // 7}
     held = 0
     for day_level in reversed(levels):
@@ -1226,7 +1227,8 @@ class StatusComputation:
 
         level_change = None
         progress = False
-        if i > 43 and len(levels) >= i:
+        # A change from the population constant would be read off nobody's level.
+        if i > 43 and len(levels) >= i and not levels[i - 43].generic:
             now = levels[i - 1]
             level_change = measured_change(now, levels[i - 43])
             # Progress needs a recent reference effort and a gain larger than what the level is known to.

@@ -132,7 +132,7 @@ function share(detail: ActivityDetail, value: number): string {
           "
         />
         <StatTile
-          v-if="query.data.value.sport === 'running'"
+          v-if="query.data.value.sport === 'running' && query.data.value.critical_pace !== null"
           :label="t('trainingStatus.activity.fast')"
           :value="formatShortDuration(query.data.value.fast_seconds)"
           :hint="

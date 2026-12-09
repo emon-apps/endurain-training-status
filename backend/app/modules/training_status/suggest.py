@@ -294,6 +294,7 @@ class View:
     ran_today: Day | None = None  # what was recorded today, outside `days`; counted by the running days set
     # past day: type and seconds of its recorded suggestion, when that was a goal's main session in a specific week
     recorded_goal_mains: dict[date, tuple[str, float]] = field(default_factory=dict)
+    level_known: bool = True  # False while the level is the population constant: no pace to set a session at
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -471,7 +472,8 @@ def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float) -> tup
 def countdown(view: View, start: date) -> Countdown | None:
     """The goal's phase for the week of a Monday; None without a goal, or once it changes nothing any more."""
     goal = view.goal
-    if goal is None:
+    # Every phase reads the time expected on the day, which nothing gives without a level: the goal waits for one.
+    if goal is None or not view.level_known:
         return None
     today = view.day
     road, expected = road_of(goal, view.races, view.gamma)
@@ -1132,7 +1134,11 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     rated = {"hard": 0, "easy": 0} if taper else rating_steps(view)
     name, week = block(start)
     # A form only without a goal, or in a goal's general weeks.
-    form = LONG_FORMS[name] if week in LONG_FORM_WEEKS and (c is None or c.phase == "general") else None
+    form = (
+        LONG_FORMS[name]
+        if week in LONG_FORM_WEEKS and (c is None or c.phase == "general") and view.level_known
+        else None
+    )
     other, profiled = upkeep_type(name, goal_week, view.long_end_strong)
     slot, weekend = slots(view, start)
     easy_rate, quality_load, usual_km = rates(view, start)
@@ -1245,6 +1251,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         if kinds["upkeep"] == kinds["main"]:  # two roles on one preferred day would land on the same day
             kinds["upkeep"] = ""
         needed = max(0, (1 if upkeep_spec is None else 2) - sum(1 for d in done if d.hard))
+    if not view.level_known:
+        needed = 0
 
     weekday_of: dict[str, int | None] = {role: view.preferred.get(kinds[role]) for role in ("main", "upkeep")}
     # Judgement: an upkeep the profile changed stays on the calendar type's preferred day, unless its own type has one.
@@ -1722,8 +1730,8 @@ def build(
     comp: StatusComputation,
     activities: list[Activity],
     parts: dict[uuid.UUID, dict[str, Any]],
-    pace_30: float,
-    pace_60: float,
+    pace_30: float | None,
+    pace_60: float | None,
     gamma: float,
     today: date,
     paused: frozenset[date] = frozenset(),
@@ -1741,6 +1749,7 @@ def build(
     recorded_roles: dict[date, str] | None = None,
     runs_per_week: int | None = None,
     recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
+    level_known: bool = True,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1756,6 +1765,7 @@ def build(
     recorded_roles: the role the recorded suggestion gave each past day of the week.
     runs_per_week: the running days a week the athlete set; None follows their habits.
     recorded_goal_mains: what `recorded_goal_main` read on each past day.
+    pace_30 and pace_60: None while the level is not known, as level_known says.
     """
 
     def signals(day: date) -> list[str]:
@@ -1767,7 +1777,7 @@ def build(
 
     now = signals(today)
     held = [] if now else [s for s in signals(today - timedelta(days=1)) if s in HELD_SIGNALS]
-    paces = vo2max_paces(pace_30, gamma)
+    paces = None if pace_30 is None else vo2max_paces(pace_30, gamma)
     days = gather(activities, parts, today)
     ran = gather(activities, parts, today + timedelta(days=1), days=1).get(today)
     view = View(
@@ -1791,6 +1801,7 @@ def build(
         runs_per_week=runs_per_week,
         ran_today=ran,
         recorded_goal_mains=recorded_goal_mains or {},
+        level_known=level_known,
     )
     suggestions, week = plan(view)
     start = monday(today)
@@ -1833,8 +1844,8 @@ def build(
         else None,
         "paces": {
             "threshold": pace_60,
-            "vo2max_slow": paces[0],
-            "vo2max_fast": paces[1],
+            "vo2max_slow": None if paces is None else paces[0],
+            "vo2max_fast": None if paces is None else paces[1],
             "easy": easy_pace(view, monday(today)),
         },
     }

@@ -4172,6 +4172,91 @@ try {
     await heldSessionFits('fr 360', 'FC max')
   })
 
+  // The status gen_status.py built for the same athlete with every run recorded without a distance.
+  const unknownLevel = (known) => fetch(`${BASE}/__mock/level?known=${known ? 1 : 0}`).then((r) => r.text())
+  const UNKNOWN = 'Niveau pas encore connu'
+  const SESSION_TITLE = /(Seuil|VMA|Côtes|Allure (5 km|10 km|semi|marathon)) : \d+ ×|Sortie longue : \d+/
+  const shownText = async () => (await page.locator(shownOnly('main')).first().innerText()).replace(/\s+/g, ' ')
+
+  /** Today, Predictions, Fitness and the week, as an athlete whose level nothing places sees them. */
+  async function unknownLevelShown(label) {
+    await page.goto(`${BASE}/index.html#/training-status/overview`)
+    const card = page.locator(shownOnly('main a'), { hasText: UNKNOWN })
+    await card.first().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`${label}: the predictions card on Today does not say "${UNKNOWN}"`)
+    })
+    if (/\d+:\d\d/.test(await card.first().innerText())) throw new Error(`${label}: a time on the predictions card`)
+    await noSideScroll(`${label} today`)
+    await shot(`22-level-unknown-today-${label}`)
+
+    await page.goto(`${BASE}/index.html#/training-status/predictions`)
+    await page.locator(shownOnly('main a'), { hasText: 'Indiquer mon niveau' }).waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`${label}: no "Indiquer mon niveau" link on the predictions page`)
+    })
+    const predictions = await shownText()
+    if (!predictions.includes(UNKNOWN)) throw new Error(`${label}: the predictions page does not say "${UNKNOWN}"`)
+    if (predictions.includes('Évolution de la prédiction')) throw new Error(`${label}: the predictions curve is shown`)
+    const tiles = await page.locator(shownOnly('main .grid-cols-2 [data-slot="card"]')).count()
+    if (tiles) throw new Error(`${label}: ${tiles} race tiles on the predictions page`)
+    await noSideScroll(`${label} predictions`)
+    await shot(`22-level-unknown-predictions-${label}`)
+
+    await page.goto(`${BASE}/index.html#/training-status/fitness`)
+    await page.locator(shownOnly('main'), { hasText: UNKNOWN }).first().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`${label}: the fitness page does not say "${UNKNOWN}"`)
+    })
+    const paceTiles = await page.locator(shownOnly('[data-test="threshold"]')).count()
+    if (paceTiles) throw new Error(`${label}: ${paceTiles} pace tiles on the fitness page`)
+    if ((await shownText()).includes('Évolution de votre allure 1 h')) throw new Error(`${label}: the pace curve is shown`)
+    await noSideScroll(`${label} fitness`)
+    await shot(`22-level-unknown-fitness-${label}`)
+
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekNav().waitFor({ timeout: 10_000 })
+    for (const week of ['this', 'next']) {
+      const found = (await shownText()).match(SESSION_TITLE)
+      if (found) throw new Error(`${label}: "${found[0]}" in ${week} week`)
+      if (week === 'this') {
+        await noSideScroll(`${label} week`)
+        await shot(`22-level-unknown-week-${label}`)
+        await tapWeekArrow('next')
+        await page.waitForFunction(() => location.hash.includes('week='), null, { timeout: 6000 })
+        await sleep(500)
+      }
+    }
+  }
+
+  await check('level unknown: no time, no pace tile and no sustained session on Today, Predictions, Fitness and My week, at 360, 390 and 1280 px', async () => {
+    await unknownLevel(false)
+    try {
+      // the pinch of an earlier check survives the reloads: a zoomed page hides the arrow of the next week
+      const cdp = await context.newCDPSession(page)
+      await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+      await cdp.detach()
+      // the phone shows its copy and asks again only once it is 20 s old
+      await sleep(21_000)
+      for (const width of [360, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.goto(`${BASE}/index.html#/training-status/overview`)
+        await page.reload()
+        await unknownLevelShown(String(width))
+      }
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await unknownLevel(true)
+    }
+  })
+
+  await check('level known: the default status still shows its predicted times', async () => {
+    await sleep(21_000)
+    await page.goto(`${BASE}/index.html#/training-status/predictions`)
+    await page.reload()
+    await page.locator(shownOnly('main .grid-cols-2 [data-slot="card"]')).first().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error('no race tile on the predictions page of the default status')
+    })
+    if ((await shownText()).includes(UNKNOWN)) throw new Error(`"${UNKNOWN}" on the default status`)
+  })
+
   // the checks below run last: the app keeps the language it switched to
   await check('fatigue at 360 px in English: no word cut, the five numbers level', async () => {
     await inLanguage('en', '#/training-status/recovery', async () => {
@@ -4251,6 +4336,30 @@ try {
       })
       await heldSessionFits('de 360', 'Max HR')
     })
+  })
+
+  await check('level unknown at 360 px in German: the predictions and fitness pages do not scroll sideways', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await unknownLevel(false)
+    try {
+      await inLanguage('de', '#/training-status/predictions', async () => {
+        await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
+          throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+        })
+        // German reads the English texts of the fork until translated
+        await page.locator(shownOnly('main a'), { hasText: 'Give my level' }).waitFor({ timeout: 10_000 }).catch(() => {
+          throw new Error('no "Give my level" link on the predictions page in German')
+        })
+        await noSideScroll('predictions 360 de')
+        await shot('22-level-unknown-predictions-360-de')
+        await page.goto(`${BASE}/index.html#/training-status/fitness`)
+        await page.locator(shownOnly('main'), { hasText: 'Level not known yet' }).first().waitFor({ timeout: 10_000 })
+        await noSideScroll('fitness 360 de')
+        await shot('22-level-unknown-fitness-360-de')
+      })
+    } finally {
+      await unknownLevel(true)
+    }
   })
 } finally {
   await browser.close()

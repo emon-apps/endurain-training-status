@@ -6,7 +6,8 @@ then `service.compute_status` builds the status, and the route's response model 
 
 Run by `scripts/fixture.sh` in the application image, with the tree mounted read-only and no network:
     python gen_status.py [out.json]
-The same seed gives the same file, byte for byte.
+The same seed gives the same file, byte for byte. Beside it, `<out>-unknown.json` holds the status of the same athlete
+whose runs are all recorded without a distance, as on a treadmill without a foot pod: no effort places the level.
 
 `tests/run.mjs` and `tests/mock-server.mjs` lean on this week without saying so; a change here must keep:
 1. `suggestion.days` holds today and at least one day after it.
@@ -26,11 +27,13 @@ The same seed gives the same file, byte for byte.
    `/__mock/heavy` multiplies them so, and a check wants the widest head figures of the week.
 """
 
+import dataclasses
 import json
 import math
 import sys
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
@@ -508,7 +511,16 @@ def felt(day: date, kind: str) -> int | None:
     return int(np.clip(EFFORT_FELT[kind] + rng.choice([-1, 0, 0, 0, 1]), 1, 10))
 
 
-def build_history() -> list[status.Activity]:
+def without_distance(track: Track) -> Track:
+    """The recording a treadmill gives without a foot pod: no speed, no distance."""
+    if track.sport != "running":
+        return track
+    blank = np.full(len(track.speed), np.nan)
+    return dataclasses.replace(track, speed=blank, dist=blank.copy())
+
+
+def build_history(record=lambda track: track) -> list[status.Activity]:
+    """The athlete's activities, each recording passed through `record` before it is analysed."""
     out: list[status.Activity] = []
     without_sensor = {date(2026, 5, 16), date(2026, 7, 9)}  # the watch alone, worn over a sleeve
     for index, week in enumerate(WEEKS):
@@ -569,7 +581,7 @@ def build_history() -> list[status.Activity]:
                 sensor = "strap" if rng.random() < 0.62 else "optical"
             else:
                 sensor = "strap" if rng.random() < 0.95 or kind == "race" else "optical"
-            track = simulate(start, segs, route, sensor, sport, sub, offset, air)
+            track = record(simulate(start, segs, route, sensor, sport, sub, offset, air))
             out.append(analysed(track, name, segs, is_race, felt(day, kind)))
     for monday, weekdays in STRENGTH.items():
         for weekday in weekdays:
@@ -640,8 +652,15 @@ def compute(today, activities, health, recorded_roles=None):
 
 
 def main() -> None:
-    target = sys.argv[1] if len(sys.argv) > 1 else "/out/status.json"
-    activities = build_history()
+    global rng
+    target = Path(sys.argv[1] if len(sys.argv) > 1 else "/out/status.json")
+    write(target, build_history())
+    # The same draws again: only the recordings of the runs change.
+    rng = np.random.default_rng(SEED)
+    write(target.with_name(f"{target.stem}-unknown{target.suffix}"), build_history(without_distance))
+
+
+def write(target: Path, activities: list[status.Activity]) -> None:
     health = build_nights(activities)
 
     # What the daily job would have recorded each morning of this week: the role of the day's suggestion.
@@ -686,13 +705,16 @@ def report(activities, health, shown) -> None:
     print("methods:", shown["quality"]["load_methods"], "sources:", shown["quality"]["hr_sources"])
     p = shown["predictions"]
     print("gamma", round(p["gamma"], 4), p["gamma_personal"], "fresh", p["reference_fresh"], "age", p["reference_age_days"], "accuracy", p["accuracy"])
+    print("level known:", p["level_known"])
     for name, r in p["races"].items():
+        if r["seconds"] is None:
+            continue
         print(f"  {name}: {timedelta(seconds=round(r['seconds']))} ({timedelta(seconds=round(r['low']))} - {timedelta(seconds=round(r['high']))})")
     print("marathon:", {k: v for k, v in p["marathon"].items() if k != "parts"})
     print("reference:", (p.get("reference") or {}).get("name"), "key sessions:", [(k["day"], k["name"]) for k in p["key_sessions"]])
     print("races:", [(r["day"], r["name"], r["minutes"], r["distance"], r["is_race"]) for r in shown["races"]])
     f = shown["fitness"]
-    print("fitness verdict:", f["verdict"], "index points:", len(f["index"]), "thresholds:", {k: round(v["pace"]) for k, v in f["thresholds"].items()})
+    print("fitness verdict:", f["verdict"], "index points:", len(f["index"]), "thresholds:", {k: v["pace"] and round(v["pace"]) for k, v in f["thresholds"].items()})
     b = shown["balance"]
     print("balance:", {k: b[k] for k in b if k not in ("days", "usual")})
     print("intensity thresholds:", shown["intensity"]["thresholds"])
@@ -700,7 +722,7 @@ def report(activities, health, shown) -> None:
     print("recovery:", {k: r[k] for k in ("hrv", "resting_hr", "sleep", "fatigue", "unusual", "tracked")})
     print("load week:", shown["load"]["week"], "previous:", [round(x) for x in shown["load"]["previous_weeks"]], "km/wk", round(shown["load"]["weekly_km"], 1), "spikes", shown["load"]["long_run_spikes"])
     s = shown["suggestion"]
-    print("signals:", s["signals"], "held:", s["held"], "done_today:", s["done_today"], "paces:", {k: round(v) for k, v in s["paces"].items()})
+    print("signals:", s["signals"], "held:", s["held"], "done_today:", s["done_today"], "paces:", {k: v and round(v) for k, v in s["paces"].items()})
     print("week:", {k: v for k, v in s["week"].items() if k != "done_days"})
     for d in s["week"]["done_days"]:
         print("  done", d)

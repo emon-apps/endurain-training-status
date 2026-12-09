@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import { TriangleAlert } from '@lucide/vue'
 
-import type { RaceKey, StatusLabel, TrainingStatus } from '@/features/trainingStatus/types'
+import type { StatusLabel, TrainingStatus } from '@/features/trainingStatus/types'
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -16,6 +16,7 @@ import WhyFigures from '@/features/trainingStatus/components/WhyFigures.vue'
 import ZoneBar from '@/features/trainingStatus/components/ZoneBar.vue'
 import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
+import { knownRaces, levelUnknown } from '@/features/trainingStatus/utils/level'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
@@ -31,7 +32,6 @@ const CARD_LINK =
 // the class list: `cn` keeps the later of `flex` and `hidden`.
 const FROM_LARGE = 'hidden lg:flex'
 
-const RACES: RaceKey[] = ['5k', '10k', 'half', 'marathon']
 const WINDOW_DAYS = 120
 // Share of the days whose bar is drawn whole; the few above are cut and labelled. Weeks are not.
 const LOAD_CAP = 0.98
@@ -200,17 +200,24 @@ function action(status: StatusLabel): string | null {
                   t('trainingStatus.overview.details')
                 }}</span>
               </div>
-              <div class="grid grid-cols-2 gap-4">
-                <div v-for="race in RACES" :key="race" class="flex flex-col gap-0.5">
-                  <span class="text-caption">{{ t(`trainingStatus.races.${race}`) }}</span>
+              <p v-if="levelUnknown(data)" class="text-body">
+                {{ t('trainingStatus.predictions.verdict.unknown') }}
+              </p>
+              <div v-else class="grid grid-cols-2 gap-4">
+                <div
+                  v-for="race in knownRaces(data)"
+                  :key="race.race"
+                  class="flex flex-col gap-0.5"
+                >
+                  <span class="text-caption">{{ t(`trainingStatus.races.${race.race}`) }}</span>
                   <span class="text-metric tabular-nums">{{
-                    formatPredicted(data.predictions!.races[race].seconds, race)
+                    formatPredicted(race.seconds, race.race)
                   }}</span>
                   <span class="text-hint tabular-nums">
                     {{
                       t('trainingStatus.predictions.range', {
-                        low: formatPredicted(data.predictions!.races[race].low, race),
-                        high: formatPredicted(data.predictions!.races[race].high, race),
+                        low: formatPredicted(race.low, race.race),
+                        high: formatPredicted(race.high, race.race),
                       })
                     }}
                   </span>

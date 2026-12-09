@@ -5335,7 +5335,7 @@ export interface components {
          * @description One activity with its stretches run faster than the 30-minute speed.
          *
          *     Attributes:
-         *         critical_pace: The 30-minute pace, seconds per kilometre.
+         *         critical_pace: The 30-minute pace, seconds per kilometre; null while the level is not known.
          *         fast_min_seconds: Shortest stretch counted, in seconds.
          *         bouts: The stretches.
          *         session: The quality session kept for its day beside what was held; null unless the run followed that
@@ -5349,7 +5349,7 @@ export interface components {
             /** Bouts */
             bouts: components["schemas"]["FastBout"][];
             /** Critical Pace */
-            critical_pace: number;
+            critical_pace: number | null;
             /**
              * Day
              * Format: date
@@ -12375,7 +12375,8 @@ export interface components {
          *         supported: Whether the training supports a marathon.
          *         readiness: How far the training supports a marathon, from 0 to 1.
          *         cost: Share of the time the lack of marathon training adds to the athlete's own curve.
-         *         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost.
+         *         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost;
+         *             empty while the level is not known.
          *         weekly_km: Running kilometres per week over the last eight weeks.
          *         longest_run_km: Longest run of the last eight weeks, in kilometres.
          */
@@ -13501,6 +13502,8 @@ export interface components {
          *         reference_age_days: Days since the effort that set the level; null without one.
          *         reference_fresh: Whether that effort is recent enough to trust the level.
          *         declared: Whether the level rests on a time or a VMA the athlete gave, no reference effort having come since.
+         *         level_known: Whether anything measured or given places the level; without it, no time, pace or
+         *             threshold is given, and the past days without it have no point in ``history``.
          *         accuracy: How well past predictions matched confirmed races.
          *         evidence_day: Day of the effort that set the level; null without one.
          *         reference: The training run that sets the level; null when a race does or there is none.
@@ -13527,6 +13530,8 @@ export interface components {
             ignored: components["schemas"]["ActivitySummary"][];
             /** Key Sessions */
             key_sessions: components["schemas"]["KeySession"][];
+            /** Level Known */
+            level_known: boolean;
             /** Level Sd */
             level_sd: number;
             marathon: components["schemas"]["MarathonBasis"];
@@ -13814,7 +13819,7 @@ export interface components {
         };
         /**
          * RacePrediction
-         * @description Predicted time over one race distance.
+         * @description Predicted time over one race distance; every field null while the level is not known.
          *
          *     Attributes:
          *         seconds: Predicted time, in seconds.
@@ -13824,13 +13829,13 @@ export interface components {
          */
         RacePrediction: {
             /** High */
-            high: number;
+            high: number | null;
             /** Low */
-            low: number;
+            low: number | null;
             /** Pace */
-            pace: number;
+            pace: number | null;
             /** Seconds */
-            seconds: number;
+            seconds: number | null;
         };
         /**
          * Recovery
@@ -15814,9 +15819,9 @@ export interface components {
          * @description Seconds per kilometre.
          *
          *     Attributes:
-         *         threshold: Threshold pace.
-         *         vo2max_slow: Slower end of the VO2max pace.
-         *         vo2max_fast: Faster end of the VO2max pace.
+         *         threshold: Threshold pace; null while the level is not known.
+         *         vo2max_slow: Slower end of the VO2max pace; null while the level is not known.
+         *         vo2max_fast: Faster end of the VO2max pace; null while the level is not known.
          *         easy: Median of the easy runs of the last eight weeks.
          */
         SuggestionPaces: {
@@ -15826,11 +15831,11 @@ export interface components {
              */
             easy: number;
             /** Threshold */
-            threshold: number;
+            threshold: number | null;
             /** Vo2Max Fast */
-            vo2max_fast: number;
+            vo2max_fast: number | null;
             /** Vo2Max Slow */
-            vo2max_slow: number;
+            vo2max_slow: number | null;
         };
         /**
          * SuggestionReason
@@ -16005,7 +16010,7 @@ export interface components {
         SummaryPeriod: "week" | "month" | "year" | "lifetime";
         /**
          * SustainedPace
-         * @description Pace the athlete can hold for a duration.
+         * @description Pace the athlete can hold for a duration; every field null while the level is not known.
          *
          *     Attributes:
          *         pace: Pace, seconds per kilometre.
@@ -16015,13 +16020,13 @@ export interface components {
          */
         SustainedPace: {
             /** Hr */
-            hr: number;
+            hr: number | null;
             /** Pace */
-            pace: number;
+            pace: number | null;
             /** Pace High */
-            pace_high: number;
+            pace_high: number | null;
             /** Pace Low */
-            pace_low: number;
+            pace_low: number | null;
         };
         /**
          * SustainedPoint

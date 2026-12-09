@@ -1,7 +1,7 @@
 #!/bin/sh
-# Writes tests/fixtures/status.json with tests/fixtures/gen_status.py, in the application image, against the
-# backend of the tree that holds this script: that tree read-only, no network, dummy settings.
-# Another output name, inside tests/fixtures: scripts/fixture.sh other.json
+# Writes tests/fixtures/status.json and status-unknown.json with tests/fixtures/gen_status.py, in the application
+# image, against the backend of the tree that holds this script: that tree read-only, no network, dummy settings.
+# Another output name, inside tests/fixtures: scripts/fixture.sh other.json (and other-unknown.json)
 WEB="$(cd "$(dirname "$0")/.." && pwd)"
 TREE="$(cd "$WEB/../.." && pwd)"
 exec docker run --rm --network none -u "$(id -u):$(id -g)" \

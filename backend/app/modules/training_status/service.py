@@ -1183,6 +1183,7 @@ def compute_status(
     declared = [d for d in declared if 0 <= last_ordinal - d.day <= predict.DECLARED_MAX_AGE_DAYS]
     history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared)
     current = history.days[-1]
+    level = None if current.generic else current.level
     # Past days are shown as they stood then, not redrawn with what later races taught.
     known = predict.track_level_as_known(
         level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared
@@ -1243,6 +1244,9 @@ def compute_status(
         return out
 
     races = predict_races(current, marathon)
+    shown_races: dict[str, dict[str, Any]] = races
+    if level is None:
+        shown_races = {name: dict.fromkeys(race) for name, race in races.items()}
 
     # What the eve's prediction was worth at each confirmed race, with only what was known that day.
     errors = []
@@ -1254,6 +1258,8 @@ def compute_status(
             continue
         distance = predict.official_distance(a.distance)
         day_level, levels = known[eve - first_ordinal]
+        if day_level.generic:
+            continue
         if distance == predict.RACE_DISTANCES["marathon"]:
             predicted = blend(day_level, levels, a.day - timedelta(days=1)).seconds
         else:
@@ -1271,6 +1277,8 @@ def compute_status(
     prediction_history = []
     for ordinal in shown:
         day_level, levels = known[ordinal - first_ordinal]
+        if day_level.generic:
+            continue
         day = date.fromordinal(ordinal)
         past = blend(day_level, levels, day)
         entry: dict[str, Any] = {"day": day.isoformat(), "low": {}, "high": {}, "ran": ran.get(ordinal, {})}
@@ -1281,7 +1289,7 @@ def compute_status(
         prediction_history.append(entry)
 
     recovery = comp.recovery()
-    thresholds = comp.thresholds(current.level)
+    thresholds = comp.thresholds(level)
     label = comp.label(series, history.days)
     band = status.BAND_Z
 
@@ -1334,7 +1342,7 @@ def compute_status(
         sources[a.hr_source] = sources.get(a.hr_source, 0) + 1
         methods[a.method] = methods.get(a.method, 0) + 1
 
-    critical_speed = float(np.exp(current.level)) * predict.endurance_ratio(1800.0, history.gamma)
+    critical_speed = None if level is None else float(np.exp(level)) * predict.endurance_ratio(1800.0, history.gamma)
 
     def describe(a: status.Activity) -> dict[str, Any]:
         part = comp.split(a, thresholds, critical_speed)
@@ -1373,17 +1381,22 @@ def compute_status(
             pace_now, *predict.interval(pace_now, day_level.sd, day_level.sd_slow, fast, extra_slow=slow)
         )
 
-    sustained = {}
+    sustained: dict[str, dict[str, float | None]] = {}
     for minutes in (30, 60):
+        if level is None:
+            sustained[str(minutes)] = {"pace": None, "pace_low": None, "pace_high": None, "hr": None}
+            continue
         low, high = pace_range(current, minutes)
         sustained[str(minutes)] = {
-            "pace": sustained_pace(current.level, minutes),
+            "pace": sustained_pace(level, minutes),
             "pace_low": low,
             "pace_high": high,
             "hr": thresholds["lt2_hr"] - status.race_hr_offset(minutes),
         }
     sustained_history = []
     for d, levels in [*known[::history_step], known[-1]]:
+        if d.generic:
+            continue
         low, high = pace_range(d, 60, levels)
         sustained_history.append(
             {
@@ -1403,10 +1416,10 @@ def compute_status(
     context = {
         "critical_speed": critical_speed,
         "hr_max": hr_max,
-        "levels": {d.day: d.level for d in [*history.days, current]},
+        "levels": {d.day: d.level for d in [*history.days, current] if not d.generic},
     }
     index = comp.fitness_index()
-    balance = comp.balance(thresholds, current.level, history.gamma)
+    balance = comp.balance(thresholds, level, history.gamma)
 
     # The effort that currently sets the level, when it is a training session: races are listed anyway.
     by_id = {a.activity_id: a for a in activities}
@@ -1471,18 +1484,19 @@ def compute_status(
             "reference_fresh": (status.reference_age(history.days) or 0) <= status.REFERENCE_MAX_AGE
             and current.evidence_day is not None,
             "declared": current.declared,
+            "level_known": level is not None,
             "accuracy": accuracy,
             "evidence_day": date.fromordinal(current.evidence_day).isoformat() if current.evidence_day else None,
             "reference": reference,
             "key_sessions": key_sessions,
             "ignored": [describe(a) for a in ordered if a.ignored],
             "standard_tolerance": predict.STANDARD_TOLERANCE,
-            "races": races,
+            "races": shown_races,
             "marathon": {
                 "supported": marathon.supported,
                 "readiness": marathon.readiness,
                 "cost": marathon.cost,
-                "parts": marathon.parts,
+                "parts": {} if level is None else marathon.parts,
                 "weekly_km": weekly_km,
                 "longest_run_km": longest_km,
             },
@@ -1537,19 +1551,19 @@ def compute_status(
         preferred,
         moves,
         goal,
-        races,
+        {} if level is None else races,
         strength_enabled=strength_enabled,
         strength_equipment=strength_equipment,
         strength_days=strength_days,
-        long_marathon_band=(
-            races["marathon"]["pace"],
-            pace(marathon.parts["own"], predict.RACE_DISTANCES["marathon"]),
-        ),
+        long_marathon_band=None
+        if level is None
+        else (races["marathon"]["pace"], pace(marathon.parts["own"], predict.RACE_DISTANCES["marathon"])),
         intent=intent,
         long_end_strong=predict.long_end_strong(history, today.toordinal()),
         recorded_roles=recorded_roles,
         runs_per_week=runs_per_week,
         recorded_goal_mains=recorded_goal_mains,
+        level_known=level is not None,
     )
     return body, summaries, context
 
@@ -1784,14 +1798,15 @@ def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> 
     context = _context[user_id]
     out = {
         **summary,
-        "critical_pace": 1000.0 / context["critical_speed"],
+        "critical_pace": None if context["critical_speed"] is None else 1000.0 / context["critical_speed"],
         "fast_min_seconds": analysis.FAST_MIN_SECONDS,
         "bouts": [],
         "session": None,
     }
     loaded = load_track(activity, fit_index(), db)
     if loaded is not None and loaded.is_run:
-        out["bouts"] = finite(analysis.fast_bouts(loaded, context["hr_max"], context["critical_speed"]))
+        if context["critical_speed"] is not None:
+            out["bouts"] = finite(analysis.fast_bouts(loaded, context["hr_max"], context["critical_speed"]))
         out["session"] = held_session(user_id, activity, loaded, date.fromisoformat(summary["day"]), db)
     return out
 

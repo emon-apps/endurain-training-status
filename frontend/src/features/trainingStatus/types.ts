@@ -86,10 +86,10 @@ export interface LongRunSpike {
 }
 
 export interface RacePrediction {
-  seconds: number
-  low: number
-  high: number
-  pace: number
+  seconds: number | null
+  low: number | null
+  high: number | null
+  pace: number | null
 }
 
 export interface PredictionPoint {
@@ -113,10 +113,10 @@ export interface IndexPoint {
 }
 
 export interface SustainedPace {
-  pace: number
-  pace_low: number
-  pace_high: number
-  hr: number
+  pace: number | null
+  pace_low: number | null
+  pace_high: number | null
+  hr: number | null
 }
 
 export type BalanceKey = 'low' | 'high' | 'fast'
@@ -398,8 +398,16 @@ export interface Suggestion {
   week: SuggestionWeek
   days: SuggestedDay[]
   done_today: Omit<SuggestionDoneDay, 'day'> | null
-  /** Seconds per kilometre; easy is the median of the easy runs of the last eight weeks. */
-  paces: { threshold: number; vo2max_slow: number; vo2max_fast: number; easy: number }
+  /**
+   * Seconds per kilometre; easy is the median of the easy runs of the last eight weeks. The paces
+   * of the sessions are null while the level is not known.
+   */
+  paces: {
+    threshold: number | null
+    vo2max_slow: number | null
+    vo2max_fast: number | null
+    easy: number
+  }
   /** Sessions moved this week, at most one per role. */
   moves: Move[]
   /** The race aimed at; absent without one, and once it changes nothing any more. */
@@ -445,6 +453,8 @@ export interface TrainingStatus {
     reference_fresh: boolean
     /** Whether the level rests on a race time or a VMA the athlete gave, no reference effort having come since. */
     declared: boolean
+    /** False while nothing places the level; absent from an answer cached before the field. */
+    level_known?: boolean
     accuracy: { races: number; mean_error: number | null; too_slow: number }
     evidence_day: string | null
     reference: ReferenceEffort | null
@@ -560,7 +570,7 @@ export interface HeldSession {
 }
 
 export interface ActivityDetail extends ActivitySummary {
-  critical_pace: number
+  critical_pace: number | null
   fast_min_seconds: number
   bouts: FastBout[]
   /** Absent from an answer kept by the app before it was sent. */

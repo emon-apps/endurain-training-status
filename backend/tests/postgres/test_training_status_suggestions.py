@@ -140,12 +140,22 @@ def _record_activity(pg_factory, user_id: uuid.UUID, engine: status.Activity) ->
 @pytest.fixture
 def scene(pg_factory) -> None:
     """Two months of a run every other day up to the day before yesterday, and the nights before today."""
+    _athlete(pg_factory, histories.training(_day(60), _day(2)))
+
+
+@pytest.fixture
+def jogger(pg_factory) -> None:
+    """The same days run as easy runs only: no effort places the level."""
+    _athlete(pg_factory, [histories.easy_run(_day(k), k) for k in range(60, 1, -2)])
+
+
+def _athlete(pg_factory, runs: list[status.Activity]) -> None:
     ensure_user(pg_factory, _USER)
     with pg_factory() as db:
         user = db.get_one(users_models.Users, _USER)
         user.max_heart_rate, user.birthdate, user.gender = 190, date(1985, 3, 2), "male"
         db.commit()
-    for engine in histories.training(_day(60), _day(2)):
+    for engine in runs:
         _record_activity(pg_factory, _USER, engine)
     with pg_factory() as db:
         for night in helpers.nights(60, today=_day(1)):
@@ -258,6 +268,21 @@ def test_last_week_is_read_from_a_status_the_route_builds_itself(pg_factory, sce
     # the week counts running only: a ride alone carries no load, minutes nor kilometres
     ride = week.days[(ride_day - last_monday).days].done
     assert (ride.load, ride.minutes, ride.km) == (0, 0, 0.0)
+
+
+def test_a_suggestion_without_a_level_is_kept_and_read_back_as_a_past_week(pg_factory, jogger):
+    _record(pg_factory)
+    row = _rows(pg_factory)[date.today()]
+    assert row["paces"]["threshold"] is None
+    assert all(d["kind"] != "quality" for d in row["days"])
+
+    last_monday = suggest.monday(date.today()) - timedelta(days=7)
+    with pg_factory() as db:
+        ts_crud.save_suggestion(_USER, last_monday, row, db)
+        db.commit()
+    with pg_factory() as db:
+        week = ts_service.read_past_week(_USER, last_monday, db)
+    assert week.days[0].planned is not None
 
 
 def test_two_passes_on_one_day_keep_one_row_as_the_route_sends_it(pg_factory, scene):

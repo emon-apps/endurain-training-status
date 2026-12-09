@@ -212,8 +212,10 @@
       "fresh": "Predictions backed by a recent time",
       "stale": "Predictions to be confirmed",
       "none": "No reference time yet",
-      "declared": "From the level you entered"
+      "declared": "From the level you entered",
+      "unknown": "Level not known yet"
     },
+    "declare": "Give my level",
     "verdictLine": {
       "fresh": "Last reference time {days} days ago.",
       "stale": "Last reference time {days} days ago: the ranges are wide."

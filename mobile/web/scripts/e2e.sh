@@ -5,6 +5,9 @@
 WEB="$(cd "$(dirname "$0")/.." && pwd)"
 PW="${PLAYWRIGHT_MODULES:-/home/pi/projects/memories/node_modules}"
 FIXTURE="${TRAINING_STATUS_FIXTURE:-$WEB/tests/fixtures/status.json}"
+# the same athlete without a level, beside it; the mock server answers with it on /__mock/level?known=0
+UNKNOWN="${FIXTURE%.json}-unknown.json"
+[ -f "$UNKNOWN" ] || UNKNOWN=
 LOCK="flock /tmp/claude-1000/heavy-build.lock"
 # set HEAVY_LOCK_HELD=1 when the caller already holds the build lock
 [ -n "$HEAVY_LOCK_HELD" ] && LOCK=""
@@ -14,6 +17,7 @@ exec $LOCK docker run --rm --ipc=host \
   -e CHROMIUM_PATH=/ms-playwright/chromium-1148/chrome-linux/chrome \
   -e TRAINING_STATUS_FIXTURE=/fixtures/status.json \
   -v "$WEB:$WEB" -v "$PW:/pw:ro" -v "$FIXTURE:/fixtures/status.json:ro" \
+  ${UNKNOWN:+-v "$UNKNOWN:/fixtures/status-unknown.json:ro"} \
   ${E2E_NETWORK:+--network "$E2E_NETWORK"} \
   ${ENDURAIN_TESTS_LABEL:+--label "$ENDURAIN_TESTS_LABEL"} \
   -e BACKEND="${BACKEND:-}" -e E2E_USER="${E2E_USER:-}" -e E2E_PASSWORD="${E2E_PASSWORD:-}" \
