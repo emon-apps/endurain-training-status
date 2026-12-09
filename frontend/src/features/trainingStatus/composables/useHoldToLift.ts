@@ -67,6 +67,8 @@ interface Press {
   startY: number
   scrollY: number
   scrollEnd: number
+  pageHeight: number
+  parentTop: number
   since: number
   x: number
   y: number
@@ -80,6 +82,8 @@ interface Press {
 // One press for the whole page: a session row sits inside a card, and the press that armed the
 // row must not arm the card too.
 let press: Press | null = null
+// Set from `onDrop`: nothing else lifts until `letGo`, so nothing is carried over a drop not yet drawn.
+let kept: Lifter | null = null
 let swallowClick = false
 let touchEndBound = 0
 
@@ -107,6 +111,8 @@ function lift(p: Press): void {
   // from the page throws above, leaving the touch to the browser, which cancels the pointer.
   p.lifted = true
   p.scrollEnd = document.documentElement.scrollHeight - window.innerHeight
+  p.pageHeight = pageHeight()
+  p.parentTop = pageTop(p.el.parentElement)
   // Before `data-lifted`, whose `scale` would grow the boxes `onLift` may measure.
   p.lifter.onLift()
   p.el.dataset.lifted = ''
@@ -114,26 +120,44 @@ function lift(p: Press): void {
   p.frame = requestAnimationFrame(edgeFrame)
 }
 
-function follow(p: Press): void {
-  const dy = p.y + window.scrollY - (p.startY + p.scrollY)
+function pageHeight(): number {
+  return document.documentElement.getBoundingClientRect().height
+}
+
+function pageTop(el: Element | null): number {
+  return el ? el.getBoundingClientRect().top + window.scrollY : 0
+}
+
+function carry(p: Press): void {
+  // The element keeps its place in its parent: what opens above pushes it down as far as its
+  // parent moved, which its own `translate` and `scale` cannot.
+  const pushed = pageTop(p.el.parentElement) - p.parentTop
+  const dy = p.y + window.scrollY - (p.startY + p.scrollY) - pushed
   // `translate`, not `transform`: the lifted element's `scale` applies to `transform` and would
   // carry it 2 % off the finger.
   p.el.style.translate = `0 ${dy}px`
+}
+
+function follow(p: Press): void {
+  carry(p)
   p.lifter.onFollow(p.x, p.y)
 }
 
 function edgeFrame(): void {
   const p = press
   if (!p?.lifted) return
-  // The translated element's box grows the page, so the end taken before it moved bounds the
-  // scroll.
+  // The translated element's box grows the scrollable height: the end taken before it moved
+  // bounds the scroll, moved by what the layout alone gained since.
+  const end = p.scrollEnd + pageHeight() - p.pageHeight
   const step = Math.min(
     p.moved ? edgeScroll(p.y, window.innerHeight) : 0,
-    Math.max(p.scrollEnd - window.scrollY, 0),
+    Math.max(end - window.scrollY, 0),
   )
   if (step !== 0) {
     window.scrollBy(0, step)
     follow(p)
+  } else {
+    carry(p)
   }
   p.frame = requestAnimationFrame(edgeFrame)
 }
@@ -199,7 +223,8 @@ function end(): void {
  * and let it go. Only one press is armed at a time on the whole page.
  * @param lifter What the element does at each step of the press.
  * @returns `arm`, to call on every `pointerdown` of the bound element; `holding`, whether this
- *   lifter's press is armed; and the `touchmove` and capturing `click` handlers to bind on the
+ *   lifter's press is armed; `keep` and `letGo`, to keep the page's one lift past the end of the
+ *   press and to give it back; and the `touchmove` and capturing `click` handlers to bind on the
  *   element from its mount.
  */
 export function useHoldToLift(lifter: Lifter) {
@@ -211,7 +236,7 @@ export function useHoldToLift(lifter: Lifter) {
    */
   function arm(event: PointerEvent, el: HTMLElement | null): boolean {
     swallowClick = false
-    if (!el || press || !event.isPrimary || event.button !== 0) return false
+    if (!el || press || kept || !event.isPrimary || event.button !== 0) return false
     if (lifter.outcome(event.pointerType, 0, 0) === 'release') return false
     press = {
       lifter,
@@ -222,6 +247,8 @@ export function useHoldToLift(lifter: Lifter) {
       startY: event.clientY,
       scrollY: window.scrollY,
       scrollEnd: 0,
+      pageHeight: 0,
+      parentTop: 0,
       since: event.timeStamp,
       x: event.clientX,
       y: event.clientY,
@@ -240,6 +267,14 @@ export function useHoldToLift(lifter: Lifter) {
 
   function holding(): boolean {
     return press?.lifter === lifter
+  }
+
+  function keep(): void {
+    kept = lifter
+  }
+
+  function letGo(): void {
+    if (kept === lifter) kept = null
   }
 
   /**
@@ -264,8 +299,9 @@ export function useHoldToLift(lifter: Lifter) {
 
   onScopeDispose(() => {
     if (holding()) end()
+    letGo()
     if (--touchEndBound === 0) window.removeEventListener('touchend', onTouchEnd)
   })
 
-  return { arm, holding, onTouchMove, onClickCapture }
+  return { arm, holding, keep, letGo, onTouchMove, onClickCapture }
 }

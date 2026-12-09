@@ -1732,6 +1732,60 @@ try {
     }
   })
 
+  await check('week page: a session dropped in the gap between two days goes to the nearer one', async () => {
+    let down = false
+    try {
+      const { index, from } = await weekWithRun()
+      if (index - 2 < doneCount) throw new Error(`the two days above the run (index ${index}) are not both ahead of the days run`)
+      const day = weekOrder[index - 2]
+      const started = Date.now()
+      await finger('touchStart', from)
+      down = true
+      await sleep(650)
+      const at = await page.evaluate(
+        ({ i, x }) => {
+          const list = document.querySelector('main section ol:not([inert] *)')
+          const items = list.querySelectorAll(':scope > li')
+          const above = items[i - 2].getBoundingClientRect()
+          const below = items[i - 1].getBoundingClientRect()
+          const point = { x, y: above.bottom + 2 }
+          const hit = document.elementFromPoint(point.x, point.y)
+          return {
+            point,
+            gap: below.top - above.bottom,
+            lifted: items[i].querySelector(':scope > div').hasAttribute('data-lifted'),
+            targets: [items[i - 2], items[i - 1]].every((li) => !li.classList.contains('opacity-50')),
+            onList: hit !== null && list.contains(hit),
+            band:
+              document.scrollingElement.scrollHeight > innerHeight &&
+              (point.y < innerHeight * 0.15 || point.y > innerHeight * 0.85),
+          }
+        },
+        { i: index, x: from.x },
+      )
+      if (!at.lifted) throw new Error('the run did not lift')
+      if (!at.targets) throw new Error('the two days above the run do not both take it')
+      if (at.gap < 6) throw new Error(`only ${at.gap} px between the two days above the run`)
+      if (!at.onList) throw new Error('the gap between two days is not on the list')
+      if (at.band) throw new Error(`the gap at ${at.point.y} px is in a scrolling band`)
+      await slide(from, at.point)
+      await finger('touchEnd')
+      down = false
+      let post
+      for (;;) {
+        post = (await movesSince(started))[0]
+        if (post) break
+        if (Date.now() - started > 8000) throw new Error(`no POST /training_status/moves for a drop in the gap below ${day}`)
+        await sleep(300)
+      }
+      const sent = JSON.parse(post.body)
+      if (sent.role !== 'long' || sent.day !== day) throw new Error(`unexpected move ${post.body}, wanted long on ${day}`)
+    } finally {
+      if (down) await finger('touchEnd')
+      await tallScreenDone()
+    }
+  })
+
   // The run held just below the top scrolling band, then released on the top bar over the day before it.
   // The bar is inside that band, so the finger goes there in one move and lifts at once: the page scrolls
   // a frame or two at most, and the point stays over that same day.
@@ -2139,8 +2193,10 @@ try {
           if (Date.now() - since > 15_000) throw new Error(`the top band never brought back ${target.day} (top ${Math.round(target.top)})`)
           await sleep(30)
         }
-        await finger('touchMove', { x: up.x, y: 320 })
-        await sleep(150)
+        // off the list, beside it: the place of a day aimed at pushes the days below it down, and the day is
+        // aimed at where it was when the run lifted, so it is measured with no place open
+        await finger('touchMove', { x: 4, y: 320 })
+        await sleep(400)
         target = await targetBox()
       }
       const at = { x: target.x, y: (target.top + target.bottom) / 2 }
@@ -2167,6 +2223,477 @@ try {
     } finally {
       if (down) await finger('touchCancel')
       await room?.()
+      await tallScreenDone()
+    }
+  })
+
+  const heldState = () =>
+    page.evaluate(() => {
+      const items = [...document.querySelectorAll('main section ol:not([inert] *) > li')]
+      const placeOf = (li) => li.querySelector(':scope > [data-test="place"]')
+      return {
+        days: items.length,
+        place: items.filter((li) => li.hasAttribute('data-place')).map((li) => li.dataset.day),
+        open: items.filter((li) => (placeOf(li)?.getBoundingClientRect().height ?? 0) > 0.5).map((li) => li.dataset.day),
+        heads: items.filter((li) => li.hasAttribute('data-place')).map((li) => li.firstElementChild?.dataset.test ?? null),
+        hole: items.filter((li) => li.hasAttribute('data-hole')).map((li) => li.dataset.day),
+        holeTexts: [...document.querySelectorAll('main [data-test="hole"]')].map((el) => el.textContent.replace(/\s+/g, ' ').trim()),
+        places: document.querySelectorAll('main [data-test="place"]').length,
+      }
+    })
+  async function watchFrames() {
+    await page.evaluate(() => {
+      const seen = { frames: [], y: null, run: true }
+      window.__heldFrames = seen
+      addEventListener('pointermove', (event) => (seen.y = event.clientY), { capture: true })
+      const frame = () => {
+        if (!seen.run) return
+        const items = [...document.querySelectorAll('main section ol:not([inert] *) > li')]
+        seen.frames.push({
+          y: seen.y,
+          top: document.querySelector('[data-lifted]')?.getBoundingClientRect().top ?? null,
+          place: items.filter((li) => li.hasAttribute('data-place')).map((li) => li.dataset.day),
+          heights: Object.fromEntries(
+            items.map((li) => [li.dataset.day, li.querySelector(':scope > [data-test="place"]')?.getBoundingClientRect().height ?? 0]),
+          ),
+        })
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    })
+    return () =>
+      page.evaluate(() => {
+        window.__heldFrames.run = false
+        return window.__heldFrames.frames
+      })
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+  await check('week page: a held session opens a place in the day it aims at, one day at a time, none on a day run', async () => {
+    let down = false
+    try {
+      const { index, from } = await weekWithRun()
+      if (index - 2 < doneCount) throw new Error(`the two days above the run (index ${index}) are not both ahead of the days run`)
+      const stops = [
+        { day: weekOrder[index - 1], at: await centre(dayItems().nth(index - 1), 'the day before the run') },
+        { day: weekOrder[index - 2], at: await centre(dayItems().nth(index - 2), 'two days before the run') },
+        { day: null, at: await centre(dayItems().nth(doneCount - 1), 'the last day run') },
+      ]
+      await finger('touchStart', from)
+      down = true
+      await sleep(650)
+      const seen = []
+      let was = from
+      for (const stop of stops) {
+        await slide(was, stop.at)
+        was = stop.at
+        await sleep(400)
+        seen.push({ over: stop.day, ...(await heldState()) })
+      }
+      await finger('touchCancel')
+      down = false
+      const own = weekOrder[index]
+      const date = new RegExp(`\\b${Number(own.slice(8))}$`)
+      for (const s of seen) {
+        const where = `over ${s.over ?? 'the last day run'}: ${JSON.stringify(s)}`
+        const wanted = s.over ? [s.over] : []
+        if (s.days !== weekOrder.length) throw new Error(`${s.days} days in the list ${where}`)
+        if (!same(s.place, wanted)) throw new Error(`the place is not on the day aimed at alone, ${where}`)
+        if (!same(s.open, wanted)) throw new Error(`the places drawn open are not the day aimed at alone, ${where}`)
+        if (s.heads.some((head) => head !== 'place')) throw new Error(`the place does not head its day, ${where}`)
+        if (!same(s.hole, [own])) throw new Error(`the hole is not on the day of the run, ${where}`)
+        if (s.holeTexts.length !== 1 || !date.test(s.holeTexts[0])) throw new Error(`the hole does not show the date of the run, ${where}`)
+      }
+    } finally {
+      if (down) await finger('touchCancel')
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a held session let go off the list leaves no place and no hole', async () => {
+    let down = false
+    try {
+      const { index, from } = await weekWithRun()
+      const day = weekOrder[index - 1]
+      const over = await centre(dayItems().nth(index - 1), 'the day before the run')
+      const left = await dayItems().first().evaluate((li) => li.parentElement.getBoundingClientRect().left)
+      const off = { x: 4, y: over.y }
+      if (!(off.x < left)) throw new Error(`the list starts at ${left} px: no room beside it`)
+      const started = Date.now()
+      await finger('touchStart', from)
+      down = true
+      await sleep(650)
+      await slide(from, over)
+      await sleep(400)
+      const opened = await heldState()
+      if (!same(opened.place, [day]) || !same(opened.hole, [weekOrder[index]])) {
+        throw new Error(`over ${day} before the drop: ${JSON.stringify(opened)}`)
+      }
+      await slide(over, off, 5)
+      await finger('touchEnd')
+      down = false
+      await sleep(600)
+      const after = await heldState()
+      if (after.places || after.holeTexts.length || after.place.length || after.hole.length) {
+        throw new Error(`a place or a hole stays after a drop off the list: ${JSON.stringify(after)}`)
+      }
+      if (await liftedRows()) throw new Error('the row stays lifted after a drop off the list')
+      const posts = await movesSince(started)
+      if (posts.length) throw new Error(`moved by a drop off the list: ${posts.map((e) => e.body).join('; ')}`)
+    } finally {
+      if (down) await finger('touchEnd')
+      await tallScreenDone()
+    }
+  })
+
+  // The place opens in the day above the run, at its head: the run's own day goes down with it, and the row
+  // held must not, frame after frame while the place grows.
+  await check('week page: a place opened above the held session keeps the point held under the finger', async () => {
+    let down = false
+    try {
+      const { index, from } = await weekWithRun()
+      const over = await centre(dayItems().nth(index - 1), 'the day before the run')
+      await finger('touchStart', from)
+      down = true
+      await sleep(650)
+      const topAtLift = await page.evaluate(() => document.querySelector('[data-lifted]')?.getBoundingClientRect().top ?? null)
+      if (topAtLift === null) throw new Error('the run did not lift')
+      const stop = await watchFrames()
+      await slide(from, over)
+      await sleep(500)
+      const frames = await stop()
+      await finger('touchCancel')
+      down = false
+      const gapAtLift = Math.round(from.y - topAtLift)
+      if (!frames.some((f) => same(f.place, [weekOrder[index - 1]]))) {
+        throw new Error(`no place opened over ${weekOrder[index - 1]}: ${JSON.stringify(frames.at(-1))}`)
+      }
+      const gaps = frames.map((f) => (f.top === null ? null : Math.round((f.y ?? from.y) - f.top)))
+      if (!gaps.length || gaps.some((gap) => gap === null || Math.abs(gap - gapAtLift) > 2)) {
+        throw new Error(`the held row drifted from the finger: ${gapAtLift} px from the finger to its top at the lift, then ${gaps.join(', ')}`)
+      }
+    } finally {
+      if (down) await finger('touchCancel')
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a finger held still on a day that takes the session keeps the place there from frame to frame', async () => {
+    let down = false
+    try {
+      const { index, from } = await weekWithRun()
+      const day = weekOrder[index - 1]
+      const over = await centre(dayItems().nth(index - 1), 'the day before the run')
+      await finger('touchStart', from)
+      down = true
+      await sleep(650)
+      const stop = await watchFrames()
+      await slide(from, over)
+      await sleep(800)
+      const frames = await stop()
+      await finger('touchCancel')
+      down = false
+      const first = frames.findIndex((f) => same(f.place, [day]))
+      const held = first < 0 ? [] : frames.slice(first)
+      const other = held.find((f) => !same(f.place, [day]))
+      if (held.length < 20) throw new Error(`the place was on ${day} for ${held.length} frame(s) of ${frames.length}`)
+      if (other) throw new Error(`the place left ${day} under a still finger: ${JSON.stringify(other.place)}`)
+    } finally {
+      if (down) await finger('touchCancel')
+      await tallScreenDone()
+    }
+  })
+
+  await check('week page: a place grows open, and under reduced motion opens at once', async () => {
+    let down = false
+    try {
+      for (const reducedMotion of ['no-preference', 'reduce']) {
+        await page.emulateMedia({ reducedMotion })
+        const { index, from } = await weekWithRun()
+        const day = weekOrder[index - 1]
+        const over = await centre(dayItems().nth(index - 1), 'the day before the run')
+        await finger('touchStart', from)
+        down = true
+        await sleep(650)
+        const stop = await watchFrames()
+        await slide(from, over)
+        await sleep(500)
+        const frames = await stop()
+        await finger('touchCancel')
+        down = false
+        const heights = frames.map((f) => Math.round(f.heights[day] * 10) / 10)
+        const full = Math.max(...heights)
+        const between = heights.filter((h) => h > 0.5 && h < full - 0.5)
+        if (!(full > 20)) throw new Error(`no place opened over ${day} (${reducedMotion}): ${heights.join(', ')}`)
+        if (reducedMotion === 'reduce' && between.length) {
+          throw new Error(`the place grew through ${between.length} frame(s) under reduced motion: ${heights.join(', ')}`)
+        }
+        if (reducedMotion !== 'reduce' && !between.length) throw new Error(`the place opened with no frame in between: ${heights.join(', ')}`)
+      }
+    } finally {
+      if (down) await finger('touchCancel')
+      await page.emulateMedia({ reducedMotion: null })
+      await tallScreenDone()
+    }
+  })
+
+  const DROPPED = 'week page: a session dropped on a day that takes it'
+  const answerOf = (method, path) => (r) => r.request().method() === method && new URL(r.url()).pathname.endsWith(path)
+  function holdMoves(answer) {
+    const gate = released()
+    let sent
+    const moves = { held: false, opened: false }
+    moves.seen = new Promise((resolve) => (sent = resolve))
+    const isMoves = (url) => url.pathname.endsWith('/api/v1/training_status/moves')
+    const handler = async (route) => {
+      if (route.request().method() !== 'POST') return route.continue().catch(() => {})
+      moves.held = true
+      sent(true)
+      await gate.gate
+      await (answer ? route.fulfill(answer) : route.continue()).catch(() => {})
+    }
+    moves.open = () => {
+      moves.opened = true
+      gate.open()
+    }
+    moves.on = () => page.route(isMoves, handler)
+    moves.off = () => page.unroute(isMoves, handler)
+    return moves
+  }
+  // Renfo B put back by the checks' own requests, which the app does not see: it would show the plan it stored.
+  async function putBackDropped(found) {
+    await putBackStrengthB(found)
+    await dropStoredAnswers(['/training_status'])
+    await page.reload()
+  }
+  async function letMoveThrough(moves) {
+    if (moves.held && !moves.opened) {
+      const answered = page.waitForResponse(answerOf('POST', '/training_status/moves'), { timeout: 8000 }).catch(() => null)
+      moves.open()
+      await answered
+    }
+    moves.open()
+    await moves.off()
+  }
+  async function sent(moves) {
+    if (!(await Promise.race([moves.seen, sleep(8000).then(() => false)]))) throw new Error('no POST /training_status/moves')
+    await sleep(300)
+  }
+  const installPosedState = () =>
+    page.evaluate(() => {
+      window.__posedState = (to) => {
+        const list = 'main section ol:not([inert] *) > li'
+        const items = [...document.querySelectorAll(list)]
+        const row = window.__dropped?.isConnected ? window.__dropped : null
+        const place = document.querySelector(`${list}[data-day="${to}"] > [data-test="place"]`)
+        const r = row?.getBoundingClientRect() ?? null
+        const p = place?.getBoundingClientRect() ?? null
+        const own = row?.closest('li')?.getBoundingClientRect() ?? null
+        const b = document.querySelector('main section ol:not([inert] *) a[href$="#/training-status/strength/b"]')
+        return {
+          off: r && p ? Math.round(Math.abs(r.top - p.top) * 10) / 10 : null,
+          place: p ? Math.round(p.height) : null,
+          row: r ? Math.round(r.height) : null,
+          home: r && own ? r.top >= own.top - 0.5 && r.bottom <= own.bottom + 0.5 : null,
+          hole: items.filter((li) => li.hasAttribute('data-hole')).map((li) => li.dataset.day),
+          placed: items.filter((li) => li.hasAttribute('data-place')).map((li) => li.dataset.day),
+          places: document.querySelectorAll('main [data-test="place"]').length,
+          lifted: document.querySelectorAll('[data-lifted]').length,
+          posed: document.querySelectorAll('[data-posed]').length,
+          moved: [...document.querySelectorAll(`${list} [data-move-role]`)].filter((el) => el.style.translate).length,
+          b: b?.closest('li[data-day]')?.dataset.day ?? null,
+          y: window.scrollY,
+        }
+      }
+    })
+  const posedState = (to) => page.evaluate((to) => window.__posedState(to), to)
+  const onPlace = (s, from, to) =>
+    s.off !== null && s.off <= 1 && s.place > 20 && Math.abs(s.place - s.row) <= 1 &&
+    same(s.hole, [from]) && same(s.placed, [to]) && s.lifted === 0 && s.posed === 1
+  const redrawn = (s, day) => s.b === day && !s.hole.length && !s.placed.length && !s.places && !s.posed && !s.moved
+  async function dropStrengthBToday(beforeDrop) {
+    await weekWithRun()
+    await installPosedState()
+    const today = await dayItems().evaluateAll((items, day) => items.findIndex((li) => li.dataset.day === day), fixtureToday)
+    if (today < 0) throw new Error(`no day row for ${fixtureToday}`)
+    const from = await strengthRow('b').evaluate((a) => {
+      window.__dropped = a.closest('[data-move-role]')
+      return window.__dropped?.dataset.moveFrom ?? null
+    })
+    if (!from || from === fixtureToday) throw new Error(`Renfo B is on ${from}, not on a day after today`)
+    const start = await centre(strengthRow('b'), 'Renfo B', 0.35)
+    const over = await centre(dayItems().nth(today), 'today')
+    await finger('touchStart', start)
+    try {
+      await sleep(650)
+      await slide(start, over)
+      await sleep(400)
+      const held = await posedState(fixtureToday)
+      if (!same(held.placed, [fixtureToday]) || held.lifted !== 1) throw new Error(`Renfo B held over today: ${JSON.stringify(held)}`)
+      if (beforeDrop) await beforeDrop(fixtureToday)
+    } finally {
+      await finger('touchEnd')
+    }
+    return { from, to: fixtureToday }
+  }
+  async function waitingOnPlace(from, to, when) {
+    const s = await posedState(to)
+    if (!onPlace(s, from, to)) throw new Error(`Renfo B is not drawn on the place of ${to}, the hole on ${from}, ${when}: ${JSON.stringify(s)}`)
+    return s
+  }
+  const daysHeading = () => page.locator(shownOnly('main h3')).filter({ hasText: 'Jour par jour' }).first()
+  const cardsLiftedOnHold = async () => {
+    const at = await centre(daysHeading(), 'the heading of the days')
+    return drag(at, { x: at.x, y: at.y + 3 }, { whileHeld: liftedRows, end: 'touchCancel' })
+  }
+
+  await check(`${DROPPED} is drawn on its place, the hole on its day, until the plan read after the move is drawn`, async () => {
+    const found = await strengthBMove()
+    const moves = holdMoves()
+    const reads = released()
+    let readsHeld = false
+    let readSent
+    const readSeen = new Promise((resolve) => (readSent = resolve))
+    const isStatus = (url) => url.pathname.endsWith('/api/v1/training_status')
+    const holdRead = async (route) => {
+      if (readsHeld && route.request().method() === 'GET') {
+        readSent(true)
+        await reads.gate
+      }
+      await route.continue().catch(() => {})
+    }
+    await moves.on()
+    await page.route(isStatus, holdRead)
+    try {
+      const { from, to } = await dropStrengthBToday((to) =>
+        page.evaluate((to) => {
+          const seen = { frames: [], run: true, dropped: false }
+          window.__posedFrames = seen
+          addEventListener('pointerup', () => (seen.dropped = true), { capture: true, once: true })
+          const sample = () => {
+            if (!seen.run) return
+            if (seen.dropped) seen.frames.push(window.__posedState(to))
+            requestAnimationFrame(sample)
+          }
+          requestAnimationFrame(sample)
+        }, to),
+      )
+      await sent(moves)
+      await waitingOnPlace(from, to, 'while the move is sent')
+      readsHeld = true
+      const answered = page.waitForResponse(answerOf('POST', '/training_status/moves'), { timeout: 8000 })
+      moves.open()
+      await answered
+      if (!(await Promise.race([readSeen, sleep(8000).then(() => false)]))) throw new Error('the plan was not read again after the move')
+      await sleep(300)
+      await waitingOnPlace(from, to, 'once the move is answered, while the plan is read again')
+      readsHeld = false
+      reads.open()
+      const started = Date.now()
+      while (!redrawn(await posedState(to), to)) {
+        if (Date.now() - started > 8000) throw new Error(`the week was not drawn again with Renfo B on ${to}: ${JSON.stringify(await posedState(to))}`)
+        await sleep(100)
+      }
+      await sleep(300)
+      const frames = await page.evaluate(() => {
+        window.__posedFrames.run = false
+        return window.__posedFrames.frames
+      })
+      const first = frames.findIndex((f) => redrawn(f, to))
+      const before = first < 0 ? frames : frames.slice(0, first)
+      const stray = before.findIndex((f) => !onPlace(f, from, to))
+      if (frames.length < 20) throw new Error(`${frames.length} frame(s) seen after the drop`)
+      if (first < 0) throw new Error(`no frame drew the week again: ${JSON.stringify(frames.at(-1))}`)
+      if (stray >= 0) throw new Error(`frame ${stray} of ${first} before the redraw has Renfo B off its place: ${JSON.stringify(before[stray])}`)
+      const after = frames.slice(first).findIndex((f) => !redrawn(f, to))
+      if (after >= 0) throw new Error(`frame ${first + after}, after the redraw, is not the week drawn again: ${JSON.stringify(frames[first + after])}`)
+    } finally {
+      reads.open()
+      await page.unroute(isStatus, holdRead)
+      await letMoveThrough(moves)
+      await putBackDropped(found)
+      await tallScreenDone()
+    }
+  })
+
+  await check(`${DROPPED}, while its move is sent, leaves a finger on the list to scroll the page and lifts no card held`, async () => {
+    const found = await strengthBMove()
+    const moves = holdMoves()
+    let room
+    await moves.on()
+    try {
+      const { from, to } = await dropStrengthBToday()
+      room = await roomBelowWeek()
+      await sent(moves)
+      const before = await waitingOnPlace(from, to, 'once let go')
+      const plain = dayItems().filter({ hasNot: page.locator('[data-move-role]') }).first()
+      const start = await centre(plain, 'a day with no session to move')
+      await drag(start, { x: start.x, y: start.y - 90 }, { hold: 0 })
+      await sleep(600)
+      const scrolled = await waitingOnPlace(from, to, 'after a finger slid on the list')
+      if (!(scrolled.y > before.y)) throw new Error(`the page did not scroll under a finger on the list (scrollY ${before.y} -> ${scrolled.y})`)
+      const lifted = await cardsLiftedOnHold()
+      if (lifted) throw new Error(`${lifted} element(s) lifted by a finger held on the heading of the days while the move is sent`)
+      await waitingOnPlace(from, to, 'after a card was held')
+    } finally {
+      await letMoveThrough(moves)
+      room?.()
+      await putBackDropped(found)
+      await tallScreenDone()
+    }
+  })
+
+  await check(`${DROPPED}, its move refused by the server, says so and puts the row back with nothing left open`, async () => {
+    const moves = holdMoves({
+      status: 500,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ type: 'about:blank', title: 'Internal Server Error', status: 500 }),
+    })
+    await moves.on()
+    try {
+      const { from, to } = await dropStrengthBToday()
+      await sent(moves)
+      await waitingOnPlace(from, to, 'while the move is sent')
+      moves.open()
+      await page.getByText("Le déplacement n'a pas été enregistré.").first().waitFor({ timeout: 8000 })
+      await sleep(400)
+      const after = await posedState(to)
+      if (after.b !== from || !after.home || after.hole.length || after.places || after.posed || after.moved || after.lifted) {
+        throw new Error(`Renfo B is not back on ${from} with nothing left open after a refusal: ${JSON.stringify(after)}`)
+      }
+      const lifted = await cardsLiftedOnHold()
+      if (lifted !== 1) throw new Error(`${lifted} card(s) lifted by a finger held on the heading of the days after the refusal, not 1`)
+    } finally {
+      moves.open()
+      await moves.off()
+      await tallScreenDone()
+    }
+  })
+
+  await check(`${DROPPED}, its list left for another tab while its move is sent, is drawn nowhere on the way back`, async () => {
+    const found = await strengthBMove()
+    const moves = holdMoves()
+    await moves.on()
+    try {
+      const { from, to } = await dropStrengthBToday()
+      await sent(moves)
+      await waitingOnPlace(from, to, 'before the tab is left')
+      await page.goto(`${BASE}/index.html#/training-status/predictions`)
+      await page.waitForFunction(() => !window.__dropped?.isConnected, null, { timeout: 8000 }).catch(() => {
+        throw new Error('the list of days stayed on the page with another tab shown two tabs away')
+      })
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await strengthRow('b').waitFor({ timeout: 10_000 })
+      await sleep(400)
+      const back = await posedState(to)
+      if (back.b !== from || back.hole.length || back.places || back.posed || back.moved || back.lifted) {
+        throw new Error(`something is left posed on the way back to the week: ${JSON.stringify(back)}`)
+      }
+      const lifted = await cardsLiftedOnHold()
+      if (lifted !== 1) throw new Error(`${lifted} card(s) lifted by a finger held on the heading of the days on the way back, not 1`)
+    } finally {
+      await letMoveThrough(moves)
+      await putBackDropped(found)
       await tallScreenDone()
     }
   })

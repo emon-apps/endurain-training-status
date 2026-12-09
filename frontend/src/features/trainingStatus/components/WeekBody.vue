@@ -27,6 +27,7 @@ import {
   dayTone,
   isDayRun,
   strengthOn,
+  strengthRole,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
@@ -176,13 +177,29 @@ function roleOf(d: WeekDay): SessionRole | null {
   return null
 }
 
-/** A day while a session is lifted: faded if it cannot take it, marked under the pointer. */
+/** A day while a session is lifted: faded if it cannot take it. */
 function dropTone(day: string): string {
   const l = lifted.value
-  if (!l || day === l.from) return ''
-  if (!l.targets.includes(day)) return 'opacity-50'
-  return l.over === day ? 'ring-2 ring-primary' : ''
+  return l && day !== l.from && !l.targets.includes(day) ? 'opacity-50' : ''
 }
+
+/** The hole a lifted row leaves and the place a day opens for it share one look. */
+const VOID = 'rounded-card border-2 border-dashed border-border bg-background'
+const PLACE = [
+  'block shrink-0 overflow-hidden transition-[height] duration-200 ease-out',
+  'motion-reduce:transition-none',
+]
+
+function isLifted(day: string, role: SessionRole | null): boolean {
+  return lifted.value?.from === day && lifted.value.role === role
+}
+
+const liftedHeight = computed(() => `${lifted.value?.height ?? 0}px`)
+// Drawn over the lifted row's own box, which stays in the flow: the day keeps its height.
+const holeStyle = computed(() => ({
+  height: liftedHeight.value,
+  marginTop: `-${liftedHeight.value}`,
+}))
 
 /**
  * Where a row of this week leads: the session of a run still to do. A ride alone leaves today's
@@ -388,7 +405,19 @@ function rowOf(d: WeekDay) {
             :data-day="r.day"
             class="flex flex-col rounded-card border bg-card"
             :class="[r.today ? 'border-effort' : 'border-transparent', dropTone(r.day)]"
+            :data-place="lifted?.place === r.day ? '' : undefined"
+            :data-hole="lifted?.from === r.day ? '' : undefined"
           >
+            <!-- At the head of the day: lower, it would be under where the day is aimed at. -->
+            <span
+              v-if="lifted?.targets.includes(r.day)"
+              data-test="place"
+              aria-hidden="true"
+              :class="PLACE"
+              :style="{ height: lifted?.place === r.day ? liftedHeight : '0px' }"
+            >
+              <span :class="['block', VOID]" :style="{ height: liftedHeight }" />
+            </span>
             <div
               v-if="r.empty"
               class="flex min-h-12 min-w-0 items-center gap-3 px-3 py-1 text-hint"
@@ -414,7 +443,11 @@ function rowOf(d: WeekDay) {
                 v-bind="r.link ? { to: r.link } : {}"
                 class="flex min-w-0 flex-1 items-center gap-3 p-3"
               >
-                <div class="flex w-10 shrink-0 flex-col items-center" data-test="day-label">
+                <div
+                  class="flex w-10 shrink-0 flex-col items-center"
+                  :class="{ invisible: isLifted(r.day, r.role) }"
+                  data-test="day-label"
+                >
                   <span class="text-hint capitalize">{{ r.dow }}</span>
                   <span class="text-section-heading tabular-nums">{{ r.num }}</span>
                 </div>
@@ -432,13 +465,29 @@ function rowOf(d: WeekDay) {
               </component>
               <MoveMenu v-if="r.role" :suggestion="suggestion" :day="r.day" :role="r.role" />
             </div>
+            <span
+              v-if="isLifted(r.day, r.role)"
+              data-test="hole"
+              aria-hidden="true"
+              :class="['flex shrink-0 items-center px-2.5', VOID]"
+              :style="holeStyle"
+            >
+              <span class="flex w-10 shrink-0 flex-col items-center">
+                <span class="text-hint capitalize">{{ r.dow }}</span>
+                <span class="text-section-heading tabular-nums">{{ r.num }}</span>
+              </span>
+            </span>
             <template v-if="current">
-              <StrengthRow
-                v-for="session in strengthOn(suggestion, r.day)"
-                :key="session.slot"
-                :session="session"
-                :suggestion="suggestion"
-              />
+              <template v-for="session in strengthOn(suggestion, r.day)" :key="session.slot">
+                <StrengthRow :session="session" :suggestion="suggestion" />
+                <span
+                  v-if="isLifted(r.day, strengthRole(session))"
+                  data-test="hole"
+                  aria-hidden="true"
+                  :class="['block shrink-0', VOID]"
+                  :style="holeStyle"
+                />
+              </template>
             </template>
           </li>
         </ol>
