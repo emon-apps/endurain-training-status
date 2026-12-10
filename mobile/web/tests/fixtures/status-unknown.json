@@ -2300,10 +2300,16 @@
   "marathon": {
    "supported": false,
    "readiness": 0.0,
-   "cost": 0.06,
+   "cost": 0.08,
+   "experience": 0.015,
+   "marathons_run": 0,
    "parts": {},
    "weekly_km": 0.0,
    "longest_run_km": 0.0
+  },
+  "half": {
+   "cost": 0.025,
+   "parts": {}
   },
   "history": []
  },

@@ -8493,6 +8493,26 @@ export interface components {
          */
         HRVStatus: "BALANCED" | "UNBALANCED" | "LOW" | "POOR";
         /**
+         * HalfBasis
+         * @description What the training brings to the half marathon prediction.
+         *
+         *     Attributes:
+         *         cost: Share of the time the lack of half marathon training adds to the athlete's own curve.
+         *         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost;
+         *             empty while the level is not known.
+         */
+        HalfBasis: {
+            /**
+             * Cost
+             * @description Share of the time the lack of half marathon training adds to the athlete's own curve
+             */
+            cost: number;
+            /** Parts */
+            parts: {
+                [key: string]: number;
+            };
+        };
+        /**
          * HealthChartPoint
          * @description One aggregated point of a health chart.
          *
@@ -12405,6 +12425,8 @@ export interface components {
          *         supported: Whether the training supports a marathon.
          *         readiness: How far the training supports a marathon, from 0 to 1.
          *         cost: Share of the time the lack of marathon training adds to the athlete's own curve.
+         *         experience: Share of the time a first or a second marathon adds, apart from ``cost``.
+         *         marathons_run: Marathons run up to the day read.
          *         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost;
          *             empty while the level is not known.
          *         weekly_km: Running kilometres per week over the last eight weeks.
@@ -12416,8 +12438,15 @@ export interface components {
              * @description Share of the time the lack of marathon training adds to the athlete's own curve
              */
             cost: number;
+            /**
+             * Experience
+             * @description Share of the time a first or a second marathon adds
+             */
+            experience: number;
             /** Longest Run Km */
             longest_run_km: number;
+            /** Marathons Run */
+            marathons_run: number;
             /** Parts */
             parts: {
                 [key: string]: number;
@@ -13542,6 +13571,7 @@ export interface components {
          *         standard_tolerance: Relative gap to a standard distance under which a race counts as run over it.
          *         races: Prediction for each race distance.
          *         marathon: What the training brings to the marathon prediction.
+         *         half: What the training brings to the half marathon prediction.
          *         history: Predictions of past days.
          */
         Predictions: {
@@ -13554,6 +13584,7 @@ export interface components {
             gamma: number;
             /** Gamma Personal */
             gamma_personal: boolean;
+            half: components["schemas"]["HalfBasis"];
             /** History */
             history: components["schemas"]["PredictionPoint"][];
             /** Ignored */

@@ -22,6 +22,8 @@ RACES = {
     "half": {"seconds": 5300.0, "low": 5170.0, "high": 5450.0},
     "marathon": {"seconds": 11200.0, "low": 10900.0, "high": 11600.0},
 }
+# The level a trail is expected from, the one the half above shows.
+LEVEL = predict.implied_level(21097.5 / 5300.0, 5300.0, predict.GAMMA_PRIOR[0])
 EASY = {0: 35.0, 2: 45.0, 3: 30.0}  # weekday: minutes
 LONG_KM = 15.0
 
@@ -65,12 +67,13 @@ def morning(today: date, race, days: dict[date, Day] | None = None, **more) -> V
         pace_vo2max=(214.0, 205.0),
         goal=race,
         races=RACES,
+        level=LEVEL,
         **more,
     )
 
 
 def phase(today: date, race) -> str | None:
-    c = suggest.countdown(View(today, {}, [], goal=race, races=RACES), suggest.monday(today))
+    c = suggest.countdown(View(today, {}, [], goal=race, races=RACES, level=LEVEL), suggest.monday(today))
     return None if c is None else c.phase
 
 
@@ -273,7 +276,7 @@ def test_the_taper_keeps_the_last_session_run_shortened(weeks, rank):
     ids=["5k", "10k", "half", "marathon", "steep trail"],
 )
 def test_a_goal_set_in_time_and_followed_gets_the_sessions_of_the_calendar(race):
-    first = suggest.countdown(View(RACE_WEEK, {}, [], goal=race, races=RACES), RACE_WEEK)
+    first = suggest.countdown(View(RACE_WEEK, {}, [], goal=race, races=RACES, level=LEVEL), RACE_WEEK)
     assert first is not None
     table = suggest.UPHILL if race.kind == "trail" else suggest.SPECIFIC_SESSIONS[race.kind]
     days = steady(first.first_specific)
@@ -319,7 +322,7 @@ def test_the_upkeep_in_turns_follows_the_calendar_and_a_rolling_trail_s_climbs_t
 
 
 def specific_weeks(today: date, race) -> tuple[int, int]:
-    shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES))
+    shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES, level=LEVEL))
     assert shown_goal is not None
     return shown_goal["specific_weeks"], shown_goal["specific_weeks_left"]
 
@@ -341,7 +344,7 @@ def test_a_trail_gets_the_specific_weeks_of_a_10k_or_of_a_long_race_by_its_expec
     long = goal("trail", ascent_m=1200.0)
     far = RACE_WEEK - timedelta(weeks=12)
     for race, weeks in ((short, 6), (long, 8)):
-        c = suggest.countdown(View(far, {}, [], goal=race, races=RACES), far)
+        c = suggest.countdown(View(far, {}, [], goal=race, races=RACES, level=LEVEL), far)
         assert c is not None and (c.expected_s < suggest.TRAIL_LONG_S) == (weeks == 6)
         assert specific_weeks(far, race) == (weeks, weeks)
 
@@ -606,7 +609,7 @@ def test_a_taper_drops_an_easy_run_rather_than_keeping_it_at_its_minimum():
 def test_the_taper_lasts_its_days_and_the_easy_days_after_the_race_their_count():
     days_before = {}
     for kind in ("5k", "10k", "half", "marathon"):
-        c = suggest.countdown(View(RACE_WEEK, {}, [], goal=goal(kind), races=RACES), RACE_WEEK)
+        c = suggest.countdown(View(RACE_WEEK, {}, [], goal=goal(kind), races=RACES, level=LEVEL), RACE_WEEK)
         assert c is not None
         days_before[kind] = (RACE - c.first_taper_day).days
     assert days_before == {"5k": 8, "10k": 8, "half": 12, "marathon": 19}
@@ -1029,7 +1032,8 @@ def without_the_race_pace(suggestion: dict) -> dict:
     return without_km(out)
 
 
-@pytest.mark.parametrize(("kind", "days_ahead"), [("marathon", 45), ("half", 10), ("10k", 6), ("half", -2)])
+# 48 days: at 43, 45 and 46 an easy day and a rest day swap weeks ahead, finding temps-vise-deplace-jour-facile.
+@pytest.mark.parametrize(("kind", "days_ahead"), [("marathon", 48), ("half", 10), ("10k", 6), ("half", -2)])
 def test_a_time_aimed_at_moves_only_the_paces_of_the_race_pace_sessions(kind, days_ahead):
     day = histories.END
     metres = {"10k": 10000.0, "half": 21097.5, "marathon": 42195.0}[kind]

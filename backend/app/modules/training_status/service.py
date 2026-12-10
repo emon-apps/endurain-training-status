@@ -879,6 +879,7 @@ def declarations_of(level: ts_schema.DeclaredLevelFields) -> list[predict.Declar
                 float(level.race_seconds),
                 predict.RACE_DISTANCES[level.race_kind] / level.race_seconds,
                 predict.SIGMA_DECLARED_RACE,
+                marathon=level.race_kind == "marathon",
             )
         )
     if level.vma_kmh is not None and level.vma_day is not None:
@@ -1177,7 +1178,15 @@ def compute_status(
         The status body, the summary of each activity by id, and what the detail of one activity needs.
     """
     comp = status.StatusComputation(
-        activities, health, hr_max, sex, today, easy_hr=easy_hr, paused=paused, hr_max_source=hr_max_source
+        activities,
+        health,
+        hr_max,
+        sex,
+        today,
+        easy_hr=easy_hr,
+        paused=paused,
+        hr_max_source=hr_max_source,
+        declared_marathons=[date.fromordinal(d.day) for d in declared if d.marathon],
     )
     comp.compute_loads()
     series = comp.daily_series()
@@ -1185,23 +1194,30 @@ def compute_status(
 
     level_efforts = comp.efforts()
     declared = [d for d in declared if 0 <= last_ordinal - d.day <= predict.DECLARED_MAX_AGE_DAYS]
-    history = predict.track_level(level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared)
+    fast_days = suggest.fast_days(comp)
+    history = predict.track_level(
+        level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared, fast_days
+    )
     current = history.days[-1]
     level = None if current.generic else current.level
     # Past days are shown as they stood then, not redrawn with what later races taught.
     known = predict.track_level_as_known(
-        level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared
+        level_efforts, first_ordinal, last_ordinal, series["long"], series["daily"], declared, fast_days
     )
     weekly_km, _, longest_km = comp.training_summary()
 
-    def blend(day_level: predict.DayLevel, levels: predict.LevelHistory, day: date) -> predict.MarathonEstimate:
-        """Marathon of a day, with the training of that day."""
-        return predict.marathon(day_level, levels, *comp.marathon_training(day))
+    def blend(
+        day_level: predict.DayLevel, levels: predict.LevelHistory, day: date
+    ) -> tuple[predict.MarathonEstimate, dict[str, tuple[float, float]]]:
+        """Marathon of a day, and what the training of that day lacks for the half and the marathon: (cost, sd)."""
+        weekly_km, long_run, marathons_run, half_long = comp.marathon_training(day)
+        estimate = predict.marathon(day_level, levels, weekly_km, long_run, marathons_run)
+        return estimate, {"half": predict.half_preparation(weekly_km, half_long), "marathon": estimate.lack}
 
-    marathon = blend(current, history, today)
+    marathon, lack = blend(current, history, today)
 
-    # Times the athlete showed in confirmed races: (day level of the race, seconds, what the lack of marathon
-    # training cost that day). A race also shows each shorter standard distance at its average pace, since
+    # Times the athlete showed in confirmed races: (day level of the race, seconds, what the lack of training for
+    # the distance cost that day). A race also shows each shorter standard distance at its average pace, since
     # that pace was held for longer.
     proven: dict[str, list[tuple[predict.DayLevel, float, float]]] = {}
     ran: dict[int, dict[str, float]] = {}  # times run over the standard distances, by day
@@ -1210,9 +1226,10 @@ def compute_status(
             continue
         raced = predict.official_distance(a.distance)
         then = history.days[a.day.toordinal() - first_ordinal]
+        lacked = blend(then, history, a.day)[1] if raced >= predict.RACE_DISTANCES["half"] else {}
         for name, metres in predict.RACE_DISTANCES.items():
             if metres <= raced:
-                cost = blend(then, history, a.day).cost if name == "marathon" else 0.0
+                cost = lacked[name][0] if name in lacked else 0.0
                 proven.setdefault(name, []).append((then, a.minutes * 60 * metres / raced, cost))
             if metres == raced:
                 ran.setdefault(then.day, {})[name] = a.minutes * 60
@@ -1220,34 +1237,40 @@ def compute_status(
     def predict_races(
         day_level: predict.DayLevel,
         estimate: predict.MarathonEstimate,
+        lack: dict[str, tuple[float, float]],
         levels: predict.LevelHistory = history,
         aging: predict.DayLevel | None = None,
     ) -> dict[str, dict[str, float]]:
-        """aging: the same day in the one reading of the whole history, to age a race time from its day to this one."""
+        """lack: what `blend` gives for the day; aging: the same day in the whole history, to age a time run."""
         aging = aging or day_level
         out = {}
         for name, metres in predict.RACE_DISTANCES.items():
             if name == "marathon":
                 seconds, low, high = estimate.seconds, estimate.low, estimate.high
             else:
-                seconds, low, high = predict.race_prediction(day_level, name, levels)
+                seconds, low, high = predict.race_prediction(day_level, name, levels, *lack.get(name, (0.0, 0.0)))
             low, high = predict.shown_range(seconds, low, high)
             # The athlete cannot be worth less than a time they ran, so the range stops there on race day and
-            # opens again little by little. For a marathon, also with what the training has lost for it since.
+            # opens again little by little. For a half or a marathon, also with what the training has lost for it
+            # since.
             for then, time_run, cost in proven.get(name, []):
                 if then.day > day_level.day:
                     continue
-                lacking = name == "marathon" and then.day < day_level.day
-                slack = max(0.0, estimate.cost - cost) if lacking else 0.0
-                spread = estimate.unsure if lacking else 0.0
+                lacking = name in lack and then.day < day_level.day
+                slack = max(0.0, lack[name][0] - cost) if lacking else 0.0
+                spread = lack[name][1] if lacking else 0.0
                 ceiling = predict.proven_time(time_run, then, aging, slack, spread, predict.SHOWN_Z)
-                # Not when the estimate is slower than that: later races have then shown the athlete below it.
-                if seconds <= ceiling * (1 + CEILING_TOLERANCE):
+                # Not when the estimate is slower than that: later races have then shown the athlete below it. What
+                # the preparation lacks can also put a half or a marathon above the time run: for them the time is
+                # compared without the opening of the range, which grows by the day and would switch the bound on a
+                # day without a run.
+                compared = predict.proven_time(time_run, then, aging, slack, spread, 0.0) if name in lack else ceiling
+                if seconds <= compared * (1 + CEILING_TOLERANCE):
                     high = max(seconds, min(high, ceiling))
             out[name] = {"seconds": seconds, "low": low, "high": high, "pace": pace(seconds, metres)}
         return out
 
-    races = predict_races(current, marathon)
+    races = predict_races(current, marathon, lack)
     shown_races: dict[str, dict[str, Any]] = races
     if level is None:
         shown_races = {name: dict.fromkeys(race) for name, race in races.items()}
@@ -1265,7 +1288,10 @@ def compute_status(
         if day_level.generic:
             continue
         if distance == predict.RACE_DISTANCES["marathon"]:
-            predicted = blend(day_level, levels, a.day - timedelta(days=1)).seconds
+            predicted = blend(day_level, levels, a.day - timedelta(days=1))[0].seconds
+        elif distance == predict.RACE_DISTANCES["half"]:
+            eve_lack = blend(day_level, levels, a.day - timedelta(days=1))[1]
+            predicted = predict.race_prediction(day_level, "half", levels, *eve_lack["half"])[0]
         else:
             predicted = predict.race_time(day_level.level, distance, levels.gamma)
         errors.append(predicted / (a.minutes * 60) - 1)
@@ -1284,9 +1310,10 @@ def compute_status(
         if day_level.generic:
             continue
         day = date.fromordinal(ordinal)
-        past = blend(day_level, levels, day)
+        past, past_lack = blend(day_level, levels, day)
         entry: dict[str, Any] = {"day": day.isoformat(), "low": {}, "high": {}, "ran": ran.get(ordinal, {})}
-        for name, race in predict_races(day_level, past, levels, history.days[ordinal - first_ordinal]).items():
+        aging = history.days[ordinal - first_ordinal]
+        for name, race in predict_races(day_level, past, past_lack, levels, aging).items():
             entry[name] = race["seconds"]
             entry["low"][name] = race["low"]
             entry["high"][name] = race["high"]
@@ -1458,6 +1485,7 @@ def compute_status(
                 "sets_level": effort is evidence,
             }
         )
+    half_own = None if level is None else predict.race_time(level, predict.RACE_DISTANCES["half"], history.gamma)
     body = {
         "status": label,
         "athlete": {
@@ -1500,10 +1528,13 @@ def compute_status(
                 "supported": marathon.supported,
                 "readiness": marathon.readiness,
                 "cost": marathon.cost,
+                "experience": marathon.experience,
+                "marathons_run": marathon.marathons_run,
                 "parts": {} if level is None else marathon.parts,
                 "weekly_km": weekly_km,
                 "longest_run_km": longest_km,
             },
+            "half": {"cost": lack["half"][0], "parts": {} if half_own is None else {"own": half_own}},
             "history": prediction_history,
         },
         "fitness": {
@@ -1558,6 +1589,7 @@ def compute_status(
         moves,
         goal,
         {} if level is None else races,
+        level=level,
         strength_enabled=strength_enabled,
         strength_equipment=strength_equipment,
         strength_days=strength_days,

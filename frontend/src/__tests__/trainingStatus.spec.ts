@@ -30,7 +30,7 @@ import type {
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
-import i18n from '@/i18n'
+import i18n, { loadLocaleMessages } from '@/i18n'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import TimeChart from '@/features/trainingStatus/components/TimeChart.vue'
@@ -51,6 +51,7 @@ import {
   formatPercent,
   formatPredicted,
   formatSeconds,
+  formatSigned,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
 
@@ -147,6 +148,15 @@ describe('training status display helpers', () => {
     expect(formatSeconds(45)).toBe('45\u00a0s')
     expect(formatSeconds(65)).toBe('1\u00a0min\u00a005')
     expect(formatSeconds(600)).toBe('10\u00a0min\u00a000')
+  })
+
+  it('writes a signed share to the decimals asked, whole by default', () => {
+    expect(formatSigned(0.015, 1)).toBe('+1.5\u00a0%')
+    expect(formatSigned(0.0075, 1)).toBe('+0.8\u00a0%')
+    expect(formatSigned(0.015)).toBe('+2\u00a0%')
+    expect(formatSigned(-0.034)).toBe('-3\u00a0%')
+    expect(formatSigned(-0.004)).toBe('0\u00a0%')
+    expect(formatSigned(59)).toBe('+5900\u00a0%')
   })
 
   it('writes a predicted time no finer than it is known', () => {
@@ -987,7 +997,12 @@ describe('the predictions page', () => {
   function predictionsView(
     goal: SuggestionGoal | null,
     accuracy = { races: 0, too_slow: 0, mean_error: null as number | null },
-    marathon = { cost: 0, parts: {} as Record<string, number> },
+    marathon: {
+      cost: number
+      parts: Record<string, number>
+      experience?: number
+      marathons_run?: number
+    } = { cost: 0, parts: {} },
     history: object[] = [],
     reference: object = {},
   ) {
@@ -1152,6 +1167,78 @@ describe('the predictions page', () => {
     expect(line?.text()).not.toContain('3:10:00')
     expect(line?.element.closest('details')).toBeNull()
     expect(predictionsView(null).text()).not.toContain('Marathon:')
+  })
+
+  const lines = (page: ReturnType<typeof predictionsView>) => page.findAll('p').map((p) => p.text())
+  const WELL_PREPARED = { cost: 0, parts: { own: 11_400 } }
+
+  async function inFrench(read: () => string[]): Promise<string[]> {
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      return read()
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  }
+
+  it('says what a first marathon adds, even with the whole preparation', async () => {
+    const first = { ...WELL_PREPARED, experience: 0.015, marathons_run: 0 }
+    expect(lines(predictionsView(null, undefined, first))).toContain('First marathon: +1.5\u00a0%')
+    const french = await inFrench(() => lines(predictionsView(null, undefined, first)))
+    expect(french).toContain('1er marathon : +1,5\u00a0%')
+    expect(french.join(' ')).not.toContain('2e marathon')
+    expect(french.join(' ')).not.toContain('préparation complète')
+  })
+
+  it('says what a second marathon adds', async () => {
+    const second = { ...WELL_PREPARED, experience: 0.0075, marathons_run: 1 }
+    const english = lines(predictionsView(null, undefined, second))
+    expect(english).toContain('Second marathon: +0.8\u00a0%')
+    expect(english.join(' ')).not.toContain('First marathon')
+    const french = await inFrench(() => lines(predictionsView(null, undefined, second)))
+    expect(french).toContain('2e marathon : +0,8\u00a0%')
+    expect(french.join(' ')).not.toContain('1er marathon')
+  })
+
+  it('gives both lines when the preparation and a first marathon add their share', () => {
+    const page = predictionsView(null, undefined, {
+      cost: 0.034,
+      parts: { own: 11_400 },
+      experience: 0.015,
+      marathons_run: 0,
+    })
+    const text = lines(page)
+    expect(text).toContain(
+      `Marathon: ${formatPredicted(11_400, 'marathon')} with full preparation, +3\u00a0% as you train now`,
+    )
+    expect(text).toContain('First marathon: +1.5\u00a0%')
+  })
+
+  it('gives no marathon card to a prepared runner who ran two', () => {
+    const seasoned = { ...WELL_PREPARED, experience: 0, marathons_run: 2 }
+    const text = predictionsView(null, undefined, seasoned).text()
+    expect(text).not.toContain('marathon:')
+    expect(text).not.toContain('Marathon:')
+  })
+
+  it('gives the half marathon time of the curve and what the training adds, only when it adds some', () => {
+    const half = (cost: number) => ({ half: { cost, parts: { own: 5400 } } })
+    const page = predictionsView(null, undefined, undefined, [], half(0.012))
+    expect(lines(page)).toContain(
+      `Half marathon: ${formatPredicted(5400, 'half')} with full preparation, +1\u00a0% as you train now`,
+    )
+    const barely = predictionsView(null, undefined, undefined, [], half(0.006))
+    expect(barely.text()).toContain('Half marathon:')
+    const ready = predictionsView(null, undefined, undefined, [], half(0.004))
+    expect(ready.text()).not.toContain('Half marathon:')
+  })
+
+  it('holds with an answer kept from before the half and the experience', () => {
+    const page = predictionsView(null, undefined, { cost: 0.034, parts: { own: 11_400 } })
+    expect(lines(page).filter((line) => /marathon/i.test(line))).toEqual([
+      `Marathon: ${formatPredicted(11_400, 'marathon')} with full preparation, +3\u00a0% as you train now`,
+    ])
   })
 
   it('folds nothing away', () => {

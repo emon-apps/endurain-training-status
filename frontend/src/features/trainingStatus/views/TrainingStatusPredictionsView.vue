@@ -85,6 +85,20 @@ function raceDay(data: TrainingStatus): { time: string; below: string | null } |
   return times && { time: times.time, below: t('trainingStatus.predictions.range', times) }
 }
 
+function unready(data: TrainingStatus): boolean {
+  return data.predictions!.marathon.cost > 0.005
+}
+
+/** What a first or a second marathon adds; null from the third on, and in an answer cached before the field. */
+function marathonExperience(data: TrainingStatus): string | null {
+  const { experience = 0, marathons_run: run } = data.predictions!.marathon
+  if (experience <= 0) return null
+  const cost = formatSigned(experience, 1)
+  return run === 0
+    ? t('trainingStatus.predictions.marathonFirst', { cost })
+    : t('trainingStatus.predictions.marathonSecond', { cost })
+}
+
 function accuracy(data: TrainingStatus) {
   const { races, mean_error } = data.predictions!.accuracy
   return { n: races, error: formatNumber(100 * (mean_error ?? 0), 0) }
@@ -255,14 +269,31 @@ function averagePace(activity: ActivitySummary): string {
             </div>
 
             <Card
-              v-if="!levelUnknown(data) && data.predictions!.marathon.cost > 0.005"
+              v-if="!levelUnknown(data) && (unready(data) || marathonExperience(data))"
               padding="sm"
             >
-              <p class="text-body tabular-nums">
+              <p v-if="unready(data)" class="text-body tabular-nums">
                 {{
                   t('trainingStatus.predictions.marathonUnready', {
                     own: formatPredicted(data.predictions!.marathon.parts.own ?? 0, 'marathon'),
                     cost: formatSigned(data.predictions!.marathon.cost),
+                  })
+                }}
+              </p>
+              <p v-if="marathonExperience(data)" class="text-body tabular-nums">
+                {{ marathonExperience(data) }}
+              </p>
+            </Card>
+
+            <Card
+              v-if="!levelUnknown(data) && (data.predictions!.half?.cost ?? 0) > 0.005"
+              padding="sm"
+            >
+              <p class="text-body tabular-nums">
+                {{
+                  t('trainingStatus.predictions.halfUnready', {
+                    own: formatPredicted(data.predictions!.half!.parts.own ?? 0, 'half'),
+                    cost: formatSigned(data.predictions!.half!.cost),
                   })
                 }}
               </p>

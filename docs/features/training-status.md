@@ -254,18 +254,22 @@ To change what counts:
 
 ### Without a new reference time
 
-- While you keep training, the level does not fall by itself. The range widens, more on the slow side when your usual load has clearly dropped.
+- While the load of your last **two weeks** does not drop under 70 % of the load your level rests on, or those two weeks hold a session, the level does not fall by itself, except after long weeks at a much lower load (below). The range widens, more on the slow side when your usual load has clearly dropped.
 - On the fast side, the range does not go beyond the level of your last reference time while you train less than you did then.
-- The level falls after about ten days of near rest: the last seven days under 20 % of your usual week.
-- It falls slowly after about **six weeks** at a clearly reduced load, your usual load under 70 % of the load your level rests on. It stops when an effort close to your level shows that your training holds it.
+- The level falls after about ten days of near rest: the last seven days under 20 % of your usual week. It falls by about **3 %** after three weeks without training and **4.5 %** after four, more slowly as the break goes on; a break never costs more than **11 %**, and what a reduced load cost before or after it adds to that.
+- A clearly reduced load, the last **two weeks** under 70 % of the load your level rests on, costs nothing while those two weeks hold a session: a day whose runs hold enough load above your first threshold, or about five minutes of repetitions your watch labelled, or a mix of both. When the last two weeks have stayed under **35 %** for more than **four weeks**, it costs **0.1 %** a week even so. Without a session, it costs **0.1 %** a week, **0.3 %** under 35 %, never more than **4 %** in all. It stops when an effort close to your level shows that your training holds it.
+- What was lost starts coming back once your last seven days reach half of your usual week before the loss and the load of the last two weeks costs nothing any more. After a break, two thirds come back in half as many days as the near rest lasted, never fewer than **7** nor more than **42**, counted from that start, and most of the rest in twice that time; after a reduced load, two thirds in about **ten days**. No more than **0.3 %** comes back in a day.
 
-### The marathon
+### The marathon and the half
 
-It starts from your own curve, which gives the time you could run with the preparation that goes with it. Your weekly distance and recent long runs say how much of that preparation you have.
+The marathon starts from your own curve, which gives the time you could run with the preparation that goes with it. Your weekly distance and recent long runs say how much of that preparation you have.
 
-- Nothing is lost with at least **40 km** a week and **two** runs of **30 km** in the last **four weeks**.
-- Without it, the prediction is slowed by up to **6 %**, less when your training supports part of the distance, and its range widens.
+- Nothing is lost with **70 km** a week and **two** runs of **30 km** in the last **four weeks**.
+- Without them, the weekly distance and the long runs each slow the prediction by up to **4 %**, the weekly distance in full at **20 km**, and its range widens.
+- A first marathon adds **1.5 %**, a second **0.75 %**, among the marathons recorded in Endurain: your confirmed races and a marathon time entered in **Settings**.
 - Long runs count for less and less between four and twelve weeks, and one alone is not a preparation. Runs under **20 km** are not long runs.
+- The half marathon is read the same way: nothing is lost with **45 km** a week and **two** runs of **18 km** in the last four weeks, runs under **12 km** are not long runs, and it is slowed by up to **2.5 %**.
+- **Predictions** shows what a first or a second marathon adds, and what the half's preparation costs once it passes **0.5 %**.
 
 ### Ranges and accuracy
 
@@ -283,7 +287,7 @@ The paces you can hold, how they change, and your nights. Until your level is pl
 
 Your 1-hour pace is the level the [predictions](#predictions) track. The 30-minute pace follows from your endurance profile, on the same curve, a little faster. Their heart rates are estimates drawn from those of your races.
 
-The chart jumps after a good time, holds while you keep training, and eases slowly after weeks at a clearly reduced load. The band is the likely range; it widens away from a reference time.
+The chart jumps after a good time, then holds, falls and comes back as [Without a new reference time](#without-a-new-reference-time) says. The band is the likely range; it widens away from a reference time.
 
 ### Aerobic base pace
 

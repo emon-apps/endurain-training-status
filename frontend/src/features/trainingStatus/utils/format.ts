@@ -79,9 +79,17 @@ export function formatPercent(share: number, digits = 0): string {
   return withUnit(formatNumber(share * 100, digits), '%')
 }
 
-export function formatSigned(share: number): string {
-  const value = Math.round(share * 100)
-  return withUnit(`${value > 0 ? '+' : ''}${value}`, '%')
+export function formatSigned(share: number, digits = 0): string {
+  const scale = 10 ** digits
+  const value = Math.round(share * 100 * scale) / scale
+  // the sign of the rounded value: a share that rounds to zero is written without one
+  const sign = value > 0 ? '+' : value < 0 ? '-' : ''
+  const number = new Intl.NumberFormat(i18n.global.locale.value, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    useGrouping: false,
+  }).format(Math.abs(value))
+  return withUnit(`${sign}${number}`, '%')
 }
 
 export function formatDay(day: string, locale: string, withYear = false): string {

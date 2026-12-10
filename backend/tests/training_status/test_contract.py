@@ -12,6 +12,7 @@ from modules.training_status import analysis, held, load, schema, service, statu
 
 from . import frozen, histories
 from .helpers import activity, track
+from .test_distance_preparation import marathon_run
 from .test_easy_pace import FIRST_SLOPE, daily, slope_runs
 from .test_suggest import MONDAY, view
 
@@ -53,6 +54,27 @@ def test_after_a_stop():
     activities, stop, back = histories.with_break()
     saved("contract_stop.json", sent(schema.TrainingStatus, synthetic(activities, stop + timedelta(days=18))))
     sent(schema.TrainingStatus, synthetic(activities, back + timedelta(days=24)))
+
+
+@pytest.mark.parametrize(("marathon_days_ago", "marathons_run", "experience"), [(None, 0, 0.015), (100, 1, 0.0075)])
+def test_the_marathon_and_the_half_say_what_their_preparation_and_experience_add(
+    marathon_days_ago, marathons_run, experience
+):
+    activities = histories.constant(days=400, race_days_ago=200)
+    if marathon_days_ago is not None:
+        race_day = histories.END - timedelta(days=marathon_days_ago)
+        activities = [a for a in activities if a.day != race_day] + [marathon_run(race_day, 9500)]
+    predictions = sent(schema.TrainingStatus, synthetic(activities))["predictions"]
+    marathon, half, races = predictions["marathon"], predictions["half"], predictions["races"]
+
+    assert marathon["marathons_run"] == marathons_run
+    assert marathon["experience"] == pytest.approx(experience)
+    assert races["marathon"]["seconds"] == pytest.approx(
+        marathon["parts"]["own"] * np.exp(marathon["cost"] + marathon["experience"])
+    )
+    assert half["cost"] > 0.005
+    assert set(half) == {"cost", "parts"}
+    assert races["half"]["seconds"] == pytest.approx(half["parts"]["own"] * np.exp(half["cost"]))
 
 
 def test_new_user():

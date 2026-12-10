@@ -608,6 +608,8 @@ class MarathonBasis(BaseModel):
         supported: Whether the training supports a marathon.
         readiness: How far the training supports a marathon, from 0 to 1.
         cost: Share of the time the lack of marathon training adds to the athlete's own curve.
+        experience: Share of the time a first or a second marathon adds, apart from ``cost``.
+        marathons_run: Marathons run up to the day read.
         parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost;
             empty while the level is not known.
         weekly_km: Running kilometres per week over the last eight weeks.
@@ -617,9 +619,26 @@ class MarathonBasis(BaseModel):
     supported: bool
     readiness: float = Field(description="How far the training supports a marathon, from 0 to 1")
     cost: float = Field(description="Share of the time the lack of marathon training adds to the athlete's own curve")
+    experience: float = Field(description="Share of the time a first or a second marathon adds")
+    marathons_run: int
     parts: dict[str, float]
     weekly_km: float
     longest_run_km: float
+
+
+class HalfBasis(BaseModel):
+    """What the training brings to the half marathon prediction.
+
+    Attributes:
+        cost: Share of the time the lack of half marathon training adds to the athlete's own curve.
+        parts: Times behind the prediction, in seconds: ``own`` is the athlete's own curve before the training cost;
+            empty while the level is not known.
+    """
+
+    cost: float = Field(
+        description="Share of the time the lack of half marathon training adds to the athlete's own curve"
+    )
+    parts: dict[str, float]
 
 
 class Predictions(BaseModel):
@@ -642,6 +661,7 @@ class Predictions(BaseModel):
         standard_tolerance: Relative gap to a standard distance under which a race counts as run over it.
         races: Prediction for each race distance.
         marathon: What the training brings to the marathon prediction.
+        half: What the training brings to the half marathon prediction.
         history: Predictions of past days.
     """
 
@@ -660,6 +680,7 @@ class Predictions(BaseModel):
     standard_tolerance: float
     races: dict[RaceKey, RacePrediction]
     marathon: MarathonBasis
+    half: HalfBasis
     history: list[PredictionPoint]
 
 

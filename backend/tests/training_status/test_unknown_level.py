@@ -74,6 +74,8 @@ def test_no_time_pace_or_threshold_is_drawn_from_the_constant(unknown):
     assert predictions["level_known"] is False
     assert predictions["races"] == {race: dict.fromkeys(("seconds", "low", "high", "pace")) for race in RACES}
     assert predictions["marathon"]["parts"] == {}
+    assert predictions["half"]["parts"] == {}
+    assert {"experience", "marathons_run"} <= set(predictions["marathon"])
     assert predictions["history"] == []
     assert fitness["thresholds"] == {m: dict.fromkeys(("pace", "pace_low", "pace_high", "hr")) for m in ("30", "60")}
     assert fitness["threshold_history"] == []

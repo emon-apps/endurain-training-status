@@ -484,9 +484,18 @@ export interface TrainingStatus {
       readiness: number
       /** Share of the time the lack of marathon training adds to the athlete's own curve. */
       cost: number
+      /** Share of the time a first or a second marathon adds; absent from an answer cached before the field. */
+      experience?: number
+      marathons_run?: number
       parts: Record<string, number>
       weekly_km: number
       longest_run_km: number
+    }
+    /** Absent from an answer cached before the field. */
+    half?: {
+      /** Share of the time the lack of half marathon training adds to the athlete's own curve. */
+      cost: number
+      parts: Record<string, number>
     }
     history: PredictionPoint[]
   }

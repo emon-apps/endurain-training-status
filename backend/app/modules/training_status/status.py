@@ -1,8 +1,8 @@
 """Training status of an athlete, computed from analysed activities and daily health markers."""
 
 import uuid
-from bisect import bisect_left
-from collections.abc import Callable, Mapping
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from itertools import pairwise
@@ -354,6 +354,9 @@ def measured_change(now: predict.DayLevel, before: predict.DayLevel) -> float:
 def measured_rise(now: predict.DayLevel, before: predict.DayLevel) -> bool:
     """Whether the level rose from one day to another by more than it is known to, without the declarations.
 
+    What detraining took and the return of training gave back is no progress: the losses are added back, unless
+    both days show a projection, which detraining does not move.
+
     Args:
         now: The later day.
         before: The earlier day.
@@ -361,7 +364,10 @@ def measured_rise(now: predict.DayLevel, before: predict.DayLevel) -> bool:
     Returns:
         Whether the rise is larger than the slow side of the level.
     """
-    return measured_change(now, before) > (now.sd if now.sd_slow is None else now.sd_slow)
+    rise = measured_change(now, before)
+    if not (now.projected and before.projected):
+        rise += now.declined - before.declined
+    return rise > (now.sd if now.sd_slow is None else now.sd_slow)
 
 
 def level_verdict(levels: list[predict.DayLevel]) -> dict[str, Any]:
@@ -479,6 +485,7 @@ class StatusComputation:
         easy_hr: float | None = None,
         paused: frozenset[date] = frozenset(),
         hr_max_source: str = "profile",
+        declared_marathons: Collection[date] = (),
     ) -> None:
         """Prepare the computation.
 
@@ -492,9 +499,21 @@ class StatusComputation:
             easy_hr: Heart rate up to which the athlete says they can talk, if given.
             paused: Days of the pauses the athlete declared.
             hr_max_source: Where the maximum heart rate comes from: ``profile``, ``age`` or ``default``.
+            declared_marathons: Days of the marathons the athlete says they ran.
         """
         # Ids are random: the outings of one day go in the order they were run.
         self.activities = sorted(activities, key=day_order)
+        raced = {
+            a.day
+            for a in self.activities
+            if a.sport == "running"
+            and a.is_race is True
+            and not a.ignored
+            and predict.official_distance(a.distance) == predict.RACE_DISTANCES["marathon"]
+        }
+        # Counted by day: two recordings of one race, or a declared marathon on the day of one in the history, are
+        # that same race.
+        self.marathon_days = sorted(raced | set(declared_marathons))
         self.health = {h.day: h for h in health}
         self.hr_max = hr_max
         self.hr_max_source = hr_max_source
@@ -734,6 +753,7 @@ class StatusComputation:
                         activity_id=a.activity_id,
                         maximal={seconds} if all_out_race else set(),
                         interrupted=a.stopped_share >= INTERRUPTED_SHARE,
+                        handicap=self.handicap(a),
                     )
                 )
             elif a.speed_score >= 0.8 and a.efforts:
@@ -763,14 +783,37 @@ class StatusComputation:
         longest = max((a.distance for a in runs), default=0.0) / 1000
         return km / weeks, (seconds / km if km > 0 else None), longest
 
-    def marathon_training(self, day: date | None = None) -> tuple[float, float]:
-        """Weekly distance and long-run support before a day (today by default), as the marathon reads them."""
+    def marathon_training(self, day: date | None = None) -> tuple[float, float, int, float]:
+        """The training up to a day (today by default), as the marathon and the half read it.
+
+        Args:
+            day: The last day read, its own runs and races included.
+
+        Returns:
+            Weekly distance, long-run support, marathons run, and long-run support for the half.
+        """
         end = day or self.today
-        # Older runs weigh nothing in either measure.
+        # Older runs weigh nothing in any measure.
         start = end - timedelta(days=max(predict.READY_LONG_DAYS[1], predict.VOLUME_DAYS[1]))
         before = [a for a in self.activities if a.sport == "running" and start <= a.day <= end]
         runs = [((end - a.day).days, a.distance / 1000) for a in before]
-        return predict.weekly_volume(runs), predict.long_run_support(runs)
+        return (
+            predict.weekly_volume(runs),
+            predict.long_run_support(runs),
+            bisect_right(self.marathon_days, end),
+            predict.long_run_support(runs, predict.HALF_LONG_KM),
+        )
+
+    def handicap(self, a: Activity) -> float:
+        """Share of the time of a confirmed half or marathon that the training of its eve lacked for it."""
+        distance = predict.official_distance(a.distance)
+        long_races = (predict.RACE_DISTANCES["half"], predict.RACE_DISTANCES["marathon"])
+        if a.is_race is not True or distance not in long_races:
+            return 0.0
+        weekly_km, long_run, marathons_run, half_long = self.marathon_training(a.day - timedelta(days=1))
+        if distance == predict.RACE_DISTANCES["half"]:
+            return predict.half_preparation(weekly_km, half_long)[0]
+        return predict.marathon_cost(weekly_km, long_run) + predict.marathon_experience(marathons_run)
 
     def index_slope(self, key: int) -> tuple[float, float] | None:
         """Reserve fraction per m/s and per minute run, from the year of blocks before the first day of a slice.
@@ -902,14 +945,10 @@ class StatusComputation:
             The thresholds by name.
         """
         athlete = self.athlete(self.today)
-        span = athlete.hr_max - athlete.hr_rest
         lt2, personal = self.lt2_hr(self.today)
-        # The heart rate up to which the athlete can talk, when given and plausible.
-        entered = self.easy_hr is not None and athlete.hr_rest < self.easy_hr < lt2
+        lt1, entered = self.lt1_hr(self.today, lt2)
         return {
-            "lt1_hr": float(self.easy_hr)
-            if entered and self.easy_hr is not None
-            else athlete.hr_rest + LT1_DEFAULT * span,
+            "lt1_hr": lt1,
             "lt1_entered": entered,
             "lt2_hr": lt2,
             "lt2_personal": personal,
@@ -918,6 +957,22 @@ class StatusComputation:
             "hr_rest_measured": rolling_median(self.resting, self.today + timedelta(days=1), 28) is not None,
             "hr_max": athlete.hr_max,
         }
+
+    def lt1_hr(self, day: date, lt2: float) -> tuple[float, bool]:
+        """First heart rate threshold of a day, and whether it is the one the athlete gave.
+
+        Args:
+            day: The day.
+            lt2: One-hour heart rate of that day.
+
+        Returns:
+            The threshold, and whether it is the heart rate up to which the athlete said they can talk.
+        """
+        athlete = self.athlete(day)
+        # The heart rate up to which the athlete can talk, when given and plausible.
+        if self.easy_hr is not None and athlete.hr_rest < self.easy_hr < lt2:
+            return float(self.easy_hr), True
+        return athlete.hr_rest + LT1_DEFAULT * (athlete.hr_max - athlete.hr_rest), False
 
     def split(self, a: Activity, thresholds: dict[str, Any], critical_speed: float | None) -> dict[str, float]:
         """One activity's easy and sustained load, and what it ran faster than the 30-minute speed."""

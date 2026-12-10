@@ -203,6 +203,31 @@ def session_score(high: float, fast: float, repetitions: float) -> float:
     return high / SESSION_HIGH + max(fast, repetitions) / SESSION_FAST_S
 
 
+def fast_days(comp: StatusComputation) -> np.ndarray:
+    """Whether each day of the daily series held a session, from its runs' sustained load and labelled repetitions.
+
+    Never from the level, which reads these days: fast running is left out. The first threshold is that of the
+    day of the run, so that a resting heart rate that moves later leaves a past day as it was.
+
+    Args:
+        comp: The computation, its loads computed.
+
+    Returns:
+        One flag a day.
+    """
+    races = comp.race_hr()
+    high = np.zeros(comp.n_days)
+    repetitions = np.zeros(comp.n_days)
+    for a in comp.activities:
+        i = comp.index(a.day)
+        if a.sport != "running" or not 0 <= i < comp.n_days:
+            continue
+        lt1, _ = comp.lt1_hr(a.day, comp.lt2_hr(a.day, races)[0])
+        high[i] += max(0.0, comp.split(a, {"lt1_hr": lt1}, None)["high"])
+        repetitions[i] += a.repetition_seconds
+    return np.array([session_score(h, 0.0, r) >= 1 for h, r in zip(high, repetitions, strict=True)], dtype=bool)
+
+
 @dataclass
 class Day:
     """What was recorded on one day."""
@@ -292,6 +317,7 @@ class View:
     goal: Goal | None = None
     races: dict[str, dict[str, float]] = field(default_factory=dict)  # predicted seconds, low and high, by name
     gamma: float = predict.GAMMA_PRIOR[0]
+    level: float | None = None  # log of the one-hour speed, None while unknown
     # Today's marathon pace, without a goal, s/km: slow end as on the Predictions page, fast end the athlete's own
     # curve before what the missing preparation costs. Not the race pace projected to a goal's day.
     long_marathon_band: tuple[float, float] | None = None
@@ -469,15 +495,30 @@ def taper_share(n: int, days_before: int) -> float:
     return floor + (1 - floor) * decay[n - days_before]
 
 
-def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float) -> tuple[str, float]:
-    """The road distance a goal follows and the seconds it is expected to take, a trail's from its climb."""
+def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float, level: float | None) -> tuple[str, float]:
+    """The road distance a goal follows and the seconds it is expected to take, a trail's from its climb.
+
+    Args:
+        goal: The race aimed at.
+        races: The predicted times, by name.
+        gamma: Endurance coefficient.
+        level: Log of the one-hour speed; a trail reads it, never a time served, which carries a preparation.
+
+    Returns:
+        The road distance and the seconds.
+
+    Raises:
+        ValueError: A trail without a level.
+    """
     if goal.kind != "trail":
         return goal.kind, races[goal.kind]["seconds"]
+    if level is None:
+        raise ValueError("a trail goal is expected from the level")
     effort = goal.distance_m + goal.ascent_m / TRAIL_CLIMB_M_PER_KM * 1000.0
-    half = races["half"]["seconds"]
-    level = predict.implied_level(predict.RACE_DISTANCES["half"] / half, half, gamma)
     seconds = predict.race_time(level, effort, gamma)
-    return min(predict.RACE_DISTANCES, key=lambda k: abs(math.log(races[k]["seconds"] / seconds))), seconds
+    # Compared on the curve: the times served carry what the training lacks for the half and the marathon.
+    curve = {name: predict.race_time(level, metres, gamma) for name, metres in predict.RACE_DISTANCES.items()}
+    return min(curve, key=lambda k: abs(math.log(curve[k] / seconds))), seconds
 
 
 def countdown(view: View, start: date) -> Countdown | None:
@@ -487,7 +528,7 @@ def countdown(view: View, start: date) -> Countdown | None:
     if goal is None or not view.level_known:
         return None
     today = view.day
-    road, expected = road_of(goal, view.races, view.gamma)
+    road, expected = road_of(goal, view.races, view.gamma, view.level)
     race_week = monday(goal.day)
     first_taper_day = goal.day - timedelta(days=TAPER_DAYS[road])
     first_taper = monday(first_taper_day)
@@ -1793,6 +1834,7 @@ def build(
     goal: Goal | None = None,
     races: dict[str, dict[str, float]] | None = None,
     *,
+    level: float | None = None,
     strength_enabled: bool = True,
     strength_equipment: Collection[str] = (),
     strength_days: dict[str, int] | None = None,
@@ -1809,7 +1851,8 @@ def build(
 
     It is drawn from what was recorded before that day, so that it does not change once the athlete has
     run; what was run today is given beside it. comp: the status computation, read for the recovery
-    markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads.
+    markers of the last mornings. goal: the race aimed at, if any; races: the predicted times it reads;
+    level: the log of the one-hour speed, None while unknown.
     strength_enabled: whether strength sessions are suggested at all. strength_equipment and strength_days:
     what the athlete has for strength work, and the weekday picked for session a or b. The strength sessions
     are given beside the days, which hold runs only.
@@ -1849,6 +1892,7 @@ def build(
         goal,
         races or {},
         gamma,
+        level,
         long_marathon_band,
         intent=intent,
         long_end_strong=long_end_strong,

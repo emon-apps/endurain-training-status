@@ -27,8 +27,11 @@ def loads(daily: list[float]) -> tuple[np.ndarray, np.ndarray]:
     return load.ewma(daily, 42), daily
 
 
-def levels(efforts_, daily: list[float]) -> list[predict.DayLevel]:
-    return predict.run_filter(efforts_, GAMMA, 0, len(daily) - 1, *loads(daily))
+def levels(efforts_, daily: list[float], fast_every: int | None = None) -> list[predict.DayLevel]:
+    fast_days = np.zeros(len(daily), dtype=bool)
+    if fast_every:
+        fast_days[::fast_every] = True
+    return predict.run_filter(efforts_, GAMMA, 0, len(daily) - 1, *loads(daily), fast_days=fast_days)
 
 
 def test_race_time_matches_the_curve_by_hand():
@@ -39,9 +42,9 @@ def test_race_time_matches_the_curve_by_hand():
     assert predict.race_time(level, SPEED * ratio * 1200, GAMMA) == pytest.approx(1200, abs=0.5)
 
 
-def test_level_holds_for_six_weeks_on_half_the_load():
-    days = levels([race(200)], [100.0] * 201 + [50.0] * predict.REDUCED_GRACE_DAYS)
-    assert days[-1].level == pytest.approx(days[200].level)
+def test_level_holds_on_half_the_load_while_a_fast_session_is_kept():
+    days = levels([race(200)], [100.0] * 201 + [50.0] * 600, fast_every=7)
+    assert days[-1].level == days[200].level
 
 
 def test_half_the_load_widens_the_slow_side_only():
@@ -52,10 +55,11 @@ def test_half_the_load_widens_the_slow_side_only():
 
 
 def test_training_less_than_at_the_last_race_stops_the_fast_side():
-    days = levels([race(200)], [100.0] * 201 + [50.0] * 600)
-    # nothing lost yet: the athlete is taken to be no better than on race day
+    days = levels([race(200)], [100.0] * 201 + [50.0] * 600, fast_every=7)
+    # nothing lost: the athlete is taken to be no better than on race day
     assert days[260].sd == 0
-    # afterwards the fast side reaches back to the level of race day and no further
+    # once something is lost the fast side reaches back to the level of race day and no further
+    days = levels([race(200)], [100.0] * 201 + [50.0] * 600)
     assert days[-1].sd * predict.BAND_Z == pytest.approx(days[200].level - days[-1].level)
     more = levels([race(200)], [100.0] * 201 + [120.0] * 100)[-1]
     assert more.sd > 0.03
@@ -63,26 +67,33 @@ def test_training_less_than_at_the_last_race_stops_the_fast_side():
 
 def test_long_reduced_load_costs_a_little_and_no_more_than_the_cap():
     days = levels([race(200)], [100.0] * 201 + [50.0] * 600)
-    # the usual load takes some five weeks to settle under 70 %, then six weeks pass before anything is lost
-    assert days[277].level == pytest.approx(days[200].level)
-    # five months on half the load cost about 2 %
-    assert 0.015 < days[200].level - days[350].level < 0.025
+    # without a fast session, half the load costs 0.1 % a week once the last two weeks average under 70 %
+    assert days[208].level == days[200].level > days[209].level
+    assert days[200].level - days[350].level == pytest.approx(0.0203, abs=0.0005)
     assert days[200].level - days[-1].level == pytest.approx(predict.REDUCED_CAP)
+    # a fast session kept: a third of the load costs nothing for four weeks of it, then 0.1 % a week
+    kept = levels([race(200)], [100.0] * 201 + [30.0] * 600, fast_every=7)
+    assert kept[229].level == kept[200].level
+    assert kept[200].level - kept[350].level == pytest.approx(0.0156, abs=0.0005)
 
 
 def test_level_only_falls_after_ten_days_of_rest():
-    days = levels([race(200)], [100.0] * 201 + [0.0] * 200)
-    assert days[209].level == pytest.approx(days[200].level)
-    # three weeks off cost close to 3 %, six weeks 8 %
+    days = levels([race(200)], [100.0] * 201 + [0.0] * 200, fast_every=7)
+    assert days[209].level == days[200].level > days[210].level
+    # three weeks off cost close to 3 %, six weeks close to 7 %, and never more than `STOP_MAX`
     assert days[200].level - days[221].level == pytest.approx(0.03, abs=0.004)
-    assert days[200].level - days[242].level == pytest.approx(0.08, abs=0.004)
-    assert days[200].level - days[-1].level == pytest.approx(predict.STOP_CAP)
+    assert days[200].level - days[242].level == pytest.approx(0.067, abs=0.004)
+    assert 0.105 < days[200].level - days[-1].level < predict.STOP_MAX
 
 
-def test_level_stops_falling_when_training_resumes():
+def test_level_comes_back_when_training_resumes_and_never_above_where_it_was():
     days = levels([race(200)], [100.0] * 201 + [0.0] * 30 + [100.0] * 60)
-    assert days[-1].level == pytest.approx(days[245].level)
-    assert days[-1].level < days[200].level
+    lowest = min(range(201, 291), key=lambda k: days[k].level)
+    assert days[200].level - days[lowest].level > 0.04
+    rising = [days[k].level for k in range(lowest, 291)]
+    assert rising == sorted(rising)
+    assert days[-1].level == pytest.approx(days[200].level, abs=0.001)
+    assert max(d.level for d in days[201:]) <= days[200].level + 1e-12
 
 
 def test_submaximal_effort_raises_the_level_without_narrowing_the_fast_side():
@@ -266,7 +277,10 @@ def test_hilly_race_near_the_level_stops_the_slow_decline_like_a_session():
     run = levels([race(200), session(300, speed, seconds=3600.0)], daily)
     assert [d.level for d in hilly] == pytest.approx([d.level for d in run])
     assert [d.sd_slow for d in hilly] == pytest.approx([d.sd_slow for d in run])
-    assert hilly[340].level == pytest.approx(hilly[300].level)
+    # The load holds the level again: nothing more is lost, and half the load being half the week before the
+    # loss, the 1.3 % lost comes back from the next day, a tenth of what is left a day, all of it by day 332.
+    assert hilly[301].level > hilly[300].level
+    assert hilly[340].level == pytest.approx(hilly[199].level, abs=1e-12)
     assert plain[340].level < plain[300].level
 
 
@@ -307,11 +321,11 @@ def test_endurance_profile_adds_nothing_at_the_duration_of_the_reference():
 
 def marathon_of(weekly_km: float, long_run: float, **fields) -> predict.MarathonEstimate:
     day_level = predict.DayLevel(0, float(np.log(SPEED)), 0.02, sd_slow=0.03, **fields)
-    return predict.marathon(day_level, predict.LevelHistory(GAMMA, True, gamma_sd=0.01), weekly_km, long_run)
+    return predict.marathon(day_level, predict.LevelHistory(GAMMA, True, gamma_sd=0.01), weekly_km, long_run, 2)
 
 
 def test_marathon_with_the_training_for_it_is_the_athlete_s_own_curve():
-    estimate = marathon_of(60.0, 1.0)
+    estimate = marathon_of(70.0, 1.0)
     assert estimate.seconds == pytest.approx(predict.race_time(float(np.log(SPEED)), 42195.0, GAMMA))
     assert estimate.low < estimate.seconds < estimate.high
     assert estimate.high / estimate.seconds > estimate.seconds / estimate.low
@@ -319,11 +333,13 @@ def test_marathon_with_the_training_for_it_is_the_athlete_s_own_curve():
 
 
 def test_marathon_without_the_training_is_slower_and_less_sure_never_faster_than_the_curve():
-    ready, unready = marathon_of(60.0, 1.0), marathon_of(60.0, 0.0)
-    assert unready.seconds == pytest.approx(ready.seconds * np.exp(predict.UNREADY_COST))
+    ready, unready = marathon_of(70.0, 1.0), marathon_of(10.0, 0.0)
+    assert unready.seconds == pytest.approx(ready.seconds * np.exp(0.08))
     assert unready.high / unready.seconds > ready.high / ready.seconds
     assert unready.seconds / unready.low > ready.seconds / ready.low
-    assert marathon_of(10.0, 1.0).seconds == pytest.approx(unready.seconds)
+    # Volume and long runs add up: neither one alone makes the whole preparation, nor its whole lack.
+    assert marathon_of(10.0, 1.0).cost == pytest.approx(0.04)
+    assert marathon_of(70.0, 0.0).cost == pytest.approx(0.04)
     half = predict.race_time(float(np.log(SPEED)), 21097.5, GAMMA)
     assert all(marathon_of(km, share).seconds > 2 * half for km in (0.0, 30.0, 150.0) for share in (0.0, 0.5, 1.0))
 

@@ -69,9 +69,15 @@ function status(known: boolean) {
       ignored: [],
       accuracy: { races: 0, too_slow: 0, mean_error: null },
       races: { '5k': race, '10k': race, half: race, marathon: race },
-      marathon: known
-        ? { supported: false, readiness: 0.4, cost: 0.03, parts: { own: 11000 } }
-        : { supported: false, readiness: 0.4, cost: 0.03, parts: {} },
+      marathon: {
+        supported: false,
+        readiness: 0.4,
+        cost: 0.03,
+        experience: 0.015,
+        marathons_run: 0,
+        parts: known ? { own: 11000 } : {},
+      },
+      half: { cost: 0.03, parts: known ? { own: 5400 } : {} },
       history: known ? [{ day: '2026-11-01', '5k': 1200, low: {}, high: {}, ran: {} }] : [],
     },
     fitness: {

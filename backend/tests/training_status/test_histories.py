@@ -104,11 +104,14 @@ def test_the_range_widens_on_the_slow_side_during_a_stop(stopped):
     assert RACE_SECONDS < after["seconds"] < after["high"]
 
 
-def test_the_level_stops_falling_once_training_resumes(stopped):
-    activities, _, back = stopped
-    at_return = hour_pace(shown(activities, back))
-    assert hour_pace(shown(activities, back + timedelta(days=30))) == at_return
-    assert hour_pace(shown(activities, END)) == at_return
+def test_the_level_comes_back_once_training_resumes_and_no_further(stopped):
+    activities, stop, back = stopped
+    before = hour_pace(shown(activities, stop))
+    paces = [hour_pace(shown(activities, back + timedelta(days=days))) for days in (0, 14, 30)]
+    assert paces == sorted(paces, reverse=True)
+    assert paces[0] > before * 1.02
+    assert hour_pace(shown(activities, END)) == pytest.approx(before, rel=0.001)
+    assert min([*paces, hour_pace(shown(activities, END))]) >= before * (1 - 1e-9)
 
 
 def test_coming_back_raises_no_alert(stopped):

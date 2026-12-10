@@ -644,6 +644,19 @@ try {
     await shot('05c2-predictions-search')
   })
 
+  await check('predictions page: a first marathon says what it adds to the time', async () => {
+    const fixture = JSON.parse(readFileSync(process.env.TRAINING_STATUS_FIXTURE ?? '', 'utf8'))
+    const { experience, marathons_run: run } = fixture.predictions.marathon
+    // gen_status.py's runner has never run a marathon: the line this check reads is that of a first one
+    if (experience !== 0.015 || run !== 0) throw new Error(`the fixture's marathon is not a first one (${experience}, ${run})`)
+    await page.goto(`${BASE}/index.html#/training-status/predictions`)
+    const line = page.locator(shownOnly('main p'), { hasText: /^1er marathon\s*:\s*\+1,5\s*%$/ })
+    await line.first().waitFor({ timeout: 10_000 }).catch(async () => {
+      const shown = (await page.locator(shownOnly('main')).first().innerText()).replace(/\s+/g, ' ')
+      throw new Error(`no "1er marathon : +1,5 %" line on the predictions page: ${shown.slice(0, 400)}`)
+    })
+  })
+
   await check('session page: the run of the day is sent to the watch', async () => {
     await page.goto(`${BASE}/index.html#/training-status/session`)
     await text('Pourquoi cette séance').waitFor({ timeout: 10_000 })
@@ -4833,6 +4846,10 @@ try {
     if (predictions.includes('Évolution de la prédiction')) throw new Error(`${label}: the predictions curve is shown`)
     const tiles = await page.locator(shownOnly('main .grid-cols-2 [data-slot="card"]')).count()
     if (tiles) throw new Error(`${label}: ${tiles} race tiles on the predictions page`)
+    // status-unknown.json still prices the half and a first marathon: only the unknown level hides their cards
+    for (const hidden of ['avec une préparation complète', '1er marathon']) {
+      if (predictions.includes(hidden)) throw new Error(`${label}: "${hidden}" on the predictions page`)
+    }
     await noSideScroll(`${label} predictions`)
     await shot(`22-level-unknown-predictions-${label}`)
 

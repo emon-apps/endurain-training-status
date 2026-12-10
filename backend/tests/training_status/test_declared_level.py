@@ -650,7 +650,8 @@ def test_the_reference_without_the_declaration_reads_the_level_lost_in_a_break()
     """A break takes the level down: an effort under the old level is above the one left, and becomes the reference."""
     usual = np.full(LAST_DAY + 1, 50.0)
     daily = usual.copy()
-    daily[50:100] = 0.0
+    # Back ten days before the effort: what comes back after a break of three months is still far from all of it.
+    daily[50:140] = 0.0
     efforts = [OLD_RACE, all_out(0.95)]
     plain = predict.run_filter(efforts, GAMMA, 0, LAST_DAY, usual, daily)
     slower = predict.Declaration(SAID_DAY, 3600.0, HOUR_SPEED / 1.10, 0.03)

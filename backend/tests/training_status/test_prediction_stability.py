@@ -15,8 +15,8 @@ from .helpers import activity
 from .histories import END, GAMMA, LEVEL
 
 RACES = ("5k", "10k", "half", "marathon")
-# Largest move of an estimate and of an end of the range on a day without a run. A complete stop takes
-# 0.25 % a day off the level, so the estimate cannot be held tighter than that.
+# Largest move of an estimate and of an end of the range on a day without a run. A stop takes up to 0.31 % a
+# day off the level and a return gives back up to `predict.REGAIN_CAP`, so the estimate cannot be held tighter.
 REST_ESTIMATE = 0.005
 REST_BOUND = 0.01
 
@@ -88,8 +88,8 @@ def long_run(day: date, activity_id: int, km: float = 30.0):
     return activity(day, activity_id, minutes=km * 1000 / 3.2 / 60, bpm=140, distance=km * 1000)
 
 
-def marathon_race(day: date, activity_id: int, slower: float = 0.0):
-    seconds = predict.race_time(LEVEL, 42195.0, GAMMA) * (1 + slower)
+def marathon_race(day: date, activity_id: int, slower: float = 0.0, seconds: float | None = None):
+    seconds = predict.race_time(LEVEL, 42195.0, GAMMA) * (1 + slower) if seconds is None else seconds
     return activity(
         day,
         activity_id,
@@ -101,18 +101,39 @@ def marathon_race(day: date, activity_id: int, slower: float = 0.0):
     )
 
 
-def marathon_build(race_day: date, slower: float = 0.0):
-    """Steady training with a 10 km race, a long run every week for ten weeks, a taper, then a marathon."""
+def marathon_build(race_day: date, slower: float = 0.0, seconds: float | None = None, seasoned: bool = False):
+    """Steady training with a 10 km race, a long run every week for ten weeks, a taper, then a marathon.
+
+    seasoned: two marathons run at the level the year before, so that the race is no first nor second one.
+    """
     runs = histories.constant(days=400, race_days_ago=(END - race_day).days + 120)
     taper = race_day - timedelta(days=12)
     runs = [a for a in runs if not taper < a.day <= race_day or (race_day - a.day).days % 4 == 0]
     for week in range(2, 12):
         day = race_day - timedelta(days=7 * week)
         runs = [a for a in runs if a.day != day] + [long_run(day, 7000 + week)]
-    return [a for a in runs if a.day != race_day] + [marathon_race(race_day, 9500, slower)]
+    earlier = [race_day - timedelta(days=d) for d in (150, 250)] if seasoned else []
+    runs = [a for a in runs if a.day not in earlier] + [marathon_race(d, 9400 + n) for n, d in enumerate(earlier)]
+    return [a for a in runs if a.day != race_day] + [marathon_race(race_day, 9500, slower, seconds)]
+
+
+def half_build():
+    """Steady training with a half run on the curve instead of the 10 km: short of the long runs for it."""
+    seconds = predict.race_time(LEVEL, 21097.5, GAMMA)
+    half = activity(
+        END - timedelta(days=30),
+        9000,
+        minutes=seconds / 60,
+        moving_seconds=int(seconds),
+        distance=21097.5,
+        hr_seconds={170: int(seconds)},
+        is_race=True,
+    )
+    return [a for a in histories.constant(race_days_ago=30) if a.activity_id != 9000] + [half]
 
 
 SCENARIOS = {
+    "half": half_build,
     "steady": lambda: histories.constant(race_days_ago=30),
     "break": lambda: histories.with_break()[0],
     "newcomer": lambda: histories.newcomer(),
@@ -141,17 +162,26 @@ def test_the_predictions_hold_together_every_day(scenario):
     assert not found, f"{len(found)} incoherences:\n" + "\n".join(found[:30])
 
 
-def test_a_race_run_at_the_level_stays_the_estimate_the_next_days():
+@pytest.mark.parametrize("seasoned", [True, False], ids=["seasoned", "first marathon"])
+def test_a_race_run_at_the_level_stays_the_estimate_the_next_days(seasoned):
+    """Run in the time its eve served. A first marathon counts from its own day: the days after hold the time served
+    that day, which no longer carries a first marathon."""
     race_day = END - timedelta(days=100)
-    activities = marathon_build(race_day)
+    eve = daily(marathon_build(race_day, seasoned=seasoned), race_day - timedelta(days=1))
+    ran = eve["predictions"]["races"]["marathon"]["seconds"]
+    activities = marathon_build(race_day, seconds=ran, seasoned=seasoned)
     ran = next(a for a in activities if a.activity_id == 9500).minutes * 60
     points = {point["day"]: point for point in daily(activities)["predictions"]["history"]}
     on_the_day = points[race_day.isoformat()]
-    assert on_the_day["marathon"] == pytest.approx(ran, rel=0.005)
-    assert on_the_day["high"]["marathon"] == pytest.approx(ran, rel=1e-6)
+    if seasoned:
+        assert on_the_day["marathon"] == pytest.approx(ran, rel=0.005)
+    held = ran if seasoned else on_the_day["marathon"]
+    # A first marathon run slower than the curve raises the endurance coefficient that very day, which can put the
+    # estimate a little above the time run: the slow end then stops on the estimate, never under it.
+    assert on_the_day["high"]["marathon"] == pytest.approx(max(ran, on_the_day["marathon"]), rel=1e-6)
     for days in (1, 2, 7):
         later = points[(race_day + timedelta(days=days)).isoformat()]
-        assert later["marathon"] == pytest.approx(ran, rel=0.01)
+        assert later["marathon"] == pytest.approx(held, rel=0.01)
         assert later["high"]["marathon"] >= ran
 
 

@@ -25,6 +25,8 @@ whose runs are all recorded without a distance, as on a treadmill without a foot
    and a run name absent from the predictions page.
 8. The kilometres of `done_days` times three show three digits and their load times four reaches 1 000: the mock's
    `/__mock/heavy` multiplies them so, and a check wants the widest head figures of the week.
+9. No marathon in the history: `predictions.marathon.experience` is 0.015 and `marathons_run` 0, the line of a first
+   marathon the predictions page check reads.
 """
 
 import dataclasses
