@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Ühenda oma serveriga",
+    "intro": "Sisesta oma Enduraini serveri aadress. Rakendus hoiab näidatust koopiat, nii et see töötab ka serverist eemal.",
+    "label": "Serveri aadress",
+    "placeholder": "https://endurain.naide.example",
+    "connect": "Ühenda",
+    "checking": "Kontrollimine…",
+    "invalid": "See aadress pole kehtiv.",
+    "unreachable": "Sellelt aadressilt vastust ei tulnud. Kontrolli aadressi ja seda, et telefon jõuab serverini (Wi-Fi, VPN).",
+    "notEndurain": "Server vastas, aga see ei paista olevat Endurain.",
+    "httpHint": "Aadressid, mis algavad http://, on lubatud (kohtvõrk või VPN)."
+  },
+  "status": {
+    "offline": "Võrguühenduseta",
+    "dataFrom": "andmed seisuga {date}",
+    "noData": "midagi pole veel salvestatud",
+    "synced": "Sünkroonitud {date}",
+    "syncing": "Sünkroonimine…",
+    "pending": "{count} muudatus ootel | {count} muudatust ootel",
+    "preparing": "Salvestamine võrguühenduseta kasutuseks {done}/{total}",
+    "refresh": "Värskenda",
+    "notifications": "Teavitused",
+    "pull": "Tõmba värskendamiseks",
+    "release": "Vabasta värskendamiseks"
+  },
+  "needsServer": "Selleks on vaja serverit. Proovi uuesti, kui see on kättesaadav.",
+  "needsServerPage": "Võrguühenduseta: selle lehe muudatused vajavad serverit.",
+  "queued": "Salvestatud telefoni. See saadetakse, kui server on kättesaadav.",
+  "sent": "Ootel muudatused saadeti serverisse.",
+  "dropped": "Server lükkas ootel muudatuse tagasi; see visati ära. | Server lükkas {count} ootel muudatust tagasi; need visati ära.",
+  "stillOffline": "Server on endiselt kättesaamatu.",
+  "pullFailed": "Uusi tegevusi ei õnnestunud tuua.",
+  "app": {
+    "title": "Rakendus",
+    "server": "Server",
+    "lastSync": "Viimane sünkroonimine",
+    "never": "mitte kunagi",
+    "stored": "Salvestatud telefoni",
+    "storedValue": "vastuseid {count}, {size}",
+    "syncNow": "Sünkrooni kohe",
+    "prepare": "Salvesta võrguühenduseta kasutuseks",
+    "changeServer": "Vaheta serverit",
+    "changeServerConfirm": "Kas vahetada serverit? Sind logitakse välja ja telefoni salvestatud andmed eemaldatakse.",
+    "clearCache": "Tühjenda salvestatud andmed",
+    "clearCacheConfirm": "Kas eemaldada telefoni salvestatud andmed? Need laaditakse serverist uuesti alla.",
+    "licence": "Vaba tarkvara, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Muuda"
+  }
+}

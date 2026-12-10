@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Csatlakozás a kiszolgálódhoz",
+    "intro": "Add meg az Endurain-kiszolgálód címét. Az alkalmazás megőrzi, amit már megjelenített, így a kiszolgálótól távol is működik.",
+    "label": "Kiszolgáló címe",
+    "placeholder": "https://endurain.pelda.example",
+    "connect": "Csatlakozás",
+    "checking": "Ellenőrzés…",
+    "invalid": "Ez a cím nem érvényes.",
+    "unreachable": "Erről a címről nem jött válasz. Ellenőrizd a címet, és hogy a telefon eléri-e a kiszolgálót (Wi-Fi, VPN).",
+    "notEndurain": "Egy kiszolgáló válaszolt, de nem úgy tűnik, hogy Endurain.",
+    "httpHint": "A http:// kezdetű címek is elfogadottak (helyi hálózat vagy VPN)."
+  },
+  "status": {
+    "offline": "Nincs kapcsolat",
+    "dataFrom": "adatok ekkorról: {date}",
+    "noData": "még semmi sincs mentve",
+    "synced": "Szinkronizálva: {date}",
+    "syncing": "Szinkronizálás…",
+    "pending": "{count} módosítás várakozik | {count} módosítás várakozik",
+    "preparing": "Mentés kapcsolat nélküli használatra {done}/{total}",
+    "refresh": "Frissítés",
+    "notifications": "Értesítések",
+    "pull": "Húzd le a frissítéshez",
+    "release": "Engedd el a frissítéshez"
+  },
+  "needsServer": "Ehhez a kiszolgáló kell. Próbáld újra, amikor elérhető.",
+  "needsServerPage": "Nincs kapcsolat: az oldal módosításaihoz a kiszolgáló kell.",
+  "queued": "A telefonra mentve. Elküldjük, amikor a kiszolgáló elérhető.",
+  "sent": "A várakozó módosítások elküldve a kiszolgálónak.",
+  "dropped": "A kiszolgáló elutasított egy várakozó módosítást, ezért elvetettük. | A kiszolgáló elutasított {count} várakozó módosítást, ezért elvetettük őket.",
+  "stillOffline": "A kiszolgáló továbbra sem érhető el.",
+  "pullFailed": "Az új tevékenységeket nem sikerült letölteni.",
+  "app": {
+    "title": "Alkalmazás",
+    "server": "Kiszolgáló",
+    "lastSync": "Utolsó szinkronizálás",
+    "never": "soha",
+    "stored": "A telefonra mentve",
+    "storedValue": "{count} válasz, {size}",
+    "syncNow": "Szinkronizálás most",
+    "prepare": "Mentés kapcsolat nélküli használatra",
+    "changeServer": "Kiszolgáló cseréje",
+    "changeServerConfirm": "Kiszolgálót cserélsz? Kijelentkeztetünk, és a telefonra mentett adatok törlődnek.",
+    "clearCache": "Mentett adatok törlése",
+    "clearCacheConfirm": "Törlöd a telefonra mentett adatokat? Újra letöltjük őket a kiszolgálóról.",
+    "licence": "Szabad szoftver, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Kiszolgáló: {url}",
+    "change": "Módosítás"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Savienojiet ar savu serveri",
+    "intro": "Ievadiet sava Endurain servera adresi. Lietotne saglabā kopiju tam, ko tā ir parādījusi, tāpēc tā darbojas arī prom no servera.",
+    "label": "Servera adrese",
+    "placeholder": "https://endurain.piemers.example",
+    "connect": "Savienot",
+    "checking": "Pārbauda…",
+    "invalid": "Šī adrese nav derīga.",
+    "unreachable": "No šīs adreses nav atbildes. Pārbaudiet to un to, vai tālrunis var sasniegt serveri (Wi-Fi, VPN).",
+    "notEndurain": "Serveris atbildēja, bet tas neizskatās pēc Endurain.",
+    "httpHint": "Adreses, kas sākas ar http://, tiek pieņemtas (lokālais tīkls vai VPN)."
+  },
+  "status": {
+    "offline": "Bezsaistē",
+    "dataFrom": "dati no {date}",
+    "noData": "vēl nekas nav saglabāts",
+    "synced": "Sinhronizēts {date}",
+    "syncing": "Sinhronizē…",
+    "pending": "{count} izmaiņas gaida | {count} izmaiņa gaida | {count} izmaiņas gaida",
+    "preparing": "Saglabā lietošanai bezsaistē {done}/{total}",
+    "refresh": "Atsvaidzināt",
+    "notifications": "Paziņojumi",
+    "pull": "Velciet, lai atsvaidzinātu",
+    "release": "Atlaidiet, lai atsvaidzinātu"
+  },
+  "needsServer": "Tam vajadzīgs serveris. Mēģiniet vēlreiz, kad tas būs sasniedzams.",
+  "needsServerPage": "Bezsaistē: izmaiņām šajā lapā vajadzīgs serveris.",
+  "queued": "Saglabāts tālrunī. Tiks nosūtīts, kad serveris būs sasniedzams.",
+  "sent": "Gaidošās izmaiņas nosūtītas uz serveri.",
+  "dropped": "Serveris noraidīja {count} gaidošās izmaiņas; tās tika atmestas. | Serveris noraidīja {count} gaidošo izmaiņu; tā tika atmesta. | Serveris noraidīja {count} gaidošās izmaiņas; tās tika atmestas.",
+  "stillOffline": "Serveris joprojām nav sasniedzams.",
+  "pullFailed": "Jaunās aktivitātes neizdevās ielādēt.",
+  "app": {
+    "title": "Lietotne",
+    "server": "Serveris",
+    "lastSync": "Pēdējā sinhronizācija",
+    "never": "nekad",
+    "stored": "Saglabāts tālrunī",
+    "storedValue": "Atbildes: {count}, {size}",
+    "syncNow": "Sinhronizēt tagad",
+    "prepare": "Saglabāt lietošanai bezsaistē",
+    "changeServer": "Mainīt serveri",
+    "changeServerConfirm": "Mainīt serveri? Notiks izrakstīšanās, un tālrunī saglabātie dati tiks dzēsti.",
+    "clearCache": "Notīrīt saglabātos datus",
+    "clearCacheConfirm": "Dzēst tālrunī saglabātos datus? Tie tiks no jauna lejupielādēti no servera.",
+    "licence": "Brīva programmatūra, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Serveris: {url}",
+    "change": "Mainīt"
+  }
+}

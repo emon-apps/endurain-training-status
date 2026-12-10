@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Yhdistä palvelimeesi",
+    "intro": "Anna Endurain-palvelimesi osoite. Sovellus säilyttää kopion näyttämästään, joten se toimii myös poissa palvelimen ulottuvilta.",
+    "label": "Palvelimen osoite",
+    "placeholder": "https://endurain.esimerkki.example",
+    "connect": "Yhdistä",
+    "checking": "Tarkistetaan…",
+    "invalid": "Tämä osoite ei kelpaa.",
+    "unreachable": "Tästä osoitteesta ei vastausta. Tarkista osoite ja että puhelin yltää palvelimelle (Wi-Fi, VPN).",
+    "notEndurain": "Palvelin vastasi, mutta se ei näytä Endurainilta.",
+    "httpHint": "Osoitteet, jotka alkavat http://, hyväksytään (lähiverkko tai VPN)."
+  },
+  "status": {
+    "offline": "Ei yhteyttä",
+    "dataFrom": "tiedot ajalta {date}",
+    "noData": "mitään ei ole vielä tallennettu",
+    "synced": "Synkronoitu {date}",
+    "syncing": "Synkronoidaan…",
+    "pending": "{count} muutos odottaa | {count} muutosta odottaa",
+    "preparing": "Tallennetaan offline-käyttöön {done}/{total}",
+    "refresh": "Päivitä",
+    "notifications": "Ilmoitukset",
+    "pull": "Vedä päivittääksesi",
+    "release": "Päästä päivittääksesi"
+  },
+  "needsServer": "Tähän tarvitaan palvelin. Yritä uudelleen, kun se on tavoitettavissa.",
+  "needsServerPage": "Ei yhteyttä: tämän sivun muutokset tarvitsevat palvelimen.",
+  "queued": "Tallennettu puhelimeen. Se lähetetään, kun palvelin on tavoitettavissa.",
+  "sent": "Odottavat muutokset lähetettiin palvelimelle.",
+  "dropped": "Palvelin hylkäsi odottavan muutoksen; se poistettiin. | Palvelin hylkäsi {count} odottavaa muutosta; ne poistettiin.",
+  "stillOffline": "Palvelin ei ole vieläkään tavoitettavissa.",
+  "pullFailed": "Uusia aktiviteetteja ei voitu hakea.",
+  "app": {
+    "title": "Sovellus",
+    "server": "Palvelin",
+    "lastSync": "Viimeisin synkronointi",
+    "never": "ei koskaan",
+    "stored": "Tallennettu puhelimeen",
+    "storedValue": "vastauksia {count}, {size}",
+    "syncNow": "Synkronoi nyt",
+    "prepare": "Tallenna offline-käyttöön",
+    "changeServer": "Vaihda palvelin",
+    "changeServerConfirm": "Vaihdetaanko palvelin? Sinut kirjataan ulos ja puhelimeen tallennetut tiedot poistetaan.",
+    "clearCache": "Tyhjennä tallennetut tiedot",
+    "clearCacheConfirm": "Poistetaanko puhelimeen tallennetut tiedot? Ne ladataan uudelleen palvelimelta.",
+    "licence": "Vapaa ohjelmisto, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Palvelin: {url}",
+    "change": "Vaihda"
+  }
+}

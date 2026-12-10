@@ -5022,6 +5022,14 @@ try {
       await unknownLevel(true)
     }
   })
+
+  await check('training status tabs at 360 px in Finnish: five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('fi', '#/training-status/overview', async () => {
+      await tabsFit(['Tänään', 'Viikko', 'Kuormitus', 'Ennusteet', 'Kunto'], 'tabs 360 fi')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-fi.png` })
+    })
+  })
 } finally {
   await browser.close()
   server.kill()

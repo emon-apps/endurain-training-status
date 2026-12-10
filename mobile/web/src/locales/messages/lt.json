@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Prisijunkite prie savo serverio",
+    "intro": "Įveskite savo Endurain serverio adresą. Programėlė saugo tai, ką jau parodė, todėl veikia ir toli nuo serverio.",
+    "label": "Serverio adresas",
+    "placeholder": "https://endurain.pavyzdys.example",
+    "connect": "Prisijungti",
+    "checking": "Tikrinama…",
+    "invalid": "Šis adresas netinkamas.",
+    "unreachable": "Šis adresas neatsako. Patikrinkite jį ir ar telefonas pasiekia serverį (Wi-Fi, VPN).",
+    "notEndurain": "Serveris atsakė, bet panašu, kad tai ne Endurain.",
+    "httpHint": "Priimami ir adresai, prasidedantys http:// (vietinis tinklas arba VPN)."
+  },
+  "status": {
+    "offline": "Nėra ryšio",
+    "dataFrom": "duomenys: {date}",
+    "noData": "kol kas niekas neišsaugota",
+    "synced": "Sinchronizuota: {date}",
+    "syncing": "Sinchronizuojama…",
+    "pending": "Laukia {count} pakeitimas | Laukia {count} pakeitimai | Laukia {count} pakeitimų",
+    "preparing": "Išsaugoma naudoti be ryšio {done}/{total}",
+    "refresh": "Atnaujinti",
+    "notifications": "Pranešimai",
+    "pull": "Patraukite, kad atnaujintumėte",
+    "release": "Atleiskite, kad atnaujintumėte"
+  },
+  "needsServer": "Tam reikia serverio. Bandykite dar kartą, kai jis bus pasiekiamas.",
+  "needsServerPage": "Nėra ryšio: šio puslapio pakeitimams reikia serverio.",
+  "queued": "Išsaugota telefone. Bus išsiųsta, kai serveris bus pasiekiamas.",
+  "sent": "Laukę pakeitimai išsiųsti į serverį.",
+  "dropped": "Serveris atmetė {count} laukiantį pakeitimą; jis panaikintas. | Serveris atmetė {count} laukiančius pakeitimus; jie panaikinti. | Serveris atmetė {count} laukiančių pakeitimų; jie panaikinti.",
+  "stillOffline": "Serveris vis dar nepasiekiamas.",
+  "pullFailed": "Naujų veiklų gauti nepavyko.",
+  "app": {
+    "title": "Programėlė",
+    "server": "Serveris",
+    "lastSync": "Paskutinė sinchronizacija",
+    "never": "niekada",
+    "stored": "Išsaugota telefone",
+    "storedValue": "Atsakymų: {count}, {size}",
+    "syncNow": "Sinchronizuoti dabar",
+    "prepare": "Išsaugoti naudoti be ryšio",
+    "changeServer": "Keisti serverį",
+    "changeServerConfirm": "Keisti serverį? Būsite atjungti, o telefone išsaugoti duomenys bus pašalinti.",
+    "clearCache": "Išvalyti išsaugotus duomenis",
+    "clearCacheConfirm": "Pašalinti telefone išsaugotus duomenis? Jie bus vėl atsisiųsti iš serverio.",
+    "licence": "Laisvoji programinė įranga, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Serveris: {url}",
+    "change": "Keisti"
+  }
+}

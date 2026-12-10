@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Sunucunuza bağlanın",
+    "intro": "Endurain sunucunuzun adresini girin. Uygulama gösterdiklerinin bir kopyasını saklar, bu yüzden sunucudan uzaktayken de çalışır.",
+    "label": "Sunucu adresi",
+    "placeholder": "https://endurain.ornek.example",
+    "connect": "Bağlan",
+    "checking": "Kontrol ediliyor…",
+    "invalid": "Bu adres geçerli değil.",
+    "unreachable": "Bu adresten yanıt yok. Adresi ve telefonun sunucuya erişebildiğini kontrol edin (Wi-Fi, VPN).",
+    "notEndurain": "Bir sunucu yanıt verdi, ama Endurain gibi görünmüyor.",
+    "httpHint": "http:// ile başlayan adresler kabul edilir (yerel ağ veya VPN)."
+  },
+  "status": {
+    "offline": "Çevrimdışı",
+    "dataFrom": "veriler: {date}",
+    "noData": "henüz kaydedilmiş bir şey yok",
+    "synced": "Eşitlendi: {date}",
+    "syncing": "Eşitleniyor…",
+    "pending": "{count} değişiklik bekliyor | {count} değişiklik bekliyor",
+    "preparing": "Çevrimdışı kullanım için kaydediliyor {done}/{total}",
+    "refresh": "Yenile",
+    "notifications": "Bildirimler",
+    "pull": "Yenilemek için çekin",
+    "release": "Yenilemek için bırakın"
+  },
+  "needsServer": "Bunun için sunucu gerekiyor. Sunucuya erişilebildiğinde tekrar deneyin.",
+  "needsServerPage": "Çevrimdışı: bu sayfadaki değişiklikler için sunucu gerekiyor.",
+  "queued": "Telefona kaydedildi. Sunucuya erişilebildiğinde gönderilecek.",
+  "sent": "Bekleyen değişiklikler sunucuya gönderildi.",
+  "dropped": "Sunucu bekleyen bir değişikliği reddetti; değişiklik silindi. | Sunucu bekleyen {count} değişikliği reddetti; bunlar silindi.",
+  "stillOffline": "Sunucuya hâlâ erişilemiyor.",
+  "pullFailed": "Yeni etkinlikler alınamadı.",
+  "app": {
+    "title": "Uygulama",
+    "server": "Sunucu",
+    "lastSync": "Son eşitleme",
+    "never": "hiç",
+    "stored": "Telefonda kayıtlı",
+    "storedValue": "{count} yanıt, {size}",
+    "syncNow": "Şimdi eşitle",
+    "prepare": "Çevrimdışı kullanım için kaydet",
+    "changeServer": "Sunucuyu değiştir",
+    "changeServerConfirm": "Sunucu değiştirilsin mi? Oturumunuz kapanacak ve telefonda kayıtlı veriler silinecek.",
+    "clearCache": "Kayıtlı verileri temizle",
+    "clearCacheConfirm": "Telefonda kayıtlı veriler silinsin mi? Sunucudan yeniden indirilecek.",
+    "licence": "Özgür yazılım, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Sunucu: {url}",
+    "change": "Değiştir"
+  }
+}
