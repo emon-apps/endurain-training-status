@@ -31,7 +31,7 @@ import {
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
-import { isRunDay } from '@/features/trainingStatus/utils/goal'
+import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
 
 const props = defineProps<{ week: WeekModel; suggestion: Suggestion }>()
 const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
@@ -202,11 +202,14 @@ const holeStyle = computed(() => ({
 }))
 
 /**
- * Where a row of this week leads: the session of a run still to do. A ride alone leaves today's
- * run to do. Today's row names no day, so that its address is the one of the card.
+ * Where a row of this week leads: the session of a run still to do, or the race day not yet run. A ride alone
+ * leaves today's run to do, and a warm-up alone the race. Today's row names no day, so that its address is the one
+ * of the card.
  */
 function sessionLink(d: WeekDay) {
-  if (!current.value || !d.plan || !isRunDay(d.plan) || isDayRun(d)) return null
+  if (!current.value || !d.plan) return null
+  const race = opensRaceDay(d.plan, props.suggestion.goal)
+  if (!race && (!isRunDay(d.plan) || isDayRun(d))) return null
   return { name: 'training-status-session', query: d.today ? {} : { day: d.day } }
 }
 
@@ -232,7 +235,7 @@ function rowOf(d: WeekDay) {
     num: date.getDate(),
     stripe: !d.done && (d.plan?.optional || d.shape?.optional) ? 'bg-brand/40' : STRIPE[dayTone(d)],
     today: d.today,
-    // Exclusive: `sessionLink` is null on a day run, `activityLink` on any other.
+    // `sessionLink` first: on the race day not yet run, a warm-up recorded leads to the race, not to itself.
     link: sessionLink(d) ?? activityLink(d),
     role,
     planned: d.planned

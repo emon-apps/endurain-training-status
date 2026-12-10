@@ -599,6 +599,8 @@
     "between": "Mellom {slow} og {fast}",
     "uphill": "I motbakke, etter anstrengelse, ikke etter tempo",
     "why": "Hvorfor denne økten?",
+    "racePace": "Tempo",
+    "passages": "Mellomtider",
     "byFeel": "etter følelsen",
     "watch": {
       "send": "Send til klokken min",

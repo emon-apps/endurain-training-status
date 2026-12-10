@@ -28,7 +28,7 @@ import {
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatDay } from '@/features/trainingStatus/utils/format'
-import { isRunDay } from '@/features/trainingStatus/utils/goal'
+import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
 
 const props = defineProps<{ suggestion: Suggestion; pause?: Pause | null }>()
 
@@ -52,7 +52,8 @@ function confirmPause() {
 }
 
 const today = computed(() => props.suggestion.days[0])
-const opens = computed(() => today.value !== undefined && isRunDay(today.value))
+const opensRace = computed(() => !!today.value && opensRaceDay(today.value, props.suggestion.goal))
+const opens = computed(() => !!today.value && (isRunDay(today.value) || opensRace.value))
 const LINK =
   '-m-2 rounded-card p-2 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30'
 const strengthToday = computed(() => strengthOn(props.suggestion, props.suggestion.day))
@@ -174,7 +175,10 @@ const weekKm = computed(() => {
         {{ t('trainingStatus.today.openSession') }}
       </Button>
     </component>
-    <MoreInfo v-if="!today.session && today.reasons.length" :label="t('trainingStatus.today.why')">
+    <MoreInfo
+      v-if="!opensRace && !today.session && today.reasons.length"
+      :label="t('trainingStatus.today.why')"
+    >
       <ul class="flex flex-col gap-1">
         <li v-for="r in today.reasons" :key="r.code" class="flex gap-2">
           <span aria-hidden="true">·</span>

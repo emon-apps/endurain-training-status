@@ -599,6 +599,8 @@
     "between": "{slow} ile {fast} arası",
     "uphill": "Yokuş yukarı, tempoya göre değil efora göre",
     "why": "Neden bu antrenman?",
+    "racePace": "Tempo",
+    "passages": "Ara süreler",
     "byFeel": "hisse göre",
     "watch": {
       "send": "Saatime gönder",

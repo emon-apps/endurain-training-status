@@ -599,6 +599,8 @@
     "between": "Mellan {slow} och {fast}",
     "uphill": "Uppför, efter ansträngning, inte efter tempo",
     "why": "Varför det här passet?",
+    "racePace": "Tempo",
+    "passages": "Mellantider",
     "byFeel": "efter känsla",
     "watch": {
       "send": "Skicka till min klocka",

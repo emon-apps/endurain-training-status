@@ -599,6 +599,8 @@
     "between": "{slow} kuni {fast}",
     "uphill": "Ülesmäge, pingutuse, mitte tempo järgi",
     "why": "Miks see treening?",
+    "racePace": "Tempo",
+    "passages": "Vaheajad",
     "byFeel": "tunde järgi",
     "watch": {
       "send": "Saada mu kellale",

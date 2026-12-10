@@ -599,6 +599,8 @@
     "between": "No {slow} līdz {fast}",
     "uphill": "Kalnā, pēc piepūles, nevis pēc tempa",
     "why": "Kāpēc šis treniņš?",
+    "racePace": "Temps",
+    "passages": "Starplaiki",
     "byFeel": "pēc sajūtas",
     "watch": {
       "send": "Sūtīt uz manu pulksteni",

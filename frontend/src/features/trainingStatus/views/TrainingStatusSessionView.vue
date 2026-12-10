@@ -14,7 +14,7 @@ import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import SessionProfile from '@/features/trainingStatus/components/SessionProfile.vue'
 import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
-import { canSendToWatch } from '@/features/trainingStatus/utils/goal'
+import { ROAD_METRES, canSendToWatch } from '@/features/trainingStatus/utils/goal'
 import {
   easyMark,
   type PhaseKind,
@@ -23,9 +23,13 @@ import {
 } from '@/features/trainingStatus/utils/suggestion'
 import {
   formatDay,
+  formatKm,
   formatMinutes,
   formatNumber,
+  formatPaceKm,
+  formatRaceTime,
   formatWeekday,
+  withUnit,
 } from '@/features/trainingStatus/utils/format'
 
 const { t, locale } = useI18n()
@@ -44,6 +48,12 @@ const shown = computed(() => {
 const today = computed(() => !!shown.value && shown.value.day === suggestion.value?.day)
 // The server sends today's session alone: on another day it would go under that day's title.
 const sendable = computed(() => today.value && canSendToWatch(shown.value!))
+// Once run, the evening's prediction has read the race itself: its pace and marks no longer hold.
+const race = computed(() => {
+  const goal = suggestion.value?.goal
+  if (shown.value?.kind !== 'race' || shown.value.is_done || goal?.pace == null) return null
+  return { time: text.predicted(goal), pace: goal.pace, passages: goal.passages ?? [] }
+})
 const ranTo = computed(() => (suggestion.value ? ranTodayLink(suggestion.value) : null))
 
 // A day past, of another week, or kept from yesterday's address is no longer planned.
@@ -116,6 +126,11 @@ function steps(day: SuggestedDay, s: SuggestedSession) {
   return out
 }
 
+function mark(km: number): string {
+  if (km * 1000 === ROAD_METRES.half) return t('trainingStatus.racesShort.half')
+  return withUnit(formatKm(km * 1000, 0), 'km')
+}
+
 function distance(day: SuggestedDay): string {
   const km = day.distance_km ?? day.km
   return km ? `≈\u00a0${text.km(km)}` : '–'
@@ -140,6 +155,7 @@ function distance(day: SuggestedDay): string {
           <p v-if="shown.session?.type === 'vo2max'" class="text-body">
             {{ t('trainingStatus.today.provisional') }}
           </p>
+          <p v-if="race?.time" class="text-body tabular-nums">{{ race.time }}</p>
         </header>
 
         <template v-if="today && text.done(suggestion)">
@@ -177,6 +193,29 @@ function distance(day: SuggestedDay): string {
             :value="shown.load ? formatNumber(shown.load) : '–'"
           />
         </div>
+
+        <template v-if="race">
+          <div class="grid grid-cols-3 gap-3">
+            <StatTile
+              :label="t('trainingStatus.session.racePace')"
+              :value="formatPaceKm(race.pace)"
+            />
+          </div>
+          <Card v-if="race.passages.length" class="flex flex-col gap-2">
+            <h3 class="text-item-title">{{ t('trainingStatus.session.passages') }}</h3>
+            <ul class="flex flex-col gap-1 text-body text-foreground tabular-nums">
+              <li
+                v-for="p in race.passages"
+                :key="p.km"
+                data-test="passage"
+                class="flex items-baseline justify-between gap-2"
+              >
+                <span>{{ mark(p.km) }}</span>
+                <span>{{ formatRaceTime(p.seconds) }}</span>
+              </li>
+            </ul>
+          </Card>
+        </template>
 
         <SendToWatch v-if="currentUser?.isGarminConnectLinked && sendable" />
 

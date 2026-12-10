@@ -599,6 +599,8 @@
     "between": "{slow} és {fast} között",
     "uphill": "Emelkedőn, erőfeszítés szerint, nem tempó szerint",
     "why": "Miért ez az edzés?",
+    "racePace": "Tempó",
+    "passages": "Részidők",
     "byFeel": "érzés szerinti",
     "watch": {
       "send": "Küldés az órámra",

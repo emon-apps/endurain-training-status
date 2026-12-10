@@ -599,6 +599,8 @@
     "between": "Välillä {slow}–{fast}",
     "uphill": "Ylämäkeen, rasituksen eikä tahdin mukaan",
     "why": "Miksi tämä harjoitus?",
+    "racePace": "Tahti",
+    "passages": "Väliajat",
     "byFeel": "tuntuma",
     "watch": {
       "send": "Lähetä kelloon",

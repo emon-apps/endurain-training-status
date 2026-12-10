@@ -205,18 +205,32 @@ def test_real_history(day):
             sent(schema.ActivitySummary, summary)
 
 
+MARATHON_AT_12600 = [
+    (5.0, 1495),
+    (10.0, 2990),
+    (15.0, 4485),
+    (20.0, 5980),
+    (21.0975, 6308),
+    (25.0, 7475),
+    (30.0, 8970),
+    (35.0, 10465),
+    (40.0, 11960),
+]
+
+
+# "predicted": the splits of a time this test does not know before it runs, the prediction.
 @pytest.mark.parametrize(
-    ("kind", "days_ahead", "phase", "specific_weeks", "specific_weeks_left", "target", "shown_target"),
+    ("kind", "days_ahead", "phase", "specific_weeks", "specific_weeks_left", "target", "shown_target", "splits"),
     [
-        ("10k", 6, "race", 6, 0, 2400, 2400),
-        ("half", 10, "taper", 8, 0, None, None),
-        ("marathon", 45, "specific", 8, 3, 12600, 12600),
-        ("trail", 55, "specific", 8, 5, 14400, None),
-        ("half", -2, "recovery", 8, 0, 5400, None),
-        ("5k", 120, "general", 6, 6, None, None),
+        ("10k", 6, "race", 6, 0, 2400, 2400, (240, [(2.0, 480), (4.0, 960), (5.0, 1200), (6.0, 1440), (8.0, 1920)])),
+        ("half", 10, "taper", 8, 0, None, None, "predicted"),
+        ("marathon", 45, "specific", 8, 3, 12600, 12600, (299, MARATHON_AT_12600)),
+        ("trail", 55, "specific", 8, 5, 14400, None, (None, [])),
+        ("half", -2, "recovery", 8, 0, 5400, None, (None, [])),
+        ("5k", 120, "general", 6, 6, None, None, "predicted"),
     ],
 )
-def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_left, target, shown_target):
+def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_left, target, shown_target, splits):
     day = histories.END
     metres = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 42195.0, "trail": 25000.0}[kind]
     climb = 1200.0 if kind == "trail" else 0.0
@@ -225,6 +239,10 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
     body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
     out = sent(schema.TrainingStatus, {**HEAD, **body})
     race = {} if kind == "trail" or days_ahead < 0 else out["predictions"]["races"][kind]
+    if splits == "predicted":
+        pace, marks = suggest.race_splits(kind, race["seconds"], None)
+        splits = (pace, [(m["km"], m["seconds"]) for m in marks])
+    pace, shown_passages = splits
     assert out["suggestion"]["goal"] == {
         "kind": kind,
         "day": goal.day.isoformat(),
@@ -234,6 +252,8 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
         "low_seconds": race.get("low"),
         "high_seconds": race.get("high"),
         "target_seconds": shown_target,
+        "pace": pace,
+        "passages": [{"km": km, "seconds": s} for km, s in shown_passages],
         "specific_weeks": specific_weeks,
         "specific_weeks_left": specific_weeks_left,
     }

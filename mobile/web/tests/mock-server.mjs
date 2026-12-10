@@ -359,6 +359,13 @@ function intentRefused(body) {
 
 // Plausible predicted times of a road race, in seconds, with a range around each.
 const PREDICTED_SECONDS = { '5k': 1260, '10k': 2640, half: 5880, marathon: 12300 }
+// the server's `RACE_MARKS_KM`
+const RACE_MARKS_KM = {
+  '5k': [1, 2, 3, 4],
+  '10k': [2, 4, 5, 6, 8],
+  half: [5, 10, 15, 20],
+  marathon: [5, 10, 15, 20, ROAD_METRES.half / 1000, 25, 30, 35, 40],
+}
 
 // The stored race as the suggestion names it, counted from the status's own day. The mock does not plan: a race
 // ahead is served in its specific weeks, which is where the checks set it, and a past one as back to the cycle.
@@ -369,6 +376,9 @@ function suggestionGoal(today) {
   const phase = daysLeft >= 0 ? 'specific' : 'after'
   // no time for a trail, nor once the race is past
   const expected = kind !== 'trail' && phase !== 'after' ? PREDICTED_SECONDS[kind] : null
+  const target = expected === null ? null : versioned.goal.target_seconds
+  const shown = target ?? expected
+  const pace = shown === null ? null : Math.round(shown / (ROAD_METRES[kind] / 1000))
   return {
     kind,
     day,
@@ -377,7 +387,9 @@ function suggestionGoal(today) {
     expected_seconds: expected,
     low_seconds: expected === null ? null : expected - 150,
     high_seconds: expected === null ? null : expected + 180,
-    target_seconds: expected === null ? null : versioned.goal.target_seconds,
+    target_seconds: target,
+    pace,
+    passages: pace === null ? [] : RACE_MARKS_KM[kind].map((km) => ({ km, seconds: Math.round(pace * km) })),
   }
 }
 

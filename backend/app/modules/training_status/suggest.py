@@ -1911,12 +1911,43 @@ def build(
     return out
 
 
+# Where the page gives a split on each course: a convention of presentation, not a measured value.
+RACE_MARKS_KM: dict[str, tuple[float, ...]] = {
+    "5k": (1.0, 2.0, 3.0, 4.0),
+    "10k": (2.0, 4.0, 5.0, 6.0, 8.0),
+    "half": (5.0, 10.0, 15.0, 20.0),
+    "marathon": (5.0, 10.0, 15.0, 20.0, predict.RACE_DISTANCES["half"] / 1000, 25.0, 30.0, 35.0, 40.0),
+}
+
+
+def race_splits(
+    kind: str, expected_seconds: float | None, target_seconds: int | None
+) -> tuple[int | None, list[dict[str, Any]]]:
+    """The even pace of the race time shown and the elapsed time at each mark of the course at that pace.
+
+    Args:
+        kind: A road race kind.
+        expected_seconds: Time predicted today, None while the level is unknown.
+        target_seconds: Time the athlete aims at, None when the plan follows the prediction.
+
+    Returns:
+        The pace in whole seconds per kilometre over the official distance, and each mark's `km` and `seconds`;
+        None and no mark without a time to show.
+    """
+    shown = target_seconds if target_seconds is not None else expected_seconds
+    if shown is None:
+        return None, []
+    pace = round(shown / (predict.RACE_DISTANCES[kind] / 1000))
+    return pace, [{"km": km, "seconds": round(pace * km)} for km in RACE_MARKS_KM[kind]]
+
+
 def goal_of(view: View) -> dict[str, Any] | None:
     """The goal as the page shows it this morning; None without one, or once it changes nothing any more.
 
-    A road race carries the time predicted today for its distance, its range and the time the athlete aims at,
-    until the race day itself: once it is past, a time predicted would move as the race is uploaded. A trail
-    carries none: read off the road distance its sessions follow, its time was 7 to 10.5 % off.
+    A road race carries the time predicted today for its distance, its range, the time the athlete aims at, and
+    the even pace and splits of the time shown, the one aimed at when given, until the race day itself: once it is
+    past, a time predicted would move as the race is uploaded. A trail carries none: read off the road distance
+    its sessions follow, its time was 7 to 10.5 % off.
     """
     c = countdown(view, monday(view.day))
     if c is None:
@@ -1927,6 +1958,8 @@ def goal_of(view: View) -> dict[str, Any] | None:
         "high_seconds": None,
         "target_seconds": None,
     }
+    pace: int | None = None
+    passages: list[dict[str, Any]] = []
     if c.goal.kind != "trail" and view.day <= c.goal.day:
         race = view.races[c.road]
         times = {
@@ -1935,6 +1968,7 @@ def goal_of(view: View) -> dict[str, Any] | None:
             "high_seconds": race["high"],
             "target_seconds": c.goal.target_seconds,
         }
+        pace, passages = race_splits(c.goal.kind, race["seconds"], c.goal.target_seconds)
     left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
     return {
         "kind": c.goal.kind,
@@ -1944,4 +1978,6 @@ def goal_of(view: View) -> dict[str, Any] | None:
         "specific_weeks": c.specific_weeks,
         "specific_weeks_left": left.get(c.phase, 0),
         **times,
+        "pace": pace,
+        "passages": passages,
     }

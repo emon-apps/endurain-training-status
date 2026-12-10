@@ -1349,6 +1349,18 @@ class SuggestionPaces(BaseModel):
     endurance_fast: float | None = Field(default=None, description="Faster end of the endurance pace")
 
 
+class GoalPassage(BaseModel):
+    """A mark of the race course and the time it is reached at the race pace.
+
+    Attributes:
+        km: Distance of the mark from the start, in kilometres.
+        seconds: Elapsed time at the mark, in seconds.
+    """
+
+    km: float = Field(description="Distance of the mark from the start, in kilometres")
+    seconds: int = Field(description="Elapsed time at the mark, in seconds")
+
+
 class SuggestionGoal(BaseModel):
     """The race aimed at and where the week stands on the way to it.
 
@@ -1364,6 +1376,10 @@ class SuggestionGoal(BaseModel):
         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
         target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
             trail, and once the race is past.
+        pace: Even pace of the race time shown, the planned time when one is entered, else today's prediction, in
+            whole seconds per kilometre over the official distance; null for a trail and once the race is past.
+        passages: Elapsed time at each mark of the course at that pace; empty for a trail and once the race is
+            past.
         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
             taper on.
@@ -1385,6 +1401,17 @@ class SuggestionGoal(BaseModel):
     target_seconds: int | None = Field(
         description="Time the athlete aims at, in seconds; null when the plan follows the prediction, for a trail, "
         "and once the race is past"
+    )
+    # Defaults: the suggestion rows kept before these fields existed do not carry them.
+    pace: int | None = Field(
+        default=None,
+        description="Even pace of the race time shown, the planned time when one is entered, else today's "
+        "prediction, in whole seconds per kilometre over the official distance; null for a trail and once the "
+        "race is past",
+    )
+    passages: list[GoalPassage] = Field(
+        default_factory=list,
+        description="Elapsed time at each mark of the course at that pace; empty for a trail and once the race is past",
     )
     specific_weeks: int = Field(
         description="Weeks of race-specific preparation the plan gives this race, before its taper"

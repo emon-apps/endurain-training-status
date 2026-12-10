@@ -599,6 +599,8 @@
     "between": "Nuo {slow} iki {fast}",
     "uphill": "Į įkalnę, pagal pastangas, ne pagal tempą",
     "why": "Kodėl ši treniruotė?",
+    "racePace": "Tempas",
+    "passages": "Tarpiniai laikai",
     "byFeel": "pagal pojūtį",
     "watch": {
       "send": "Siųsti į mano laikrodį",

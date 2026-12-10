@@ -200,3 +200,11 @@ export function isRunDay(day: SuggestedDay): boolean {
 export function canSendToWatch(day: SuggestedDay): boolean {
   return !day.is_done && isRunDay(day)
 }
+
+/**
+ * Whether the race day leads to its page: a road race not yet run, whose time the server gives a pace. A trail has
+ * no pace to show, and an older server sends none.
+ */
+export function opensRaceDay(day: SuggestedDay, goal: SuggestionGoal | null | undefined): boolean {
+  return day.kind === 'race' && !day.is_done && goal?.pace != null
+}

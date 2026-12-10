@@ -212,6 +212,11 @@ const router = createRouter({
       name: 'training-status-strength',
       component: { render: () => null },
     },
+    {
+      path: '/activity/:id',
+      name: 'training-status-activity',
+      component: { render: () => null },
+    },
   ],
 })
 
@@ -834,5 +839,64 @@ describe('the order of a week', () => {
     const table = w.find('table').element
     expect(follows(table, days)).toBe(true)
     expect(follows(days, load)).toBe(true)
+  })
+})
+
+describe('the race day of this week', () => {
+  const TODAY = '2026-12-01'
+  const AHEAD = '2026-12-03'
+  const RAN = { load: 10, minutes: 12, km: 2, hard: false, activity_id: 'run-today' }
+
+  /** This week with a half on `day`, a road race unless `pace` is null. */
+  function raceWeek(day: string, pace: number | null, fields: Partial<Suggestion> = {}) {
+    const s = suggestion()
+    const race = planned(day, { kind: 'race', distance_km: 21.0975, km: 21.1 })
+    return {
+      ...s,
+      days: s.days.map((d) => (d.day === day ? race : d)),
+      goal: { ...s.goal!, day, phase: 'race' as const, pace, passages: [] },
+      ...fields,
+    }
+  }
+
+  /** The way each row of this week opens, to a session or to a run, by its day. */
+  function rowLinks(s: Suggestion) {
+    wrapper = mount(WeekBody, {
+      props: { week: weekFromSuggestion(s), suggestion: s },
+      global: { plugins: [i18n, router] },
+    })
+    const out: Record<string, string[]> = {}
+    for (const li of dayRows(wrapper)) {
+      out[li.attributes('data-day') ?? ''] = li
+        .findAll('a')
+        .map((a) => a.attributes('href') ?? '')
+        .filter((href) => /^\/(session|activity)/.test(href))
+    }
+    return out
+  }
+
+  it('leads to the race page on a road race to come, by its day', () => {
+    expect(rowLinks(raceWeek(AHEAD, 262))[AHEAD]).toEqual([`/session?day=${AHEAD}`])
+  })
+
+  it('leads to the race page on the race day itself, named by no day', () => {
+    expect(rowLinks(raceWeek(TODAY, 262))[TODAY]).toEqual(['/session'])
+  })
+
+  it('leads nowhere on a trail, which has no pace to show', () => {
+    expect(rowLinks(raceWeek(AHEAD, null))[AHEAD]).toEqual([])
+  })
+
+  it('still leads to the race after a warm-up, which does not run it', () => {
+    const s = raceWeek(TODAY, 262, { done_today: RAN })
+    expect(rowLinks(s)[TODAY]).toEqual(['/session'])
+  })
+
+  it('leads to the run once the race is run', () => {
+    const s = raceWeek(TODAY, 262, {
+      done_today: { ...RAN, km: 21.2, minutes: 92 },
+    })
+    s.days = s.days.map((d) => (d.day === TODAY ? { ...d, is_done: true } : d))
+    expect(rowLinks(s)[TODAY]).toEqual(['/activity/run-today'])
   })
 })

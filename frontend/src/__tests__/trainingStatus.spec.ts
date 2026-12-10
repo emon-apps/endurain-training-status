@@ -70,6 +70,7 @@ import {
   canSendToWatch,
   goalTimes,
   isRunDay,
+  opensRaceDay,
   serverGoalErrors,
 } from '@/features/trainingStatus/utils/goal'
 import { HttpError } from '@/services/http'
@@ -414,6 +415,17 @@ describe('the race day', () => {
       expect(isRunDay(planned('2026-12-20', { kind }))).toBe(false)
   })
 
+  it('opens its page on a road race not yet run, and on nothing else', () => {
+    const road = { ...HALF, pace: 262 }
+    const race = planned('2026-12-20', { kind: 'race' })
+    expect(opensRaceDay(race, road)).toBe(true)
+    expect(opensRaceDay(race, { ...road, kind: 'trail', pace: null })).toBe(false)
+    expect(opensRaceDay({ ...race, is_done: true }, road)).toBe(false)
+    expect(opensRaceDay(race, HALF)).toBe(false)
+    expect(opensRaceDay(race, null)).toBe(false)
+    expect(opensRaceDay(planned('2026-12-20', { kind: 'long' }), road)).toBe(false)
+  })
+
   it('gives the predicted time of a road race with its range, and none for a trail', () => {
     expect(goalTimes(HALF)).toEqual({
       time: '1\u00a0h\u00a032',
@@ -530,8 +542,13 @@ describe('a long run with blocks', () => {
       expect(sessionPhases(s).reduce((sum, p) => sum + p.seconds, 0)).toBe(s.seconds)
   })
 
-  function card(day: SuggestedDay, doneToday: Suggestion['done_today'] = null) {
+  function card(
+    day: SuggestedDay,
+    doneToday: Suggestion['done_today'] = null,
+    goal: SuggestionGoal | null = null,
+  ) {
     const suggestion = {
+      goal,
       day: day.day,
       signals: [],
       held: [],
@@ -544,7 +561,10 @@ describe('a long run with blocks', () => {
     } as Suggestion
     return mount(TodayCard, {
       props: { suggestion },
-      global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+      global: {
+        plugins: [i18n],
+        stubs: { RouterLink: { props: ['to'], template: '<a :data-to="to?.name"><slot /></a>' } },
+      },
     })
   }
 
@@ -595,6 +615,40 @@ describe('a long run with blocks', () => {
     expect(unnamed[0]!.text()).toContain('See the session')
   })
 
+  describe('on the race day', () => {
+    const ROAD = { ...HALF, days_left: 0, pace: 262 }
+    const TRAIL = { ...ROAD, kind: 'trail' as const, pace: null, passages: [] }
+    const raceDay = (fields: Partial<SuggestedDay> = {}) =>
+      planned('2026-12-20', {
+        kind: 'race',
+        distance_km: 21.0975,
+        reasons: [{ code: 'race', kind: 'half' }],
+        ...fields,
+      })
+    const opening = (page: VueWrapper) =>
+      page.findAll('a').filter((a) => a.text().includes('See the session'))
+
+    it('opens the race page from the card of a road race, without its fold', () => {
+      const page = card(raceDay(), null, ROAD)
+      expect(opening(page)).toHaveLength(1)
+      expect(opening(page)[0]!.attributes('data-to')).toBe('training-status-session')
+      expect(page.text()).not.toContain('Why?')
+    })
+
+    it('leaves the card of a trail closed, its fold kept', () => {
+      const page = card(raceDay(), null, TRAIL)
+      expect(page.text()).not.toContain('See the session')
+      expect(page.text()).toContain('Why?')
+    })
+
+    it('still opens the race after a warm-up, which does not run it', () => {
+      const warmUp = { load: 10, minutes: 12, km: 2, hard: false, activity_id: RUN_ID }
+      const page = card(raceDay(), warmUp, ROAD)
+      expect(opening(page)).toHaveLength(1)
+      expect(page.text()).not.toContain(`Done today: ${formatMinutes(12)}`)
+    })
+  })
+
   it('offers no session on a rest day', () => {
     const rest = planned('2026-12-03', { kind: 'rest', reasons: [{ code: 'after_long' }] })
     const text = card(rest).text()
@@ -623,9 +677,9 @@ describe("the link of today's run", () => {
 })
 
 describe('the session page', () => {
-  function sessionPage(day: SuggestedDay) {
+  function sessionPage(day: SuggestedDay, goal?: SuggestionGoal) {
     const data = {
-      suggestion: { day: day.day, days: [day], done_today: null, paces: { easy: 330 } },
+      suggestion: { day: day.day, days: [day], done_today: null, paces: { easy: 330 }, goal },
     }
     sessionStatus = data
     const router = createRouter({
@@ -804,6 +858,109 @@ describe('the session page', () => {
         .find('send-to-watch-stub')
         .exists(),
     ).toBe(true)
+  })
+
+  const RACE_DAY = planned('2026-12-20', { kind: 'race', distance_km: 21.0975, reasons: [] })
+  const HALF_SPLITS: SuggestionGoal = {
+    ...HALF,
+    days_left: 0,
+    phase: 'race',
+    pace: 251,
+    passages: [
+      { km: 5, seconds: 1255 },
+      { km: 10, seconds: 2510 },
+      { km: 15, seconds: 3765 },
+      { km: 20, seconds: 5020 },
+    ],
+  }
+  const paceTile = (page: ReturnType<typeof sessionPage>) =>
+    page
+      .findAllComponents(StatTile)
+      .find((tile) => tile.props('label') === i18n.global.t('trainingStatus.session.racePace'))
+  const splits = (page: ReturnType<typeof sessionPage>) =>
+    page.findAll('[data-test="passage"]').map((li) => li.findAll('span').map((span) => span.text()))
+  const SESSION_TILES = ['duration', 'distance', 'load'].map((key) =>
+    i18n.global.t(`trainingStatus.session.${key}`),
+  )
+
+  it('gives on the race day the race time, its even pace and the time at each mark', () => {
+    const page = sessionPage(RACE_DAY, HALF_SPLITS)
+    expect(page.text()).toContain(
+      i18n.global.t('trainingStatus.raceGoal.predicted', {
+        time: '1\u00a0h\u00a032',
+        low: '1\u00a0h\u00a029',
+        high: '1\u00a0h\u00a036',
+      }),
+    )
+    expect(paceTile(page)?.props('value')).toBe('4:11\u00a0/km')
+    expect(page.text()).toContain(i18n.global.t('trainingStatus.session.passages'))
+    expect(splits(page)).toEqual([
+      ['5\u00a0km', '20:55'],
+      ['10\u00a0km', '41:50'],
+      ['15\u00a0km', '1:02:45'],
+      ['20\u00a0km', '1:23:40'],
+    ])
+    expect(page.find('send-to-watch-stub').exists()).toBe(false)
+    const labels = page.findAllComponents(StatTile).map((tile) => tile.props('label'))
+    for (const label of SESSION_TILES) expect(labels).not.toContain(label)
+  })
+
+  it('names the half-way mark of a marathon by the half', () => {
+    const marathon: SuggestionGoal = {
+      ...HALF_SPLITS,
+      kind: 'marathon',
+      pace: 300,
+      passages: [
+        { km: 20, seconds: 6000 },
+        { km: 21.0975, seconds: 6329 },
+        { km: 25, seconds: 7500 },
+      ],
+    }
+    const page = sessionPage({ ...RACE_DAY, distance_km: 42.195 }, marathon)
+    expect(splits(page)).toEqual([
+      ['20\u00a0km', '1:40:00'],
+      [i18n.global.t('trainingStatus.racesShort.half'), '1:45:29'],
+      ['25\u00a0km', '2:05:00'],
+    ])
+  })
+
+  it('gives the planned time and its pace once the runner typed one', () => {
+    const page = sessionPage(RACE_DAY, {
+      ...HALF_SPLITS,
+      target_seconds: 5400,
+      pace: 256,
+      passages: [{ km: 5, seconds: 1280 }],
+    })
+    expect(page.text()).toContain(
+      i18n.global.t('trainingStatus.raceGoal.targetLine', { time: '1:30:00' }),
+    )
+    expect(paceTile(page)?.props('value')).toBe('4:16\u00a0/km')
+    expect(splits(page)).toEqual([['5\u00a0km', '21:20']])
+  })
+
+  it('gives neither pace nor marks for a trail, from a server without them, or once the race is run', () => {
+    const trail: SuggestionGoal = {
+      ...HALF,
+      kind: 'trail',
+      expected_seconds: null,
+      low_seconds: null,
+      high_seconds: null,
+      pace: null,
+      passages: [],
+    }
+    const pages = [
+      sessionPage(RACE_DAY, trail),
+      sessionPage(RACE_DAY, HALF),
+      sessionPage({ ...RACE_DAY, is_done: true }, HALF_SPLITS),
+    ]
+    for (const page of pages) {
+      expect(paceTile(page)).toBeUndefined()
+      expect(page.text()).not.toContain(i18n.global.t('trainingStatus.session.passages'))
+      expect(splits(page)).toEqual([])
+      expect(page.text()).not.toContain('1\u00a0h\u00a032')
+      expect(page.find('send-to-watch-stub').exists()).toBe(false)
+      expect(page.find('h3').text()).toBe(i18n.global.t('trainingStatus.today.titles.race'))
+    }
   })
 })
 

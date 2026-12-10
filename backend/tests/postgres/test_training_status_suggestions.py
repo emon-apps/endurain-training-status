@@ -734,3 +734,24 @@ def test_a_recorded_row_stays_readable_by_the_schema():
     shown = ts_schema.Suggestion.model_validate(recorded)
 
     assert shown.model_dump(mode="json", by_alias=True, exclude_unset=True) == recorded
+
+
+def test_a_goal_recorded_before_its_pace_and_splits_stays_readable_by_the_schema():
+    recorded = json.loads(_RECORDED)
+    recorded["goal"] = {
+        "kind": "half",
+        "day": "2027-03-07",
+        "days_left": 20,
+        "phase": "specific",
+        "expected_seconds": 5300.0,
+        "low_seconds": 5170.0,
+        "high_seconds": 5450.0,
+        "target_seconds": None,
+        "specific_weeks": 8,
+        "specific_weeks_left": 3,
+    }
+
+    shown = ts_schema.Suggestion.model_validate(recorded)
+
+    assert shown.goal is not None and shown.goal.pace is None and shown.goal.passages == []
+    assert shown.model_dump(mode="json", by_alias=True, exclude_unset=True) == recorded

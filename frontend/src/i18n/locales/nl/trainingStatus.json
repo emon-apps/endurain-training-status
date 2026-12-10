@@ -599,6 +599,8 @@
     "between": "Tussen {slow} en {fast}",
     "uphill": "Bergop, op inspanning, niet op tempo",
     "why": "Waarom deze training?",
+    "racePace": "Tempo",
+    "passages": "Tussentijden",
     "byFeel": "gevoel",
     "watch": {
       "send": "Naar mijn horloge sturen",

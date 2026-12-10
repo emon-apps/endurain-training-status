@@ -599,6 +599,8 @@
     "between": "Zwischen {slow} und {fast}",
     "uphill": "Bergauf, nach Anstrengung, nicht nach Pace",
     "why": "Warum diese Einheit?",
+    "racePace": "Pace",
+    "passages": "Zwischenzeiten",
     "byFeel": "Gefühl",
     "watch": {
       "send": "An meine Uhr senden",

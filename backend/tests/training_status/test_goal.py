@@ -823,6 +823,77 @@ def test_the_race_day_keeps_its_time_and_a_race_run_shows_none():
         assert shown_goal is not None and shown_goal["phase"] == shown_phase
 
 
+def passages(g: dict | None) -> tuple[int | None, list[tuple[float, int]]]:
+    assert g is not None
+    return g["pace"], [(p["km"], p["seconds"]) for p in g["passages"]]
+
+
+def test_a_road_goal_shows_the_even_pace_of_its_predicted_time_and_the_splits_at_that_pace():
+    today = RACE_WEEK - timedelta(weeks=3)
+    assert passages(suggest.goal_of(morning(today, goal("half")))) == (
+        251,
+        [(5.0, 1255), (10.0, 2510), (15.0, 3765), (20.0, 5020)],
+    )
+    assert passages(suggest.goal_of(morning(today, goal("5k")))) == (
+        228,
+        [(1.0, 228), (2.0, 456), (3.0, 684), (4.0, 912)],
+    )
+    assert passages(suggest.goal_of(morning(today, goal("10k")))) == (
+        238,
+        [(2.0, 476), (4.0, 952), (5.0, 1190), (6.0, 1428), (8.0, 1904)],
+    )
+    assert passages(suggest.goal_of(morning(today, goal("marathon")))) == (
+        265,
+        [
+            (5.0, 1325),
+            (10.0, 2650),
+            (15.0, 3975),
+            (20.0, 5300),
+            (21.0975, 5591),
+            (25.0, 6625),
+            (30.0, 7950),
+            (35.0, 9275),
+            (40.0, 10600),
+        ],
+    )
+
+
+def test_each_split_is_the_whole_second_nearest_the_pace_times_its_distance():
+    for kind, seconds in RACES.items():
+        pace, marks = suggest.race_splits(kind, seconds["seconds"], None)
+        assert pace is not None and marks
+        assert all(m["seconds"] == round(pace * m["km"]) for m in marks), kind
+
+
+def test_a_time_aimed_at_sets_the_pace_and_the_splits_even_past_the_bound_of_the_training_paces():
+    today = RACE_WEEK - timedelta(weeks=3)
+    faster = replace(goal("half"), target_seconds=4770)  # 10 % under the 5300 s predicted
+    assert passages(suggest.goal_of(morning(today, faster))) == (
+        226,
+        [(5.0, 1130), (10.0, 2260), (15.0, 3390), (20.0, 4520)],
+    )
+    assert suggest.race_splits("10k", None, 2400) == (
+        240,
+        [
+            {"km": 2.0, "seconds": 480},
+            {"km": 4.0, "seconds": 960},
+            {"km": 5.0, "seconds": 1200},
+            {"km": 6.0, "seconds": 1440},
+            {"km": 8.0, "seconds": 1920},
+        ],
+    )
+
+
+def test_no_pace_nor_split_without_a_time_for_a_trail_or_once_the_race_is_past():
+    assert suggest.race_splits("10k", None, None) == (None, [])
+    today = RACE_WEEK - timedelta(weeks=3)
+    trail = suggest.Goal(RACE, 25000.0, "trail", 300.0, target_seconds=9000)
+    assert passages(suggest.goal_of(morning(today, trail))) == (None, [])
+    assert passages(suggest.goal_of(morning(RACE, goal("10k"))))[0] == 238
+    aimed = replace(goal("10k"), target_seconds=2300)
+    assert passages(suggest.goal_of(morning(RACE + timedelta(days=1), aimed))) == (None, [])
+
+
 def test_the_climbs_beside_a_rolling_trail_are_its_upkeep_session():
     race = suggest.Goal(RACE, 18000.0, "trail", 300.0)
     for today in (RACE_WEEK - timedelta(weeks=5), RACE_WEEK - timedelta(weeks=1)):
@@ -945,7 +1016,7 @@ def without_km(x):
 
 
 def without_the_race_pace(suggestion: dict) -> dict:
-    """The suggestion less what a time aimed at may move: race-pace paces, their reasons, the time itself, km."""
+    """The suggestion less what a time aimed at may move: race-pace paces, their reasons, the time, its splits, km."""
     out = frozen.as_json(suggestion)
     for days in (out["days"], (out["ahead"]["next"] or {}).get("days", [])):
         for d in days:
@@ -953,7 +1024,8 @@ def without_the_race_pace(suggestion: dict) -> dict:
                 d["session"]["pace_slow"] = d["session"]["pace_fast"] = None
                 d["reasons"] = [r for r in d["reasons"] if r["code"] != "goal_pace_capped"]
     if out.get("goal"):
-        out["goal"]["target_seconds"] = None
+        out["goal"]["target_seconds"] = out["goal"]["pace"] = None
+        out["goal"]["passages"] = []
     return without_km(out)
 
 

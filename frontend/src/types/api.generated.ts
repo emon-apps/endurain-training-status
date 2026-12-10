@@ -8407,6 +8407,26 @@ export interface components {
          */
         GoalActivityType: "run" | "bike" | "swim" | "walk" | "strength" | "cardio";
         /**
+         * GoalPassage
+         * @description A mark of the race course and the time it is reached at the race pace.
+         *
+         *     Attributes:
+         *         km: Distance of the mark from the start, in kilometres.
+         *         seconds: Elapsed time at the mark, in seconds.
+         */
+        GoalPassage: {
+            /**
+             * Km
+             * @description Distance of the mark from the start, in kilometres
+             */
+            km: number;
+            /**
+             * Seconds
+             * @description Elapsed time at the mark, in seconds
+             */
+            seconds: number;
+        };
+        /**
          * GoalRead
          * @description The goal race as stored, with its version.
          *
@@ -15713,6 +15733,10 @@ export interface components {
          *         high_seconds: Slower end of its range, in seconds; null for a trail and once the race is past.
          *         target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
          *             trail, and once the race is past.
+         *         pace: Even pace of the race time shown, the planned time when one is entered, else today's prediction, in
+         *             whole seconds per kilometre over the official distance; null for a trail and once the race is past.
+         *         passages: Elapsed time at each mark of the course at that pace; empty for a trail and once the race is
+         *             past.
          *         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
          *         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
          *             taper on.
@@ -15748,6 +15772,16 @@ export interface components {
              * @description Faster end of its range, in seconds; null for a trail and once the race is past
              */
             low_seconds: number | null;
+            /**
+             * Pace
+             * @description Even pace of the race time shown, the planned time when one is entered, else today's prediction, in whole seconds per kilometre over the official distance; null for a trail and once the race is past
+             */
+            pace?: number | null;
+            /**
+             * Passages
+             * @description Elapsed time at each mark of the course at that pace; empty for a trail and once the race is past
+             */
+            passages?: components["schemas"]["GoalPassage"][];
             /**
              * Phase
              * @enum {string}

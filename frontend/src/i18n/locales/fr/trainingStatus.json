@@ -599,6 +599,8 @@
     "between": "Entre {slow} et {fast}",
     "uphill": "En montée, à l'effort, sans regarder l'allure",
     "why": "Pourquoi cette séance ?",
+    "racePace": "Allure",
+    "passages": "Temps de passage",
     "byFeel": "l'effort",
     "watch": {
       "send": "Envoyer sur ma montre",

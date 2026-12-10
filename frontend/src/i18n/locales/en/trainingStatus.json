@@ -599,6 +599,8 @@
     "between": "Between {slow} and {fast}",
     "uphill": "Uphill, by effort, not by pace",
     "why": "Why this session?",
+    "racePace": "Pace",
+    "passages": "Split times",
     "byFeel": "feel",
     "watch": {
       "send": "Send to my watch",
