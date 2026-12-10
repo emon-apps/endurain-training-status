@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Conectează-te la serverul tău",
+    "intro": "Introdu adresa serverului tău Endurain. Aplicația păstrează o copie a ceea ce a afișat, așa că funcționează și departe de server.",
+    "label": "Adresa serverului",
+    "placeholder": "https://endurain.exemplu.org",
+    "connect": "Conectează-te",
+    "checking": "Se verifică…",
+    "invalid": "Această adresă nu este validă.",
+    "unreachable": "Niciun răspuns de la această adresă. Verifică adresa și dacă telefonul poate ajunge la server (Wi-Fi, VPN).",
+    "notEndurain": "Un server a răspuns, dar nu pare să fie Endurain.",
+    "httpHint": "Sunt acceptate adresele care încep cu http:// (rețea locală sau VPN)."
+  },
+  "status": {
+    "offline": "Fără conexiune",
+    "dataFrom": "datele de la {date}",
+    "noData": "încă nimic salvat",
+    "synced": "Sincronizat: {date}",
+    "syncing": "Se sincronizează…",
+    "pending": "{count} modificare în așteptare | {count} modificări în așteptare | {count} de modificări în așteptare",
+    "preparing": "Se salvează pentru utilizare fără conexiune {done}/{total}",
+    "refresh": "Reîmprospătează",
+    "notifications": "Notificări",
+    "pull": "Trage pentru a reîmprospăta",
+    "release": "Eliberează pentru a reîmprospăta"
+  },
+  "needsServer": "Pentru asta e nevoie de server. Încearcă din nou când serverul e accesibil.",
+  "needsServerPage": "Fără conexiune: modificările de pe această pagină au nevoie de server.",
+  "queued": "Salvat pe telefon. Va fi trimis când serverul e accesibil.",
+  "sent": "Modificările în așteptare au fost trimise la server.",
+  "dropped": "Serverul a refuzat o modificare în așteptare; a fost eliminată. | Serverul a refuzat {count} modificări în așteptare; au fost eliminate. | Serverul a refuzat {count} de modificări în așteptare; au fost eliminate.",
+  "stillOffline": "Serverul este în continuare inaccesibil.",
+  "pullFailed": "Activitățile noi nu au putut fi preluate.",
+  "app": {
+    "title": "Aplicație",
+    "server": "Server",
+    "lastSync": "Ultima sincronizare",
+    "never": "niciodată",
+    "stored": "Salvat pe telefon",
+    "storedValue": "Răspunsuri: {count}, {size}",
+    "syncNow": "Sincronizează acum",
+    "prepare": "Salvează pentru utilizare fără conexiune",
+    "changeServer": "Schimbă serverul",
+    "changeServerConfirm": "Schimbi serverul? Sesiunea ta se va închide, iar datele salvate pe telefon vor fi șterse.",
+    "clearCache": "Șterge datele salvate",
+    "clearCacheConfirm": "Ștergi datele salvate pe telefon? Vor fi descărcate din nou de pe server.",
+    "licence": "Software liber, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Schimbă"
+  }
+}

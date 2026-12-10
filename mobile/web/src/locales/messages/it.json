@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Connettiti al tuo server",
+    "intro": "Inserisci l'indirizzo del tuo server Endurain. L'app conserva una copia di quello che ha mostrato, quindi funziona anche lontano dal server.",
+    "label": "Indirizzo del server",
+    "placeholder": "https://endurain.esempio.org",
+    "connect": "Connetti",
+    "checking": "Verifica…",
+    "invalid": "Questo indirizzo non è valido.",
+    "unreachable": "Nessuna risposta da questo indirizzo. Controllalo e verifica che il telefono raggiunga il server (Wi-Fi, VPN).",
+    "notEndurain": "Un server ha risposto, ma non sembra Endurain.",
+    "httpHint": "Gli indirizzi che iniziano con http:// sono accettati (rete locale o VPN)."
+  },
+  "status": {
+    "offline": "Offline",
+    "dataFrom": "dati: {date}",
+    "noData": "ancora niente di salvato",
+    "synced": "Sincronizzato: {date}",
+    "syncing": "Sincronizzazione…",
+    "pending": "{count} modifica in attesa | {count} modifiche in attesa",
+    "preparing": "Salvataggio per l'uso offline {done}/{total}",
+    "refresh": "Aggiorna",
+    "notifications": "Notifiche",
+    "pull": "Trascina per aggiornare",
+    "release": "Rilascia per aggiornare"
+  },
+  "needsServer": "Serve il server. Riprova quando è raggiungibile.",
+  "needsServerPage": "Offline: le modifiche in questa pagina richiedono il server.",
+  "queued": "Salvato sul telefono. Verrà inviato quando il server sarà raggiungibile.",
+  "sent": "Le modifiche in attesa sono state inviate al server.",
+  "dropped": "Il server ha rifiutato una modifica in attesa; è stata scartata. | Il server ha rifiutato {count} modifiche in attesa; sono state scartate.",
+  "stillOffline": "Il server è ancora irraggiungibile.",
+  "pullFailed": "Non è stato possibile recuperare le nuove attività.",
+  "app": {
+    "title": "Applicazione",
+    "server": "Server",
+    "lastSync": "Ultima sincronizzazione",
+    "never": "mai",
+    "stored": "Salvato sul telefono",
+    "storedValue": "{count} risposte, {size}",
+    "syncNow": "Sincronizza ora",
+    "prepare": "Salva per l'uso offline",
+    "changeServer": "Cambia server",
+    "changeServerConfirm": "Cambiare server? La sessione verrà chiusa e i dati salvati sul telefono saranno rimossi.",
+    "clearCache": "Cancella i dati salvati",
+    "clearCacheConfirm": "Rimuovere i dati salvati sul telefono? Verranno scaricati di nuovo dal server.",
+    "licence": "Software libero, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Cambia"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Conectar co teu servidor",
+    "intro": "Introduce o enderezo do teu servidor Endurain. A aplicación garda unha copia do que mostrou, así que tamén funciona lonxe do servidor.",
+    "label": "Enderezo do servidor",
+    "placeholder": "https://endurain.exemplo.org",
+    "connect": "Conectar",
+    "checking": "Comprobando…",
+    "invalid": "Este enderezo non é válido.",
+    "unreachable": "Non hai resposta deste enderezo. Compróbao, e comproba que o teléfono pode chegar ao servidor (wifi, VPN).",
+    "notEndurain": "Respondeu un servidor, pero non parece Endurain.",
+    "httpHint": "Acéptanse os enderezos que comezan por http:// (rede local ou VPN)."
+  },
+  "status": {
+    "offline": "Sen conexión",
+    "dataFrom": "datos: {date}",
+    "noData": "aínda non hai nada gardado",
+    "synced": "Sincronizado: {date}",
+    "syncing": "Sincronizando…",
+    "pending": "{count} cambio pendente | {count} cambios pendentes",
+    "preparing": "Gardando para usar sen conexión {done}/{total}",
+    "refresh": "Actualizar",
+    "notifications": "Notificacións",
+    "pull": "Tira para actualizar",
+    "release": "Solta para actualizar"
+  },
+  "needsServer": "Isto precisa o servidor. Téntao de novo cando estea accesible.",
+  "needsServerPage": "Sen conexión: os cambios nesta páxina precisan o servidor.",
+  "queued": "Gardado no teléfono. Enviarase cando o servidor estea accesible.",
+  "sent": "Os cambios pendentes enviáronse ao servidor.",
+  "dropped": "O servidor rexeitou un cambio pendente; descartouse. | O servidor rexeitou {count} cambios pendentes; descartáronse.",
+  "stillOffline": "O servidor segue fóra de alcance.",
+  "pullFailed": "Non se puideron obter as actividades novas.",
+  "app": {
+    "title": "Aplicación",
+    "server": "Servidor",
+    "lastSync": "Última sincronización",
+    "never": "nunca",
+    "stored": "Gardado no teléfono",
+    "storedValue": "{count} respostas, {size}",
+    "syncNow": "Sincronizar agora",
+    "prepare": "Gardar para usar sen conexión",
+    "changeServer": "Cambiar de servidor",
+    "changeServerConfirm": "Cambiar de servidor? Pecharase a túa sesión e eliminaranse os datos gardados no teléfono.",
+    "clearCache": "Borrar os datos gardados",
+    "clearCacheConfirm": "Eliminar os datos gardados no teléfono? Descargaranse de novo do servidor.",
+    "licence": "Software libre, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Servidor: {url}",
+    "change": "Cambiar"
+  }
+}

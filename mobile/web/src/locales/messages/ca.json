@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Connecta't al teu servidor",
+    "intro": "Introdueix l'adreça del teu servidor Endurain. L'aplicació guarda una còpia del que ha mostrat, així que també funciona lluny del servidor.",
+    "label": "Adreça del servidor",
+    "placeholder": "https://endurain.exemple.org",
+    "connect": "Connecta",
+    "checking": "Comprovant…",
+    "invalid": "Aquesta adreça no és vàlida.",
+    "unreachable": "Cap resposta d'aquesta adreça. Comprova-la, i comprova que el telèfon pot arribar al servidor (Wi-Fi, VPN).",
+    "notEndurain": "Ha respost un servidor, però no sembla Endurain.",
+    "httpHint": "S'accepten adreces que comencen per http:// (xarxa local o VPN)."
+  },
+  "status": {
+    "offline": "Sense connexió",
+    "dataFrom": "dades: {date}",
+    "noData": "encara no s'ha desat res",
+    "synced": "Sincronitzat: {date}",
+    "syncing": "Sincronitzant…",
+    "pending": "{count} canvi pendent | {count} canvis pendents",
+    "preparing": "Desant per fer-ho servir sense connexió {done}/{total}",
+    "refresh": "Actualitza",
+    "notifications": "Notificacions",
+    "pull": "Estira per actualitzar",
+    "release": "Deixa anar per actualitzar"
+  },
+  "needsServer": "Això necessita el servidor. Torna-ho a intentar quan s'hi pugui accedir.",
+  "needsServerPage": "Sense connexió: els canvis d'aquesta pàgina necessiten el servidor.",
+  "queued": "Desat al telèfon. S'enviarà quan es pugui accedir al servidor.",
+  "sent": "Els canvis pendents s'han enviat al servidor.",
+  "dropped": "El servidor ha rebutjat un canvi pendent; s'ha descartat. | El servidor ha rebutjat {count} canvis pendents; s'han descartat.",
+  "stillOffline": "El servidor continua fora d'abast.",
+  "pullFailed": "No s'han pogut obtenir les activitats noves.",
+  "app": {
+    "title": "Aplicació",
+    "server": "Servidor",
+    "lastSync": "Última sincronització",
+    "never": "mai",
+    "stored": "Desat al telèfon",
+    "storedValue": "{count} respostes, {size}",
+    "syncNow": "Sincronitza ara",
+    "prepare": "Desa per fer-ho servir sense connexió",
+    "changeServer": "Canvia de servidor",
+    "changeServerConfirm": "Canviar de servidor? Es tancarà la sessió i s'eliminaran les dades desades al telèfon.",
+    "clearCache": "Esborra les dades desades",
+    "clearCacheConfirm": "Eliminar les dades desades al telèfon? Es tornaran a baixar del servidor.",
+    "licence": "Programari lliure, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Servidor: {url}",
+    "change": "Canvia"
+  }
+}

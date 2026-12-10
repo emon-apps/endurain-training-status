@@ -5054,6 +5054,17 @@ try {
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-bg.png` })
     })
   })
+
+  await check('training status tabs at 360 px in European Portuguese: five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('pt-PT', '#/training-status/overview', async () => {
+      await page.waitForFunction(() => document.documentElement.lang === 'pt-PT', null, { timeout: 10_000 }).catch(async () => {
+        throw new Error(`the page is not in European Portuguese (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+      })
+      await tabsFit(['Hoje', 'Semana', 'Carga', 'Previsões', 'Forma'], 'tabs 360 pt-PT')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-pt-PT.png` })
+    })
+  })
 } finally {
   await browser.close()
   server.kill()

@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Liga-te ao teu servidor",
+    "intro": "Introduz o endereço do teu servidor Endurain. A aplicação guarda uma cópia do que já mostrou, por isso também funciona longe do servidor.",
+    "label": "Endereço do servidor",
+    "placeholder": "https://endurain.exemplo.org",
+    "connect": "Ligar",
+    "checking": "A verificar…",
+    "invalid": "Este endereço não é válido.",
+    "unreachable": "Sem resposta deste endereço. Verifica-o e confirma que o telemóvel consegue chegar ao servidor (Wi-Fi, VPN).",
+    "notEndurain": "Um servidor respondeu, mas não parece ser o Endurain.",
+    "httpHint": "São aceites endereços que começam por http:// (rede local ou VPN)."
+  },
+  "status": {
+    "offline": "Sem ligação",
+    "dataFrom": "dados: {date}",
+    "noData": "ainda não há nada guardado",
+    "synced": "Sincronizado: {date}",
+    "syncing": "A sincronizar…",
+    "pending": "{count} alteração pendente | {count} alterações pendentes",
+    "preparing": "A guardar para usar sem ligação {done}/{total}",
+    "refresh": "Atualizar",
+    "notifications": "Notificações",
+    "pull": "Puxa para atualizar",
+    "release": "Larga para atualizar"
+  },
+  "needsServer": "Isto precisa do servidor. Tenta novamente quando estiver acessível.",
+  "needsServerPage": "Sem ligação: as alterações nesta página precisam do servidor.",
+  "queued": "Guardado no telemóvel. Será enviado quando o servidor estiver acessível.",
+  "sent": "As alterações pendentes foram enviadas para o servidor.",
+  "dropped": "O servidor recusou uma alteração pendente; foi descartada. | O servidor recusou {count} alterações pendentes; foram descartadas.",
+  "stillOffline": "O servidor continua inacessível.",
+  "pullFailed": "Não foi possível obter as atividades novas.",
+  "app": {
+    "title": "Aplicação",
+    "server": "Servidor",
+    "lastSync": "Última sincronização",
+    "never": "nunca",
+    "stored": "Guardado no telemóvel",
+    "storedValue": "{count} respostas, {size}",
+    "syncNow": "Sincronizar agora",
+    "prepare": "Guardar para usar sem ligação",
+    "changeServer": "Mudar de servidor",
+    "changeServerConfirm": "Mudar de servidor? A tua sessão vai ser terminada e os dados guardados no telemóvel vão ser eliminados.",
+    "clearCache": "Apagar os dados guardados",
+    "clearCacheConfirm": "Apagar os dados guardados no telemóvel? Vão ser transferidos de novo a partir do servidor.",
+    "licence": "Software livre, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Servidor: {url}",
+    "change": "Alterar"
+  }
+}

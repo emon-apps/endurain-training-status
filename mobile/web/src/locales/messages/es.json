@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Conéctate a tu servidor",
+    "intro": "Introduce la dirección de tu servidor Endurain. La aplicación guarda una copia de lo que ha mostrado, así que también funciona lejos del servidor.",
+    "label": "Dirección del servidor",
+    "placeholder": "https://endurain.ejemplo.org",
+    "connect": "Conectar",
+    "checking": "Comprobando…",
+    "invalid": "Esta dirección no es válida.",
+    "unreachable": "No hay respuesta de esta dirección. Revísala y comprueba que el teléfono puede llegar al servidor (wifi, VPN).",
+    "notEndurain": "Ha respondido un servidor, pero no parece Endurain.",
+    "httpHint": "Se aceptan direcciones que empiezan por http:// (red local o VPN)."
+  },
+  "status": {
+    "offline": "Sin conexión",
+    "dataFrom": "datos: {date}",
+    "noData": "todavía no hay nada guardado",
+    "synced": "Sincronizado {date}",
+    "syncing": "Sincronizando…",
+    "pending": "{count} cambio pendiente | {count} cambios pendientes",
+    "preparing": "Guardando para usar sin conexión {done}/{total}",
+    "refresh": "Actualizar",
+    "notifications": "Notificaciones",
+    "pull": "Desliza para actualizar",
+    "release": "Suelta para actualizar"
+  },
+  "needsServer": "Esto necesita el servidor. Vuelve a intentarlo cuando esté accesible.",
+  "needsServerPage": "Sin conexión: los cambios en esta página necesitan el servidor.",
+  "queued": "Guardado en el teléfono. Se enviará cuando el servidor esté accesible.",
+  "sent": "Los cambios pendientes se han enviado al servidor.",
+  "dropped": "El servidor ha rechazado un cambio pendiente; se ha descartado. | El servidor ha rechazado {count} cambios pendientes; se han descartado.",
+  "stillOffline": "El servidor sigue sin estar accesible.",
+  "pullFailed": "No se han podido obtener las actividades nuevas.",
+  "app": {
+    "title": "Aplicación",
+    "server": "Servidor",
+    "lastSync": "Última sincronización",
+    "never": "nunca",
+    "stored": "Guardado en el teléfono",
+    "storedValue": "{count} respuestas, {size}",
+    "syncNow": "Sincronizar ahora",
+    "prepare": "Guardar para usar sin conexión",
+    "changeServer": "Cambiar de servidor",
+    "changeServerConfirm": "¿Cambiar de servidor? Se cerrará tu sesión y se borrarán los datos guardados en el teléfono.",
+    "clearCache": "Borrar los datos guardados",
+    "clearCacheConfirm": "¿Borrar los datos guardados en el teléfono? Se volverán a descargar del servidor.",
+    "licence": "Software libre, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Servidor: {url}",
+    "change": "Cambiar"
+  }
+}
