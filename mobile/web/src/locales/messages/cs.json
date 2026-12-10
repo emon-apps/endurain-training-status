@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Připojte se ke svému serveru",
+    "intro": "Zadejte adresu svého serveru Endurain. Aplikace si uchovává kopii toho, co už zobrazila, takže funguje i mimo dosah serveru.",
+    "label": "Adresa serveru",
+    "placeholder": "https://endurain.priklad.example",
+    "connect": "Připojit",
+    "checking": "Ověřování…",
+    "invalid": "Tato adresa není platná.",
+    "unreachable": "Z této adresy nepřišla odpověď. Zkontrolujte ji a také to, zda se telefon k serveru dostane (Wi-Fi, VPN).",
+    "notEndurain": "Server odpověděl, ale nevypadá jako Endurain.",
+    "httpHint": "Adresy začínající http:// jsou přijímány (místní síť nebo VPN)."
+  },
+  "status": {
+    "offline": "Bez připojení",
+    "dataFrom": "data z {date}",
+    "noData": "zatím nic uloženo",
+    "synced": "Synchronizováno {date}",
+    "syncing": "Synchronizace…",
+    "pending": "{count} změna čeká na odeslání | {count} změny čekají na odeslání | {count} změn čeká na odeslání",
+    "preparing": "Ukládání pro použití offline {done}/{total}",
+    "refresh": "Obnovit",
+    "notifications": "Oznámení",
+    "pull": "Potáhněte pro obnovení",
+    "release": "Pusťte pro obnovení"
+  },
+  "needsServer": "K tomu je potřeba server. Zkuste to znovu, až bude dostupný.",
+  "needsServerPage": "Bez připojení: změny na této stránce potřebují server.",
+  "queued": "Uloženo v telefonu. Odešle se, až bude server dostupný.",
+  "sent": "Čekající změny byly odeslány na server.",
+  "dropped": "Server odmítl čekající změnu; byla zahozena. | Server odmítl {count} čekající změny; byly zahozeny. | Server odmítl {count} čekajících změn; byly zahozeny.",
+  "stillOffline": "Server je stále mimo dosah.",
+  "pullFailed": "Nové aktivity se nepodařilo stáhnout.",
+  "app": {
+    "title": "Aplikace",
+    "server": "Server",
+    "lastSync": "Poslední synchronizace",
+    "never": "nikdy",
+    "stored": "Uloženo v telefonu",
+    "storedValue": "odpovědi: {count}, {size}",
+    "syncNow": "Synchronizovat nyní",
+    "prepare": "Uložit pro použití offline",
+    "changeServer": "Změnit server",
+    "changeServerConfirm": "Změnit server? Budete odhlášeni a data uložená v telefonu budou odstraněna.",
+    "clearCache": "Vymazat uložená data",
+    "clearCacheConfirm": "Odstranit data uložená v telefonu? Znovu se stáhnou ze serveru.",
+    "licence": "Svobodný software, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Změnit"
+  }
+}

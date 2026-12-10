@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Poveži se s svojim strežnikom",
+    "intro": "Vnesi naslov svojega strežnika Endurain. Aplikacija hrani kopijo prikazanega, zato deluje tudi brez povezave s strežnikom.",
+    "label": "Naslov strežnika",
+    "placeholder": "https://endurain.primer.example",
+    "connect": "Poveži",
+    "checking": "Preverjanje…",
+    "invalid": "Ta naslov ni veljaven.",
+    "unreachable": "Ta naslov se ne odziva. Preveri, ali je pravilen in ali telefon lahko doseže strežnik (Wi-Fi, VPN).",
+    "notEndurain": "Strežnik je odgovoril, a ni videti kot Endurain.",
+    "httpHint": "Naslovi, ki se začnejo s http://, so sprejeti (lokalno omrežje ali VPN)."
+  },
+  "status": {
+    "offline": "Brez povezave",
+    "dataFrom": "podatki: {date}",
+    "noData": "še nič shranjeno",
+    "synced": "Sinhronizirano: {date}",
+    "syncing": "Sinhronizacija…",
+    "pending": "{count} sprememba čaka | {count} spremembi čakata | {count} spremembe čakajo | {count} sprememb čaka",
+    "preparing": "Shranjevanje za uporabo brez povezave {done}/{total}",
+    "refresh": "Osveži",
+    "notifications": "Obvestila",
+    "pull": "Povleci za osvežitev",
+    "release": "Spusti za osvežitev"
+  },
+  "needsServer": "Za to je potreben strežnik. Poskusi znova, ko bo dosegljiv.",
+  "needsServerPage": "Brez povezave: spremembe na tej strani potrebujejo strežnik.",
+  "queued": "Shranjeno na telefonu. Poslano bo, ko bo strežnik dosegljiv.",
+  "sent": "Čakajoče spremembe so poslane na strežnik.",
+  "dropped": "Strežnik je zavrnil {count} čakajočo spremembo; zavržena je. | Strežnik je zavrnil {count} čakajoči spremembi; zavrženi sta. | Strežnik je zavrnil {count} čakajoče spremembe; zavržene so. | Strežnik je zavrnil {count} čakajočih sprememb; zavržene so.",
+  "stillOffline": "Strežnik je še vedno nedosegljiv.",
+  "pullFailed": "Novih aktivnosti ni bilo mogoče pridobiti.",
+  "app": {
+    "title": "Aplikacija",
+    "server": "Strežnik",
+    "lastSync": "Zadnja sinhronizacija",
+    "never": "nikoli",
+    "stored": "Shranjeno na telefonu",
+    "storedValue": "odgovori: {count}, {size}",
+    "syncNow": "Sinhroniziraj zdaj",
+    "prepare": "Shrani za uporabo brez povezave",
+    "changeServer": "Zamenjaj strežnik",
+    "changeServerConfirm": "Želiš zamenjati strežnik? Sledila bo odjava, podatki, shranjeni na telefonu, pa bodo izbrisani.",
+    "clearCache": "Izbriši shranjene podatke",
+    "clearCacheConfirm": "Želiš izbrisati podatke, shranjene na telefonu? Znova bodo preneseni s strežnika.",
+    "licence": "Prosto programje, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Strežnik: {url}",
+    "change": "Zamenjaj"
+  }
+}

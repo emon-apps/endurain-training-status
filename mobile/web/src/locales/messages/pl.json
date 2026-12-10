@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Połącz się ze swoim serwerem",
+    "intro": "Podaj adres swojego serwera Endurain. Aplikacja zachowuje kopię tego, co już wyświetliła, więc działa też z dala od serwera.",
+    "label": "Adres serwera",
+    "placeholder": "https://endurain.przyklad.example",
+    "connect": "Połącz",
+    "checking": "Sprawdzanie…",
+    "invalid": "Ten adres jest nieprawidłowy.",
+    "unreachable": "Brak odpowiedzi z tego adresu. Sprawdź go oraz to, czy telefon ma dostęp do serwera (Wi-Fi, VPN).",
+    "notEndurain": "Serwer odpowiedział, ale nie wygląda na Endurain.",
+    "httpHint": "Adresy zaczynające się od http:// są akceptowane (sieć lokalna lub VPN)."
+  },
+  "status": {
+    "offline": "Bez połączenia",
+    "dataFrom": "dane z {date}",
+    "noData": "nic jeszcze nie zapisano",
+    "synced": "Zsynchronizowano {date}",
+    "syncing": "Synchronizacja…",
+    "pending": "{count} zmiana czeka na wysłanie | {count} zmiany czekają na wysłanie | {count} zmian czeka na wysłanie",
+    "preparing": "Zapisywanie do użytku bez połączenia {done}/{total}",
+    "refresh": "Odśwież",
+    "notifications": "Powiadomienia",
+    "pull": "Pociągnij, aby odświeżyć",
+    "release": "Puść, aby odświeżyć"
+  },
+  "needsServer": "To wymaga serwera. Spróbuj ponownie, gdy będzie dostępny.",
+  "needsServerPage": "Bez połączenia: zmiany na tej stronie wymagają serwera.",
+  "queued": "Zapisano w telefonie. Zostanie wysłane, gdy serwer będzie dostępny.",
+  "sent": "Oczekujące zmiany zostały wysłane na serwer.",
+  "dropped": "Serwer odrzucił oczekującą zmianę; została usunięta. | Serwer odrzucił {count} oczekujące zmiany; zostały usunięte. | Serwer odrzucił {count} oczekujących zmian; zostały usunięte.",
+  "stillOffline": "Serwer jest nadal poza zasięgiem.",
+  "pullFailed": "Nie udało się pobrać nowych aktywności.",
+  "app": {
+    "title": "Aplikacja",
+    "server": "Serwer",
+    "lastSync": "Ostatnia synchronizacja",
+    "never": "nigdy",
+    "stored": "Zapisane w telefonie",
+    "storedValue": "odpowiedzi: {count}, {size}",
+    "syncNow": "Synchronizuj teraz",
+    "prepare": "Zapisz do użytku bez połączenia",
+    "changeServer": "Zmień serwer",
+    "changeServerConfirm": "Zmienić serwer? Nastąpi wylogowanie, a dane zapisane w telefonie zostaną usunięte.",
+    "clearCache": "Wyczyść zapisane dane",
+    "clearCacheConfirm": "Usunąć dane zapisane w telefonie? Zostaną ponownie pobrane z serwera.",
+    "licence": "Wolne oprogramowanie, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Serwer: {url}",
+    "change": "Zmień"
+  }
+}

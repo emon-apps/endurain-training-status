@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Povežite se sa svojim poslužiteljem",
+    "intro": "Unesite adresu svojeg Endurain poslužitelja. Aplikacija čuva kopiju onoga što je prikazala, pa radi i izvan dosega poslužitelja.",
+    "label": "Adresa poslužitelja",
+    "placeholder": "https://endurain.primjer.example",
+    "connect": "Poveži",
+    "checking": "Provjera…",
+    "invalid": "Ova adresa nije valjana.",
+    "unreachable": "Nema odgovora s ove adrese. Provjerite je, kao i može li telefon doći do poslužitelja (Wi-Fi, VPN).",
+    "notEndurain": "Poslužitelj je odgovorio, ali ne izgleda kao Endurain.",
+    "httpHint": "Adrese koje počinju s http:// prihvaćaju se (lokalna mreža ili VPN)."
+  },
+  "status": {
+    "offline": "Izvan mreže",
+    "dataFrom": "podaci: {date}",
+    "noData": "još ništa nije spremljeno",
+    "synced": "Sinkronizirano: {date}",
+    "syncing": "Sinkronizacija…",
+    "pending": "{count} promjena na čekanju | {count} promjene na čekanju | {count} promjena na čekanju",
+    "preparing": "Spremanje za izvanmrežnu upotrebu {done}/{total}",
+    "refresh": "Osvježi",
+    "notifications": "Obavijesti",
+    "pull": "Povucite za osvježavanje",
+    "release": "Otpustite za osvježavanje"
+  },
+  "needsServer": "Za ovo je potreban poslužitelj. Pokušajte ponovno kad bude dostupan.",
+  "needsServerPage": "Izvan mreže: promjene na ovoj stranici zahtijevaju poslužitelj.",
+  "queued": "Spremljeno na telefonu. Bit će poslano kad poslužitelj bude dostupan.",
+  "sent": "Promjene na čekanju poslane su poslužitelju.",
+  "dropped": "Poslužitelj je odbio {count} promjenu na čekanju; odbačena je. | Poslužitelj je odbio {count} promjene na čekanju; odbačene su. | Poslužitelj je odbio {count} promjena na čekanju; odbačeno je.",
+  "stillOffline": "Poslužitelj je i dalje nedostupan.",
+  "pullFailed": "Nove aktivnosti nije bilo moguće dohvatiti.",
+  "app": {
+    "title": "Aplikacija",
+    "server": "Poslužitelj",
+    "lastSync": "Zadnja sinkronizacija",
+    "never": "nikad",
+    "stored": "Spremljeno na telefonu",
+    "storedValue": "odgovori: {count}, {size}",
+    "syncNow": "Sinkroniziraj sada",
+    "prepare": "Spremi za izvanmrežnu upotrebu",
+    "changeServer": "Promijeni poslužitelj",
+    "changeServerConfirm": "Promijeniti poslužitelj? Slijedi odjava, a podaci spremljeni na telefonu bit će uklonjeni.",
+    "clearCache": "Obriši spremljene podatke",
+    "clearCacheConfirm": "Ukloniti podatke spremljene na telefonu? Ponovno će se preuzeti s poslužitelja.",
+    "licence": "Slobodan softver, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Poslužitelj: {url}",
+    "change": "Promijeni"
+  }
+}

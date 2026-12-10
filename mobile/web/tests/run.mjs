@@ -5008,6 +5008,13 @@ try {
     })
   })
 
+  await check('training status tabs at 360 px in Polish: five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('pl', '#/training-status/overview', async () => {
+      await tabsFit(['Dziś', 'Mój tydzień', 'Obciążenie', 'Prognozy', 'Forma'], 'tabs 360 pl')
+    })
+  })
+
   await check('held session: the card at 360 px in German: inside the screen and its card, no cell cut, its heart rate column shown', async () => {
     await inLanguage('de', `#/training-status/activity/${HELD_RUN}`, async () => {
       await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {

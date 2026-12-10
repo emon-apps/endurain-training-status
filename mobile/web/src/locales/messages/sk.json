@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Pripojte sa k svojmu serveru",
+    "intro": "Zadajte adresu svojho servera Endurain. Aplikácia si uchováva kópiu toho, čo už zobrazila, takže funguje aj mimo dosahu servera.",
+    "label": "Adresa servera",
+    "placeholder": "https://endurain.priklad.example",
+    "connect": "Pripojiť",
+    "checking": "Overuje sa…",
+    "invalid": "Táto adresa nie je platná.",
+    "unreachable": "Z tejto adresy neprišla odpoveď. Skontrolujte ju a tiež to, či sa telefón k serveru dostane (Wi-Fi, VPN).",
+    "notEndurain": "Server odpovedal, ale nevyzerá ako Endurain.",
+    "httpHint": "Adresy začínajúce na http:// sú povolené (miestna sieť alebo VPN)."
+  },
+  "status": {
+    "offline": "Bez pripojenia",
+    "dataFrom": "údaje: {date}",
+    "noData": "zatiaľ nič uložené",
+    "synced": "Synchronizované: {date}",
+    "syncing": "Synchronizuje sa…",
+    "pending": "{count} zmena čaká na odoslanie | {count} zmeny čakajú na odoslanie | {count} zmien čaká na odoslanie",
+    "preparing": "Ukladanie na použitie offline {done}/{total}",
+    "refresh": "Obnoviť",
+    "notifications": "Oznámenia",
+    "pull": "Potiahnite na obnovenie",
+    "release": "Pustite na obnovenie"
+  },
+  "needsServer": "Na toto je potrebný server. Skúste to znova, keď bude dostupný.",
+  "needsServerPage": "Bez pripojenia: zmeny na tejto stránke potrebujú server.",
+  "queued": "Uložené v telefóne. Odošle sa, keď bude server dostupný.",
+  "sent": "Čakajúce zmeny boli odoslané na server.",
+  "dropped": "Server odmietol čakajúcu zmenu; bola zahodená. | Server odmietol {count} čakajúce zmeny; boli zahodené. | Server odmietol {count} čakajúcich zmien; boli zahodené.",
+  "stillOffline": "Server je stále mimo dosahu.",
+  "pullFailed": "Nové aktivity sa nepodarilo stiahnuť.",
+  "app": {
+    "title": "Aplikácia",
+    "server": "Server",
+    "lastSync": "Posledná synchronizácia",
+    "never": "nikdy",
+    "stored": "Uložené v telefóne",
+    "storedValue": "odpovede: {count}, {size}",
+    "syncNow": "Synchronizovať teraz",
+    "prepare": "Uložiť na použitie offline",
+    "changeServer": "Zmeniť server",
+    "changeServerConfirm": "Zmeniť server? Odhlásime vás a údaje uložené v telefóne sa odstránia.",
+    "clearCache": "Vymazať uložené údaje",
+    "clearCacheConfirm": "Odstrániť údaje uložené v telefóne? Znova sa stiahnu zo servera.",
+    "licence": "Slobodný softvér, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Zmeniť"
+  }
+}

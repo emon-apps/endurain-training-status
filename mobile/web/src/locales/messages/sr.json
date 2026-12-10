@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "Povežite se sa svojim serverom",
+    "intro": "Unesite adresu svog Endurain servera. Aplikacija čuva kopiju onoga što je prikazala, pa radi i van domašaja servera.",
+    "label": "Adresa servera",
+    "placeholder": "https://endurain.primer.example",
+    "connect": "Poveži se",
+    "checking": "Provera…",
+    "invalid": "Ova adresa nije ispravna.",
+    "unreachable": "Nema odgovora sa ove adrese. Proverite je, kao i da li telefon može da pristupi serveru (Wi-Fi, VPN).",
+    "notEndurain": "Server je odgovorio, ali ne liči na Endurain.",
+    "httpHint": "Adrese koje počinju sa http:// su prihvaćene (lokalna mreža ili VPN)."
+  },
+  "status": {
+    "offline": "Van mreže",
+    "dataFrom": "podaci od {date}",
+    "noData": "još ništa nije sačuvano",
+    "synced": "Sinhronizovano {date}",
+    "syncing": "Sinhronizacija…",
+    "pending": "{count} izmena na čekanju | {count} izmene na čekanju | {count} izmena na čekanju",
+    "preparing": "Čuvanje za rad van mreže {done}/{total}",
+    "refresh": "Osveži",
+    "notifications": "Obaveštenja",
+    "pull": "Povucite za osvežavanje",
+    "release": "Pustite za osvežavanje"
+  },
+  "needsServer": "Za ovo je potreban server. Pokušajte ponovo kada bude dostupan.",
+  "needsServerPage": "Van mreže: za izmene na ovoj stranici potreban je server.",
+  "queued": "Sačuvano na telefonu. Biće poslato kada server bude dostupan.",
+  "sent": "Izmene na čekanju su poslate serveru.",
+  "dropped": "Server je odbio {count} izmenu na čekanju; odbačena je. | Server je odbio {count} izmene na čekanju; odbačene su. | Server je odbio {count} izmena na čekanju; odbačene su.",
+  "stillOffline": "Server je i dalje nedostupan.",
+  "pullFailed": "Nove aktivnosti nije bilo moguće preuzeti.",
+  "app": {
+    "title": "Aplikacija",
+    "server": "Server",
+    "lastSync": "Poslednja sinhronizacija",
+    "never": "nikad",
+    "stored": "Sačuvano na telefonu",
+    "storedValue": "Odgovora: {count}, {size}",
+    "syncNow": "Sinhronizuj sada",
+    "prepare": "Sačuvaj za rad van mreže",
+    "changeServer": "Promeni server",
+    "changeServerConfirm": "Promeniti server? Sledi odjava, a podaci sačuvani na telefonu biće uklonjeni.",
+    "clearCache": "Obriši sačuvane podatke",
+    "clearCacheConfirm": "Ukloniti podatke sačuvane na telefonu? Biće ponovo preuzeti sa servera.",
+    "licence": "Slobodan softver, AGPL-3.0-or-later."
+  },
+  "login": {
+    "server": "Server: {url}",
+    "change": "Promeni"
+  }
+}
