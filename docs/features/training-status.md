@@ -45,10 +45,10 @@ There are eleven verdicts. The first row that matches wins.
 | Verdict | Given when | What it tells you |
 | ------- | ---------- | ----------------- |
 | **Not enough data** | Less than 42 days of history, fewer than six activities analysed in the last 42 days, or more than 5 % of your activities still waiting to be analysed | Six weeks of regular activity are needed before a status means anything |
-| **Possible illness** | Resting pulse far above your usual two nights in a row | Ease off until it comes back down |
+| **Possible illness** | Resting pulse far above your usual two nights in a row, with at least three nights of the last seven and ten nights of the weeks before on record | Ease off until it comes back down |
 | **On a break** | You declared a break | Days off do not count as a loss of form |
 | **Losing fitness** | For 14 days, the load of the last 7 days stayed under 30 % of the 4 weeks before them. Or no activity for 14 days | Restart with easy runs |
-| **Returning** | A gap of 10 days or more ended within the last eight weeks, and load is coming back up: last 7 days above the 4 weeks before, or trend above zero | Build up gradually |
+| **Returning** | A gap of 10 days or more between two activities (9 days without any) ended within the last eight weeks, and load is coming back up: last 7 days above the 4 weeks before, or trend above zero | Build up gradually |
 | **Watch your fatigue** | Last 7 days more than 55 % above your previous 4 weeks, with two recovery markers off or fatigue rated high | Back off for a few days |
 | **Light week** | Last 7 days more than 35 % below your previous 4 weeks | Ideal to recover or before a race |
 | **Improving** | Usual load up more than 5 % in 4 weeks, and a reference time no older than 42 days shows your level rose over six weeks by more than its uncertainty | Your times follow your training |
@@ -56,7 +56,7 @@ There are eleven verdicts. The first row that matches wins.
 | **Load falling** | Usual load down more than 10 % in 4 weeks | If that is not intended, build back up gradually |
 | **Steady** | None of the above | Same training as a month ago |
 
-- **Possible illness** stays until two nights in a row are back under the limit, or fewer than two nights of the last week are recorded.
+- **Possible illness** stays until two nights in a row are back under the limit, or fewer than three nights of the last week are recorded.
 - **Losing fitness** is not given when a declared break falls within the last 14 days: days off you declared explain a low load.
 
 **Why?** gives the figures behind the verdict: how far your last 7 days are from your previous 4 weeks, or how much your usual load moved, and the [recovery markers](#recovery) that are off.
@@ -87,7 +87,7 @@ Every load figure depends on the maximum heart rate in your profile. The page te
 
 ### Taking a break
 
-**Take a break** covers an injury, an illness or holidays: no run is suggested and your form is not judged. It ends by itself with your next run.
+**Take a break** covers an injury, an illness or holidays: no run is suggested and the verdict does not judge your form. The predicted level still follows the break, as [Without a new reference time](#without-a-new-reference-time) says. It ends by itself with your next run.
 
 ## My week
 
@@ -97,7 +97,8 @@ What is done and what is planned until Sunday.
 - It is worked out again every morning. A session not run moves or drops: nothing to catch up.
 - The plan sets your running. Another sport counts as fatigue: a hard ride takes the place of one of the week's sessions and asks for its easy days. The load of the week, done and aimed at, is running load; everything you did, all sports together, is on **Load**.
 - If you lose less pace than an average runner as the distance grows, the upkeep session of the block is the VO2max one, in place of the threshold one.
-- Until your level is placed (see [Predictions](#predictions)), the week holds easy runs only, and a race you set waits for it.
+- Until your level is placed (see [Predictions](#predictions)), the week holds easy runs and an easy long run and no session, and a race you set waits for it.
+- If you rate your runs on your watch, the plan listens: when your last sessions felt a point or more harder than your own ratings predict for such runs, the next ones lose a repetition, or about a tenth of each repetition when they hold fewer than five, and the reverse when they felt easier, by two steps at most. Nothing changes in a light week or a taper. Easy runs are adjusted the same way, on their own ratings, by a tenth of their length a step. It needs at least 20 rated runs in the last six months, and a step wears off after four weeks without that gap.
 - An easy run and a long run without blocks show a pace range: your [aerobic base pace](#aerobic-base-pace) when **Fitness** has one, else your runs of the last 91 days read back to that heart rate. Without a heart rate to read, it is a single pace, your usual easy one; without easy runs either, a range drawn from your level. While your level is not known, and on a hilly long run, there is none.
 
 | To | Do this |
@@ -183,7 +184,8 @@ Without reliable heart rate, the load is estimated. Each source has an assumed m
 | ------------------- | -------------- |
 | Heart rate, chest strap | 5 % |
 | Heart rate, wrist sensor | 12 % |
-| Grade-adjusted pace, through your own relation between heart rate and pace | 20 % |
+| Heart rate with more than 3 % of the run missing (at least 60 % recorded), completed from the rest of the run, or heart rate from an unknown sensor | 12 % |
+| Grade-adjusted pace, through your own relation between heart rate and pace, learned from at least 60 steady two-minute stretches recorded with a chest strap over the last 90 days | 20 % |
 | Failing that, your usual load per minute for that sport | 40 % |
 | Failing that too, an effort assumed from the sport and the duration alone | 50 % |
 
@@ -191,7 +193,7 @@ These are orders of magnitude, not measurements. The page also gives the share o
 
 ### The load chart
 
-The period you pick decides how the bars are cut. For three months or less, each bar is one day and the two lines are your average load per day, over about one week and about six weeks (exponentially weighted). For more than three months, or for **All time** however long your history is, each bar is the load of seven days, the last one matching the last 7 days figure, and the single line is your usual load per week. The seven-day blocks are counted back from yesterday, so they do not follow calendar weeks. If your history does not hold at least two whole blocks of seven days, the chart stays one bar a day. The chart on the **Today** card covers 120 days, so it shows weeks as soon as your history allows it. The band is the uncertainty on the usual load. The lines summarise what you did; they are not measures of fitness or fatigue.
+The period you pick decides how the bars are cut. For three months or less, each bar is one day and the two lines are your average load per day, over about one week and about six weeks (exponentially weighted). For more than three months, or for **All time** however long your history is, each bar is the load of seven days, the last one matching the last 7 days figure, and the single line is your usual load per week. The seven-day blocks are counted back from yesterday, so they do not follow calendar weeks. If your history does not hold at least two whole blocks of seven days, the chart stays one bar a day. On a wide screen, the chart on the **Today** card covers 120 days, so it shows weeks as soon as your history allows it; on a phone **Today** has no chart, and **Load** has it. The band is the uncertainty on the usual load. The lines summarise what you did; they are not measures of fitness or fatigue.
 
 The status compares your last seven finished days with your previous four weeks: a marker against your own habit, not an injury risk indicator. Like the verdict, it takes [3 days to change](#a-verdict-takes-time-to-change).
 
@@ -238,11 +240,11 @@ Races, and runs done almost all-out. Until one of them does, a race time or a VM
 | Confirmed race, **12 minutes** or more, flat | Full weight, and it feeds your endurance profile. At least as good as your level, it raises the level to it at once: you cannot be worth less than what you ran. A disappointing one counts for little: hills, heat or tactics can explain it. |
 | Confirmed all-out test, **6 to 12 minutes**, flat, no real stop | It moves the level either way, by less than a race, and feeds your endurance profile. With a stop or on hills, it is ignored. |
 | Hilly or trail race, **12 minutes** or more | It never lowers the level: hills slow you beyond what the gradient correction accounts for. It raises the level when its flat equivalent is above it. Below, it shows that your training holds the level: fully when close to it, not at all from **3 %** below. A shorter one is ignored. |
-| Run only **detected** as a race | A little less than a confirmed one. |
+| Run only **detected** as a race | It ends the level estimated from your runs, as a race does. Past that, it is read as a training effort: it can show you are better than assumed, it never lowers your level, and it does not feed your endurance profile. It counts as all-out only when chest strap heart rate shows it. Mark it as a race to give it a race's weight. |
 | Training effort | Only when it shows you are better than assumed. Unless chest strap heart rate shows it was all-out, it proves you are at least that good, no more. |
 | Run marked **Not a race** | Plain training again. |
 | Your runs, while no race, all-out test or effort, nor level entered in **Settings** has placed your level | Your level is estimated from your last 10 runs and their heart rate, a run weighing more the closer its heart rate came to that of an all-out effort. Without a maximum heart rate or a birth date in your profile, or without a heart rate sensor, it comes from the usual gap between the pace of your runs and the pace you can hold for an hour. It never goes below what your runs showed. |
-| Race time or VMA entered in **Settings** | Your level starts from it when it is dated no later than your first run your level can be read from; dated later, it is mixed with the level read from your runs and pulls it strongly toward it. Once a race or an all-out effort has placed your level, it moves it only part of the way, and a slower time than your level counts no more than a disappointing race. It counts less as it gets older and not at all after **2 years**. It is never a reference time: **Predictions** says the times come from the level you entered, and it never shows a progress. A training effort does not lower a time entered too fast: only a slower race, a break or a correction in **Settings** does. The VMA is the one of a test on a track or a treadmill, not the speed of the last stage of a shuttle test. Your endurance profile never reads them. |
+| Race time or VMA entered in **Settings** | Your level starts from it when it is dated no later than your first run your level can be read from; dated later, it is mixed with the level read from your runs and pulls it strongly toward it. Once a race or an all-out effort has placed your level, it moves it only part of the way, and a slower time than your level counts no more than a disappointing race. It counts less as it gets older and not at all after **2 years**. It is never a reference time: **Predictions** says the times come from the level you entered, and it never shows a progress. A training effort does not lower a time entered too fast: only a slower race, a break, a clearly reduced load (see [Without a new reference time](#without-a-new-reference-time)) or a correction in **Settings** does. The VMA is the one of a test on a track or a treadmill, not the speed of the last stage of a shuttle test. Your endurance profile never reads them. |
 
 To change what counts:
 
@@ -250,13 +252,13 @@ To change what counts:
 - **Add a race**, on **Predictions**, finds an older race by its name or date.
 - **Leave it out** sets aside a training session that sets your level (listed first) when it was badly measured: treadmill, GPS fault. It can be counted again later.
 
-**Your key sessions** show what your best sessions of the last **8 weeks** prove: your level does not go below it. Only sustained sessions of **12 minutes** or more count. One that sets your level for now counts as a hard session.
+**Your key sessions** are up to five sessions of the last **8 weeks**, the latest first, none more than 6 % under your level. They show what your training proves: your level is not below them, unless a break or a clearly reduced load has lowered it since. Only sustained sessions of **12 minutes** or more count, and no race, even one only detected. One that sets your level for now counts as a hard session.
 
 ### Without a new reference time
 
 - While the load of your last **two weeks** does not drop under 70 % of the load your level rests on, or those two weeks hold a session, the level does not fall by itself, except after long weeks at a much lower load (below). The range widens, more on the slow side when your usual load has clearly dropped.
 - On the fast side, the range does not go beyond the level of your last reference time while you train less than you did then.
-- The level falls after about ten days of near rest: the last seven days under 20 % of your usual week. It falls by about **3 %** after three weeks without training and **4.5 %** after four, more slowly as the break goes on; a break never costs more than **11 %**, and what a reduced load cost before or after it adds to that.
+- The level falls after about ten days of near rest: the last seven days under 20 % of your usual week. It falls by about **3 %** after three weeks without any training, a ride or a swim counting as training, and **4.5 %** after four, more slowly as the break goes on; a break never costs more than **11 %**, and what a reduced load cost before or after it adds to that.
 - A clearly reduced load, the last **two weeks** under 70 % of the load your level rests on, costs nothing while those two weeks hold a session: a day whose runs hold enough load above your first threshold, or about five minutes of repetitions your watch labelled, or a mix of both. When the last two weeks have stayed under **35 %** for more than **four weeks**, it costs **0.1 %** a week even so. Without a session, it costs **0.1 %** a week, **0.3 %** under 35 %, never more than **4 %** in all. It stops when an effort close to your level shows that your training holds it.
 - What was lost starts coming back once your last seven days reach half of your usual week before the loss and the load of the last two weeks costs nothing any more. After a break, two thirds come back in half as many days as the near rest lasted, never fewer than **7** nor more than **42**, counted from that start, and most of the rest in twice that time; after a reduced load, two thirds in about **ten days**. No more than **0.3 %** comes back in a day.
 
@@ -264,12 +266,13 @@ To change what counts:
 
 The marathon starts from your own curve, which gives the time you could run with the preparation that goes with it. Your weekly distance and recent long runs say how much of that preparation you have.
 
-- Nothing is lost with **70 km** a week and **two** runs of **30 km** in the last **four weeks**.
+- Nothing is lost with **70 km** a week, taken over the last ten weeks with the oldest four fading out (so not the 8-week mean **Load** shows), and **two** runs of **30 km** in the last **four weeks**.
 - Without them, the weekly distance and the long runs each slow the prediction by up to **4 %**, the weekly distance in full at **20 km**, and its range widens.
 - A first marathon adds **1.5 %**, a second **0.75 %**, among the marathons recorded in Endurain: your confirmed races and a marathon time entered in **Settings**.
 - Long runs count for less and less between four and twelve weeks, and one alone is not a preparation. Runs under **20 km** are not long runs.
 - The half marathon is read the same way: nothing is lost with **45 km** a week and **two** runs of **18 km** in the last four weeks, runs under **12 km** are not long runs, and it is slowed by up to **2.5 %**.
 - **Predictions** shows what a first or a second marathon adds, and what the half's preparation costs once it passes **0.5 %**.
+- A confirmed half or marathon on a flat course, slower than your level, lowers it only by what the missing preparation, and a first or second marathon, do not explain: the same costs as above, taken on the eve of the race.
 
 ### Ranges and accuracy
 
@@ -296,7 +299,7 @@ Between two reference times, your easy runs with a chest strap show which way yo
 | | |
 | --- | --- |
 | What it is | The pace you hold at **59 %** of your heart rate reserve after **30 minutes** of running, gradient taken into account |
-| Runs used | Those recorded with a chest strap. Each day with such a run moves the estimate a little; a run with several stretches kept weighs more than a run with one. |
+| Runs used | Those recorded with a chest strap. The curve starts once the year before holds 200 steady two-minute stretches from such runs, at any heart rate. Each day with such a run moves the estimate a little; a run with several stretches kept weighs more than a run with one. |
 | What is kept | Two-minute stretches at an even pace, near that heart rate (within 7 % of the reserve), corrected for gradient and for heart rate drift over the run. Fast sessions are left out. |
 | Between runs | The value is held and its band widens. |
 | After a break | After **91 days** without such a run the curve stops. It starts again at the next run, from the value it held. |
@@ -337,7 +340,7 @@ Rate before training, thinking of your legs and energy rather than your mood. Ta
 | 4 | **Tired** | Heavy legs, low drive, sessions feel harder than they should. |
 | 5 | **Exhausted** | Drained since waking, or sore enough to change how you move. |
 
-A rating of **4** or more calls for easy days. With a load well above your usual, it is enough to show **Watch your fatigue**.
+A rating of **4** or more calls for easy days in the advice shown with the verdict. The plan in **My week** does not read it. With a load well above your usual, it is enough to show **Watch your fatigue**.
 
 ## Data
 
