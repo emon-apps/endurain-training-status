@@ -1543,6 +1543,8 @@ def compute_status(
         "races": [describe(a) for a in ordered if a.race][:40],
         "activities": [describe(a) for a in ordered[:60]],
     }
+    week_start = suggest.monday(today)
+    usual_easy = suggest.usual_easy_pace(suggest.gather(activities, summaries, week_start, days=56), week_start)
     body["suggestion"] = suggest.build(
         comp,
         activities,
@@ -1568,6 +1570,7 @@ def compute_status(
         runs_per_week=runs_per_week,
         recorded_goal_mains=recorded_goal_mains,
         level_known=level is not None,
+        endurance=comp.endurance_paces(index, level, usual_easy),
     )
     return body, summaries, context
 

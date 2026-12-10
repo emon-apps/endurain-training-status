@@ -1333,12 +1333,20 @@ class SuggestionPaces(BaseModel):
         vo2max_slow: Slower end of the VO2max pace; null while the level is not known.
         vo2max_fast: Faster end of the VO2max pace; null while the level is not known.
         easy: Median of the easy runs of the last eight weeks.
+        endurance_slow: Slower end of the endurance pace written on easy and long runs; null while the level is not
+            known, and in a suggestion kept before it existed.
+        endurance_fast: Faster end of the endurance pace; equal to the slower one when it is the usual pace of the
+            easy runs, no pulse being read.
     """
 
     threshold: float | None
     vo2max_slow: float | None
     vo2max_fast: float | None
     easy: float = Field(description="Median of the easy runs of the last eight weeks")
+    endurance_slow: float | None = Field(
+        default=None, description="Slower end of the endurance pace written on easy and long runs"
+    )
+    endurance_fast: float | None = Field(default=None, description="Faster end of the endurance pace")
 
 
 class SuggestionGoal(BaseModel):

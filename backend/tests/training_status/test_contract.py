@@ -263,6 +263,12 @@ def test_without_an_easy_pace_it_has_not_ended():
     assert fitness["index_ended"] is False
 
 
+def test_paces_kept_before_the_endurance_range_still_read():
+    kept = {"threshold": 250.0, "vo2max_slow": 214.0, "vo2max_fast": 205.0, "easy": 330.0}
+    paces = schema.SuggestionPaces.model_validate(kept)
+    assert (paces.endurance_slow, paces.endurance_fast) == (None, None)
+
+
 def test_a_field_missing_from_the_schema_is_noticed():
     payload = synthetic(histories.constant(race_days_ago=100))
     payload["balance"]["new_figure"] = 1.0

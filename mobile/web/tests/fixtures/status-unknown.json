@@ -6761,7 +6761,9 @@
    "threshold": null,
    "vo2max_slow": null,
    "vo2max_fast": null,
-   "easy": 306.0
+   "easy": 306.0,
+   "endurance_slow": null,
+   "endurance_fast": null
   },
   "moves": []
  }

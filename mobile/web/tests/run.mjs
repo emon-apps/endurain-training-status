@@ -1122,6 +1122,25 @@ try {
     }
   }
   const BLOCKS_TITLE = "Sortie longue : 2 × 10 min à l'allure marathon"
+  // The endurance range the fixture's server sent, as the French card words it; null when it sent none.
+  const fixtureSuggestion = (() => {
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    return existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion ?? null : null
+  })()
+  const minutesKm = (seconds) => {
+    const total = Math.round(seconds)
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} /km`
+  }
+  function enduranceLine(between = 'Entre', and = 'et', at = 'À') {
+    const slow = fixtureSuggestion?.paces?.endurance_slow
+    const fast = fixtureSuggestion?.paces?.endurance_fast
+    if (slow == null || fast == null) throw new Error('the fixture carries no endurance pace')
+    return slow === fast ? `${at} ${minutesKm(slow)}` : `${between} ${minutesKm(slow)} ${and} ${minutesKm(fast)}`
+  }
+  async function showsEndurance(locator, label) {
+    const shown = spaced(await locator.innerText())
+    if (!shown.includes(enduranceLine())) throw new Error(`${label} shows no "${enduranceLine()}": "${shown.slice(0, 200)}"`)
+  }
 
   await check('today card: a long run with blocks opens its session, which is sent to the watch', async () => {
     try {
@@ -1129,6 +1148,7 @@ try {
       await headingIs(card.locator('.text-card-heading'), BLOCKS_TITLE, 'the card title')
       const pace = 'Entre 4:50 /km et 4:40 /km'
       if (!spaced(await card.innerText()).includes(pace)) throw new Error(`the card shows no "${pace}"`)
+      if (spaced(await card.innerText()).includes(enduranceLine())) throw new Error('the card of a session shows the endurance pace too')
       await noSideScroll('today long run with blocks')
       await shot('05d1-today-long-blocks')
       // reached from the card's own link, so that a card without it fails here
@@ -1179,10 +1199,12 @@ try {
         throw new Error('the card offers no "Voir la séance" for a long run without blocks')
       }
       if (!(await card.getByText('Pourquoi ?').count())) throw new Error('the card does not fold its reasons under "Pourquoi ?"')
+      await showsEndurance(card, 'the card of a long run without blocks')
       await shot('05d3-today-long-plain')
       await page.goto(`${BASE}/index.html#/training-status/session`)
       await headingIs(page.locator('main h3'), 'Sortie longue', 'the session page title')
       await pageRendered('session page of a long run without blocks')
+      await showsEndurance(page.locator(shownOnly('main')).first(), 'the session page of a long run without blocks')
     } finally {
       // the checks after this one read the fixture's own day
       const card = await todayCard('fixture')
@@ -1199,8 +1221,17 @@ try {
       const card = await todayCard('easy')
       await headingIs(card.locator('.text-card-heading'), 'Footing facile', 'the card title')
       if (!(await card.getByText('Pourquoi ?').count())) throw new Error('the card does not fold its reasons under "Pourquoi ?"')
+      await showsEndurance(card, 'the card of an easy run')
       await noSideScroll('today easy run')
       await shot('05d4-today-easy')
+      await page.setViewportSize({ width: 1280, height: 900 })
+      try {
+        await showsEndurance(card, 'the card of an easy run on a wide screen')
+        await noSideScroll('today easy run, wide screen')
+        await shot('05d4b-today-easy-wide')
+      } finally {
+        await page.setViewportSize({ width: 390, height: 844 })
+      }
       const open = card.getByRole('link', { name: 'Voir la séance' })
       try {
         await open.click({ timeout: 5000 })
@@ -1210,6 +1241,7 @@ try {
       await page.waitForURL(/#\/training-status\/session/, { timeout: 10_000 })
       await headingIs(page.locator('main h3'), 'Footing facile', 'the session page title')
       await pageRendered('session page of an easy run')
+      await showsEndurance(page.locator(shownOnly('main')).first(), 'the session page of an easy run')
       await page.screenshot({ path: `${SHOTS}05d5-session-easy.png`, fullPage: true })
       const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
       const started = Date.now()
@@ -1230,6 +1262,17 @@ try {
         await sleep(300)
       }
     }
+  })
+
+  await check("today card: the fixture's hilly long run carries no endurance pace", async () => {
+    const days = fixtureSuggestion?.days ?? []
+    const hilly = days.find((d) => d.kind === 'long' && !d.session && d.reasons.some((r) => r.code === 'long_hills'))
+    if (!hilly) throw new Error('the fixture plans no hilly long run this week')
+    await page.goto(`${BASE}/index.html#/training-status/session?day=${hilly.day}`)
+    await headingIs(page.locator('main h3'), 'Sortie longue', 'the session page title')
+    await pageRendered('session page of a hilly long run')
+    const header = spaced(await page.locator(shownOnly('main')).first().innerText())
+    if (header.includes(enduranceLine())) throw new Error(`a hilly long run shows "${enduranceLine()}"`)
   })
 
   await check('week page: a session moves and the preferred days are saved', async () => {
@@ -4912,6 +4955,31 @@ try {
       await table.locator('..').screenshot({ path: `${SHOTS}20c-week-past-review-360-de.png` })
       await tabsFit(['Heute', 'Woche', 'Belastung', 'Prognosen', 'Form'], 'tabs 360 de')
     })
+  })
+
+  await check('today card: in German at 360 px the endurance range of the day stays on the screen', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    try {
+      await inLanguage('de', '#/training-status/overview', async () => {
+        await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
+          throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+        })
+        const card = page.locator(shownOnly('[data-slot="card"]'), { hasText: /Heute ·/ }).first()
+        await card.waitFor({ timeout: 15_000 })
+        const line = enduranceLine('Zwischen', 'und', 'Mit')
+        const shown = card.locator('p', { hasText: line.split(' ')[0] }).first()
+        await shown.waitFor({ timeout: 10_000 }).catch(async () => {
+          throw new Error(`the card shows no "${line}": "${spaced(await card.innerText()).slice(0, 200)}"`)
+        })
+        if (spaced(await shown.innerText()) !== line) throw new Error(`the line is "${spaced(await shown.innerText())}", not "${line}"`)
+        const edge = await shown.evaluate((el) => ({ right: Math.round(el.getBoundingClientRect().right), cut: el.scrollWidth > el.clientWidth }))
+        if (edge.right > 360 || edge.cut) throw new Error(`"${line}" ends at ${edge.right}px${edge.cut ? ', cut' : ''} in a 360px screen`)
+        await noSideScroll('today card 360 de')
+        await shot('05d6-today-endurance-360-de')
+      })
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
   })
 
   // the check above leaves the app in German: this one serves the profile in English again

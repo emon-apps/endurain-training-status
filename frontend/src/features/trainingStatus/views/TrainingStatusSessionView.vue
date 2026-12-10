@@ -16,6 +16,7 @@ import StatTile from '@/features/trainingStatus/components/StatTile.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import { canSendToWatch } from '@/features/trainingStatus/utils/goal'
 import {
+  easyMark,
   type PhaseKind,
   ranTodayLink,
   sessionPhases,
@@ -64,6 +65,12 @@ function uphill(s: SuggestedSession): boolean {
 function headline(s: SuggestedSession): string | null {
   return text.pace(s) ?? (uphill(s) ? t('trainingStatus.session.uphill') : null)
 }
+
+const paceLine = computed(() => {
+  const day = shown.value
+  if (!day || !suggestion.value) return null
+  return day.session ? headline(day.session) : text.dayPace(day, suggestion.value.paces)
+})
 
 function steps(day: SuggestedDay, s: SuggestedSession) {
   const seconds = (kind: PhaseKind) => sessionPhases(s).find((p) => p.kind === kind)?.seconds
@@ -129,9 +136,7 @@ function distance(day: SuggestedDay): string {
           </span>
           <span v-else class="text-caption">{{ formatWeekday(shown.day, locale) }}</span>
           <h3 class="text-card-heading">{{ text.title(shown) }}</h3>
-          <p v-if="shown.session && headline(shown.session)" class="text-body tabular-nums">
-            {{ headline(shown.session) }}
-          </p>
+          <p v-if="paceLine" class="text-body tabular-nums">{{ paceLine }}</p>
           <p v-if="shown.session?.type === 'vo2max'" class="text-body">
             {{ t('trainingStatus.today.provisional') }}
           </p>
@@ -178,7 +183,7 @@ function distance(day: SuggestedDay): string {
         <template v-if="shown.session">
           <Card class="flex flex-col gap-2">
             <h3 class="text-item-title">{{ t('trainingStatus.session.profileTitle') }}</h3>
-            <SessionProfile :session="shown.session" :easy-pace="suggestion.paces.easy" />
+            <SessionProfile :session="shown.session" :easy-paces="easyMark(suggestion.paces)" />
             <div class="flex gap-2">
               <span class="w-24 shrink-0" aria-hidden="true" />
               <div class="relative h-4 flex-1 text-hint tabular-nums" aria-hidden="true">

@@ -44,6 +44,26 @@ export interface ProfileTick {
   height: number
 }
 
+type EndurancePaces = Pick<Suggestion['paces'], 'endurance_slow' | 'endurance_fast'>
+
+/** The endurance pace, slow end first, one value when both ends are the same; null without it. */
+export function endurancePaces(paces: EndurancePaces): number[] | null {
+  const { endurance_slow: slow, endurance_fast: fast } = paces
+  if (slow == null || fast == null) return null
+  return slow === fast ? [slow] : [slow, fast]
+}
+
+export function easyMark(paces: EndurancePaces & Pick<Suggestion['paces'], 'easy'>): number[] {
+  return endurancePaces(paces) ?? [paces.easy]
+}
+
+/** A run without blocks carries the endurance pace, never a hilly long run: a pace on a slope is wrong. */
+export function carriesEndurance(day: Pick<SuggestedDay, 'kind' | 'session' | 'reasons'>): boolean {
+  if (day.session) return false
+  if (day.kind === 'easy') return true
+  return day.kind === 'long' && !day.reasons.some((r) => r.code === 'long_hills')
+}
+
 // A phase with no pace is drawn under the easy pace (a jog) or at the top (a climb), outlined, with no value.
 const JOG_SHARE = 0.6
 const CLIMB_SHARE = 1.0
@@ -51,7 +71,8 @@ const CLIMB_SHARE = 1.0
 const EASY_SHARE_WITHOUT_TOP = 0.75
 
 /** Bars of a session drawn on a speed scale from zero, with the paces to write on its axis. */
-export function sessionProfile(s: SuggestedSession, easyPace: number) {
+export function sessionProfile(s: SuggestedSession, easy: number[]) {
+  const easyPace = easy.reduce((sum, pace) => sum + pace, 0) / easy.length
   const fast = s.pace_fast ?? s.pace_slow
   const top = fast ? 1 / fast : 1 / easyPace / EASY_SHARE_WITHOUT_TOP
   const at = (pace: number) => 1 / pace / top
@@ -66,7 +87,7 @@ export function sessionProfile(s: SuggestedSession, easyPace: number) {
       return { ...phase, height: at(easyPace) * JOG_SHARE, paced: false }
     return { ...phase, height: at(easyPace), paced: true }
   })
-  const ticks: ProfileTick[] = [{ paces: [easyPace], height: at(easyPace) }]
+  const ticks: ProfileTick[] = [{ paces: easy, height: at(easyPace) }]
   if (s.pace_slow && s.pace_fast) {
     const paces = s.pace_slow === s.pace_fast ? [s.pace_slow] : [s.pace_slow, s.pace_fast]
     ticks.push({ paces, height: at(workPace!) })

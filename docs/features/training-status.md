@@ -98,10 +98,11 @@ What is done and what is planned until Sunday.
 - The plan sets your running. Another sport counts as fatigue: a hard ride takes the place of one of the week's sessions and asks for its easy days. The load of the week, done and aimed at, is running load; everything you did, all sports together, is on **Load**.
 - If you lose less pace than an average runner as the distance grows, the upkeep session of the block is the VO2max one, in place of the threshold one.
 - Until your level is placed (see [Predictions](#predictions)), the week holds easy runs only, and a race you set waits for it.
+- An easy run and a long run without blocks show a pace range: your [aerobic base pace](#aerobic-base-pace) when **Fitness** has one, else your runs of the last 91 days read back to that heart rate. Without a heart rate to read, it is a single pace, your usual easy one; without easy runs either, a range drawn from your level. While your level is not known, and on a hilly long run, there is none.
 
 | To | Do this |
 | -- | ------- |
-| Open a session | Tap today's session or a coming day: the run part by part, with its duration, distance, load and paces, and **Why this session?**. Dashed parts are a jog or a climb, with no set pace. A day already run opens its analysis. |
+| Open a session | Tap today's session or a coming day: the run part by part, with its duration, distance, load and paces, and **Why this session?**. Dashed parts are a jog or a climb, with no set pace; the easy parts are marked at the pace range of your easy runs. A day already run opens its analysis. |
 | Move a session | **Move to…**, or press the day and drag it. **Put back** undoes it. |
 | Send it to your watch | With Garmin Connect linked, **Send to my watch** puts today's session, or today's strength session, in the Garmin Connect calendar. |
 | See other weeks | The arrows. A past week shows what was run and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery. |
@@ -286,7 +287,7 @@ The chart jumps after a good time, holds while you keep training, and eases slow
 
 ### Aerobic base pace
 
-Between two reference times, your easy runs with a chest strap show which way your fitness is heading, without a test.
+Between two reference times, your easy runs with a chest strap show which way your fitness is heading, without a test. While it has a value today, it is the slow end of the pace range written on your easy runs and long runs.
 
 | | |
 | --- | --- |

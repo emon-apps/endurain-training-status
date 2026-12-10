@@ -411,6 +411,9 @@ export interface Suggestion {
     vo2max_slow: number | null
     vo2max_fast: number | null
     easy: number
+    /** Endurance pace of easy and long runs, slow end first; absent from a status served before it. */
+    endurance_slow?: number | null
+    endurance_fast?: number | null
   }
   /** Sessions moved this week, at most one per role. */
   moves: Move[]

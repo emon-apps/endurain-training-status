@@ -740,14 +740,28 @@ def rates(view: View, before: date) -> tuple[float, float, float]:
     )
 
 
-def easy_pace(view: View, before: date) -> float:
-    """Seconds per kilometre of the easy runs of the last eight weeks; the long run pace without any."""
+def usual_easy_pace(days: dict[date, Day], before: date) -> float | None:
+    """Seconds per kilometre of the easy runs of the eight weeks before a day, None without any.
+
+    Args:
+        days: Days of training, as `gather` gives them.
+        before: The day.
+
+    Returns:
+        The median, or None.
+    """
     paces = []
     for i in range(1, 57):
-        d = view.get(before - timedelta(days=i))
-        if d.ran and not d.hard and d.run_minutes >= 20 and d.run_km:
+        d = days.get(before - timedelta(days=i))
+        if d is not None and d.ran and not d.hard and d.run_minutes >= 20 and d.run_km:
             paces.append(d.all_minutes * 60 / d.run_km)
-    return statistics.median(paces) if paces else LONG_PACE * 60
+    return statistics.median(paces) if paces else None
+
+
+def easy_pace(view: View, before: date) -> float:
+    """Seconds per kilometre of the easy runs of the last eight weeks; the long run pace without any."""
+    usual = usual_easy_pace(view.days, before)
+    return LONG_PACE * 60 if usual is None else usual
 
 
 def restart(view: View) -> tuple[int, int] | None:
@@ -1789,6 +1803,7 @@ def build(
     runs_per_week: int | None = None,
     recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
     level_known: bool = True,
+    endurance: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -1805,6 +1820,7 @@ def build(
     runs_per_week: the running days a week the athlete set; None follows their habits.
     recorded_goal_mains: what `recorded_goal_main` read on each past day.
     pace_30 and pace_60: None while the level is not known, as level_known says.
+    endurance: slow and fast ends of the endurance pace, `StatusComputation.endurance_paces`.
     """
 
     def signals(day: date) -> list[str]:
@@ -1886,6 +1902,8 @@ def build(
             "vo2max_slow": None if paces is None else paces[0],
             "vo2max_fast": None if paces is None else paces[1],
             "easy": easy_pace(view, monday(today)),
+            "endurance_slow": None if endurance is None else endurance[0],
+            "endurance_fast": None if endurance is None else endurance[1],
         },
     }
     if (shown_goal := goal_of(view)) is not None:

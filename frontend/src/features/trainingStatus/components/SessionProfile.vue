@@ -12,7 +12,8 @@ import {
   formatSeconds,
 } from '@/features/trainingStatus/utils/format'
 
-const props = defineProps<{ session: SuggestedSession; easyPace: number; compact?: boolean }>()
+/** `easyPaces`: the easy pace marked on the axis, one value or a range slow end first. */
+const props = defineProps<{ session: SuggestedSession; easyPaces: number[]; compact?: boolean }>()
 
 const { t } = useI18n()
 
@@ -32,7 +33,7 @@ const OUTLINE: Record<PhaseKind, string> = {
   recovery: 'border-brand',
 }
 
-const profile = computed(() => sessionProfile(props.session, props.easyPace))
+const profile = computed(() => sessionProfile(props.session, props.easyPaces))
 
 const bars = computed(() =>
   profile.value.bars.map((bar) => ({
@@ -61,10 +62,13 @@ const label = computed(() => {
         ? formatPaceKm(s.pace_slow)
         : `${formatPaceKm(s.pace_fast)} – ${formatPaceKm(s.pace_slow)}`
       : t('trainingStatus.session.byFeel')
+  const [slow, fast] = props.easyPaces
+  const easy =
+    fast === undefined ? formatPaceKm(slow!) : `${formatPaceKm(fast)} – ${formatPaceKm(slow!)}`
   const long = s.type === 'steady' || s.type === 'surges'
   return t(long ? 'trainingStatus.session.profileLong' : 'trainingStatus.session.profile', {
     warmup: formatMinutes(s.warmup_seconds / 60),
-    easy: formatPaceKm(props.easyPace),
+    easy,
     reps: s.reps,
     rep: formatSeconds(s.rep_seconds),
     pace,

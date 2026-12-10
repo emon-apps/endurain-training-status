@@ -92,6 +92,7 @@ def test_easy_is_slower_than_threshold_which_is_slower_than_vo2max(activities, h
     paces = shown(activities(), hr_max, source)["suggestion"]["paces"]
 
     assert paces["easy"] > paces["threshold"] > paces["vo2max_slow"] >= paces["vo2max_fast"], paces
+    assert paces["endurance_slow"] >= paces["endurance_fast"] > paces["threshold"], paces
 
 
 @pytest.fixture(scope="module")

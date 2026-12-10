@@ -20,6 +20,7 @@ import SessionProfile from '@/features/trainingStatus/components/SessionProfile.
 import {
   type DayTone,
   dayTone,
+  easyMark,
   ranTodayLink,
   strengthOn,
   weekDays,
@@ -154,8 +155,8 @@ const weekKm = computed(() => {
       <div v-else class="flex flex-col gap-1">
         <span class="text-card-heading">{{ text.title(today) }}</span>
         <p v-if="text.figures(today)" class="text-body tabular-nums">{{ text.figures(today) }}</p>
-        <p v-if="today.session && text.pace(today.session)" class="text-body tabular-nums">
-          {{ text.pace(today.session) }}
+        <p v-if="text.dayPace(today, suggestion.paces)" class="text-body tabular-nums">
+          {{ text.dayPace(today, suggestion.paces) }}
         </p>
         <p v-if="pausedSince" class="text-body">
           {{ t('trainingStatus.today.pause.since', { day: pausedSince }) }}
@@ -165,7 +166,7 @@ const weekKm = computed(() => {
       <SessionProfile
         v-if="today.session && !done"
         :session="today.session"
-        :easy-pace="suggestion.paces.easy"
+        :easy-paces="easyMark(suggestion.paces)"
         compact
       />
       <!-- A button's look inside the link: a second control would be two stops for one place. -->

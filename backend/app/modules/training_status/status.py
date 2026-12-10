@@ -34,6 +34,10 @@ INDEX_FRACTION = 0.59  # easy running; 130 bpm for the athlete the module was tu
 INDEX_NEAR = 0.07  # only running done this close to it counts
 INDEX_WINDOW_DAYS = 42  # only counts the days measured, shown beside the estimate
 INDEX_HOLD_DAYS = 91  # days the easy pace is held without a measured run, the user's choice of 2026-12-07
+# Easy runs read back to `INDEX_FRACTION` for the endurance pace, the last ones and at least this many: the replay
+# of research/audit/niveau-depuis-footings, 2026-12-07.
+ENDURANCE_RUNS = 10
+ENDURANCE_MIN_RUNS = 3
 # Training efforts listed under the predictions: how recent, how close to the level, how many.
 KEY_SESSION_DAYS = 56
 KEY_SESSION_MARGIN = 0.06
@@ -389,6 +393,45 @@ def index_ended(points: list[dict[str, Any]], today: date) -> bool:
         True when the series stopped before today.
     """
     return bool(points) and points[-1]["day"] != today
+
+
+def reserve_speed_share(fraction: float) -> float:
+    """Share of the one-hour speed held at a share of the heart rate reserve, along `predict.PULSE_SLOPE`.
+
+    Args:
+        fraction: Share of the heart rate reserve.
+
+    Returns:
+        The share, kept between `predict.PROJECTION_FLOOR` and one so that a sensor dropping out cannot run away.
+    """
+    return min(max(1 - predict.PULSE_SLOPE * (LT2_DEFAULT - fraction), predict.PROJECTION_FLOOR), 1.0)
+
+
+def endurance_range(
+    level: float | None, measured: float | None, pulse: float | None, usual_pace: float | None
+) -> tuple[float, float] | None:
+    """Slow and fast ends of the endurance pace, from the first source there is.
+
+    Args:
+        level: Level of today, None while it is not known.
+        measured: Easy speed `StatusComputation.fitness_index` serves for today.
+        pulse: Easy speed `StatusComputation.pulse_endurance_speed` reads off the last runs.
+        usual_pace: Seconds per kilometre of the usual easy runs.
+
+    Returns:
+        Seconds per kilometre, slow end first; None while the level is not known.
+    """
+    if level is None:
+        return None
+    speed = measured or pulse
+    # Without a pulse to read, the usual pace as it is: the slope would tell someone to run a quarter slower
+    # without anything measured.
+    if speed is None and usual_pace is not None:
+        return usual_pace, usual_pace
+    if speed is None:
+        speed = float(np.exp(level)) * reserve_speed_share(INDEX_FRACTION)
+    near = reserve_speed_share(INDEX_FRACTION + INDEX_NEAR) / reserve_speed_share(INDEX_FRACTION)
+    return 1000.0 / speed, 1000.0 / (speed * near)
 
 
 def recorded_share(i: int, tau: float) -> float:
@@ -802,6 +845,52 @@ class StatusComputation:
             sd = hrspeed.held_sd(variance, (day - measured[i]).days)
             out.append({"day": day, "speed": speed, "sd": sd, "runs": runs})
         return out
+
+    def pulse_endurance_speed(self, day: date) -> float | None:
+        """Speed at `INDEX_FRACTION` of the reserve, the last easy runs before a day each read back to it.
+
+        Only runs of the `INDEX_HOLD_DAYS` before the day are read, the age at which the strap index stops too.
+
+        Args:
+            day: The day; its own runs are left out.
+
+        Returns:
+            The median, None with fewer than `ENDURANCE_MIN_RUNS` runs or a maximum heart rate that is a default.
+        """
+        if self.hr_max_source == "default":
+            return None
+        speeds: list[float] = []
+        for a in reversed(self.activities):
+            if len(speeds) == ENDURANCE_RUNS:
+                break
+            if (day - a.day).days > INDEX_HOLD_DAYS:
+                break
+            if a.day >= day or a.sport != "running" or a.race or a.ignored or a.hard:
+                continue
+            bpm = mean_hr(a.hr_seconds)
+            if a.minutes < 20 or a.distance <= 0 or a.moving_seconds <= 0 or a.speed_score < 0.8 or bpm is None:
+                continue
+            athlete = self.athlete(a.day)
+            fraction = (bpm - athlete.hr_rest) / (athlete.hr_max - athlete.hr_rest)
+            speed = a.distance / a.moving_seconds * min(max(a.gap_factor, 0.98), 1.12)
+            speeds.append(speed * reserve_speed_share(INDEX_FRACTION) / reserve_speed_share(fraction))
+        return float(np.median(speeds)) if len(speeds) >= ENDURANCE_MIN_RUNS else None
+
+    def endurance_paces(
+        self, index: list[dict[str, Any]], level: float | None, usual_pace: float | None
+    ) -> tuple[float, float] | None:
+        """Slow and fast ends of today's endurance pace, as `endurance_range` picks its source.
+
+        Args:
+            index: Days served by `fitness_index`.
+            level: Level of today, None while it is not known.
+            usual_pace: Seconds per kilometre of the usual easy runs, None without any.
+
+        Returns:
+            Seconds per kilometre, slow end first, or None.
+        """
+        measured = index[-1]["speed"] if index and not index_ended(index, self.today) else None
+        return endurance_range(level, measured, self.pulse_endurance_speed(self.today), usual_pace)
 
     def thresholds(self, level: float | None) -> dict[str, Any]:
         """Heart rate and speed thresholds of today, the one-hour speed from the level when there is one.

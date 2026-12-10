@@ -13,6 +13,7 @@ import type {
 } from '@/features/trainingStatus/types'
 
 import { goalTarget, goalTimes, trailKm } from '@/features/trainingStatus/utils/goal'
+import { carriesEndurance, endurancePaces } from '@/features/trainingStatus/utils/suggestion'
 import {
   formatDay,
   formatMinutes,
@@ -77,6 +78,24 @@ export function useSuggestionText() {
       })
     }
     return null
+  }
+
+  /** The endurance pace as one line; null without it. */
+  function endurance(paces: Suggestion['paces']): string | null {
+    const range = endurancePaces(paces)
+    if (!range) return null
+    const [slow, fast] = range
+    if (fast === undefined) return t('trainingStatus.session.at', { pace: formatPaceKm(slow!) })
+    return t('trainingStatus.session.between', {
+      slow: formatPaceKm(slow!),
+      fast: formatPaceKm(fast),
+    })
+  }
+
+  /** The pace line under a day's title: its session's, else the endurance pace of a run that carries it. */
+  function dayPace(day: SuggestedDay, paces: Suggestion['paces']): string | null {
+    if (day.session) return pace(day.session)
+    return carriesEndurance(day) ? endurance(paces) : null
   }
 
   /** Short title of a day, the figures going on the line below. */
@@ -223,6 +242,7 @@ export function useSuggestionText() {
     sessionTitle,
     reps,
     pace,
+    dayPace,
     title,
     figures,
     reason,

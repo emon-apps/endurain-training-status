@@ -55,7 +55,9 @@ import {
 } from '@/features/trainingStatus/utils/format'
 
 import {
+  carriesEndurance,
   dayTone,
+  easyMark,
   isDayRun,
   ranTodayLink,
   sessionPhases,
@@ -264,7 +266,7 @@ describe('the day and the week as the engine sent them', () => {
   })
 
   it('draws a session on a speed scale with the paces it uses on its axis', () => {
-    const { bars, ticks } = sessionProfile(VO2MAX, 331)
+    const { bars, ticks } = sessionProfile(VO2MAX, [331])
     const work = bars.find((b) => b.kind === 'work')!
     const warmup = bars.find((b) => b.kind === 'warmup')!
     const jog = bars.find((b) => b.kind === 'recovery')!
@@ -280,7 +282,7 @@ describe('the day and the week as the engine sent them', () => {
 
   it('writes no pace for a climb run by feel', () => {
     const hills = { ...VO2MAX, type: 'hills' as const, pace_slow: null, pace_fast: null }
-    const { bars, ticks } = sessionProfile(hills, 331)
+    const { bars, ticks } = sessionProfile(hills, [331])
     expect(bars.filter((b) => b.kind === 'work').every((b) => !b.paced && b.height === 1)).toBe(
       true,
     )
@@ -2300,5 +2302,130 @@ describe('the data page', () => {
       .find((b) => b.text() === 'From duration alone')
     expect(badge).toBeDefined()
     expect(badge!.attributes('data-variant')).toBe('warning')
+  })
+})
+
+describe('the endurance pace of a run without blocks', () => {
+  const PACES = {
+    threshold: 250,
+    vo2max_slow: 214,
+    vo2max_fast: 205,
+    easy: 330,
+    endurance_slow: 355,
+    endurance_fast: 308,
+  }
+  const RANGE = `Between ${formatPaceKm(355)} and ${formatPaceKm(308)}`
+  const long = (fields: Partial<SuggestedDay>) =>
+    planned('2026-12-06', { kind: 'long', minutes: 80, distance_km: 16, km: 16, ...fields })
+  const hills = { ...VO2MAX, type: 'hills' as const, pace_slow: null, pace_fast: null }
+  const EASY = planned('2026-12-03', { reasons: [{ code: 'after_session' }] })
+  const OPTIONAL = planned('2026-12-03', { optional: true })
+  const LONG = long({ session: null, reasons: [{ code: 'long_basis', recent_km: 14, cap_km: 16 }] })
+  const HILLY = long({ session: null, reasons: [{ code: 'long_hills' }, { code: 'long_basis' }] })
+
+  function card(day: SuggestedDay, paces: object = PACES) {
+    const suggestion = {
+      day: day.day,
+      signals: [],
+      held: [],
+      week: { start: '2026-11-30', done_days: [] },
+      days: [day],
+      done_today: null,
+      paces,
+      moves: [],
+      strength: { sessions: [] },
+    } as unknown as Suggestion
+    return mount(TodayCard, {
+      props: { suggestion },
+      global: { plugins: [i18n], stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+  }
+
+  function header(day: SuggestedDay, paces: object = PACES) {
+    const data = { suggestion: { day: day.day, days: [day], done_today: null, paces } }
+    sessionStatus = data
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => null } }],
+    })
+    return mount(TrainingStatusSessionView, {
+      global: {
+        plugins: [i18n, router],
+        stubs: {
+          StatusGate: { setup: () => ({ data }), template: '<div><slot :data="data" /></div>' },
+          RouterLink: true,
+          SendToWatch: true,
+        },
+      },
+    })
+      .find('header')
+      .text()
+  }
+
+  it('is written under an easy run, an optional one and a long run without blocks, on the card and the page', () => {
+    for (const day of [EASY, OPTIONAL, LONG]) {
+      expect(card(day).text()).toContain(RANGE)
+      expect(header(day)).toContain(RANGE)
+    }
+  })
+
+  it('is one pace when both ends are the same', () => {
+    const usual = { ...PACES, endurance_slow: 363, endurance_fast: 363 }
+    expect(card(EASY, usual).text()).toContain(`At ${formatPaceKm(363)}`)
+    expect(header(EASY, usual)).toContain(`At ${formatPaceKm(363)}`)
+    expect(card(EASY, usual).text()).not.toContain('Between')
+  })
+
+  it('leaves a session its own line alone', () => {
+    const day = planned('2026-12-03', { kind: 'quality', session: VO2MAX })
+    const own = `Between ${formatPaceKm(214)} and ${formatPaceKm(205)}`
+    for (const text of [card(day).text(), header(day)]) {
+      expect(text).toContain(own)
+      expect(text).not.toContain(RANGE)
+      expect(text.split('Between')).toHaveLength(2)
+    }
+  })
+
+  it('is not written on a hill session nor on a hilly long run', () => {
+    const climbs = planned('2026-12-03', { kind: 'quality', session: hills })
+    for (const day of [climbs, HILLY]) {
+      expect(card(day).text()).not.toContain(RANGE)
+      expect(header(day)).not.toContain(RANGE)
+    }
+  })
+
+  it('writes no line, and no 0:00, without the fields', () => {
+    for (const paces of [{ ...PACES, endurance_slow: null, endurance_fast: null }, { easy: 330 }]) {
+      for (const text of [card(EASY, paces).text(), header(LONG, paces)]) {
+        expect(text).not.toContain('Between')
+        expect(text).not.toContain('At ')
+        expect(text).not.toContain('0:00')
+      }
+    }
+  })
+
+  it('names the days that carry it', () => {
+    expect([EASY, OPTIONAL, LONG].map(carriesEndurance)).toEqual([true, true, true])
+    const session = planned('2026-12-03', { kind: 'quality', session: VO2MAX })
+    const rest = planned('2026-12-03', { kind: 'rest' })
+    const race = planned('2026-12-03', { kind: 'race' })
+    const steady = long({ session: STEADY })
+    expect([HILLY, session, rest, race, steady].map(carriesEndurance)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  it('marks the range on the axis of a session, at the height of its middle', () => {
+    expect(easyMark(PACES)).toEqual([355, 308])
+    expect(easyMark({ ...PACES, endurance_slow: 363, endurance_fast: 363 })).toEqual([363])
+    expect(easyMark({ ...PACES, endurance_slow: null, endurance_fast: null })).toEqual([330])
+    expect(easyMark({ easy: 330 })).toEqual([330])
+    const { bars, ticks } = sessionProfile(VO2MAX, easyMark(PACES))
+    expect(ticks[0]).toEqual({ paces: [355, 308], height: 205 / 331.5 })
+    expect(bars.find((b) => b.kind === 'warmup')!.height).toBeCloseTo(205 / 331.5)
   })
 })
