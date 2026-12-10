@@ -5030,6 +5030,30 @@ try {
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-fi.png` })
     })
   })
+
+  await check('tabs 360 el: the training status tabs at 360 px in Greek, five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('el', '#/training-status/overview', async () => {
+      await tabsFit(['Σήμερα', 'Εβδομάδα', 'Φορτίο', 'Προβλέψεις', 'Φόρμα'], 'tabs 360 el')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-el.png` })
+    })
+  })
+
+  await check('tabs 360 uk: the training status tabs at 360 px in Ukrainian, five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('uk', '#/training-status/overview', async () => {
+      await tabsFit(['Сьогодні', 'Тиждень', 'Навантаження', 'Прогнози', 'Форма'], 'tabs 360 uk')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-uk.png` })
+    })
+  })
+
+  await check('tabs 360 bg: the training status tabs at 360 px in Bulgarian, five on one row, no word cut', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await inLanguage('bg', '#/training-status/overview', async () => {
+      await tabsFit(['Днес', 'Седмица', 'Натоварване', 'Прогнози', 'Форма'], 'tabs 360 bg')
+      await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-bg.png` })
+    })
+  })
 } finally {
   await browser.close()
   server.kill()
