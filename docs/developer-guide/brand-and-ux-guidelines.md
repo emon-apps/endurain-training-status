@@ -252,8 +252,9 @@ lap-splits table, the HR zones and the stream charts (HR, pace, elevation).
 Each block is hidden when the activity's privacy settings hide it from the
 viewer. The gear used is shown in a gear card.
 
-**Home**, a profile card and week and month distance stats in a side column,
-and a centre feed of activity cards with a scope toggle (mine or following).
+**Home**, a profile card, the training day card (first on a phone) and week
+and month distance stats in a side column, and a centre feed of activity cards
+with a scope toggle (mine or following).
 The feed loads more cards with infinite scroll and a "load more" button as the
 accessible fallback. It is not a draggable widget grid.
 

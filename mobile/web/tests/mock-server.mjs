@@ -716,6 +716,7 @@ function weekRoute(start) {
 function trainingStatus() {
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(levelKnown ? FIXTURE : UNKNOWN_FIXTURE, 'utf8'))
+    status.generated_at = new Date().toISOString()
     if (status.suggestion) {
       // the run of a day is the mock's own, whatever the fixture holds: the checks open it by `runOf`
       for (const done of status.suggestion.week?.done_days ?? []) done.activity_id = runOf(done)

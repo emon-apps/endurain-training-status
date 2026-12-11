@@ -385,6 +385,38 @@ async function noSideScroll(label) {
   if (width > viewport) throw new Error(`${label}: page is ${width}px wide in a ${viewport}px viewport`)
 }
 
+// offline before the prefetch is done, it would not run again for 30 min
+async function prefetchDone() {
+  const started = Date.now()
+  for (;;) {
+    const warmed = (await mockLog()).some(
+      (e) => e.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams',
+    )
+    if (warmed && (await page.locator('header[data-prefetching]').count()) === 0) return
+    if (Date.now() - started > 60_000) throw new Error('the prefetch did not finish')
+    await sleep(500)
+  }
+}
+
+// the home card of the day: the fixture's verdict, and a line for its first day
+const homeCard = () => page.locator(shownOnly('main a:has([data-test="home-today-session"])'))
+async function homeCardShown(where) {
+  const card = homeCard()
+  try {
+    await card.waitFor({ timeout: 10_000 })
+  } catch {
+    const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status').length
+    throw new Error(`${where}: no card of the day on the home page (GET /training_status seen ${asked} time(s))`)
+  }
+  if (!(await card.getByText('Charge en hausse', { exact: true }).isVisible())) {
+    throw new Error(`${where}: the card does not show the verdict "Charge en hausse": "${(await card.innerText()).replace(/\s+/g, ' ')}"`)
+  }
+  const session = card.locator('[data-test="home-today-session"]')
+  if (!(await session.isVisible()) || !(await session.innerText()).trim()) {
+    throw new Error(`${where}: the card shows no session of the day`)
+  }
+}
+
 // The day the app rates, in the page's time zone; today's rating is versioned per day by the simulator.
 const ratingDay = await page.evaluate(() => {
   const now = new Date()
@@ -499,6 +531,30 @@ try {
     await noSideScroll('home')
     await barsPinned('home')
     await shot('03-home-online-light')
+  })
+
+  await check('home card: after login, the home shows the verdict and the session of the day', async () => {
+    await page.goto(`${BASE}/index.html#/`)
+    await homeCardShown('online')
+    await noSideScroll('home')
+    await barsPinned('home')
+  })
+
+  await check('home card: offline, the home opened from the cache still shows it', async () => {
+    await prefetchDone()
+    await setMode('refuse')
+    try {
+      await page.goto(`${BASE}/index.html#/`)
+      await page.reload()
+      await text('Sortie du matin').waitFor({ timeout: 4000 })
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await homeCardShown('offline')
+      await noSideScroll('home offline')
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
   })
 
   {
@@ -680,16 +736,7 @@ try {
   // before any visit of the week and settings pages: what they show can only come from the prefetch
   await check(NEVER_OPENED, async () => {
     if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
-    // offline before the prefetch is done, it would not run again for 30 min
-    const started = Date.now()
-    for (;;) {
-      const warmed = (await mockLog()).some(
-        (e) => e.path.split('?')[0] === '/activities/0b7a0c1e-0000-4000-8000-000000000101/streams',
-      )
-      if (warmed && (await page.locator('header[data-prefetching]').count()) === 0) break
-      if (Date.now() - started > 60_000) throw new Error('the prefetch did not finish')
-      await sleep(500)
-    }
+    await prefetchDone()
     const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status/strength-settings').length
     if (!(await intentLog('GET')).length) throw new Error('the state of mind was not prefetched (no GET /training_status/intent)')
     const read = async (path) => (await mockLog()).filter((e) => e.method === 'GET' && e.path === path).length
@@ -2587,6 +2634,45 @@ try {
     await dropStoredAnswers(['/training_status'])
     await page.reload()
   }
+  const storedStrengthB = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('endurain-responses')
+          open.onerror = () => reject(open.error)
+          open.onsuccess = () => {
+            const db = open.result
+            if (!db.objectStoreNames.contains('kv')) return db.close(), resolve(undefined)
+            const tx = db.transaction('kv', 'readonly')
+            const store = tx.objectStore('kv')
+            const keys = store.getAllKeys()
+            const values = store.getAll()
+            tx.oncomplete = () => {
+              db.close()
+              const at = keys.result.findIndex((key) => String(key).split('|')[1] === '/training_status')
+              if (at < 0) return resolve(undefined)
+              const moves = JSON.parse(values.result[at].text).suggestion?.moves ?? []
+              resolve(moves.find((m) => m.role === 'strength_b') ?? null)
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+    )
+  // Once its move is answered the app reads the plan again and stores that answer. Put back before the answer is
+  // stored, the phone keeps a copy with Renfo B moved that `dropStoredAnswers` can miss, and that copy, younger
+  // than `FRESH_MS` in the offline reads, is shown after the reload without asking.
+  async function storedPlanCaughtUp() {
+    const made = await strengthBMove()
+    const started = Date.now()
+    for (;;) {
+      const stored = await storedStrengthB()
+      if (stored === undefined || stored?.id === made?.id) return
+      if (Date.now() - started > 8000) {
+        throw new Error(`the phone's stored plan has Renfo B as ${JSON.stringify(stored)}, the server ${JSON.stringify(made)}`)
+      }
+      await sleep(50)
+    }
+  }
   async function letMoveThrough(moves) {
     if (moves.held && !moves.opened) {
       const answered = page.waitForResponse(answerOf('POST', '/training_status/moves'), { timeout: 8000 }).catch(() => null)
@@ -2595,6 +2681,7 @@ try {
     }
     moves.open()
     await moves.off()
+    if (moves.held) await storedPlanCaughtUp()
   }
   async function sent(moves) {
     if (!(await Promise.race([moves.seen, sleep(8000).then(() => false)]))) throw new Error('no POST /training_status/moves')

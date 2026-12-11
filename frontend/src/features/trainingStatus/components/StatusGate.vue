@@ -11,13 +11,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
 import WelcomeQuestions from '@/features/trainingStatus/components/WelcomeQuestions.vue'
 import { useTrainingStatusQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
+import { hasStatus } from '@/features/trainingStatus/utils/verdicts'
 
 defineProps<{ title: string; subtitle?: string; subPage?: boolean; welcome?: boolean }>()
 
 const { t } = useI18n()
 const query = useTrainingStatusQuery()
 const data = computed(() => query.data.value)
-const ready = computed(() => Boolean(data.value?.load))
+const ready = computed(() => hasStatus(data.value))
 const pending = computed(() => data.value?.activities_pending ?? 0)
 </script>
 

@@ -29,6 +29,8 @@ Three things hold everywhere:
 
 One verdict on where your training stands always comes first; a session for the day (see [My week](#my-week)) follows it until the cards are moved.
 
+The home page shows the same verdict and the session of the day, and leads here.
+
 The first time, the page offers four optional settings above it, until you press **Done**: your level, your race and your running week are found in [Settings](#settings) once a first activity is analysed, your birth date and maximum heart rate in your account profile.
 
 ### The verdict

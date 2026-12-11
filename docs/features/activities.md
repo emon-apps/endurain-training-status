@@ -39,7 +39,7 @@ Zones are computed when you open the activity, not stored, so changing your maxi
 
 ## Finding activities
 
-- **Home:** your week and month totals and goal progress, and a feed with two tabs: **My activities** and **Following** (what the people you follow share with you), newest first.
+- **Home:** the verdict and the session of the day when the training status has them, your week and month totals and goal progress, and a feed with two tabs: **My activities** and **Following** (what the people you follow share with you), newest first.
 - **Search:** find activities by name, and filter by activity category.
 - **Lists:** a user's page, and a gear's page, list their activities. Lists can be sorted by start time, name, type, location, distance, duration, pace, elevation, calories or average heart rate.
 - **Summary:** totals for a week, month, year or your whole history, optionally for one activity type. Weeks start on your first day of the week.

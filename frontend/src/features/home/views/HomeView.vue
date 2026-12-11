@@ -9,6 +9,7 @@ import UserDistanceStats from '@/features/home/components/UserDistanceStats.vue'
 import UserGoalResults from '@/features/home/components/UserGoalResults.vue'
 import HomeActivityCard from '@/features/home/components/HomeActivityCard.vue'
 import HomeActivityCardSkeleton from '@/features/home/components/HomeActivityCardSkeleton.vue'
+import HomeTodayCard from '@/features/trainingStatus/components/HomeTodayCard.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -189,6 +190,7 @@ function onRefresh(): void {
           <Skeleton class="h-4 w-24" />
         </Card>
       </div>
+      <HomeTodayCard />
 
       <!-- Actions -->
       <Card class="flex flex-col gap-2">

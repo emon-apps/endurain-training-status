@@ -5,9 +5,9 @@ A libre Android client for this fork of
 fitness tracker. You type in the address of your own server and the app talks
 to it.
 
-**The server must run this fork.** The Training status tab, the live updates
-and the lap labels on an activity page use server code that the official
-Endurain does not have.
+**The server must run this fork.** The Training status tab and its card on
+the home page, the live updates and the lap labels on an activity page use
+server code that the official Endurain does not have.
 
 Besides your server, the app loads map tiles from the tile server set in your
 server's settings (OpenStreetMap by default), and pictures from remote storage

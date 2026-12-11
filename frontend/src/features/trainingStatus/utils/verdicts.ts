@@ -12,7 +12,7 @@ import {
 } from '@lucide/vue'
 import type { LucideIcon } from '@lucide/vue'
 
-import type { StatusCode, StatusLabel } from '@/features/trainingStatus/types'
+import type { StatusCode, StatusLabel, TrainingStatus } from '@/features/trainingStatus/types'
 
 export type Tone = 'good' | 'neutral' | 'warn' | 'alert'
 
@@ -50,4 +50,9 @@ export function statusTone(status: StatusLabel): Tone {
   if (status.tone === 'alert') return 'alert'
   if (status.tone === 'watch') return 'warn'
   return STATUS_LOOK[status.code].tone
+}
+
+/** Whether the engine has a status to show yet: before the first load figures there is none. */
+export function hasStatus(data: TrainingStatus | undefined): data is TrainingStatus {
+  return Boolean(data?.load)
 }
