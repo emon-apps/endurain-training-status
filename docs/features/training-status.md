@@ -253,7 +253,7 @@ Races, and runs done almost all-out. Until one of them does, a race time or a VM
 
 To change what counts:
 
-- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions** or a day already run in **Today** or **My week**. An all-out test must be marked to count.
+- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions**, a day already run in **Today** or **My week**, or the run's own activity page. An all-out test must be marked to count.
 - **Add a race**, on **Predictions**, finds an older race by its name or date.
 - **Leave it out** sets aside a training session that sets your level (listed first) when it was badly measured: treadmill, GPS fault. It can be counted again later.
 

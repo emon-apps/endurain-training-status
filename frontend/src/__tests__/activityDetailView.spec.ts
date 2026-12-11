@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import type { ActivityDto, ActivityStreamDto } from '@/features/activities/types'
 import type { TrackLock, TrackLockEligibility } from '@/features/activities/services/activityTrack'
+import type { ActivityDetail } from '@/features/trainingStatus/types'
 
 import { apiFetch, HttpError } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
@@ -19,6 +21,7 @@ import { activityUuid, userUuid } from './fixtures/activity'
 const { route, viewer } = vi.hoisted(() => ({
   route: { params: {} as Record<string, unknown> },
   viewer: {
+    authenticated: true,
     user: null as { id: string; name: string; username: string; avatarUrl: null } | null,
   },
 }))
@@ -26,7 +29,7 @@ const { route, viewer } = vi.hoisted(() => ({
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ push: vi.fn<(to: unknown) => Promise<void>>() }),
-  RouterLink: { template: '<a><slot /></a>' },
+  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
 }))
 vi.mock('@/services/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/http')>()),
@@ -34,7 +37,7 @@ vi.mock('@/services/http', async (importOriginal) => ({
 }))
 vi.mock('pinia', async (importOriginal) => ({
   ...(await importOriginal<typeof import('pinia')>()),
-  storeToRefs: () => ({ isAuthenticated: ref(true) }),
+  storeToRefs: () => ({ isAuthenticated: ref(viewer.authenticated) }),
 }))
 vi.mock('@/features/auth/stores/auth', () => ({ useAuthStore: () => ({}) }))
 vi.mock('@/features/auth/composables/useCurrentUser', () => ({
@@ -44,6 +47,7 @@ vi.mock('@/features/auth/composables/useCurrentUser', () => ({
 const ACTIVITY_ID = activityUuid(1)
 const OWNER_ID = userUuid(7)
 const ELIGIBILITY_PATH = `/activities/${ACTIVITY_ID}/track-lock/eligibility`
+const ANALYSIS_PATH = `/training_status/activities/${ACTIVITY_ID}`
 
 const LOCK: TrackLock = {
   id: activityUuid(9),
@@ -66,6 +70,7 @@ interface Server {
   waypoints: ActivityStreamDto['stream_waypoints']
   lock: TrackLock | null
   eligibility: () => Promise<TrackLockEligibility>
+  analysis: () => Promise<ActivityDetail>
 }
 
 function activityDto(overrides: Partial<ActivityDto> = {}): ActivityDto {
@@ -88,12 +93,16 @@ function serve(overrides: Partial<Server> = {}): Server {
     waypoints: [{ time: '2024-05-01T07:00:00', lat: 38.72, lon: -9.14 }],
     lock: null,
     eligibility: () => Promise.resolve({ eligible: true }),
+    analysis: () => Promise.reject(new HttpError(404, 'Not Found')),
     ...overrides,
   }
   const page = (items: unknown[]) => ({ items, total: items.length, page: 1, next: null })
   vi.mocked(apiFetch).mockImplementation((path, init) => {
     if (path === ELIGIBILITY_PATH) {
       return server.eligibility()
+    }
+    if (path === ANALYSIS_PATH) {
+      return server.analysis()
     }
     if (path === `/activities/${ACTIVITY_ID}/track-lock`) {
       if (init?.method === 'DELETE') {
@@ -147,6 +156,16 @@ function hasLockButton(wrapper: VueWrapper): boolean {
     .some((button) => button.text() === i18n.global.t('activities.track.open'))
 }
 
+function analysisLinks(wrapper: VueWrapper) {
+  return wrapper
+    .findAllComponents(RouterLink)
+    .filter((link) => link.text() === i18n.global.t('activities.trainingAnalysis'))
+}
+
+function analysisRequested(): boolean {
+  return vi.mocked(apiFetch).mock.calls.some(([path]) => path === ANALYSIS_PATH)
+}
+
 function eligibilityRequested(): boolean {
   return vi.mocked(apiFetch).mock.calls.some(([path]) => path === ELIGIBILITY_PATH)
 }
@@ -154,6 +173,7 @@ function eligibilityRequested(): boolean {
 describe('ActivityDetailView', () => {
   beforeEach(() => {
     vi.mocked(apiFetch).mockReset()
+    viewer.authenticated = true
     viewer.user = null
   })
 
@@ -268,6 +288,66 @@ describe('ActivityDetailView', () => {
       expect(wrapper.find('[data-testid="track-lock-card"]').exists()).toBe(false)
       expect(eligibilityRequested()).toBe(true)
       expect(hasLockButton(wrapper)).toBe(true)
+    })
+  })
+
+  describe('the training analysis link', () => {
+    const analysed = () => Promise.resolve({ activity_id: ACTIVITY_ID } as ActivityDetail)
+
+    beforeEach(() => {
+      route.params = { id: ACTIVITY_ID }
+      viewer.user = { id: OWNER_ID, name: 'Owner', username: 'owner', avatarUrl: null }
+    })
+
+    it.each<[string, () => Promise<TrackLockEligibility>]>([
+      ['beside the track button', () => Promise.resolve({ eligible: true })],
+      ['without the track button', () => Promise.resolve({ eligible: false })],
+    ])('leads the owner to the analysis of this activity %s', async (_case, eligibility) => {
+      serve({ analysis: analysed, eligibility })
+
+      const wrapper = await mountView()
+
+      const links = analysisLinks(wrapper)
+      expect(links).toHaveLength(1)
+      expect(links[0]?.props('to')).toEqual({
+        name: 'training-status-activity',
+        params: { id: ACTIVITY_ID },
+      })
+    })
+
+    it.each<[string, () => Promise<ActivityDetail>]>([
+      ['while the analysis is loading', () => new Promise<ActivityDetail>(() => {})],
+      ['when the activity has no analysis', () => Promise.reject(new HttpError(404, 'Not Found'))],
+      ['when the analysis fails', () => Promise.reject(new HttpError(500, 'Server Error'))],
+    ])('is absent %s', async (_case, analysis) => {
+      serve({ analysis })
+
+      const wrapper = await mountView()
+
+      expect(wrapper.text()).toContain('Morning run')
+      expect(analysisRequested()).toBe(true)
+      expect(analysisLinks(wrapper)).toHaveLength(0)
+    })
+
+    it.each<[string, () => void, Partial<Server>]>([
+      [
+        'a visitor who is not signed in',
+        () => {
+          viewer.authenticated = false
+          viewer.user = null
+        },
+        {},
+      ],
+      ["someone else's activity", () => {}, { activity: activityDto({ user_id: userUuid(8) }) }],
+    ])('is absent, and the analysis is not asked for, for %s', async (_case, who, overrides) => {
+      who()
+      serve({ analysis: analysed, ...overrides })
+
+      const wrapper = await mountView()
+
+      expect(wrapper.text()).toContain('Morning run')
+      expect(analysisRequested()).toBe(false)
+      expect(analysisLinks(wrapper)).toHaveLength(0)
     })
   })
 })

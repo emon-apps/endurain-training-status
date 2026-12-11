@@ -181,12 +181,15 @@ export function useRunSearchQuery(search: MaybeRefOrGetter<string>) {
   })
 }
 
-export function useActivityDetailQuery(activityId: MaybeRefOrGetter<string>) {
+export function useActivityDetailQuery(
+  activityId: MaybeRefOrGetter<string>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const { isAuthenticated } = storeToRefs(useAuthStore())
   return useQuery({
     queryKey: [...queryKeys.trainingStatus.all(), 'activity', activityId] as const,
     queryFn: ({ signal }) => fetchActivityDetail(toValue(activityId), signal),
-    enabled: isAuthenticated,
+    enabled: () => isAuthenticated.value && toValue(enabled),
   })
 }
 

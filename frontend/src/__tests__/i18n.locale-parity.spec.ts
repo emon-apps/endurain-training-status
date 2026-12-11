@@ -81,6 +81,7 @@ const FORK_PREFIXES = [
 // `activities.laps.` and `activities.streams.` also hold upstream keys, so the fork's are named.
 const FORK_KEYS = new Set([
   'nav.trainingStatus',
+  'activities.trainingAnalysis',
   ...[
     'cadence',
     'maxHr',

@@ -57,6 +57,7 @@ import {
   lapSpan,
 } from '@/features/activities/utils/streams'
 import { lapsOnTrack, streamsOnTrack } from '@/features/activities/utils/trackLock'
+import { useActivityDetailQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { fetchLapLabels } from '@/features/trainingStatus/services/trainingStatus'
 import { queryKeys } from '@/services/queryKeys'
 import { isUuid } from '@/utils/validation'
@@ -121,6 +122,12 @@ const lapLabels = useQuery({
   retry: false,
   staleTime: 5 * 60_000,
 })
+// Same id and query key as the analysis page, which then opens from the cache.
+const { data: analysis } = useActivityDetailQuery(
+  computed(() => activityId.value ?? ''),
+  () => isOwner.value && activityId.value !== null,
+)
+
 const shownLaps = computed(() =>
   labelFastLaps(
     laps.value ?? [],
@@ -393,9 +400,17 @@ const notFound = computed(() => !isLoading.value && !isError.value && !activity.
         <div class="border-t border-border pt-4">
           <ActivityMetricsGrid :activity="activity" :units="units" :visibility="metricVisibility" />
         </div>
-        <div v-if="canLockTrack" class="border-t border-border pt-3">
-          <Button variant="outline" size="sm" @click="lockingTrack = true">
+        <div
+          v-if="canLockTrack || analysis"
+          class="flex flex-wrap gap-2 border-t border-border pt-3"
+        >
+          <Button v-if="canLockTrack" variant="outline" size="sm" @click="lockingTrack = true">
             {{ t('activities.track.open') }}
+          </Button>
+          <Button v-if="analysis" as-child variant="outline" size="sm">
+            <RouterLink :to="{ name: 'training-status-activity', params: { id: activity.id } }">
+              {{ t('activities.trainingAnalysis') }}
+            </RouterLink>
           </Button>
         </div>
       </Card>

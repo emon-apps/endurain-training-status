@@ -636,6 +636,47 @@ try {
     }
   })
 
+  await check('activity detail: the training analysis link opens the analysis, and its back arrow returns to the activity', async () => {
+    // The mock analyses only the run of the fixture's day, which has no activity page: this activity borrows its analysis.
+    const id = '0b7a0c1e-0000-4000-8000-000000000103'
+    const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
+    const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
+    if (!day) throw new Error(`no suggestion day in the training status fixture at '${fixture}'`)
+    const analysed = `0b7a0c1e-0000-4000-8000-0000${day.replaceAll('-', '')}`
+    const path = `/training_status/activities/${id}`
+    const isAnalysis = (url) => url.pathname.endsWith(path)
+    const served = []
+    const borrow = async (route) => {
+      const response = await route.fetch({ url: route.request().url().replace(id, analysed) })
+      served.push(response.status())
+      const json = await response.json()
+      await route.fulfill({ response, json: { ...json, activity_id: id } })
+    }
+    await page.route(isAnalysis, borrow)
+    try {
+      await page.goto(`${BASE}/index.html#/activity/${id}`)
+      await page.reload()
+      await page.locator('canvas').first().waitFor({ timeout: 15_000 })
+      const link = page.locator(shownOnly('main a'), { hasText: "Analyse d'entraînement" })
+      await link.waitFor({ timeout: 10_000 }).catch(() => {
+        throw new Error(`no "Analyse d'entraînement" link (analysis reads: ${served.join(', ') || 'none'})`)
+      })
+      await link.tap()
+      await page.waitForURL((url) => url.hash === `#/training-status/activity/${id}`, { timeout: 8000 }).catch(() => {
+        throw new Error(`the link led to ${page.url()}`)
+      })
+      await page.locator(shownOnly('main button[aria-label="Retour"]')).first().tap()
+      await page.waitForURL((url) => url.hash === `#/activity/${id}`, { timeout: 8000 }).catch(() => {
+        throw new Error(`the back arrow from the analysis led to ${page.url()}`)
+      })
+    } finally {
+      await page.unroute(isAnalysis, borrow)
+      // the borrowed analysis, stored on the phone, would show where later checks expect this activity unanalysed
+      await dropStoredAnswers([path])
+      await page.reload()
+    }
+  })
+
   await check('training status renders online', async () => {
     await page.locator('nav a[href="#/training-status"]').click()
     await page.waitForURL(/#\/training-status\/overview/, { timeout: 10_000 })
@@ -1465,8 +1506,8 @@ try {
     await page.reload()
   }
   /** Deletes the phone's stored answers to `paths`; the app only sees it once reloaded. */
-  const dropStoredAnswers = (paths) =>
-    page.evaluate(
+  function dropStoredAnswers(paths) {
+    return page.evaluate(
       (paths) =>
         new Promise((resolve, reject) => {
           const open = indexedDB.open('endurain-responses')
@@ -1486,6 +1527,7 @@ try {
         }),
       paths,
     )
+  }
 
   // ---- the race aimed at: a versioned record the plan reads ----------------------------
   const goalWrites = async (since) =>
