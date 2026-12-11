@@ -5,7 +5,6 @@ from typing import Any
 
 import core.i18n as core_i18n
 import modules.training_status.contracts as ts_contracts
-from modules.training_status import suggest
 
 # A threshold session has a single pace: the watch gets a band this wide on each side of it.
 PACE_MARGIN_S = 5
@@ -61,10 +60,12 @@ def _quality(day: date, session: dict[str, Any], language: str | None) -> ts_con
     return ts_contracts.PlannedRun(day=day, kind="quality", name=_session_title(session, language), steps=steps)
 
 
-def _long_with_blocks(day: date, session: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun:
-    # The easy end ends on a distance, as an easy long run does: the time the engine left for it, at the pace
-    # it counts a long run at.
-    tail_metres = round(session["cooldown_seconds"] / (suggest.LONG_PACE * 60) * 10) * 100
+def _long_with_blocks(
+    day: date, session: dict[str, Any], easy_pace: float, language: str | None
+) -> ts_contracts.PlannedRun:
+    # The easy end ends on a distance, as an easy long run does: the time the engine left for it, at the easy
+    # pace it was counted at, in seconds per kilometre.
+    tail_metres = round(session["cooldown_seconds"] / easy_pace * 10) * 100
     steps: list[ts_contracts.PlannedStep | ts_contracts.PlannedRepeat] = [
         ts_contracts.PlannedStep(kind="run", seconds=session["warmup_seconds"]),
         _repeat(session),
@@ -93,7 +94,7 @@ def planned_run(suggestion: dict[str, Any], language: str | None) -> ts_contract
     if today["kind"] == "quality" and today["session"]:
         return _quality(day, today["session"], language)
     if today["kind"] == "long" and today["session"]:
-        return _long_with_blocks(day, today["session"], language)
+        return _long_with_blocks(day, today["session"], suggestion["paces"]["easy"], language)
     if today["kind"] == "long" and today["distance_km"]:
         km = round(today["distance_km"], 1)
         step = ts_contracts.PlannedStep(kind="run", metres=round(km * 1000))

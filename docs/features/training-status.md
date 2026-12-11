@@ -104,6 +104,7 @@ What is done and what is planned until Sunday.
 - Until your level is placed (see [Predictions](#predictions)), the week holds easy runs and an easy long run and no session, and a race you set waits for it.
 - If you rate your runs on your watch, the plan listens: when your last sessions felt a point or more harder than your own ratings predict for such runs, the next ones lose a repetition, or about a tenth of each repetition when they hold fewer than five, and the reverse when they felt easier, by two steps at most. Nothing changes in a light week or a taper. Easy runs are adjusted the same way, on their own ratings, by a tenth of their length a step. It needs at least 20 rated runs in the last six months, and a step wears off after four weeks without that gap.
 - An easy run and a long run without blocks show a pace range: your [aerobic base pace](#aerobic-base-pace) when **Fitness** has one, else your runs of the last 91 days read back to that heart rate. Without a heart rate to read, it is a single pace, your usual easy one; without easy runs either, a range drawn from your level. While your level is not known, and on a hilly long run, there is none.
+- The duration of a long run and the distance of an easy run are counted at the pace of your recent runs, or, without any, at the one your level gives.
 
 | To | Do this |
 | -- | ------- |

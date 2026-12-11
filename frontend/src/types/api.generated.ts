@@ -15904,7 +15904,8 @@ export interface components {
          *         threshold: Threshold pace; null while the level is not known.
          *         vo2max_slow: Slower end of the VO2max pace; null while the level is not known.
          *         vo2max_fast: Faster end of the VO2max pace; null while the level is not known.
-         *         easy: Median of the easy runs of the last eight weeks.
+         *         easy: Easy pace long and easy runs are counted at: the median of the easy runs of 20 minutes or more of the
+         *             last eight weeks, else of all such runs, else the fast end of the endurance pace, else 306 s/km.
          *         endurance_slow: Slower end of the endurance pace written on easy and long runs; null while the level is not
          *             known, and in a suggestion kept before it existed.
          *         endurance_fast: Faster end of the endurance pace; equal to the slower one when it is the usual pace of the
@@ -15913,7 +15914,7 @@ export interface components {
         SuggestionPaces: {
             /**
              * Easy
-             * @description Median of the easy runs of the last eight weeks
+             * @description Easy pace long and easy runs are counted at: the median of the easy runs of 20 minutes or more of the last eight weeks, else of all such runs, else the fast end of the endurance pace, else 306 s/km
              */
             easy: number;
             /**

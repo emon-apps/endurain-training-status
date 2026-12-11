@@ -59,7 +59,7 @@ LONG_RAISE = 1.08
 LONG_DAYS = 30
 LONG_WEEK_SHARE = 0.33  # of the usual weekly distance
 LONG_MIN = 1.25  # a long run is at least this many ordinary outings
-LONG_PACE = 5.1  # minutes per kilometre a long run is counted at
+LONG_PACE = 5.1  # minutes per kilometre: the easy pace of a runner with neither a run nor an endurance pace
 BIG_LONG_SHARE = 0.5  # long run after a big day, for twice the easy days it asked for
 EASY_SCALE = (0.75, 1.3)
 EASY_MAX_MINUTES = 75.0
@@ -330,6 +330,7 @@ class View:
     # past day: type and seconds of its recorded suggestion, when that was a goal's main session in a specific week
     recorded_goal_mains: dict[date, tuple[str, float]] = field(default_factory=dict)
     level_known: bool = True  # False while the level is the population constant: no pace to set a session at
+    endurance: tuple[float, float] | None = None  # slow and fast ends of the endurance pace shown, s/km
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -781,6 +782,16 @@ def rates(view: View, before: date) -> tuple[float, float, float]:
     )
 
 
+def run_paces(days: dict[date, Day], before: date, hard_too: bool) -> list[float]:
+    """Seconds per kilometre of the runs of 20 minutes or more of the eight weeks before a day, sessions if asked."""
+    paces = []
+    for i in range(1, 57):
+        d = days.get(before - timedelta(days=i))
+        if d is not None and d.ran and (hard_too or not d.hard) and d.run_minutes >= 20 and d.run_km:
+            paces.append(d.all_minutes * 60 / d.run_km)
+    return paces
+
+
 def usual_easy_pace(days: dict[date, Day], before: date) -> float | None:
     """Seconds per kilometre of the easy runs of the eight weeks before a day, None without any.
 
@@ -791,18 +802,22 @@ def usual_easy_pace(days: dict[date, Day], before: date) -> float | None:
     Returns:
         The median, or None.
     """
-    paces = []
-    for i in range(1, 57):
-        d = days.get(before - timedelta(days=i))
-        if d is not None and d.ran and not d.hard and d.run_minutes >= 20 and d.run_km:
-            paces.append(d.all_minutes * 60 / d.run_km)
+    paces = run_paces(days, before, hard_too=False)
     return statistics.median(paces) if paces else None
 
 
 def easy_pace(view: View, before: date) -> float:
-    """Seconds per kilometre of the easy runs of the last eight weeks; the long run pace without any."""
-    usual = usual_easy_pace(view.days, before)
-    return LONG_PACE * 60 if usual is None else usual
+    """Seconds per kilometre the athlete runs easy at, what a long run and an easy run are counted at.
+
+    The median of the easy runs of the last eight weeks; without one, of all the runs of those weeks; without
+    any run, the fast end of the endurance pace shown; without that either, `LONG_PACE`.
+    """
+    for hard_too in (False, True):
+        if paces := run_paces(view.days, before, hard_too):
+            return statistics.median(paces)
+    if view.endurance is not None:
+        return view.endurance[1]
+    return LONG_PACE * 60
 
 
 def restart(view: View) -> tuple[int, int] | None:
@@ -1027,12 +1042,12 @@ def session(
     return out
 
 
-def long_session(form: str, week: int, long_km: float, view: View) -> dict[str, Any] | None:
+def long_session(form: str, week: int, long_km: float, view: View, easy: float) -> dict[str, Any] | None:
     """The blocks of a long run, with the keys of `session`; None without a pace or room for them.
 
     They sit in the middle of the run. The easy running is the distance left once the blocks, at the middle of
-    their band, and the jogs between them are taken out, counted at `LONG_PACE`; the part before the blocks is
-    rounded to five minutes.
+    their band, and the jogs between them are taken out, counted at `easy`, the athlete's easy pace in seconds
+    per kilometre; the part before the blocks is rounded to five minutes.
     """
     reps, seconds = LONG_BLOCKS[form][LONG_FORM_WEEKS.index(week)]
     paces = view.long_marathon_band if form == "steady" else view.pace_vo2max
@@ -1043,7 +1058,6 @@ def long_session(form: str, week: int, long_km: float, view: View) -> dict[str, 
         middle = (slow + fast) / 2
         slow, fast = middle + LONG_BAND_S / 2, middle - LONG_BAND_S / 2
     recovery = LONG_RECOVERIES[form]
-    easy = LONG_PACE * 60
     easy_s = (long_km - reps * seconds / ((slow + fast) / 2) - (reps - 1) * recovery / easy) * easy
     lead = round(easy_s / 2 / 300) * 300
     tail = round(easy_s - lead)
@@ -1227,6 +1241,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     other, profiled = upkeep_type(name, goal_week, view.long_end_strong)
     slot, weekend = slots(view, start)
     easy_rate, quality_load, usual_km = rates(view, start)
+    pace = easy_pace(view, start)
     done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
     done_load = sum(d.run_load for d in done)
     info.update(target=target, target_why=target_why, block=name, block_week=week + 1, done=done_load)
@@ -1314,7 +1329,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     # Not longer and harder the same week, and only when the blocks fit on the shorter run. Capped before the
     # floor: after it, the long run would fall under `LONG_MIN` and be dropped on the very Sunday it holds blocks.
     held = bounded(min(long_km, recent_km)) if form == "steady" and view.long_marathon_band is not None else None
-    if held is not None and long_session("steady", week, held, view) is None:
+    if held is not None and long_session("steady", week, held, view, pace) is None:
         form, held = None, None
     long_km = bounded(long_km) if held is None else held
     # Only Saturday's run can stand in for Sunday's, and a race run on a Saturday is not the week's long run.
@@ -1532,9 +1547,11 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
                 workout = session(name if main else other, week, main, light, view, minutes, step)
             out[d] = Suggestion(d, "quality", workout["seconds"] / 60, load, why, session=workout)
         elif plan_long and d == long_day:
-            minutes = long_km * LONG_PACE
+            minutes = long_km * pace / 60
             long_load = minutes * easy_rate * 1.1
-            long_blocks = long_session(form, week, long_km, view) if form is not None and form in LONG_BLOCKS else None
+            long_blocks = (
+                long_session(form, week, long_km, view, pace) if form is not None and form in LONG_BLOCKS else None
+            )
             if long_blocks is not None:
                 minutes = long_blocks["seconds"] / 60
                 work = long_blocks["reps"] * long_blocks["rep_seconds"] / 60
@@ -1573,7 +1590,6 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     # Easy runs stretch or shrink so that the week lands near its target; nothing is caught up beyond that.
     easy = [s for s in out.values() if s.kind == "easy" and not s.optional]
     fixed = done_load + sum(s.load for s in out.values() if s.kind != "easy")
-    pace = easy_pace(view, start)
     base = {s.day: (s.minutes, s.load) for s in easy}
     weight = {s.day: c.share_of(s.day) if c is not None else 1.0 for s in easy}
     caps: dict[date, float] = {}
@@ -1675,7 +1691,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
             for km in [long_s.distance_km * f / 20 for f in range(19, 0, -1)]:  # steps of 5 % (judgement)
                 if km < usual_km:
                     break
-                long_s.distance_km, long_s.minutes = km, km * LONG_PACE
+                long_s.distance_km, long_s.minutes = km, km * pace / 60
                 long_s.load = long_s.minutes * easy_rate * 1.1
                 if not over(sized):
                     break
@@ -1901,6 +1917,7 @@ def build(
         ran_today=ran,
         recorded_goal_mains=recorded_goal_mains or {},
         level_known=level_known,
+        endurance=endurance,
     )
     suggestions, week = plan(view)
     start = monday(today)

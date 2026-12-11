@@ -1353,7 +1353,8 @@ class SuggestionPaces(BaseModel):
         threshold: Threshold pace; null while the level is not known.
         vo2max_slow: Slower end of the VO2max pace; null while the level is not known.
         vo2max_fast: Faster end of the VO2max pace; null while the level is not known.
-        easy: Median of the easy runs of the last eight weeks.
+        easy: Easy pace long and easy runs are counted at: the median of the easy runs of 20 minutes or more of the
+            last eight weeks, else of all such runs, else the fast end of the endurance pace, else 306 s/km.
         endurance_slow: Slower end of the endurance pace written on easy and long runs; null while the level is not
             known, and in a suggestion kept before it existed.
         endurance_fast: Faster end of the endurance pace; equal to the slower one when it is the usual pace of the
@@ -1363,7 +1364,10 @@ class SuggestionPaces(BaseModel):
     threshold: float | None
     vo2max_slow: float | None
     vo2max_fast: float | None
-    easy: float = Field(description="Median of the easy runs of the last eight weeks")
+    easy: float = Field(
+        description="Easy pace long and easy runs are counted at: the median of the easy runs of 20 minutes or more"
+        " of the last eight weeks, else of all such runs, else the fast end of the endurance pace, else 306 s/km"
+    )
     endurance_slow: float | None = Field(
         default=None, description="Slower end of the endurance pace written on easy and long runs"
     )

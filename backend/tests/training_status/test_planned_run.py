@@ -17,6 +17,7 @@ def suggestion(
     session: dict | None = None,
     distance_km: float | None = None,
     optional: bool = False,
+    easy_pace: float = 306.0,
 ):
     today = {
         "day": TODAY.isoformat(),
@@ -27,7 +28,7 @@ def suggestion(
         "optional": optional,
     }
     tomorrow = {"day": "2026-11-28", "kind": "easy", "minutes": 30, "session": None, "distance_km": None}
-    return {"day": TODAY.isoformat(), "days": [today, tomorrow]}
+    return {"day": TODAY.isoformat(), "days": [today, tomorrow], "paces": {"easy": easy_pace}}
 
 
 def session(kind: str, **more) -> dict:
@@ -167,6 +168,13 @@ def test_the_easy_end_of_a_long_run_with_blocks_is_rounded_to_100_m():
         return ts_planned_run_utils.planned_run(day, "en").steps[-1].metres
 
     assert (tail(1530), tail(1600), tail(1650)) == (5000, 5200, 5400)
+
+
+def test_the_easy_end_of_a_long_run_with_blocks_is_counted_at_the_runner_s_easy_pace():
+    day = suggestion("long", distance_km=16.5, session=long_blocks(), easy_pace=360.0)
+
+    # 1650 s at 6 min/km is 4583 m
+    assert ts_planned_run_utils.planned_run(day, "en").steps[-1].metres == 4600
 
 
 def test_surges_on_a_long_run_keep_their_pace_range_and_jogs():

@@ -711,6 +711,22 @@ def test_a_taper_week_keeps_its_outings_when_dropping_them_would_not_bring_it_un
     assert week["projected_km"] > km, "the sessions alone hold the week over: the outings are kept"
 
 
+def test_a_long_run_brought_down_in_a_taper_week_over_the_usual_one_lasts_its_kilometres_at_the_runner_s_pace():
+    start = RACE_WEEK - timedelta(weeks=1)
+    days = weekly(start, {}, (1, 4))
+    for d in [d for d in days if d.weekday() in (1, 4)]:
+        days[d] = replace(days[d], run_km=1.0, longest_km=1.0)
+    for i in range(1, 7 * 30, 7):
+        sunday = start - timedelta(days=i)
+        days[sunday] = Day(sunday, 100.0, 0.0, 0.0, 60.0, 100.0, 10.0, 10.0, 60.0)
+    view = morning(start, goal("marathon"), days, recorded_goal_mains=followed())
+    plan, _ = suggest.plan(view)
+    long = plan[start + timedelta(days=6)]
+    assert long.kind == "long"
+    assert long.distance_km < 0.4 * 10.0, "brought down from the taper's share of the long runs"
+    assert long.minutes == pytest.approx(long.distance_km * 6.0)
+
+
 def test_a_taper_keeps_its_share_of_the_running_days_set_not_of_the_usual_ones():
     start = RACE_WEEK - timedelta(weeks=1)
     plan, _ = suggest.plan(morning(start, goal("marathon"), runs_per_week=5))

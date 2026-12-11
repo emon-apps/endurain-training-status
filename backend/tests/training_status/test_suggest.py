@@ -326,8 +326,64 @@ def test_each_day_ahead_has_a_distance_at_the_pace_of_the_athletes_easy_runs():
     assert week["projected_km"] == pytest.approx(counted)
 
 
-def test_the_distance_falls_back_to_the_long_run_pace_without_easy_runs():
-    assert suggest.easy_pace(view(MONDAY, {}), MONDAY) == suggest.LONG_PACE * 60
+def at_pace(days: dict[date, Day], seconds_per_km: float, sundays_too: bool = True) -> dict[date, Day]:
+    """The same days, each run's distance its minutes at that pace."""
+    return {
+        d: x
+        if d.weekday() == 6 and not sundays_too
+        else replace(x, run_km=x.all_minutes * 60 / seconds_per_km, longest_km=x.all_minutes * 60 / seconds_per_km)
+        for d, x in days.items()
+    }
+
+
+def test_the_long_run_lasts_its_kilometres_at_the_runner_s_easy_pace():
+    monday_ = NO_FORM[0]
+    v = view(monday_, at_pace(routine(monday_), 390.0))
+    assert suggest.easy_pace(v, monday_) == pytest.approx(390.0)
+    sunday, _ = long_day(v)
+    assert sunday.session is None
+    assert sunday.minutes == pytest.approx(sunday.distance_km * 6.5)
+
+
+def test_without_an_easy_run_the_easy_pace_is_that_of_every_run():
+    monday_ = NO_FORM[0]
+    hard = {d: replace(x, fast=suggest.SESSION_FAST_S) for d, x in at_pace(routine(monday_), 390.0).items()}
+    v = view(monday_, hard)
+    assert suggest.usual_easy_pace(v.days, monday_) is None
+    assert suggest.easy_pace(v, monday_) == pytest.approx(390.0)
+    plan, _ = suggest.plan(v)
+    runs = [s for s in plan.values() if s.kind == "easy" and not s.optional]
+    assert runs and all(s.km == pytest.approx(s.minutes / 6.5) for s in runs)
+    assert suggest.easy_pace(replace(v, endurance=(400.0, 380.0)), monday_) == pytest.approx(390.0)
+
+
+def test_without_a_recent_run_the_easy_pace_is_the_fast_end_of_the_endurance_pace_then_the_long_run_pace():
+    comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
+    activities, parts = outings((1, MONDAY - timedelta(days=60), "running", 45.0))
+
+    def easy(endurance: tuple[float, float] | None) -> float:
+        out = suggest.build(comp, activities, parts, None, None, 0.06, MONDAY, level_known=False, endurance=endurance)
+        return out["paces"]["easy"]
+
+    assert easy((330.0, 300.0)) == 300.0
+    assert easy(None) == suggest.LONG_PACE * 60
+
+
+def test_a_slower_runner_s_long_run_leaves_less_to_the_easy_runs_and_the_week_stays_on_its_target():
+    monday_ = NO_FORM[0]
+
+    def week_at(seconds_per_km: float) -> tuple[suggest.Suggestion, float, dict]:
+        plan, week = suggest.plan(view(monday_, at_pace(routine(monday_), seconds_per_km, sundays_too=False)))
+        easy = sum(s.minutes for s in plan.values() if s.kind == "easy" and not s.optional)
+        return plan[monday_ + timedelta(days=6)], easy, week
+
+    fast_long, fast_easy, fast_week = week_at(306.0)
+    slow_long, slow_easy, slow_week = week_at(360.0)
+    assert slow_long.distance_km == fast_long.distance_km
+    assert slow_long.minutes == pytest.approx(slow_long.distance_km * 6.0)
+    assert slow_easy < fast_easy
+    for week in (fast_week, slow_week):
+        assert week["projected"] == pytest.approx(week["target"])
 
 
 def test_every_session_has_a_ten_minute_cool_down_and_a_warm_up_at_least_as_long():
@@ -1163,9 +1219,17 @@ def test_a_steady_long_run_shortened_by_this_mornings_signs_keeps_the_distance_i
     assert shaped.distance_km == plain.distance_km
 
 
+def test_blocks_fit_on_a_long_run_counted_at_the_runner_s_easy_pace():
+    monday_ = list(STEADY)[1]
+    sunday, _ = long_day(view(monday_, routine(monday_, long_km=12.0), long_marathon_band=BAND))
+    x = sunday.session
+    assert x is not None, "12 km with 2 x 12 min at 4'05 hold 31 min easy at 5'30"
+    assert (x["warmup_seconds"], x["cooldown_seconds"]) == (900, 940)
+
+
 def test_blocks_that_do_not_fit_leave_the_long_run_as_it_is_without_a_form():
     monday_ = list(STEADY)[1]
-    days = routine(monday_, long_km=12.0)
+    days = routine(monday_, long_km=11.5)
     sunday, _ = long_day(view(monday_, days, long_marathon_band=BAND))
     plain, _ = long_day(view(monday_, days))
     assert sunday.session is None
