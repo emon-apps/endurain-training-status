@@ -13,8 +13,10 @@ from jasil.backends.state_memory import MemoryState
 from pydantic import ValidationError
 
 import core.exceptions as core_exceptions
+import modules.auth.schema as auth_schema
 import modules.garmin.audit_actions as garmin_audit_actions
 import modules.garmin.constants as garmin_constants
+import modules.garmin.crud as garmin_crud
 import modules.garmin.events as garmin_events
 import modules.garmin.schema as garmin_schema
 import modules.garmin.sync_state_store as garmin_sync_state_store
@@ -68,6 +70,9 @@ class Sent:
 
     def delete(self, user_id, day, kind, db):
         self.rows.pop((user_id, day, kind), None)
+
+    def delete_all(self, user_id, db):
+        self.rows = {key: row for key, row in self.rows.items() if key[0] != user_id}
 
 
 @pytest.fixture
@@ -183,6 +188,26 @@ def test_the_same_run_already_on_the_watch_is_not_sent_again(request_env, sent, 
     assert result is None
     request_env.pool.submit.assert_not_called()
     audit.assert_not_audited(garmin_audit_actions.WORKOUT_SEND.id)
+
+
+def test_the_run_sent_before_an_unlink_is_sent_again_to_the_account_linked_after(request_env, sent, states):
+    sent.save(MOCK_USER_ID, DAY, "run", 101, garmin_workout_utils.fingerprint(easy()), None)
+    sent.schedule(MOCK_USER_ID, DAY, "run", 202, None)
+    with (
+        patch.object(garmin_crud, "delete_sent_workouts", sent.delete_all),
+        patch.object(
+            garmin_workout_service.garmin_service.user_integrations_integration, "unlink_garminconnect_account"
+        ),
+        jasil_testing.capture_audit(),
+    ):
+        garmin_workout_service.garmin_service.unlink_account(
+            MOCK_USER_ID, auth_schema.StepUpVerification(current_password="pw"), MagicMock(), MagicMock()
+        )
+
+    result = garmin_workout_service.request_send(MOCK_USER_ID, states, garmin_helpers.rate_limits(), MagicMock())
+
+    assert result is not None
+    assert request_env.pool.submit.call_args.args[1].run == easy()
 
 
 def test_the_same_run_sent_under_another_name_is_sent_again(request_env, sent, states):

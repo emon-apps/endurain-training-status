@@ -85,3 +85,14 @@ def delete_sent_workout(user_id: uuid.UUID, day: date, kind: garmin_constants.Wo
     """
     db.execute(delete(_Row).where(_Row.user_id == user_id, _Row.day == day, _Row.kind == kind))
     db.flush()
+
+
+def delete_sent_workouts(user_id: uuid.UUID, db: Session) -> None:
+    """Stage the removal of every workout sent for a user.
+
+    Args:
+        user_id: The workouts' owner.
+        db: Database session.
+    """
+    db.execute(delete(_Row).where(_Row.user_id == user_id))
+    db.flush()

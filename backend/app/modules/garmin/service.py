@@ -26,6 +26,7 @@ import modules.auth.identity_providers.contracts as identity_providers_contracts
 import modules.auth.schema as auth_schema
 import modules.garmin.audit_actions as garmin_audit_actions
 import modules.garmin.constants as garmin_constants
+import modules.garmin.crud as garmin_crud
 import modules.garmin.rate_limit_store as garmin_rate_limit_store
 import modules.garmin.token_utils as garmin_token_utils
 import modules.notifications.integration_service as notifications_integration
@@ -43,7 +44,8 @@ def unlink_account(
 ) -> None:
     """Unlink a user's Garmin Connect account after the user's step-up.
 
-    The step-up is verified before anything is changed, and committed with the unlink.
+    The step-up is verified before anything is changed. The workouts sent to the account are forgotten
+    in the same commit as the unlink.
 
     Args:
         user_id: The user unlinking Garmin Connect.
@@ -56,6 +58,7 @@ def unlink_account(
     """
     verify_step_up(step_up, identity_providers_constants.StepUpAction.GARMIN_UNLINK)
     user_integrations_integration.unlink_garminconnect_account(user_id, db)
+    garmin_crud.delete_sent_workouts(user_id, db)
     jasil_audit.stage(
         db,
         garmin_audit_actions.ACCOUNT_UNLINK,
@@ -390,7 +393,8 @@ def handle_rejected_token(user_id: uuid.UUID, session: GarminSession, err: Excep
 def unlink_expired_account(user_id: uuid.UUID, token: dict[str, Any], db: Session) -> None:
     """Unlink an account whose Garmin Connect token expired and tell the user.
 
-    The unlink and the notification row commit together; the live push is published after.
+    The unlink and the notification row commit together; the live push is published after. The workouts
+    sent stay: re-linking the same account replaces them on Garmin instead of sending duplicates.
     Nothing happens when the stored token is no longer ``token``: the user re-linked, or
     another job already unlinked it and told them.
 
