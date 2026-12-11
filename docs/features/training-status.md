@@ -85,6 +85,8 @@ The label beside the verdict says how much data it rests on, over the last 28 da
 
 Every load figure depends on the maximum heart rate in your profile. The page tells you when a chest strap recorded more than 2 bpm above it for at least 20 seconds, on a run of the last two years. If the reading is right, raise it.
 
+Without a value entered, the calculation takes 208 − 0.7 × your age from your birth date, or 185 bpm without one. A run is then read as a race only once you mark it, or once you enter your maximum heart rate.
+
 ### Taking a break
 
 **Take a break** covers an injury, an illness or holidays: no run is suggested and the verdict does not judge your form. The predicted level still follows the break, as [Without a new reference time](#without-a-new-reference-time) says. It ends by itself with your next run.
@@ -240,7 +242,7 @@ Races, and runs done almost all-out. Until one of them does, a race time or a VM
 | Confirmed race, **12 minutes** or more, flat | Full weight, and it feeds your endurance profile. At least as good as your level, it raises the level to it at once: you cannot be worth less than what you ran. A disappointing one counts for little: hills, heat or tactics can explain it. |
 | Confirmed all-out test, **6 to 12 minutes**, flat, no real stop | It moves the level either way, by less than a race, and feeds your endurance profile. With a stop or on hills, it is ignored. |
 | Hilly or trail race, **12 minutes** or more | It never lowers the level: hills slow you beyond what the gradient correction accounts for. It raises the level when its flat equivalent is above it. Below, it shows that your training holds the level: fully when close to it, not at all from **3 %** below. A shorter one is ignored. |
-| Run only **detected** as a race | It ends the level estimated from your runs, as a race does. Past that, it is read as a training effort: it can show you are better than assumed, it never lowers your level, and it does not feed your endurance profile. It counts as all-out only when chest strap heart rate shows it. Mark it as a race to give it a race's weight. |
+| Run only **detected** as a race, from its heart rate, which needs a maximum heart rate entered in your profile | It ends the level estimated from your runs, as a race does. Past that, it is read as a training effort: it can show you are better than assumed, it never lowers your level, and it does not feed your endurance profile. It counts as all-out only when chest strap heart rate shows it. Mark it as a race to give it a race's weight. |
 | Training effort | Only when it shows you are better than assumed. Unless chest strap heart rate shows it was all-out, it proves you are at least that good, no more. |
 | Run marked **Not a race** | Plain training again. |
 | Your runs, while no race, all-out test or effort, nor level entered in **Settings** has placed your level | Your level is estimated from your last 10 runs and their heart rate, a run weighing more the closer its heart rate came to that of an all-out effort. Without a maximum heart rate or a birth date in your profile, or without a heart rate sensor, it comes from the usual gap between the pace of your runs and the pace you can hold for an hour. It never goes below what your runs showed. A break lowers it as [Without a new reference time](#without-a-new-reference-time) says, and it comes back as the runs since the break replace the earlier ones. |

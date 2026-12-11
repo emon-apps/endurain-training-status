@@ -647,7 +647,9 @@ class StatusComputation:
                 and a.stopped_share < INTERRUPTED_SHARE
                 and share_above(a.hr_seconds, threshold) > 0.8
             )
-            a.race = a.is_race if a.is_race is not None else (a.hard and a.sub_sport != "trail")
+            # A maximum guessed from age or by default is some ten beats off: too loose to tell a race from its pulse.
+            detected = a.hard and a.sub_sport != "trail" and self.hr_max_source == "profile"
+            a.race = a.is_race if a.is_race is not None else detected
 
     def daily_series(self) -> dict[str, np.ndarray]:
         """Load of each day, its parts and its usual and recent averages with their spread.
