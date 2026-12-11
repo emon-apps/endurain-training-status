@@ -24,7 +24,10 @@ export type { PressOutcome } from '@/features/trainingStatus/composables/useHold
 
 const POSED_LOOK = 'data-posed:relative data-posed:z-10 data-posed:rounded-card data-posed:bg-card'
 
-export const DRAGGABLE_ROW = `select-none [-webkit-touch-callout:none] ${LIFTED_LOOK} ${POSED_LOOK}`
+/** On every row that is a link: a long press neither selects its text nor opens its callout. */
+export const PRESSABLE_ROW = 'select-none [-webkit-touch-callout:none]'
+
+export const DRAGGABLE_ROW = `${PRESSABLE_ROW} ${LIFTED_LOOK} ${POSED_LOOK}`
 
 export function dropDay(targets: readonly string[], over: string | null): string | null {
   return over !== null && targets.includes(over) ? over : null
@@ -126,6 +129,7 @@ export function useDragToMove() {
   let row: Row | null = null
   let posed: Posed | null = null
   let layout: DayLayout = { left: 0, right: 0, days: [] }
+  let lastPointer: string | null = null
 
   function pose(): void {
     const p = posed
@@ -206,6 +210,7 @@ export function useDragToMove() {
   onScopeDispose(unpose)
 
   function onPointerDown(event: PointerEvent, suggestion: Suggestion): void {
+    lastPointer = event.pointerType
     const el = rowOf(event.target)
     // the move menu's button keeps its own press
     const onButton = event.target instanceof Element && event.target.closest('button') !== null
@@ -220,11 +225,16 @@ export function useDragToMove() {
   }
 
   /**
-   * On a draggable row only: a long press would open the link menu or select text, and a link
-   * dragged natively ends the press with `pointercancel`.
+   * Cancels the native menu and link drag on a draggable row whatever the pointer: a link dragged
+   * natively ends the press with `pointercancel`. On any other link, cancels them unless the last
+   * `pointerdown` came from a mouse, which keeps the browser's menu and link drag; a finger held
+   * on it would show the WebView's link callout. The pointer is read on that `pointerdown`, never
+   * on the `contextmenu`: Chromium builds that event from a synthetic mouse, and what it carries
+   * after a long press in a WebView is unknown. No press heard means cancel.
    */
   function preventOnRow(event: Event): void {
-    if (rowOf(event.target)) event.preventDefault()
+    const onLink = event.target instanceof Element && event.target.closest('a') !== null
+    if (rowOf(event.target) || (onLink && lastPointer !== 'mouse')) event.preventDefault()
   }
 
   return {

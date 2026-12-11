@@ -9,7 +9,11 @@ import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DRAGGABLE_ROW, useDragToMove } from '@/features/trainingStatus/composables/useDragToMove'
+import {
+  DRAGGABLE_ROW,
+  PRESSABLE_ROW,
+  useDragToMove,
+} from '@/features/trainingStatus/composables/useDragToMove'
 import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
 import CardStack from '@/features/trainingStatus/components/CardStack.vue'
@@ -437,7 +441,7 @@ function rowOf(d: WeekDay) {
             <div
               v-else
               class="flex items-center gap-1 pe-1"
-              :class="r.role ? DRAGGABLE_ROW : ''"
+              :class="r.role ? DRAGGABLE_ROW : r.link ? PRESSABLE_ROW : ''"
               :data-move-role="r.role ?? undefined"
               :data-move-from="r.role ? r.day : undefined"
             >
