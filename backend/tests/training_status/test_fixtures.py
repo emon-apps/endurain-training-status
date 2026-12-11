@@ -50,7 +50,9 @@ def test_track_intervals():
     # hardly moves, and the heart rate shows the repetitions are real.
     assert 1000 / result.efforts[120] < 245
     assert result.speed_score > 0.85
-    assert 580 <= sum(result.fast_seconds.values()) <= 800
+    # The bins the analysis stored when its floor was 3.5 m/s: the jogs between the repetitions are stored too.
+    old_floor = round(3.5 / analysis.SPEED_BIN)
+    assert 580 <= sum(sec for b, sec in result.fast_seconds.items() if b >= old_floor) <= 800
 
 
 def test_trail_run_with_a_long_pause():

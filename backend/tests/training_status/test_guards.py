@@ -51,7 +51,7 @@ CALCULATION = (
 )
 # Recorded with the version. When the test fails: either the change does not alter what is stored (then
 # record the new fingerprint), or it does (then raise ENGINE_VERSION as well, which re-analyses every activity).
-RECORDED = (11, "b4a47703a1d08400")
+RECORDED = (12, "dc12aea800f1083b")
 
 
 def without_docstrings(tree: ast.AST) -> ast.AST:

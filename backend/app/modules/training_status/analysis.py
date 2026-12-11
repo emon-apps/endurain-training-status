@@ -12,12 +12,14 @@ from .load import fill_short_gaps
 from .signal import runs, sustained
 from .track import Track
 
-ENGINE_VERSION = 11
+ENGINE_VERSION = 12
 # Bins of the stored histograms. Definition.
 HR_BINS = (30, 231)
 SPEED_BIN = 0.1
+# Judgement: below 8'20 per km one walks more than one runs. No higher: the readers keep what is above the
+# athlete's own 30-minute speed, however slow, and what is cut here is lost to them.
+FAST_FROM = 2.0
 # Judgement.
-FAST_FROM = 3.5
 SPRINT_LIMIT = 10.5
 MAX_SPRINT_GRADE = 0.10
 # Fast running counts when held this long, which also leaves out GPS jumps. Judgement.

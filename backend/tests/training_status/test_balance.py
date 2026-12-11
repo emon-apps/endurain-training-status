@@ -5,9 +5,11 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
-from modules.training_status import analysis, signal, status
+from modules.training_status import analysis, signal, status, suggest
 
-from .helpers import HR_MAX, TODAY, activity, steady_history, track
+from . import frozen
+from .helpers import HR_MAX, TODAY, activity, computation, steady_history, track
+from .test_suggest import MONDAY, routine, view
 
 LEVEL = float(np.log(4.0))
 GAMMA = 0.05
@@ -57,8 +59,7 @@ def test_a_gps_jump_is_not_fast_running():
     recording.cad[600:630] = 185.0
     recording.dist = np.cumsum(recording.speed)
     result = analysis.analyse(recording, HR_MAX)
-    assert sum(result.fast_seconds.values()) == 30
-    assert set(result.fast_seconds) == {50}
+    assert {b: sec for b, sec in result.fast_seconds.items() if b > 30} == {50: 30}
 
 
 def test_fast_stretches_match_the_seconds_kept_by_the_analysis():
@@ -71,6 +72,72 @@ def test_fast_stretches_match_the_seconds_kept_by_the_analysis():
     assert [(b["start"], b["seconds"]) for b in bouts] == [(600, 30)]
     seconds, _ = status.fast_work(analysis.analyse(recording, HR_MAX).fast_seconds, 4.0)
     assert seconds == 30
+
+
+def test_a_walk_is_not_stored_and_a_slow_jog_is():
+    assert analysis.analyse(track(1200, speed=1.9), HR_MAX).fast_seconds == {}
+    assert set(analysis.analyse(track(1200, speed=2.1), HR_MAX).fast_seconds) == {21}
+
+
+REPETITION = 1000 / 310  # 5'10 per km
+
+
+def repetitions_at_5_10():
+    """Six times three minutes at 5'10 per km, two minutes jogged between, ten minutes each side at 5'57."""
+    speeds = [np.full(600, 2.8)]
+    for _ in range(6):
+        speeds += [np.full(180, REPETITION), np.full(120, 2.5)]
+    speeds.append(np.full(600, 2.8))
+    recording = track(sum(len(x) for x in speeds), hr=130.0)
+    recording.speed = np.concatenate(speeds)
+    recording.dist = np.cumsum(recording.speed)
+    return recording
+
+
+def replayed(critical_speed):
+    """The session on Tuesday read by a runner of that 30-minute speed: its analysis, its day, and Thursday's plan.
+
+    The runner runs on Tuesdays, Thursdays and Sundays, so Thursday is the day left for a session not yet run. The
+    heart rate stays under the easy threshold, so only the fast running can make the day a session.
+    """
+    tuesday, thursday = MONDAY + timedelta(days=1), MONDAY + timedelta(days=3)
+    result = analysis.analyse(repetitions_at_5_10(), HR_MAX)
+    item = frozen.as_activity(result, tuesday)
+    part = computation([item], today=tuesday).split(item, {"lt1_hr": 150.0}, critical_speed)
+    day = suggest.gather([item], {item.activity_id: {**part, "load": item.trimp}}, thursday)[tuesday]
+    days = {d: x for d, x in routine(MONDAY).items() if d.weekday() in (1, 3, 6)} | {tuesday: day}
+    plan, _ = suggest.plan(view(thursday, days, runs_per_week=3))
+    return result, day, plan
+
+
+def test_the_session_is_held_long_enough_to_count_before_any_floor():
+    bouts = analysis.fast_bouts(repetitions_at_5_10(), HR_MAX, 3.15)
+    assert [b["seconds"] for b in bouts] == [180] * 6
+
+
+def test_repetitions_just_above_a_slow_runner_s_30_minute_speed_are_kept():
+    result, _, _ = replayed(3.15)
+    assert status.fast_work(result.fast_seconds, 3.15)[0] == 1080
+
+
+def test_repetitions_just_above_a_slow_runner_s_30_minute_speed_make_a_session():
+    _, day, _ = replayed(3.15)
+    assert day.fast == 1080
+    assert day.hard
+
+
+def test_a_session_run_by_a_slow_runner_is_not_proposed_again_two_days_later():
+    _, _, plan = replayed(3.15)
+    assert [s.kind for s in plan.values() if s.kind == "quality"] == []
+
+
+def test_the_same_session_is_easy_running_for_a_faster_runner():
+    result, day, plan = replayed(4.3)
+    assert status.fast_work(result.fast_seconds, 4.3) == (0, 0.0)
+    assert status.fast_weighted(result.fast_seconds, 4.3) == 0.0
+    assert day.fast == 0.0
+    assert not day.hard
+    assert [s.kind for s in plan.values() if s.kind == "quality"] == ["quality"]
 
 
 def test_speed_held_far_above_the_reference_does_not_count():
