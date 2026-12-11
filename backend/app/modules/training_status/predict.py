@@ -291,27 +291,35 @@ class Effort:
         return duration >= MIN_EFFORT_S or (duration >= MIN_TEST_S and not self.interrupted)
 
 
-def project_level(runs: Sequence[Effort], gamma: float) -> tuple[float, float] | None:
+def project_level(
+    runs: Sequence[Effort], gamma: float, lost_since: Sequence[float] | None = None
+) -> tuple[float, float, float] | None:
     """Level the last training runs point to, each read at its heart rate, and its standard deviation.
 
     The window of each run that shows the highest level is carried up by what its heart rate lacked to be that of
     an all-out effort, and the runs are averaged by the inverse of their variance: one run near an all-out heart
     rate outweighs several easy ones. The spread is their weighted spread, never narrowed by their number: the
     error of the slope is the athlete's, and ten easy runs share it. Without a heart rate to read, the usual ratio
-    of easy running to the one-hour speed.
+    of easy running to the one-hour speed. Each run counts for its level less what the losses took since it was
+    run, with the same weights; without a heart rate, the median of the levels so aged.
 
     Args:
         runs: Training efforts up to the day, in day order.
         gamma: Endurance coefficient.
+        lost_since: Level the losses took since each run, in the order of `runs`; None for none.
 
     Returns:
-        (level, standard deviation), or None without a run long enough to show a level.
+        (level, standard deviation, what the losses took off the level), or None without a run long enough to
+        show a level.
     """
-    read = [effort for effort in runs if effort.best(gamma) is not None][-PROJECTION_RUNS:]
+    since = [0.0] * len(runs) if lost_since is None else lost_since
+    read = [(effort, lost) for effort, lost in zip(runs, since, strict=True) if effort.best(gamma) is not None]
+    read = read[-PROJECTION_RUNS:]
     levels: list[float] = []
     sds: list[float] = []
+    taken: list[float] = []
     hr_max_sd = 0.0
-    for effort in read:
+    for effort, lost in read:
         windows = [
             (implied_level(v, d, gamma), effort.gap[d])
             for d, v in effort.points
@@ -322,15 +330,20 @@ def project_level(runs: Sequence[Effort], gamma: float) -> tuple[float, float] |
         value, gap = max(windows)
         levels.append(value - float(np.log(max(PROJECTION_FLOOR, 1 - PULSE_SLOPE * gap))))
         sds.append(float(np.hypot(SIGMA_EFFORT, PROJECTION_SPREAD * gap)))
+        taken.append(lost)
         hr_max_sd = max(hr_max_sd, effort.hr_max_sd)
     if levels:
         weights = 1 / np.square(sds)
         sd = float(np.average(sds, weights=weights))
-        return float(np.average(levels, weights=weights)), float(np.hypot(sd, hr_max_sd))
-    speeds = [effort.run_speed for effort in read if effort.run_speed]
-    if not speeds:
+        worn = float(np.average(taken, weights=weights))
+        return float(np.average(levels, weights=weights)) - worn, float(np.hypot(sd, hr_max_sd)), worn
+    blind = [(effort.run_speed, lost) for effort, lost in read if effort.run_speed]
+    if not blind:
         return None
-    return float(np.log(float(np.median(speeds)) / EASY_SHARE)), SIGMA_PROJECTED_BLIND
+    # Aged before the median: the slower runs after a stop already carry its loss, a raw median would count it twice.
+    aged = float(np.median([speed * np.exp(-lost) for speed, lost in blind]))
+    worn = float(np.log(float(np.median([speed for speed, _ in blind])) / aged))
+    return float(np.log(aged / EASY_SHARE)), SIGMA_PROJECTED_BLIND, worn
 
 
 @dataclass(frozen=True)
@@ -356,7 +369,7 @@ def declare(
         level: The level so far.
         fast: Variance of the faster side.
         slow: Variance of the slower side.
-        replaces: Whether nothing placed the level before the declaration.
+        replaces: Whether the declaration takes the place of the level, as `declaration_replaces` decides.
         declaration: What the athlete gave.
         gamma: Endurance coefficient.
         gamma_sd: Standard deviation of the endurance coefficient.
@@ -375,6 +388,34 @@ def declare(
     side = fast if innovation >= 0 else slow
     gain = side / (side + variance)
     return level + gain * innovation, fast * variance / (fast + variance), slow * variance / (slow + variance), gain
+
+
+def declaration_replaces(
+    declaration: Declaration, level: float, gamma: float, unplaced: bool, anchored: bool, replace_until: int
+) -> bool:
+    """Whether a declaration takes the place of the level instead of moving it part of the way.
+
+    Until a race or an all-out effort anchors it, the level the runs hold is a floor, not an estimate: a declaration
+    at or above it is where the level starts from, whatever its day. Below it, the runs showed more than the word.
+
+    Args:
+        declaration: What the athlete gave.
+        level: The level the filter holds that day, never the projection.
+        gamma: Endurance coefficient.
+        unplaced: Whether nothing placed the level yet.
+        anchored: Whether a race, even unconfirmed, an all-out effort, or a declaration of an earlier day or the same
+            day placed the level.
+        replace_until: Last day a declaration replaces what `early` read ahead, whatever it shows.
+
+    Returns:
+        True when the declaration replaces the level.
+    """
+    if unplaced and declaration.day <= replace_until:
+        return True
+    # A word never erases what was measured.
+    if anchored:
+        return False
+    return implied_level(declaration.speed, declaration.duration_s, gamma) >= level
 
 
 @dataclass
@@ -397,6 +438,7 @@ class DayLevel:
     anchored: bool = False
     projected: bool = False
     held: float | None = None
+    worn: float = 0.0  # what the losses since its runs took off the projection told, 0 when none is told
 
     def __post_init__(self) -> None:
         """Make the slow side as wide as the fast side when it is not given."""
@@ -469,8 +511,8 @@ def run_filter(
         chronic_load: Usual training load of each day, or None to leave detraining out.
         daily_load: Training load of each day.
         gamma_sd: Standard deviation of the endurance coefficient.
-        declared: Times and speeds the athlete gave; the first one dated no later than the first effort that shows
-            a level replaces the level, the others mix into it.
+        declared: Times and speeds the athlete gave; one replaces the level as `declaration_replaces` decides, the
+            others mix into it.
         fast_days: Whether each day held a fast session, read without the level; None reads none.
 
     Returns:
@@ -492,8 +534,9 @@ def run_filter(
     replace_until = min((e.day for e in efforts if e.level(gamma) is not None), default=last_day)
     unplaced = True
     anchored = False
-    runs: list[Effort] = []
-    guess: tuple[float, float] | None = None
+    # Each run with what the losses had taken when it came in: it carries only what they took since.
+    runs: list[tuple[Effort, float]] = []
+    guess: tuple[float, float, float] | None = None
     said: tuple[float, ...] = ()
     shift = 0.0
     declared_by_day: dict[int, list[Declaration]] = {}
@@ -505,7 +548,7 @@ def run_filter(
             fast += DRIFT**2 * (declaration.day - earlier[i - 1].day)
             slow += DRIFT**2 * (declaration.day - earlier[i - 1].day)
         before = level
-        replaces = unplaced and declaration.day <= replace_until
+        replaces = declaration_replaces(declaration, level, gamma, unplaced, anchored, replace_until)
         level, fast, slow, _ = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
         shift += level - before
         unplaced, anchored, said = False, True, (*said, declaration.duration_s)
@@ -521,6 +564,12 @@ def run_filter(
     usual_before: float | None = None
     lost_stopped = lost_reduced = 0.0
     declined = aged = 0.0
+    # Everything the losses took, which neither a proof nor a return gives back: the projection alone reads it.
+    taken = 0.0
+
+    def projection() -> tuple[float, float, float] | None:
+        return project_level([effort for effort, _ in runs], gamma, [taken - at for _, at in runs])
+
     evidence_day = None
     evidence = None
     slow_duration = None
@@ -583,6 +632,9 @@ def run_filter(
                 step = -(back_stopped + back_reduced)
             level -= step
             declined += step
+            taken += max(step, 0.0)
+            if step > 0 and runs:
+                guess = projection()
             if reduced or idle > 0:
                 widening = DRIFT**2 * (1.0 if reduced else idle)
                 slow += widening
@@ -590,7 +642,7 @@ def run_filter(
         for declaration in declared_by_day.get(day, []):
             # Never `evidence_day`: a progress is proved by a measurement, a declaration is no reference time.
             before = level
-            replaces = unplaced and declaration.day <= replace_until
+            replaces = declaration_replaces(declaration, level, gamma, unplaced, anchored, replace_until)
             level, fast, slow, gain = declare(level, fast, slow, replaces, declaration, gamma, gamma_sd)
             shift += level - before
             unplaced, anchored, said = False, True, (*said, declaration.duration_s)
@@ -611,8 +663,8 @@ def run_filter(
             # Before the branches: a race or an all-out effort below the level anchors it too.
             anchored = anchored or effort.race or duration in effort.maximal
             if not effort.race:
-                runs = [*runs, effort][-PROJECTION_RUNS:]
-                guess = project_level(runs, gamma)
+                runs = [*runs, (effort, taken)][-PROJECTION_RUNS:]
+                guess = projection()
             innovation = value - level
             race = effort.race and effort.confirmed
             if short_test:
@@ -679,9 +731,10 @@ def run_filter(
         slower = float(np.sqrt(slow))
         told = float(level)
         projected = False
+        worn = 0.0
         if not anchored and guess is not None and guess[0] > level:
             # Never enters the state of the filter: the runs that come next can bring the projection down.
-            told, better = guess
+            told, better, worn = guess
             slower = min(better, max(SIGMA_EFFORT, (told - level) / BAND_Z))
             projected = True
         reference = evidence_day, evidence, slow_duration
@@ -705,6 +758,7 @@ def run_filter(
                 anchored=anchored,
                 projected=projected,
                 held=float(level),
+                worn=worn,
             )
         )
     return out

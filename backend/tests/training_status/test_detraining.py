@@ -188,6 +188,23 @@ def test_a_declaration_that_places_the_level_forgets_what_was_lost_before_it():
     assert days[-1].level == pytest.approx(placed, abs=1e-9)
 
 
+def test_a_value_given_in_a_stop_on_runs_alone_places_the_level_and_the_stop_goes_on_from_it():
+    daily = np.array([100.0] * BASE + [0.0] * 40)
+    fast_days = np.zeros(len(daily), dtype=bool)
+    fast_days[:BASE:7] = True
+    runs = [predict.Effort(day, [(3600.0, 3.5)]) for day in range(0, BASE, 3)]
+    told = predict.Declaration(BASE + 20, 3600.0, 3.6, predict.SIGMA_DECLARED_RACE)
+    days = predict.run_filter(
+        runs, GAMMA, 0, len(daily) - 1, load.ewma(daily, 42), daily, declared=[told], fast_days=fast_days
+    )
+    placed = predict.implied_level(3.6, 3600.0, GAMMA)
+
+    assert days[told.day - 1].declined > 0
+    assert not any(d.anchored for d in days[: told.day])
+    assert days[told.day].level == pytest.approx(placed, abs=1e-9)
+    assert days[-1].level < placed - 0.01
+
+
 def verdict_after(after: list[float], efforts: list[predict.Effort], last: int) -> str:
     daily = np.array([100.0] * BASE + after)[: last + 1]
     fast_days = np.zeros(len(daily), dtype=bool)
@@ -217,8 +234,8 @@ def test_a_race_above_the_level_before_the_stop_is_a_rise():
     assert verdict_after(after, [race_at(BASE - 1, 0.0), race_at(BASE + 41, 0.04)], BASE + 41) == "rising"
 
 
-def test_a_projected_level_held_through_a_stop_is_no_rise():
-    """Never anchored: the level told is the projection of the easy runs, which a stop does not move."""
+def test_a_projected_level_lowered_by_a_stop_is_no_rise():
+    """Never anchored: the level told is the projection of the easy runs, which falls with what the stop takes."""
 
     def jog(day: int) -> predict.Effort:
         return predict.Effort(day, [(2700.0, 3.2)], gap={2700.0: 0.213}, run_speed=3.2)
@@ -232,6 +249,8 @@ def test_a_projected_level_held_through_a_stop_is_no_rise():
     for k in (21, 28, 33):
         shown = days[: BASE + k + 1]
         assert shown[-1].projected and shown[-1].declined > 0.03
+        eve = days[BASE - 1]
+        assert shown[-1].level == pytest.approx(eve.level - (shown[-1].declined - eve.declined), abs=1e-9)
         assert status.level_verdict(shown)["code"] == "stable"
 
 

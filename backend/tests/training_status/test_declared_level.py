@@ -360,8 +360,8 @@ def test_a_cyclist_s_time_replaces_the_generic_level_whatever_its_date():
     assert body["predictions"]["declared"] is True
 
 
-def test_a_cyclist_s_time_joins_the_level_read_from_real_runs():
-    """Real runs of 50 minutes carry their best stretches: the level is already set from them, and the time mixes in."""
+def test_a_cyclist_s_time_given_after_real_runs_sets_the_predicted_time():
+    """Real runs of 50 minutes carry their best stretches: the level is already read from them before the time."""
     activities = histories.cyclist(efforts={720: 3.2, 1200: 3.2, 1800: 3.2, 2700: 3.2})
     body = shown(activities, declared=ten_k(END - timedelta(days=60), 2700))
 
@@ -370,7 +370,7 @@ def test_a_cyclist_s_time_joins_the_level_read_from_real_runs():
     assert paces["threshold"] < paces["easy"]
 
 
-def test_a_cyclist_s_time_given_after_runs_that_read_a_level_is_mixed_with_it_not_put_in_its_place():
+def test_a_cyclist_s_time_given_after_runs_that_read_a_level_takes_its_place():
     activities = histories.cyclist(efforts={720: 3.2, 1200: 3.2, 1800: 3.2, 2700: 3.2})
     comp = computation(activities, today=END)
     # the level the runs show, without the projection that stands for it until a time is given
@@ -379,10 +379,11 @@ def test_a_cyclist_s_time_given_after_runs_that_read_a_level_is_mixed_with_it_no
     said_day = (END - timedelta(days=60)).toordinal()
     declared = ten_k(END - timedelta(days=60), 2700)
     read = predict.run_filter(efforts, GAMMA, first, last)[said_day - first].level
-    mixed = predict.run_filter(efforts, GAMMA, first, last, declared=declared)[said_day - first].level
+    placed = predict.run_filter(efforts, GAMMA, first, last, declared=declared)[said_day - first].level
     given = predict.implied_level(10000 / 2700, 2700.0, GAMMA)
 
-    assert read < mixed < given, f"read {read:.4f}, mixed {mixed:.4f}, given {given:.4f}"
+    assert read < given
+    assert placed == pytest.approx(given, abs=1e-12), f"read {read:.4f}, placed {placed:.4f}, given {given:.4f}"
 
 
 @pytest.mark.parametrize("runs_first", [False, True], ids=["before-the-runs", "after-runs-that-set-the-level"])
@@ -520,7 +521,7 @@ def test_the_level_change_shown_leaves_out_a_time_given():
     # the tempos of a newcomer place the level: a jogger's would be unknown 43 days back, and show no change
     activities = histories.newcomer()
     without = shown(activities)["status"]["level_change"]
-    # faster than the true level: the newcomer is projected above it, and a time at it would slow the level shown
+    # faster than the newcomer's projection: the level the time places is above the one shown without it
     body = shown(activities, declared=ten_k(END - timedelta(days=20), RACE_SECONDS / 1.05))
 
     assert hour_pace(body) < hour_pace(shown(activities)), "the time given places the level"
@@ -660,3 +661,183 @@ def test_the_reference_without_the_declaration_reads_the_level_lost_in_a_break()
     assert plain[-1].declined > 0
     assert plain[-1].evidence_day == EFFORT_DAY
     assert_same_reference(said, plain)
+
+
+# ---- a value given while nothing anchored the level --------------------------------------------------------------
+
+RACE_METRES = {"10k": 10000.0, "half": 21097.5, "marathon": 42195.0}
+FOUR_TIMES = ("5k", "10k", "half", "marathon")
+
+
+def given_at(form: str, level: float, gamma: float, day: date, share: float = 1.0) -> list[predict.Declaration]:
+    """`form` given at `level`, its time multiplied by `share`, or the speed of a VMA divided by it."""
+    if form == "vma":
+        return vma(day, float(np.exp(level)) * predict.endurance_ratio(360.0, gamma) * 3.6 / share)
+    seconds = predict.race_time(level, RACE_METRES[form], gamma) * share
+    return service.declarations_of(stored(race_kind=form, race_seconds=round(seconds), race_day=day))
+
+
+def served_level(body: dict) -> float:
+    return float(np.log(1000 / hour_pace(body)))
+
+
+def implied(body: dict, declared: list[predict.Declaration]) -> float:
+    return predict.implied_level(declared[0].speed, declared[0].duration_s, body["predictions"]["gamma"])
+
+
+def times(body: dict) -> dict[str, float]:
+    return {name: body["predictions"]["races"][name]["seconds"] for name in FOUR_TIMES}
+
+
+@pytest.fixture(scope="module")
+def runs_read():
+    """Easy runs read with their pulse, no race: the level shown is the projection, above what the filter holds."""
+    activities = histories.jogs_read()
+    return activities, shown(activities, END - timedelta(days=1)), shown(activities)
+
+
+@pytest.mark.parametrize("form", ["10k", "half", "marathon", "vma"])
+@pytest.mark.parametrize("share", [1.0, 1.10, 1 / 1.05], ids=["at-the-eve", "10-percent-slower", "5-percent-faster"])
+def test_a_value_given_today_on_runs_alone_places_the_level_it_implies(runs_read, form, share):
+    activities, eve, _ = runs_read
+    declared = given_at(form, served_level(eve), eve["predictions"]["gamma"], END, share)
+    body = shown(activities, declared=declared)
+
+    assert served_level(body) == pytest.approx(implied(body, declared), abs=1e-9)
+    if form == "10k":
+        assert body["predictions"]["races"]["10k"]["seconds"] == pytest.approx(declared[0].duration_s, rel=0.01)
+
+
+@pytest.mark.parametrize("form", ["10k", "half", "marathon", "vma"])
+def test_a_value_given_at_the_eve_s_prediction_moves_no_predicted_time(runs_read, form):
+    activities, eve, without = runs_read
+    body = shown(activities, declared=given_at(form, served_level(eve), eve["predictions"]["gamma"], END))
+    # A marathon given counts as one run, which the marathon's own preparation reads.
+    compared = [name for name in FOUR_TIMES if not (form == "marathon" and name == "marathon")]
+
+    found, expected = times(body), times(without)
+    assert {n: found[n] for n in compared} == pytest.approx({n: expected[n] for n in compared}, rel=1e-3)
+
+
+def test_a_value_given_twenty_days_ago_starts_the_predicted_times_on_its_day(runs_read):
+    activities, _, _ = runs_read
+    said = END - timedelta(days=20)
+    without = shown(activities, step=1)["predictions"]["history"]
+    eve = next(p for p in without if p["day"] == (said - timedelta(days=1)).isoformat())
+    declared = ten_k(said, eve["10k"] * 1.05)
+    history = shown(activities, declared=declared, step=1)["predictions"]["history"]
+
+    assert [p for p in history if p["day"] < said.isoformat()] == [p for p in without if p["day"] < said.isoformat()]
+    after = [(p["day"], p["10k"]) for p in history if p["day"] >= said.isoformat()]
+    assert after[0][0] == said.isoformat()
+    assert after == [(day, pytest.approx(declared[0].duration_s, rel=1e-6)) for day, _ in after]
+
+
+def test_a_time_given_under_the_level_the_runs_hold_mixes_in(runs_read):
+    activities, _, without = runs_read
+    declared = ten_k(END, 3500)
+    body = shown(activities, declared=declared)
+
+    assert implied(body, declared) < served_level(body) < served_level(without)
+    # the 10 km time and the hour pace of the mix, pinned to the value it had
+    found = (body["predictions"]["races"]["10k"]["seconds"], hour_pace(body))
+    assert found == pytest.approx((3252.055632484411, 327.96411003205884), rel=1e-9)
+
+
+def levels_of(activities, declared: list[predict.Declaration]) -> list[predict.DayLevel]:
+    comp = status.StatusComputation(
+        list(activities), histories.health(END), 190.0, "male", END, hr_max_source="profile"
+    )
+    comp.compute_loads()
+    series = comp.daily_series()
+    first, last = comp.first_day.toordinal(), END.toordinal()
+    return predict.track_level(comp.efforts(), first, last, series["long"], series["daily"], declared).days
+
+
+@pytest.mark.parametrize("share", [1 / 1.05, 1.0, 1.10], ids=["above", "at", "below"])
+def test_the_day_of_a_value_given_on_runs_alone_is_no_progress(runs_read, share):
+    activities, eve, _ = runs_read
+    declared = given_at("10k", served_level(eve), eve["predictions"]["gamma"], END, share)
+    days = levels_of(activities, declared)
+    body = shown(activities, declared=declared)
+
+    assert days[-2].projected and not days[-1].projected
+    assert status.measured_change(days[-1], days[-2]) <= 1e-12
+    assert body["fitness"]["verdict"]["code"] != "rising"
+
+
+@pytest.mark.parametrize("days", [(-30, -10), (5, 8)], ids=["before-the-first-day", "on-days-of-the-history"])
+def test_of_two_values_given_the_older_places_the_level_and_the_later_moves_it_part_of_the_way(days):
+    older = predict.Declaration(days[0], 3600.0, HOUR_SPEED, 0.03)
+    later = predict.Declaration(days[1], 3600.0, HOUR_SPEED * 1.05, 0.03)
+    level = predict.run_filter([], GAMMA, 0, 10, declared=[older, later])[-1].level
+
+    assert LEVEL + 1e-6 < level < predict.implied_level(later.speed, later.duration_s, GAMMA) - 1e-6
+
+
+@pytest.mark.parametrize(
+    ("declared", "served"),
+    [
+        pytest.param(
+            ten_k(END - timedelta(days=20), RACE_SECONDS / 1.05), (2387.91932169916, 246.97233457207884), id="10k"
+        ),
+        pytest.param(
+            vma(END - timedelta(days=20), VMA_AT_LEVEL * 1.05 * 3.6), (2412.6426178236275, 249.32197797405883), id="vma"
+        ),
+    ],
+)
+def test_a_value_given_on_a_level_a_race_placed_moves_it_part_of_the_way(steady, declared, served):
+    """`served`: the 10 km time and the hour pace of the mix, pinned to the value it had."""
+    activities, without = steady
+    body = shown(activities, declared=declared)
+
+    assert served_level(without) < served_level(body) < implied(body, declared) - 1e-6
+    found = (body["predictions"]["races"]["10k"]["seconds"], hour_pace(body))
+    assert found == pytest.approx(served, rel=1e-9)
+
+
+def test_a_value_given_after_a_training_effort_placed_the_level_without_anchoring_it_replaces_it():
+    efforts = [predict.Effort(k, [(3600.0, 3.5)]) for k in range(10)]
+    efforts.append(predict.Effort(15, [(3600.0, 3.7)]))
+    said = predict.Declaration(20, 3600.0, 4.0, 0.03)
+    days = predict.run_filter(efforts, GAMMA, 0, 30, declared=[said])
+
+    # the effort of day 15 placed the level after the first effort's day, and nothing anchored it
+    assert days[14].held == pytest.approx(np.log(3.5), abs=1e-12)
+    assert days[15].held == pytest.approx(np.log(3.7), abs=1e-12)
+    assert not any(d.anchored or d.projected for d in days[:20])
+    assert days[20].level == pytest.approx(predict.implied_level(4.0, 3600.0, GAMMA), abs=1e-9)
+
+
+@pytest.mark.parametrize("margin", [0.005, -0.005], ids=["just-above", "just-below"])
+def test_a_value_given_on_runs_alone_replaces_from_the_level_the_filter_holds_up(margin):
+    activities = histories.jogs_read()
+    comp = status.StatusComputation(
+        list(activities), histories.health(END), 190.0, "male", END, hr_max_source="profile"
+    )
+    comp.compute_loads()
+    series = comp.daily_series()
+    first, last = comp.first_day.toordinal(), END.toordinal()
+    plain = predict.track_level(comp.efforts(), first, last, series["long"], series["daily"])
+    eve, today = plain.days[-2], plain.days[-1]
+    target = eve.held + margin
+    said = predict.Declaration(last, 360.0, float(np.exp(target)) * predict.endurance_ratio(360.0, plain.gamma), 0.05)
+    served = predict.track_level(comp.efforts(), first, last, series["long"], series["daily"], [said]).days[-1].level
+
+    assert eve.projected and eve.level > target + 0.01, "the projection is above both values"
+    if margin > 0:
+        assert served == pytest.approx(target, abs=1e-9)
+    else:
+        assert target + 1e-6 < served < today.held
+
+
+def test_a_time_given_on_a_level_an_all_out_effort_alone_anchored_moves_it_part_of_the_way():
+    efforts = [predict.Effort(k, [(3600.0, 3.5)]) for k in range(10)]
+    efforts.append(predict.Effort(15, [(1200.0, 3.5 * predict.endurance_ratio(1200.0, GAMMA))], maximal={1200.0}))
+    said = predict.Declaration(20, 3600.0, 4.0, 0.03)
+    plain = predict.run_filter(efforts, GAMMA, 0, 30)
+    days = predict.run_filter(efforts, GAMMA, 0, 30, declared=[said])
+
+    assert not days[14].anchored and days[15].anchored
+    assert not any(e.race for e in efforts)
+    assert plain[20].level + 1e-6 < days[20].level < predict.implied_level(4.0, 3600.0, GAMMA) - 1e-6

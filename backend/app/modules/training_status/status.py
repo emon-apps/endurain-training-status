@@ -354,8 +354,8 @@ def measured_change(now: predict.DayLevel, before: predict.DayLevel) -> float:
 def measured_rise(now: predict.DayLevel, before: predict.DayLevel) -> bool:
     """Whether the level rose from one day to another by more than it is known to, without the declarations.
 
-    What detraining took and the return of training gave back is no progress: the losses are added back, unless
-    both days show a projection, which detraining does not move.
+    What detraining took and the return of training gave back is no progress: the losses are added back, those the
+    filter holds, or when both days show a projection, those its runs carry.
 
     Args:
         now: The later day.
@@ -365,7 +365,9 @@ def measured_rise(now: predict.DayLevel, before: predict.DayLevel) -> bool:
         Whether the rise is larger than the slow side of the level.
     """
     rise = measured_change(now, before)
-    if not (now.projected and before.projected):
+    if now.projected and before.projected:
+        rise += now.worn - before.worn
+    else:
         rise += now.declined - before.declined
     return rise > (now.sd if now.sd_slow is None else now.sd_slow)
 

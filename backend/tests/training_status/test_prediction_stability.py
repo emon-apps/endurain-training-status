@@ -138,6 +138,7 @@ SCENARIOS = {
     "break": lambda: histories.with_break()[0],
     "newcomer": lambda: histories.newcomer(),
     "easy runs": lambda: histories.jogs_read(),
+    "easy runs then a stop": lambda: [a for a in histories.jogs_read(days=160) if a.day <= END - timedelta(days=42)],
     "marathon": lambda: marathon_build(END - timedelta(days=100)),
     "marathon missed": lambda: marathon_build(END - timedelta(days=100), slower=0.05),
     "marathon yesterday": lambda: marathon_build(END - timedelta(days=1)),

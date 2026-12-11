@@ -5,14 +5,15 @@ import json
 import math
 import statistics
 from datetime import date, timedelta
+from itertools import pairwise
 
 import numpy as np
 import pytest
 
-from modules.training_status import predict, service, status
+from modules.training_status import load, predict, service, status, suggest
 
 from . import frozen, histories
-from .histories import END, HOUR_SPEED, RACE_SECONDS
+from .histories import END, RACE_SECONDS
 from .test_declared_level import ten_k
 
 GAMMA = predict.GAMMA_PRIOR[0]
@@ -250,11 +251,219 @@ def test_two_athletes_one_after_the_other_share_nothing():
 def test_a_level_given_ends_the_projection_from_its_day():
     activities = histories.jogs_read()
     said = END - timedelta(days=20)
-    body = shown(activities, declared=ten_k(said))
+    declared = ten_k(said)
+    body = shown(activities, declared=declared)
+    given = predict.implied_level(declared[0].speed, declared[0].duration_s, body["predictions"]["gamma"])
 
-    assert ten(body)["seconds"] > RACE_SECONDS
-    # mixed with what the filter holds, never with the projection, which is some 10 % faster
-    assert 1000 / HOUR_SPEED < body["fitness"]["thresholds"]["60"]["pace"] < 1000 / HOUR_SPEED * 1.05
+    # the level of the time given, under a projection some 10 % faster and above what the filter holds
+    assert body["fitness"]["thresholds"]["60"]["pace"] == pytest.approx(1000 / np.exp(given), rel=1e-9)
+    assert ten(body)["seconds"] == pytest.approx(RACE_SECONDS, rel=0.001)
+
+
+STOP_FROM = 300  # first day of the stop in `broken`
+
+
+def broken(
+    gap: float | None,
+    stop: int,
+    lead: int = 14,
+    speed: float = JOG_SPEED,
+    gaps: list[float | None] | None = None,
+) -> tuple[list[predict.DayLevel], list[int]]:
+    """Easy runs every other day on a steady load, `stop` days of rest, then the load back and, `lead` days later,
+    ten runs at `speed`, their pulse `gaps` under an all-out one (`gap` for each when not given). Also their days."""
+    back = STOP_FROM + stop + lead
+    resumed = list(range(back, back + 20, 2))
+    before = [jog(day, gap) for day in range(STOP_FROM - 40, STOP_FROM, 2)]
+    after = [jog(day, g, speed) for day, g in zip(resumed, gaps or [gap] * 10, strict=True)]
+    daily = np.array([100.0] * STOP_FROM + [0.0] * stop + [100.0] * (lead + 30))
+    return predict.run_filter([*before, *after], GAMMA, 0, len(daily) - 1, load.ewma(daily, 42), daily), resumed
+
+
+def easy_runs_then(after: list[float]) -> list[predict.DayLevel]:
+    """Easy runs every other day on a steady load, then the load `after` without a run."""
+    daily = np.array([100.0] * STOP_FROM + after)
+    efforts = [jog(day) for day in range(STOP_FROM - 40, STOP_FROM, 2)]
+    return predict.run_filter(efforts, GAMMA, 0, len(daily) - 1, load.ewma(daily, 42), daily)
+
+
+BREAKS = [
+    pytest.param(EASY_GAP, 42, id="pulse"),
+    pytest.param(0.05, 42, id="pulse-near-all-out"),
+    pytest.param(None, 14, id="no-pulse"),
+]
+
+
+@pytest.mark.parametrize(("gap", "stop"), BREAKS)
+def test_while_the_runs_read_are_all_from_before_a_stop_the_projection_falls_by_what_it_cost(gap, stop):
+    days, _ = broken(gap, stop)
+    eve = days[STOP_FROM - 1]
+    stopped = days[STOP_FROM : STOP_FROM + stop]
+
+    assert eve.declined == 0 and stopped[-1].declined > 0.01
+    for day in stopped:
+        assert day.projected
+        assert day.level == pytest.approx(eve.level - day.declined, abs=1e-9), f"day {day.day - STOP_FROM} of the stop"
+
+
+@pytest.mark.parametrize(("gap", "stop"), BREAKS)
+def test_each_run_after_a_stop_gives_back_a_tenth_of_what_it_cost(gap, stop):
+    days, resumed = broken(gap, stop)
+    eve = days[STOP_FROM - 1].level
+    cost = max(d.declined for d in days)
+
+    # The load back gave part of the loss back to the filter before the first run: none of it to the projection.
+    assert days[resumed[0] - 1].declined < cost - 0.005
+    assert all(later.level <= earlier.level for earlier, later in pairwise(days[STOP_FROM : resumed[0]]))
+    for k, day in enumerate(resumed, 1):
+        assert days[day].projected, f"run {k}"
+        if gap is None:
+            speeds = [JOG_SPEED * math.exp(-cost)] * (10 - k) + [JOG_SPEED] * k
+            expected = math.log(statistics.median(speeds) / predict.EASY_SHARE)
+        else:
+            expected = eve - cost * (10 - k) / 10
+        assert days[day].level == pytest.approx(expected, abs=1e-9), f"run {k}"
+
+
+def test_runs_without_pulse_slower_after_a_stop_by_what_it_cost_do_not_count_it_twice():
+    cost = max(d.declined for d in broken(None, 14)[0])
+    days, resumed = broken(None, 14, speed=JOG_SPEED * math.exp(-cost))
+    eve = days[STOP_FROM - 1].level
+
+    assert max(d.declined for d in days) == pytest.approx(cost, abs=1e-12)
+    for k, day in enumerate(resumed, 1):
+        assert days[day].projected, f"run {k}"
+        assert eve - days[day].level <= cost + 1e-9, f"run {k}: {eve - days[day].level:.4f} off for {cost:.4f}"
+    aged = [JOG_SPEED * math.exp(-cost)] * 10  # each run before the stop less its cost, each after it as run
+    assert days[resumed[5]].level == pytest.approx(math.log(statistics.median(aged) / predict.EASY_SHARE), abs=1e-9)
+
+
+def test_a_run_near_an_all_out_pulse_after_a_stop_weighs_as_much_against_the_loss():
+    near = 0.02
+    days, resumed = broken(EASY_GAP, 42, gaps=[near] + [EASY_GAP] * 9)
+    cost = max(d.declined for d in days)
+
+    def aged(gap: float, lost: float) -> tuple[float, float]:
+        """Level of a run aged by `lost`, and its weight."""
+        level = JOG_LEVEL - math.log(1 - predict.PULSE_SLOPE * gap) - lost
+        return level, 1 / math.hypot(predict.SIGMA_EFFORT, predict.PROJECTION_SPREAD * gap) ** 2
+
+    runs = [aged(EASY_GAP, cost)] * 9 + [aged(near, 0.0)]
+    expected = sum(level * weight for level, weight in runs) / sum(weight for _, weight in runs)
+    assert days[resumed[0]].projected
+    assert days[resumed[0]].level == pytest.approx(expected, abs=1e-9)
+
+
+def test_a_reduced_load_lowers_the_projection_by_what_the_filter_loses():
+    """No run in the lighter weeks: no proof gives anything back, and no new run comes in."""
+    days = easy_runs_then([30.0] * 60)
+    eve = days[STOP_FROM - 1]
+
+    assert eve.declined == 0 and days[-1].declined > 0.01
+    for day in days[STOP_FROM:]:
+        assert day.projected
+        assert day.level == pytest.approx(eve.level - day.declined, abs=1e-9), f"day {day.day - STOP_FROM}"
+
+
+def test_two_stops_with_a_return_of_the_load_between_take_off_both_losses():
+    days = easy_runs_then([0.0] * 21 + [80.0] * 30 + [0.0] * 21)
+    eve = days[STOP_FROM - 1]
+    declined = [d.declined for d in days[STOP_FROM - 1 :]]
+    taken = sum(max(0.0, later - earlier) for earlier, later in pairwise(declined))
+
+    assert taken > max(declined) + 0.005, "the filter got part of the first loss back between the stops"
+    assert days[-1].projected
+    assert days[-1].level == pytest.approx(eve.level - taken, abs=1e-9)
+
+
+def test_the_projection_back_after_the_filter_got_its_loss_back_is_no_rise():
+    days, resumed = broken(0.05, 35, lead=120)
+    start, tenth = days[resumed[0] - 1], days[resumed[-1]]
+
+    assert start.declined == pytest.approx(0.0, abs=1e-9) and start.worn > 0.01
+    assert start.projected and tenth.projected
+    assert tenth.level - start.level > tenth.sd_slow, "a rise beyond the slow side, all of it what the stop cost"
+    assert not status.measured_rise(tenth, start)
+
+
+def served_level(activities, day: date) -> predict.DayLevel:
+    """The level of `day` as the service draws it."""
+    comp = status.StatusComputation(
+        histories.until(activities, day), histories.health(day), 185.0, "male", day, hr_max_source="profile"
+    )
+    comp.compute_loads()
+    series = comp.daily_series()
+    first = comp.first_day.toordinal()
+    fast_days = suggest.fast_days(comp)
+    return predict.track_level(
+        comp.efforts(), first, day.toordinal(), series["long"], series["daily"], fast_days=fast_days
+    ).days[-1]
+
+
+def hour_pace(body: dict) -> float:
+    return body["fitness"]["thresholds"]["60"]["pace"]
+
+
+@pytest.mark.parametrize(("off", "low", "high"), [(21, 0.01, 0.045), (28, 0.02, 0.06), (42, 0.04, 0.085)])
+def test_a_stop_slows_the_level_and_the_short_races_by_what_it_cost(off, low, high):
+    runs = histories.jogs_read()
+    eve = max(a.day for a in runs)
+    today = eve + timedelta(days=off)
+    before, after = shown(runs, day=eve), shown(runs, day=today)
+    cost = served_level(runs, today).declined - served_level(runs, eve).declined
+
+    assert low < cost < high
+    assert hour_pace(after) == pytest.approx(hour_pace(before) * np.exp(cost), rel=1e-6)
+    level, gamma = math.log(1000 / hour_pace(before)), after["predictions"]["gamma"]
+    for name in ("5k", "10k"):
+        metres = predict.RACE_DISTANCES[name]
+        slower = predict.race_time(level - cost, metres, gamma) / predict.race_time(level, metres, gamma)
+        seconds = before["predictions"]["races"][name]["seconds"]
+        assert after["predictions"]["races"][name]["seconds"] == pytest.approx(seconds * slower, rel=0.002), name
+
+
+@pytest.mark.parametrize("activities", [pytest.param(histories.jogs_read, id="pulse"), without_pulse])
+def test_ten_runs_after_a_stop_bring_the_level_back(activities):
+    runs = activities()
+    kept = [*runs[:30], *runs[44:]]  # 29 days without a run
+    eve, first, tenth = runs[29].day, runs[44].day, runs[53].day
+    level = math.log(1000 / hour_pace(shown(kept, day=eve)))
+
+    assert math.log(1000 / hour_pace(shown(kept, day=first))) < level - 0.01, "the first run gives back a tenth"
+    # The first days back still cost some ten-thousandths, which the runs after carry out in turn.
+    assert math.log(1000 / hour_pace(shown(kept, day=tenth))) == pytest.approx(level, abs=0.001)
+
+
+def test_the_projection_coming_back_after_a_stop_is_no_rise():
+    days, resumed = broken(0.05, 42)
+    stopped = days[STOP_FROM + 41]
+
+    for day in resumed[-3:]:
+        now = days[day]
+        assert now.projected and stopped.projected
+        assert now.level - stopped.level > now.sd_slow, "a rise beyond the slow side, all of it what the stop cost"
+        assert not status.measured_rise(now, stopped)
+
+
+def test_what_the_losses_take_off_two_projected_days_is_no_rise_and_a_rise_of_the_runs_still_is():
+    def projected(day: int, level: float, worn: float) -> predict.DayLevel:
+        return predict.DayLevel(day, level, 0.03, declined=worn, projected=True, worn=worn)
+
+    assert not status.measured_rise(projected(42, 1.30, 0.0), projected(0, 1.26, 0.04))
+    assert status.measured_rise(projected(42, 1.34, 0.0), projected(0, 1.30, 0.0))
+    assert status.measured_rise(projected(42, 1.34, 0.04), projected(0, 1.26, 0.04))
+
+
+def test_a_stop_cut_on_a_day_gives_the_same_projection_up_to_that_day():
+    whole, resumed = broken(EASY_GAP, 42)
+    for end in (STOP_FROM + 20, STOP_FROM + 50, resumed[3], resumed[-1] + 5):
+        n = end + 1
+        daily = np.array([100.0] * STOP_FROM + [0.0] * 42 + [100.0] * 44)[:n]
+        efforts = [jog(day) for day in [*range(STOP_FROM - 40, STOP_FROM, 2), *resumed] if day <= end]
+        cut = predict.run_filter(efforts, GAMMA, 0, end, load.ewma(daily, 42), daily)
+        assert [(d.level, d.sd, d.sd_slow, d.projected, d.worn) for d in cut] == [
+            (d.level, d.sd, d.sd_slow, d.projected, d.worn) for d in whole[:n]
+        ]
 
 
 # ---- the real history ---------------------------------------------------------------------------------------------
