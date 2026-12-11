@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Ändern"
+  },
+  "reminder": {
+    "toggle": "Erinnerung an die Einheit des Tages",
+    "time": "Uhrzeit",
+    "blocked": "Benachrichtigungen sind für die App in den Android-Einstellungen blockiert.",
+    "body": "Einheit des Tages ansehen"
   }
 }

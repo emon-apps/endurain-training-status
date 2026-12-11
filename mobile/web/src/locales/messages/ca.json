@@ -50,5 +50,11 @@
   "login": {
     "server": "Servidor: {url}",
     "change": "Canvia"
+  },
+  "reminder": {
+    "toggle": "Recordatori de la sessió del dia",
+    "time": "Hora",
+    "blocked": "Les notificacions estan bloquejades per a l'aplicació a la configuració d'Android.",
+    "body": "Veure la sessió del dia"
   }
 }

@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Zmeniť"
+  },
+  "reminder": {
+    "toggle": "Pripomienka dnešného tréningu",
+    "time": "Čas",
+    "blocked": "Upozornenia sú pre aplikáciu zablokované v nastaveniach Androidu.",
+    "body": "Zobraziť dnešný tréning"
   }
 }

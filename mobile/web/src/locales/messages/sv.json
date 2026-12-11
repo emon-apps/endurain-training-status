@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Ändra"
+  },
+  "reminder": {
+    "toggle": "Påminnelse om dagens pass",
+    "time": "Tid",
+    "blocked": "Aviseringar är blockerade för appen i Android-inställningarna.",
+    "body": "Se dagens pass"
   }
 }

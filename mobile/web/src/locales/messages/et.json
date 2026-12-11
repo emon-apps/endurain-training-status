@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Muuda"
+  },
+  "reminder": {
+    "toggle": "Päeva treeningu meeldetuletus",
+    "time": "Kellaaeg",
+    "blocked": "Rakenduse teavitused on Androidi seadetes blokeeritud.",
+    "body": "Vaata päeva treeningut"
   }
 }

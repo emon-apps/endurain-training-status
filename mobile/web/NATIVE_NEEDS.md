@@ -18,5 +18,7 @@ Nothing beyond the plugin list, but these settings matter:
    `SplashScreen.hide()` once the first view is mounted (and after 4 s at worst).
 6. **Back button.** Handled in the web code through `@capacitor/app` (`backButton` listener); no native code needed.
 7. **Routing.** The app uses hash routes (`index.html#/activity/12`), so no server-side fallback is required.
+8. **Reminder icon.** The daily reminder names its small icon `ic_stat_reminder`, looked up by name in
+   `res/drawable`: the drawable has to stay there.
 
 Not used for now: `@capacitor/filesystem`, `@capacitor/browser`, `@capacitor/haptics` (may stay installed).

@@ -19,6 +19,7 @@ import { useAuthStore } from '@/features/auth/stores/auth'
 
 import { installMobileMessages, tr } from './locales'
 import { firstViewReady, initNative } from './native'
+import { onReminderTap, reminderTexts, restoreReminder } from './native/reminder'
 import { openCache } from './offline/cache'
 import { watchMedia } from './offline/media'
 import { OfflineError, probe } from './offline/net'
@@ -126,7 +127,9 @@ export async function bootstrap(): Promise<void> {
   app.use(router)
   await router.isReady()
 
+  void onReminderTap(() => void router.push({ name: 'training-status-overview' }))
   app.mount('#app')
+  void restoreReminder(reminderTexts(tr))
   initNative(router, (online) => {
     syncState.online = online
     if (online) void probe()

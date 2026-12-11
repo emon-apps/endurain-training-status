@@ -50,5 +50,11 @@
   "login": {
     "server": "伺服器：{url}",
     "change": "更換"
+  },
+  "reminder": {
+    "toggle": "當日訓練提醒",
+    "time": "時間",
+    "blocked": "此應用程式的通知已在 Android 設定中被封鎖。",
+    "body": "查看當日訓練"
   }
 }

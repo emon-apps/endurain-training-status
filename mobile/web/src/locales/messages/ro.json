@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Schimbă"
+  },
+  "reminder": {
+    "toggle": "Memento pentru antrenamentul zilei",
+    "time": "Ora",
+    "blocked": "Notificările sunt blocate pentru aplicație în setările Android.",
+    "body": "Vezi antrenamentul zilei"
   }
 }

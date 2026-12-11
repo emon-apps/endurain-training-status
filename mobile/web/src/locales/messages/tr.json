@@ -50,5 +50,11 @@
   "login": {
     "server": "Sunucu: {url}",
     "change": "Değiştir"
+  },
+  "reminder": {
+    "toggle": "Günün antrenmanı hatırlatıcısı",
+    "time": "Saat",
+    "blocked": "Uygulamanın bildirimleri Android ayarlarında engellenmiş.",
+    "body": "Günün antrenmanını gör"
   }
 }

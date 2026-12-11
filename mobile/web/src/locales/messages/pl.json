@@ -50,5 +50,11 @@
   "login": {
     "server": "Serwer: {url}",
     "change": "Zmień"
+  },
+  "reminder": {
+    "toggle": "Przypomnienie o treningu dnia",
+    "time": "Godzina",
+    "blocked": "Powiadomienia aplikacji są zablokowane w ustawieniach Androida.",
+    "body": "Zobacz trening dnia"
   }
 }

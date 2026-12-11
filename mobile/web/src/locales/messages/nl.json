@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Wijzigen"
+  },
+  "reminder": {
+    "toggle": "Herinnering aan de training van de dag",
+    "time": "Tijd",
+    "blocked": "Meldingen zijn voor de app geblokkeerd in de Android-instellingen.",
+    "body": "Bekijk de training van de dag"
   }
 }

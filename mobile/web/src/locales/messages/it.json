@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Cambia"
+  },
+  "reminder": {
+    "toggle": "Promemoria della seduta del giorno",
+    "time": "Ora",
+    "blocked": "Le notifiche sono bloccate per l'app nelle impostazioni di Android.",
+    "body": "Vedi la seduta del giorno"
   }
 }

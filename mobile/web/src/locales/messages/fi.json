@@ -50,5 +50,11 @@
   "login": {
     "server": "Palvelin: {url}",
     "change": "Vaihda"
+  },
+  "reminder": {
+    "toggle": "Päivän harjoituksen muistutus",
+    "time": "Kellonaika",
+    "blocked": "Sovelluksen ilmoitukset on estetty Androidin asetuksissa.",
+    "body": "Katso päivän harjoitus"
   }
 }

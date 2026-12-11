@@ -50,5 +50,11 @@
   "login": {
     "server": "Serveris: {url}",
     "change": "Mainīt"
+  },
+  "reminder": {
+    "toggle": "Dienas treniņa atgādinājums",
+    "time": "Laiks",
+    "blocked": "Lietotnes paziņojumi ir bloķēti Android iestatījumos.",
+    "body": "Skatīt dienas treniņu"
   }
 }

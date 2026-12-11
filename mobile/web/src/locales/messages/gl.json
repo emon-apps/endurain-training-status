@@ -50,5 +50,11 @@
   "login": {
     "server": "Servidor: {url}",
     "change": "Cambiar"
+  },
+  "reminder": {
+    "toggle": "Lembranza da sesión do día",
+    "time": "Hora",
+    "blocked": "As notificacións están bloqueadas para a aplicación na configuración de Android.",
+    "body": "Ver a sesión do día"
   }
 }

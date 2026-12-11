@@ -129,9 +129,13 @@ lines to `emulator-out/`. It needs `/dev/kvm`.
   servers are allowed (`usesCleartextTraffic`, mixed content allowed in the
   WebView) because people self-host on LAN addresses. Certificate authorities
   installed by the user on the phone are trusted, for servers behind a private CA.
-- **Permissions.** The app requests three: `INTERNET`, `ACCESS_NETWORK_STATE`, and `VIBRATE` (pulled
-  in by the haptics plugin; it needs no user consent). No location, no
-  notifications, no storage permission.
+- **Permissions.** The app requests six: `INTERNET`, `ACCESS_NETWORK_STATE`, and `VIBRATE` (pulled
+  in by the haptics plugin; it needs no user consent), then `POST_NOTIFICATIONS` for the daily
+  reminder of the session of the day, `RECEIVE_BOOT_COMPLETED` to schedule it again after the
+  phone restarts, and `WAKE_LOCK` (declared by the local notifications plugin). The reminder is off
+  by default; Android asks for the permission to notify only when you switch it on (Android 13 and
+  newer). It asks for no exact alarm and does not wake a sleeping phone, so it can come late, by
+  tens of minutes on a phone in standby. No location, no storage permission.
 - **Backups.** Android backup and device-to-device transfer are disabled for
   the app's data, which holds the session tokens.
 - **System bars.** The app targets Android 15 (API 35) and opts out of

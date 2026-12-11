@@ -50,5 +50,11 @@
   "login": {
     "server": "Serveur : {url}",
     "change": "Changer"
+  },
+  "reminder": {
+    "toggle": "Rappel de la séance du jour",
+    "time": "Heure",
+    "blocked": "Les notifications sont bloquées pour l'appli dans les réglages d'Android.",
+    "body": "Voir la séance du jour"
   }
 }

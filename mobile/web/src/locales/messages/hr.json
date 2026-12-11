@@ -50,5 +50,11 @@
   "login": {
     "server": "Poslužitelj: {url}",
     "change": "Promijeni"
+  },
+  "reminder": {
+    "toggle": "Podsjetnik na današnji trening",
+    "time": "Vrijeme",
+    "blocked": "Obavijesti su za aplikaciju blokirane u postavkama Androida.",
+    "body": "Pogledaj današnji trening"
   }
 }

@@ -1,5 +1,7 @@
 import { Preferences } from '@capacitor/preferences'
 
+import { disableReminder } from '../native/reminder'
+
 /** What survives an app restart: where the server is and who is signed in. */
 export interface StoredSession {
   /** Lower-cased username, also the scope of the offline cache. */
@@ -74,6 +76,7 @@ export async function clearSession(): Promise<void> {
   await Promise.all([
     Preferences.remove({ key: SESSION_KEY }),
     Preferences.remove({ key: SYNC_KEY }),
+    disableReminder(),
   ])
 }
 

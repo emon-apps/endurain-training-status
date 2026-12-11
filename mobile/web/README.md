@@ -150,6 +150,7 @@ instance (`src/locales/index.ts`). Other languages fall back to English.
 | --- | --- | --- |
 | `@capacitor/core`, `app`, `network`, `preferences`, `status-bar`, `splash-screen` (7.x) | MIT | native bridge |
 | `@capacitor/filesystem`, `browser`, `haptics` (7.x) | MIT | installed for the shell, not used by the web code yet |
+| `@capacitor/local-notifications` 7.x | MIT | daily reminder of the session of the day |
 | `idb-keyval` 6.x | Apache-2.0 | IndexedDB key/value store |
 
 Everything else is upstream's dependency list (Vue, vue-router, pinia, TanStack Query,

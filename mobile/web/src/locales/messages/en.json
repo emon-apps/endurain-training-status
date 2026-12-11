@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Change"
+  },
+  "reminder": {
+    "toggle": "Daily session reminder",
+    "time": "Time",
+    "blocked": "Notifications are blocked for this app in Android settings.",
+    "body": "See the session of the day"
   }
 }

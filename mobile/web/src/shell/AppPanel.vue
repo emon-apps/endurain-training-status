@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useT } from '~/locales'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { DownloadCloud, RefreshCw, Server, Trash2 } from '@lucide/vue'
 
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useToasts } from '@/composables/useToasts'
 
@@ -15,6 +17,16 @@ import { bumpWriteEpoch } from '~/offline/reads'
 import { setServerUrl } from '~/offline/session'
 import { isOffline, syncState } from '~/offline/state'
 import { syncNow } from '~/offline/sync'
+import {
+  changeReminderTime,
+  disableReminder,
+  enableReminder,
+  isReminderTime,
+  readReminder,
+  reminderAvailable,
+  reminderTexts,
+  type ReminderSetting,
+} from '~/native/reminder'
 import { currentServer, restartApp } from '~/setup/server'
 
 import { useSyncStatus } from './useSyncStatus'
@@ -83,6 +95,44 @@ async function changeServer(): Promise<void> {
   restartApp()
 }
 
+const reminder = ref<ReminderSetting | null>(null)
+const reminderBlocked = ref(false)
+// the field edits a draft: the setting only ever takes an hour Android can schedule
+const reminderTime = ref('')
+
+onMounted(async () => {
+  if (!reminderAvailable) return
+  const read = await readReminder()
+  reminder.value = read.setting
+  reminderTime.value = read.setting.time
+  reminderBlocked.value = read.blocked
+})
+
+async function switchReminder(on: boolean): Promise<void> {
+  const current = reminder.value
+  if (!current) return
+  current.enabled = on
+  if (!on) return disableReminder()
+  let allowed = false
+  try {
+    allowed = await enableReminder(current.time, reminderTexts(t))
+    reminderBlocked.value = !allowed
+  } finally {
+    if (!allowed) current.enabled = false
+  }
+}
+
+async function saveReminderTime(): Promise<void> {
+  const current = reminder.value
+  if (!current) return
+  if (!isReminderTime(reminderTime.value)) {
+    reminderTime.value = current.time
+    return
+  }
+  current.time = reminderTime.value
+  await changeReminderTime(current.time, reminderTexts(t))
+}
+
 const rowClass =
   'flex min-h-12 w-full items-center gap-3 px-4 py-3 text-start text-sm text-foreground active:bg-accent disabled:opacity-50'
 </script>
@@ -142,6 +192,31 @@ const rowClass =
         <Trash2 class="size-4" />
         <span>{{ t('mobile.app.clearCache') }}</span>
       </button>
+      <template v-if="reminder">
+        <hr class="border-border" />
+        <div class="flex flex-col gap-2 px-4 py-3 text-sm">
+          <Switch
+            :model-value="reminder.enabled"
+            data-testid="reminder-switch"
+            @update:model-value="switchReminder"
+          >
+            {{ t('mobile.reminder.toggle') }}
+          </Switch>
+          <label v-if="reminder.enabled" class="flex items-center justify-between gap-3">
+            <span class="text-muted-foreground">{{ t('mobile.reminder.time') }}</span>
+            <Input
+              v-model="reminderTime"
+              type="time"
+              class="w-32"
+              data-testid="reminder-time"
+              @change="saveReminderTime"
+            />
+          </label>
+          <p v-if="reminderBlocked" class="text-muted-foreground" data-testid="reminder-blocked">
+            {{ t('mobile.reminder.blocked') }}
+          </p>
+        </div>
+      </template>
       <hr class="border-border" />
       <button type="button" :class="rowClass" data-testid="change-server" @click="changeServer">
         <Server class="size-4" />

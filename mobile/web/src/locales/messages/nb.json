@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Bytt"
+  },
+  "reminder": {
+    "toggle": "Påminnelse om dagens økt",
+    "time": "Klokkeslett",
+    "blocked": "Varsler er blokkert for appen i Android-innstillingene.",
+    "body": "Se dagens økt"
   }
 }

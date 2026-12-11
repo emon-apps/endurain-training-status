@@ -50,5 +50,11 @@
   "login": {
     "server": "服务器：{url}",
     "change": "更换"
+  },
+  "reminder": {
+    "toggle": "当日训练提醒",
+    "time": "时间",
+    "blocked": "此应用的通知已在 Android 设置中被屏蔽。",
+    "body": "查看当日训练"
   }
 }

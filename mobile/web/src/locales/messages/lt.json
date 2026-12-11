@@ -50,5 +50,11 @@
   "login": {
     "server": "Serveris: {url}",
     "change": "Keisti"
+  },
+  "reminder": {
+    "toggle": "Dienos treniruotės priminimas",
+    "time": "Laikas",
+    "blocked": "Programėlės pranešimai užblokuoti Android nustatymuose.",
+    "body": "Peržiūrėti dienos treniruotę"
   }
 }

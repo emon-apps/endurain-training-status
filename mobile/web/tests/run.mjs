@@ -5231,6 +5231,373 @@ try {
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-pt-PT.png` })
     })
   })
+
+  // ---- the daily reminder, plugin faked; last of the file, as its fake stays on every later load ----
+  // `channelError` makes `createChannel` refuse as the plugin does below Android 8 (`UNAVAILABLE`).
+  {
+    const FAKE = 'fake-notifications.'
+    await page.addInitScript((prefix) => {
+      const read = (key, fallback) => localStorage.getItem(prefix + key) ?? fallback
+      const record = (call) =>
+        localStorage.setItem(prefix + 'calls', JSON.stringify([...JSON.parse(read('calls', '[]')), call]))
+      const taps = []
+      const tap = () => {
+        const notification = JSON.parse(read('scheduled', 'null'))
+        for (const listener of taps) listener({ actionId: 'tap', notification })
+      }
+      window.__tapNotification = tap
+      window.__endurainNotifications = {
+        async checkPermissions() {
+          record(['checkPermissions'])
+          return { display: read('permission', 'granted') }
+        },
+        async requestPermissions() {
+          record(['requestPermissions'])
+          while (localStorage.getItem(prefix + 'hold')) await new Promise((resolve) => setTimeout(resolve, 50))
+          const answer = read('answer', 'granted')
+          localStorage.setItem(prefix + 'permission', answer)
+          return { display: answer }
+        },
+        async createChannel(channel) {
+          record(['createChannel', channel])
+          const code = read('channelError', null)
+          if (code) throw Object.assign(new Error('refused'), { code })
+        },
+        async schedule(options) {
+          record(['schedule', options])
+          localStorage.setItem(prefix + 'scheduled', JSON.stringify(options.notifications[0]))
+          return { notifications: options.notifications.map((n) => ({ id: n.id })) }
+        },
+        async cancel(options) {
+          record(['cancel', options])
+        },
+        // as Android does, a tap that started the app is held until a listener comes
+        async addListener(event, listener) {
+          record(['addListener', event])
+          if (event === 'localNotificationActionPerformed') {
+            taps.push(listener)
+            if (localStorage.getItem(prefix + 'coldTap')) {
+              localStorage.removeItem(prefix + 'coldTap')
+              tap()
+            }
+          }
+          return { remove: async () => undefined }
+        },
+      }
+    }, FAKE)
+
+    const fakeSet = (values) =>
+      page.evaluate(
+        ([prefix, entries]) => {
+          for (const [key, value] of entries) {
+            if (value === null) localStorage.removeItem(prefix + key)
+            else localStorage.setItem(prefix + key, value)
+          }
+        },
+        [FAKE, Object.entries(values)],
+      )
+    const calls = () => page.evaluate((prefix) => JSON.parse(localStorage.getItem(prefix + 'calls') ?? '[]'), FAKE)
+    const named = async (name) => (await calls()).filter(([call]) => call === name)
+    const forget = () => fakeSet({ calls: null })
+    async function until(test, what, ms = 8000) {
+      const started = Date.now()
+      while (!(await test())) {
+        if (Date.now() - started > ms) throw new Error(`${what}; calls: ${JSON.stringify(await calls())}`)
+        await sleep(200)
+      }
+    }
+
+    const panel = page.getByTestId('app-panel')
+    const reminderSwitch = page.getByTestId('reminder-switch')
+    const switchBox = reminderSwitch.locator('input')
+    const reminderTime = page.getByTestId('reminder-time')
+    const blocked = page.getByTestId('reminder-blocked')
+    async function openPanel(reload = true) {
+      await page.goto(`${BASE}/index.html#/menu`)
+      if (reload) await page.reload()
+      await panel.waitFor({ timeout: 10_000 })
+      await reminderSwitch.waitFor({ timeout: 10_000 })
+      // the panel reads the setting once mounted
+      await sleep(600)
+    }
+    const switchShows = async (on) => (await switchBox.isChecked()) === on
+    async function textsOfPage() {
+      const lang = await page.evaluate(() => document.documentElement.lang)
+      const app = readAppMessages()
+      const nav = JSON.parse(readFileSync(new URL(`locales/${lang}/nav.json`, SITE_I18N), 'utf8'))
+      const mobile = flatMessages(app[lang] ?? app.en)
+      return { title: nav.trainingStatus, body: mobile.get('reminder.body'), channel: mobile.get('reminder.toggle') }
+    }
+    async function signIn() {
+      await page.locator('#login-username').fill('Test')
+      await page.locator('#login-password').fill('secret')
+      await page.locator('button[type=submit]').click()
+      await page.locator('nav a[href="#/menu"]').waitFor({ timeout: 15_000 })
+    }
+    async function switchOn() {
+      await reminderSwitch.click()
+      await until(async () => (await named('schedule')).length > 0, 'switched on, nothing was scheduled')
+    }
+
+    await check('reminder: off at the start, no permission asked and nothing scheduled', async () => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await fakeSet({ calls: null, permission: 'granted', answer: 'granted' })
+      await openPanel()
+      if (!(await switchShows(false))) throw new Error('the reminder is on before anyone switched it on')
+      if (await reminderTime.isVisible()) throw new Error('the hour shows while the reminder is off')
+      const made = (await calls()).filter(([call]) => call === 'requestPermissions' || call === 'schedule')
+      if (made.length) throw new Error(`an app never asked for a reminder made: ${JSON.stringify(made)}`)
+    })
+
+    await check('reminder: switching it on asks permission and schedules a daily reminder at a fixed hour and minute', async () => {
+      await forget()
+      await switchOn()
+      const order = (await calls()).map(([call]) => call)
+      if (order.indexOf('requestPermissions') < 0 || order.indexOf('requestPermissions') > order.indexOf('schedule')) {
+        throw new Error(`permission not asked before scheduling: ${order.join(', ')}`)
+      }
+      const [[, options]] = await named('schedule')
+      if (options.notifications.length !== 1) throw new Error(`${options.notifications.length} notifications scheduled`)
+      const [notification] = options.notifications
+      const when = JSON.stringify(notification.schedule)
+      if (when !== JSON.stringify({ on: { hour: 8, minute: 0, second: 0 } })) {
+        throw new Error(`scheduled ${when}, expected every day at 08:00:00 on the phone's clock`)
+      }
+      const texts = await textsOfPage()
+      if (notification.title !== texts.title || notification.body !== texts.body) {
+        throw new Error(`notification "${notification.title}" / "${notification.body}", expected "${texts.title}" / "${texts.body}"`)
+      }
+      if (notification.smallIcon !== 'ic_stat_reminder') throw new Error(`small icon ${notification.smallIcon}`)
+      const [[, channel]] = await named('createChannel')
+      if (notification.channelId !== channel.id || channel.name !== texts.channel) {
+        throw new Error(`channel ${JSON.stringify(channel)}, notification on "${notification.channelId}"`)
+      }
+      if (!(await switchShows(true))) throw new Error('the switch does not show on')
+      if ((await reminderTime.inputValue()) !== '08:00') throw new Error(`hour shown: ${await reminderTime.inputValue()}`)
+    })
+
+    await check('reminder: changing the hour schedules it again at the new hour, in place of the first', async () => {
+      const first = (await named('schedule'))[0][1].notifications[0].id
+      await forget()
+      await reminderTime.fill('06:45')
+      await until(async () => (await named('schedule')).length > 0, 'the new hour was not scheduled')
+      const [notification] = (await named('schedule'))[0][1].notifications
+      if (JSON.stringify(notification.schedule.on) !== JSON.stringify({ hour: 6, minute: 45, second: 0 })) {
+        throw new Error(`scheduled ${JSON.stringify(notification.schedule)}`)
+      }
+      if (notification.id !== first) throw new Error(`a second reminder (${notification.id}) beside the first (${first})`)
+    })
+
+    await check('reminder: reopening the app with it on schedules it again', async () => {
+      await forget()
+      await page.goto(`${BASE}/index.html#/`)
+      await page.reload()
+      await until(async () => (await named('schedule')).length > 0, 'the app opened, the reminder was not scheduled again')
+      const [notification] = (await named('schedule'))[0][1].notifications
+      if (JSON.stringify(notification.schedule.on) !== JSON.stringify({ hour: 6, minute: 45, second: 0 })) {
+        throw new Error(`scheduled again ${JSON.stringify(notification.schedule)}`)
+      }
+      const texts = await textsOfPage()
+      if (notification.title !== texts.title || notification.body !== texts.body) {
+        throw new Error(`scheduled again as "${notification.title}" / "${notification.body}", expected "${texts.title}" / "${texts.body}"`)
+      }
+    })
+
+    await check('reminder: switching it off unschedules it, and the app reopened schedules nothing', async () => {
+      await openPanel(false)
+      const id = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), `${FAKE}scheduled`)).id
+      await forget()
+      await reminderSwitch.click()
+      await until(async () => (await named('cancel')).length > 0, 'switched off, nothing was unscheduled')
+      const [[, options]] = await named('cancel')
+      if (JSON.stringify(options.notifications.map((n) => n.id)) !== JSON.stringify([id])) {
+        throw new Error(`unscheduled ${JSON.stringify(options)}, the reminder is ${id}`)
+      }
+      if (!(await switchShows(false)) || (await reminderTime.isVisible())) throw new Error('the switch still shows on')
+      await forget()
+      await openPanel()
+      await sleep(1000)
+      if ((await named('schedule')).length) throw new Error('switched off, the reminder was scheduled at the next start')
+      if (!(await switchShows(false))) throw new Error('switched off, it shows on at the next start')
+    })
+
+    await check('reminder: permission refused, it stays off and says notifications are blocked', async () => {
+      await fakeSet({ calls: null, permission: 'prompt', answer: 'denied' })
+      await reminderSwitch.click()
+      await until(async () => (await named('requestPermissions')).length > 0, 'switching on asked no permission')
+      await blocked.waitFor({ timeout: 5000 })
+      await until(() => switchShows(false), 'permission refused, the switch shows on')
+      if ((await named('schedule')).length) throw new Error('permission refused, a reminder was scheduled')
+      await forget()
+      await openPanel()
+      await sleep(1000)
+      if (!(await switchShows(false)) || (await named('schedule')).length) {
+        throw new Error('permission refused, the reminder is on at the next start')
+      }
+    })
+
+    await check('reminder: permission withdrawn before the panel opens, it shows off and says notifications are blocked', async () => {
+      await fakeSet({ answer: 'granted' })
+      await openPanel()
+      await switchOn()
+      await fakeSet({ calls: null, permission: 'denied' })
+      await page.goto(`${BASE}/index.html#/`)
+      await page.reload()
+      await page.locator('nav a[href="#/menu"]').click({ timeout: 15_000 })
+      await panel.waitFor({ timeout: 5000 })
+      await blocked.waitFor({ timeout: 5000 })
+      await until(() => switchShows(false), 'permission withdrawn, the switch shows on')
+      if ((await named('schedule')).length) throw new Error('permission withdrawn, a reminder was scheduled')
+    })
+
+    await check('reminder: a tap on the notification opens Today, the app closed or open', async () => {
+      await fakeSet({ permission: 'granted', answer: 'granted' })
+      await openPanel()
+      await switchOn()
+      await fakeSet({ coldTap: '1' })
+      await page.goto(`${BASE}/index.html#/`)
+      await page.reload()
+      await page.waitForURL(/#\/training-status\/overview$/, { timeout: 10_000 }).catch(() => {
+        throw new Error(`a tap that started the app left it on ${page.url()}`)
+      })
+      await page.goto(`${BASE}/index.html#/`)
+      await page.waitForURL((url) => !url.hash.includes('training-status'), { timeout: 5000 })
+      await page.evaluate(() => window.__tapNotification())
+      await page.waitForURL(/#\/training-status\/overview$/, { timeout: 10_000 }).catch(() => {
+        throw new Error(`a tap with the app open left it on ${page.url()}`)
+      })
+    })
+
+    await check('reminder: signing out unschedules it and turns it off', async () => {
+      await openPanel()
+      if (!(await switchShows(true))) throw new Error('the reminder should be on before signing out')
+      const id = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), `${FAKE}scheduled`)).id
+      await forget()
+      await page.locator('main button:has(svg.lucide-log-out)').click()
+      await page.locator('#login-username').waitFor({ timeout: 15_000 })
+      await until(async () => (await named('cancel')).length > 0, 'signed out, nothing was unscheduled')
+      const [[, options]] = await named('cancel')
+      if (JSON.stringify(options.notifications.map((n) => n.id)) !== JSON.stringify([id])) {
+        throw new Error(`unscheduled ${JSON.stringify(options)}, the reminder is ${id}`)
+      }
+      await signIn()
+      await forget()
+      await openPanel()
+      await sleep(1000)
+      if (!(await switchShows(false))) throw new Error('signed in again, the reminder shows on')
+      if ((await named('schedule')).length) throw new Error('signed in again, a reminder was scheduled')
+    })
+
+    // Each check below starts from the reminder off, permission granted, and puts the fake back after.
+    async function startOff() {
+      await fakeSet({ calls: null, permission: 'granted', answer: 'granted', hold: null, channelError: null })
+      await openPanel()
+      if (!(await switchShows(false))) {
+        await reminderSwitch.click()
+        await until(() => switchShows(false), 'the reminder could not be switched off')
+      }
+      await forget()
+    }
+    const lastOfScheduleAndCancel = async () =>
+      (await calls()).map(([call]) => call).filter((call) => call === 'schedule' || call === 'cancel').at(-1)
+    async function reopensOff(what) {
+      await forget()
+      await openPanel()
+      await sleep(1000)
+      if (!(await switchShows(false))) throw new Error(`${what}, it shows on at the next start`)
+      if ((await named('schedule')).length) throw new Error(`${what}, the reminder was scheduled at the next start`)
+    }
+
+    await check('reminder: clearing the hour field keeps the last hour', async () => {
+      await startOff()
+      await switchOn()
+      await forget()
+      await reminderTime.fill('07:30')
+      await until(async () => (await named('schedule')).length > 0, 'the new hour was not scheduled')
+      await reminderTime.fill('')
+      await sleep(500)
+      await reminderSwitch.click()
+      await until(() => switchShows(false), 'switched off, the switch shows on')
+      await forget()
+      await switchOn()
+      const [notification] = (await named('schedule')).at(-1)[1].notifications
+      if (JSON.stringify(notification.schedule.on) !== JSON.stringify({ hour: 7, minute: 30, second: 0 })) {
+        throw new Error(`hour cleared, then off and on: scheduled ${JSON.stringify(notification.schedule.on)}, expected 07:30`)
+      }
+      const shown = await reminderTime.inputValue()
+      if (shown !== '07:30') throw new Error(`hour cleared, then off and on: the field shows "${shown}", expected 07:30`)
+    })
+
+    await check('reminder: switched off while the permission is asked, it ends off and unscheduled', async () => {
+      try {
+        await startOff()
+        await fakeSet({ hold: '1' })
+        await reminderSwitch.click()
+        await until(async () => (await named('requestPermissions')).length > 0, 'switching on asked no permission')
+        await reminderSwitch.click()
+        await sleep(300)
+        await fakeSet({ hold: null })
+        await sleep(1500)
+        if ((await lastOfScheduleAndCancel()) === 'schedule') {
+          throw new Error(`switched off while the permission was asked, a reminder stays scheduled; calls: ${JSON.stringify((await calls()).map(([call]) => call))}`)
+        }
+        if (!(await switchShows(false))) throw new Error('switched off while the permission was asked, the switch shows on')
+        await reopensOff('switched off while the permission was asked')
+      } finally {
+        await fakeSet({ hold: null })
+      }
+    })
+
+    await check('reminder: on Android 7, which has no notification channels, it is scheduled all the same', async () => {
+      try {
+        await startOff()
+        await fakeSet({ channelError: 'UNAVAILABLE' })
+        await switchOn()
+        await forget()
+        await page.goto(`${BASE}/index.html#/`)
+        await page.reload()
+        await until(async () => (await named('schedule')).length > 0, 'reopened on Android 7, the reminder was not scheduled again')
+      } finally {
+        await fakeSet({ channelError: null })
+      }
+    })
+
+    await check('reminder: a channel refused for another reason schedules nothing and leaves it off', async () => {
+      try {
+        await startOff()
+        await fakeSet({ channelError: 'BROKEN' })
+        await reminderSwitch.click()
+        await until(async () => (await named('createChannel')).length > 0, 'switching on created no channel')
+        await sleep(500)
+        if ((await named('schedule')).length) throw new Error('the channel refused, a reminder was scheduled')
+        await fakeSet({ channelError: null })
+        await reopensOff('the channel refused')
+      } finally {
+        await fakeSet({ channelError: null })
+      }
+    })
+
+    await check('reminder: signing out while the permission is asked leaves it off for the next account', async () => {
+      try {
+        await startOff()
+        await fakeSet({ hold: '1' })
+        await reminderSwitch.click()
+        await until(async () => (await named('requestPermissions')).length > 0, 'switching on asked no permission')
+        await page.locator('main button:has(svg.lucide-log-out)').click()
+        await sleep(300)
+        await fakeSet({ hold: null })
+        await page.locator('#login-username').waitFor({ timeout: 15_000 })
+        await sleep(1500)
+        if ((await lastOfScheduleAndCancel()) === 'schedule') {
+          throw new Error(`signed out while the permission was asked, a reminder stays scheduled; calls: ${JSON.stringify((await calls()).map(([call]) => call))}`)
+        }
+        await signIn()
+        await reopensOff('signed out while the permission was asked, then signed in')
+      } finally {
+        await fakeSet({ hold: null })
+      }
+    })
+  }
 } finally {
   await browser.close()
   server.kill()

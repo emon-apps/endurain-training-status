@@ -50,5 +50,11 @@
   "login": {
     "server": "Kiszolgáló: {url}",
     "change": "Módosítás"
+  },
+  "reminder": {
+    "toggle": "Emlékeztető a napi edzésre",
+    "time": "Időpont",
+    "blocked": "Az alkalmazás értesítései le vannak tiltva az Android beállításaiban.",
+    "body": "A napi edzés megtekintése"
   }
 }

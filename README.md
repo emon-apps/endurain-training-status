@@ -52,7 +52,7 @@ The training status is written in English and French. In Endurain's other langua
 
 ### Android app
 
-- All of Endurain on your phone: feed, activities, health and gear, with the training status in its own tab.
+- All of Endurain on your phone: feed, activities, health and gear, with the training status in its own tab. An optional daily reminder of the session of the day, off by default, is a notification made on the phone, with no third-party service.
 - It works offline. What the app has loaded stays readable without the server. You can still rate your fatigue, edit an activity or add a weight. They're sent when the server is back.
 - It talks to your server. Map tiles come from the tile server set there, OpenStreetMap by default.
 - No Google services, no analytics, no crash reporter.

@@ -50,5 +50,11 @@
   "login": {
     "server": "Server: {url}",
     "change": "Skift"
+  },
+  "reminder": {
+    "toggle": "Påmindelse om dagens træning",
+    "time": "Tidspunkt",
+    "blocked": "Notifikationer er blokeret for appen i Android-indstillingerne.",
+    "body": "Se dagens træning"
   }
 }
