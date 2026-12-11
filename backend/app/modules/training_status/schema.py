@@ -1456,7 +1456,7 @@ class SessionDays(BaseModel):
         vo2max: Preferred weekday of the VMA sessions.
         threshold: Preferred weekday of the threshold sessions.
         hills: Preferred weekday of the hill sessions.
-        runs_per_week: Running days planned in a usual week, 3 to 7; null to follow the athlete's habits.
+        runs_per_week: Running days planned in a usual week, 1 to 7; null to follow the athlete's habits.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1467,9 +1467,9 @@ class SessionDays(BaseModel):
     # Required with no default: an app that does not know the field gets a 422 instead of setting the week back to
     # automatic unnoticed when it saves a preferred day.
     runs_per_week: int | None = Field(
-        ge=3,
+        ge=1,
         le=7,
-        description="Running days planned in a usual week, 3 to 7; null to follow the athlete's habits",
+        description="Running days planned in a usual week, 1 to 7; null to follow the athlete's habits",
     )
 
 

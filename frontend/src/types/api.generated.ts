@@ -14595,7 +14595,7 @@ export interface components {
          *         vo2max: Preferred weekday of the VMA sessions.
          *         threshold: Preferred weekday of the threshold sessions.
          *         hills: Preferred weekday of the hill sessions.
-         *         runs_per_week: Running days planned in a usual week, 3 to 7; null to follow the athlete's habits.
+         *         runs_per_week: Running days planned in a usual week, 1 to 7; null to follow the athlete's habits.
          */
         SessionDays: {
             /**
@@ -14605,7 +14605,7 @@ export interface components {
             hills: number | null;
             /**
              * Runs Per Week
-             * @description Running days planned in a usual week, 3 to 7; null to follow the athlete's habits
+             * @description Running days planned in a usual week, 1 to 7; null to follow the athlete's habits
              */
             runs_per_week: number | null;
             /**
@@ -14634,7 +14634,7 @@ export interface components {
             hills: number | null;
             /**
              * Runs Per Week
-             * @description Running days planned in a usual week, 3 to 7; null to follow the athlete's habits
+             * @description Running days planned in a usual week, 1 to 7; null to follow the athlete's habits
              */
             runs_per_week: number | null;
             /**

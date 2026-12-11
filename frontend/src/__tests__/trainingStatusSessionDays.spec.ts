@@ -115,7 +115,7 @@ describe('the preferred days card', () => {
     expect((threshold!.element as HTMLSelectElement).selectedOptions[0]!.text).toBe('Wednesday')
   })
 
-  it('offers automatic or three to seven running days a week, automatic when none is set', async () => {
+  it('offers automatic or one to seven running days a week, automatic when none is set', async () => {
     const w = await mountCard()
 
     const runs = w.find<HTMLSelectElement>('select[name="runs-per-week"]')
@@ -124,6 +124,8 @@ describe('the preferred days card', () => {
       runs.findAll<HTMLOptionElement>('option').map((o) => [o.text(), o.element.value]),
     ).toEqual([
       ['Automatic', ''],
+      ['1', '1'],
+      ['2', '2'],
       ['3', '3'],
       ['4', '4'],
       ['5', '5'],

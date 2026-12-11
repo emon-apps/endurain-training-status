@@ -54,6 +54,17 @@ def test_preferred_days_start_empty_and_follow_their_version(pg_factory):
     )
 
 
+def test_one_running_day_a_week_is_stored_and_read_back(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        saved = ts_service.set_session_days(
+            _USER, ts_schema.SessionDays(vo2max=None, threshold=None, hills=None, runs_per_week=1), db, if_match='"0"'
+        )
+    assert (saved.runs_per_week, saved.version) == (1, 1)
+    with pg_factory() as db:
+        assert ts_service.read_session_days(_USER, db).runs_per_week == 1
+
+
 def test_a_second_move_of_a_session_replaces_the_first(pg_factory):
     ensure_user(pg_factory, _USER)
     today = date.today()

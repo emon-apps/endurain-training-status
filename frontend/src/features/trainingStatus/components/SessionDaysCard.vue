@@ -22,7 +22,7 @@ const query = useSessionDaysQuery()
 const save = useSessionDaysMutation()
 
 const KINDS: Kind[] = ['vo2max', 'threshold', 'hills']
-const RUNS_PER_WEEK = [3, 4, 5, 6, 7]
+const RUNS_PER_WEEK = [1, 2, 3, 4, 5, 6, 7]
 
 function value(days: SessionDays, field: Field): string {
   const picked = days[field]

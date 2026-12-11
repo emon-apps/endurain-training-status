@@ -1586,3 +1586,241 @@ def test_a_run_recorded_today_reaches_the_days_set_through_the_page():
 
     later = [d for d in out["days"] if d["day"] > friday.isoformat()]
     assert later and all(d["optional"] for d in later), "Monday to Friday run: five days"
+
+
+# Fewer than four runs a week: the runners of the replay of 2026-12-10, through `build`, their level placed by
+# the paces it is given.
+
+BEGINNER = (35, 42, 38, 45, 40, 36, 44)
+
+
+def runs(
+    first: date, last: date, weekdays: tuple[int, ...], minutes: tuple[float, ...], pace: float = 390.0
+) -> list[tuple[date, float, float]]:
+    """A run on each of `weekdays` from `first` to the eve of `last`, lasting `minutes` in turn, at `pace` s/km."""
+    days = [d for k in range((last - first).days) if (d := first + timedelta(days=k)).weekday() in weekdays]
+    return [(d, minutes[i % len(minutes)], pace) for i, d in enumerate(days)]
+
+
+def week_of(today: date, given: list[tuple[date, float, float]], **options) -> dict:
+    """The suggestion of `today` for runs given as day, minutes and seconds per kilometre, none of them hard."""
+    activities = [activity(d, i + 1, m, distance=m * 60 / pace * 1000) for i, (d, m, pace) in enumerate(given)]
+    parts = {a.activity_id: {"load": a.minutes * 1.5, "high": 0.0, "fast_seconds": 0.0} for a in activities}
+    comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
+    return suggest.build(comp, activities, parts, 300.0, 324.0, 0.06, today, **options)
+
+
+def runs_planned(days: list[dict]) -> list[tuple[int, str]]:
+    """Weekday and kind of the days given a run rest would not do for."""
+    return [(date.fromisoformat(d["day"]).weekday(), d["kind"]) for d in days if not d["optional"]]
+
+
+def quality_days(days: list[dict]) -> list[dict]:
+    return [d for d in days if d["kind"] == "quality"]
+
+
+def test_two_runs_a_week_hold_one_session_no_longer_than_the_longest_run_of_the_month_and_an_easy_run():
+    monday_ = date(2027, 1, 4)  # threshold block, second week: 3 x 10 min, 54 minutes in full
+    out = week_of(monday_, runs(monday_ - timedelta(weeks=13), monday_, (1, 5), BEGINNER))
+
+    assert runs_planned(out["days"]) == [(1, "quality"), (5, "easy")]
+    (main,) = quality_days(out["days"])
+    assert main["session"]["seconds"] <= suggest.LONG_STEP * max(BEGINNER) * 60
+
+
+def test_one_run_a_week_holds_no_session_and_its_week_is_no_return_from_a_stop():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=13), today, (2,), (40,)))
+
+    assert out["week"]["mode"] == "normal"
+    assert runs_planned(out["days"]) == [(2, "easy")]
+    assert quality_days(out["ahead"]["next"]["days"]) == []
+
+
+def test_three_usual_days_hold_one_session_and_keep_the_sunday_run_this_week_and_the_next():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=26), today, (1, 3, 6), (40, 50, 60)))
+
+    assert runs_planned(out["days"]) == [(1, "quality"), (3, "easy"), (6, "long")]
+    assert len(quality_days(out["ahead"]["next"]["days"])) == 1
+
+
+def test_a_new_account_gets_no_session_before_four_weeks_of_running_then_one_no_longer_than_its_runs():
+    first, fourth, fifth = date(2026, 12, 28), date(2027, 1, 18), date(2027, 1, 25)
+
+    assert quality_days(week_of(fourth, runs(first, fourth, (1, 3, 5), (35,)))["days"]) == []
+    (main,) = quality_days(week_of(fifth, runs(first, fifth, (1, 3, 5), (35,)))["days"])
+    assert main["session"]["seconds"] <= suggest.LONG_STEP * 35 * 60
+
+
+def back_after_six_months(today: date) -> list[tuple[date, float, float]]:
+    """Six months without running, then short runs again from December 29.
+
+    Before: Tuesday, Thursday and Saturday from September to May, and a long run every other Sunday.
+    """
+    before = runs(date(2025, 9, 1), date(2026, 6, 1), (1, 3, 5), (45, 50, 40), pace=350.0)
+    sundays_ = runs(date(2025, 9, 7), date(2026, 6, 1), (6,), (75,), pace=350.0)[1::2]
+    return [*before, *sundays_, *runs(date(2026, 12, 29), today, (1, 3, 5), (25, 25, 30), pace=371.0)]
+
+
+def test_a_return_after_six_months_gets_no_session_before_four_weeks_of_running_then_one_bounded_by_its_runs():
+    fourth, fifth = date(2027, 1, 18), date(2027, 1, 25)
+
+    assert quality_days(week_of(fourth, back_after_six_months(fourth))["days"]) == []
+    (main,) = quality_days(week_of(fifth, back_after_six_months(fifth))["days"])
+    assert main["session"]["seconds"] <= suggest.LONG_STEP * 30 * 60
+
+
+def test_runs_on_tuesday_and_sunday_are_no_return_from_a_stop():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=13), today, (1, 6), BEGINNER))
+
+    assert out["week"]["mode"] == "normal"
+    assert 0 not in dict(runs_planned(out["days"])), "Monday is never run"
+
+
+def test_runs_on_tuesday_and_saturday_put_the_long_run_on_saturday_and_nothing_on_sunday():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=13), today, (1, 5), (40, 60)))
+
+    assert runs_planned(out["days"]) == [(1, "quality"), (5, "long")]
+
+
+def test_three_runs_on_days_that_change_every_week_hold_one_session():
+    today = date(2026, 12, 28)
+    first = today - timedelta(weeks=13)
+    given = [(first + timedelta(weeks=k, days=(k + shift) % 7), 45.0, 390.0) for k in range(13) for shift in (0, 2, 4)]
+    out = week_of(today, sorted(given))
+
+    assert len(quality_days(out["days"])) == 1
+
+
+def test_two_running_days_set_keep_the_two_days_run():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=13), today, (1, 3), BEGINNER), runs_per_week=2)
+
+    assert runs_planned(out["days"]) == [(1, "quality"), (3, "easy")]
+
+
+def test_two_running_days_set_keep_the_two_days_run_most_over_a_sunday_long_run_run_less():
+    today = date(2026, 12, 28)
+    first = today - timedelta(weeks=13)
+    sundays = [(d, 60.0, 390.0) for d, _, _ in runs(first, today, (6,), (0,))[::2]]
+    out = week_of(today, sorted(runs(first, today, (1, 3), (40,)) + sundays), runs_per_week=2)
+
+    assert [weekday for weekday, _ in runs_planned(out["days"])] == [1, 3]
+
+
+# Four runs a week or more: the plan is the one the engine gave before the rules for fewer, after a stop too.
+
+
+@pytest.mark.parametrize(
+    ("weekdays", "minutes", "planned"),
+    [
+        ((0, 2, 4, 6), (35, 45, 30, 70), [(0, "easy"), (2, "quality"), (4, "quality"), (6, "long")]),
+        (
+            (0, 1, 3, 4, 6),
+            (35, 45, 30, 40, 70),
+            [(0, "easy"), (1, "quality"), (3, "easy"), (4, "quality"), (6, "long")],
+        ),
+        (
+            tuple(range(7)),
+            (35, 45, 30, 40, 30, 35, 70),
+            [(0, "easy"), (1, "quality"), (2, "easy"), (3, "easy"), (4, "quality"), (5, "easy"), (6, "long")],
+        ),
+    ],
+    ids=["four", "five", "seven"],
+)
+def test_four_runs_or_more_back_from_three_weeks_without_running_keep_their_sessions(weekdays, minutes, planned):
+    today = date(2026, 12, 28)
+    back, stop = today - timedelta(weeks=1), today - timedelta(weeks=4)
+    given = [
+        (d, minutes[weekdays.index(d.weekday())], 330.0)
+        for d, _, _ in runs(stop - timedelta(weeks=26), today, weekdays, (0,))
+        if d < stop or d >= back
+    ]
+    out = week_of(today, given)
+
+    assert out["week"]["mode"] == "restart"
+    assert runs_planned(out["days"]) == planned
+    assert [d["minutes"] for d in quality_days(out["days"])] == [45, 48], "30-minute runs do not shorten them"
+    assert len(quality_days(out["ahead"]["next"]["days"])) == 2
+
+
+def test_five_runs_back_from_eight_weeks_of_declared_pause_keep_two_sessions_once_the_return_is_over():
+    today = date(2026, 12, 28)
+    pause = frozenset(today - timedelta(days=k) for k in range(1, 57))
+    weekdays, minutes = (0, 1, 3, 4, 6), (35, 45, 30, 40, 70)
+    given = [
+        (d, minutes[weekdays.index(d.weekday())], 330.0)
+        for d, _, _ in runs(min(pause) - timedelta(weeks=26), min(pause), weekdays, (0,))
+    ]
+    out = week_of(today, given, paused=pause)
+
+    assert out["week"]["mode"] == "restart"
+    assert quality_days(out["days"]) == []
+    for week in out["ahead"]["outline"]:
+        assert [d["kind"] for d in week["days"]].count("quality") == 2, week["start"]
+
+
+def test_five_runs_back_from_six_weeks_without_running_keep_two_sessions_in_the_weeks_ahead():
+    today = date(2026, 12, 28)
+    back, stop = today - timedelta(weeks=1), today - timedelta(weeks=7)
+    weekdays, minutes = (0, 1, 3, 4, 6), (35, 45, 30, 40, 70)
+    given = [
+        (d, minutes[weekdays.index(d.weekday())], 330.0)
+        for d, _, _ in runs(stop - timedelta(weeks=26), today, weekdays, (0,))
+        if d < stop or d >= back
+    ]
+    out = week_of(today, given)
+
+    assert out["week"]["mode"] == "restart"
+    assert quality_days(out["days"]) == []
+    assert [date.fromisoformat(d["day"]).weekday() for d in quality_days(out["ahead"]["next"]["days"])] == [1, 4]
+    for week in out["ahead"]["outline"]:
+        assert [d["kind"] for d in week["days"]].count("quality") == 2, week["start"]
+
+
+def test_a_runner_who_runs_every_other_day_counts_four_and_keeps_two_sessions():
+    today = date(2026, 12, 28)
+    given = [(today - timedelta(days=k), 45.0, 330.0) for k in range(1, 26 * 7, 2)]
+    out = week_of(today, sorted(given))
+
+    assert [date.fromisoformat(d["day"]).weekday() for d in quality_days(out["days"])] == [1, 4]
+    assert len(quality_days(out["ahead"]["next"]["days"])) == 2
+
+
+def test_a_shortened_session_leaves_its_load_to_the_easy_runs():
+    monday_ = date(2027, 1, 4)
+    out = week_of(monday_, runs(monday_ - timedelta(weeks=13), monday_, (1, 3, 6), (40,)))
+
+    (main,) = quality_days(out["days"])
+    assert main["minutes"] <= suggest.LONG_STEP * 40
+    assert out["week"]["projected"] == pytest.approx(out["week"]["target"]), "the easy runs fill the week to its target"
+    assert all(d["minutes"] > 30 for d in out["days"] if d["kind"] == "easy" and not d["optional"])
+
+
+MARATHON = suggest.Goal(date(2027, 2, 28), 42195.0, "marathon")  # specific weeks from 2026-12-14
+PREDICTED = {
+    name: {"seconds": seconds, "low": 0.97 * seconds, "high": 1.03 * seconds}
+    for name, seconds in (("5k", 1800.0), ("10k", 3800.0), ("half", 8600.0), ("marathon", 18500.0))
+}
+
+
+def test_two_runs_a_week_toward_a_marathon_keep_the_race_pace_session_whole_and_hold_the_upkeep_to_their_runs():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=13), today, (1, 3), (35,)), goal=MARATHON, races=PREDICTED)
+
+    by_code = {r["code"]: d for d in quality_days(out["days"]) for r in d["reasons"]}
+    assert by_code["goal_upkeep"]["session"]["seconds"] <= suggest.LONG_STEP * 35 * 60
+    assert by_code["goal_main"]["session"]["type"] == "pace_marathon"
+    assert by_code["goal_main"]["minutes"] > suggest.LONG_STEP * 35, "a session at race pace is not held to the runs"
+
+
+def test_two_runs_a_week_toward_a_marathon_drop_the_upkeep_before_four_weeks_of_running_and_keep_the_race_pace():
+    today = date(2026, 12, 28)
+    out = week_of(today, runs(today - timedelta(weeks=3), today, (1, 3), (35,)), goal=MARATHON, races=PREDICTED)
+
+    codes_ = [r["code"] for d in quality_days(out["days"]) for r in d["reasons"]]
+    assert "goal_upkeep" not in codes_
+    assert "goal_main" in codes_

@@ -69,8 +69,22 @@ def test_a_weekday_out_of_range_is_refused():
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("runs_per_week", [2, 8])
-def test_a_number_of_running_days_out_of_three_to_seven_is_refused(runs_per_week):
+@pytest.mark.parametrize("runs_per_week", [1, 2])
+def test_one_or_two_running_days_a_week_are_saved(runs_per_week):
+    days = {"vo2max": None, "threshold": None, "hills": None, "runs_per_week": runs_per_week}
+
+    def stored(_user, payload, _db, if_match):
+        return ts_schema.SessionDaysRead(**payload.model_dump(), version=1)
+
+    with patch.object(ts_router.ts_service, "set_session_days", side_effect=stored) as save:
+        response = _client().put("/training_status/session-days", json=days, headers={"If-Match": '"0"'})
+
+    assert response.status_code == 200
+    assert save.call_args.args[1].runs_per_week == runs_per_week
+
+
+@pytest.mark.parametrize("runs_per_week", [0, 8])
+def test_a_number_of_running_days_out_of_one_to_seven_is_refused(runs_per_week):
     days = {"vo2max": None, "threshold": None, "hills": None, "runs_per_week": runs_per_week}
     with patch.object(ts_router.ts_service, "set_session_days") as save:
         response = _client().put("/training_status/session-days", json=days, headers={"If-Match": '"0"'})

@@ -101,7 +101,9 @@ What is done and what is planned until Sunday.
 - It is worked out again every morning. A session not run moves or drops: nothing to catch up.
 - The plan sets your running. Another sport counts as fatigue: a hard ride takes the place of one of the week's sessions and asks for its easy days. The load of the week, done and aimed at, is running load; everything you did, all sports together, is on **Load**.
 - If you lose less pace than an average runner as the distance grows, the upkeep session of the block is the VO2max one, in place of the threshold one.
-- Until your level is placed (see [Predictions](#predictions)), the week holds easy runs and an easy long run and no session, and a race you set waits for it.
+- Until your level is placed (see [Predictions](#predictions)), the week holds easy runs, an easy long run when it has one, and no session, and a race you set waits for it.
+- Under four runs a week, a usual week holds no session from one run and one from two or three, none until four of your last six weeks held a run, and a session is never more than 10 % longer than your longest run of the last 30 days: its warm-up shortens to 10 minutes first, then it loses repetitions down to two, and when two do not fit, it is dropped. The weeks that prepare a race, its taper and race week included, keep their sessions: the sessions that prepare a race and the taper are not cut, and only the upkeep session taken from your usual cycle, outside the taper, waits for four weeks of running and is held to the 10 %. The runs are the number set in [Settings](#settings), or, in *Automatic*, half the median of the days run over two weeks in a row that both hold a run, within your last eight weeks or further back when they hold no such pair, a half counted up; a week mostly in a break is skipped.
+- Under four runs a week, the long run is on Sunday if you usually run on Sunday, otherwise on Saturday if you usually run on Saturday, otherwise there is none. Set to 1 or 2, there is one only when that day is one of the days kept.
 - If you rate your runs on your watch, the plan listens: when your last sessions felt a point or more harder than your own ratings predict for such runs, the next ones lose a repetition, or about a tenth of each repetition when they hold fewer than five, and the reverse when they felt easier, by two steps at most. Nothing changes in a light week or a taper. Easy runs are adjusted the same way, on their own ratings, by a tenth of their length a step. It needs at least 20 rated runs in the last six months, and a step wears off after four weeks without that gap.
 - An easy run and a long run without blocks show a pace range: your [aerobic base pace](#aerobic-base-pace) when **Fitness** has one, else your runs of the last 91 days read back to that heart rate. Without a heart rate to read, it is a single pace, your usual easy one; without easy runs either, a range drawn from your level. While your level is not known, and on a hilly long run, there is none.
 - The duration of a long run and the distance of an easy run are counted at the pace of your recent runs, or, without any, at the one your level gives.
@@ -125,12 +127,12 @@ What is done and what is planned until Sunday.
 
 **State of mind.** How fast your usual week of running rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
-**My running week: running days a week.** *Automatic* plans the days you usually run. Set to 3 to 7, the week keeps that many running days, strength training aside.
+**My running week: running days a week.** *Automatic* plans the days you usually run. Set to 1 to 7, the week keeps that many running days, strength training aside.
 
-- They are kept in this order: days already run, a race, the long run, your session days, then the days you run most often.
+- They are kept in this order: days already run, a race, the long run, your session days, then the days you run most often. Set to 1 or 2, the days you usually run come right after a race, the most often run first, before the long run and your session days.
 - A day kept and not run is not made up later in the week.
 - The other days stay optional easy runs. Days that must stay easy, after a hard day, a race or a break, stay easy.
-- Set to 3, a usual week holds one session instead of two.
+- Set to 1, 2 or 3, the week follows the rules for fewer than four runs in [My week](#my-week).
 - A taper, a race week, signs of illness and a break can plan fewer.
 
 **My running week: session days.** The day you have a track or a hill. The session goes there when it can.

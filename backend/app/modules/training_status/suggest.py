@@ -12,6 +12,7 @@ Nothing asks for an entry: a session not run is taken as a day without time and 
 counted against the athlete.
 """
 
+import itertools
 import math
 import statistics
 import uuid
@@ -53,6 +54,10 @@ WEEK_STEP = 1.3  # a week aims at most this far above the better of the last two
 GAP_DAYS = 4  # days without a run from which the return starts gently
 GAP_SHARE = 2.5  # one easy day for every 2.5 days without running
 GAP_EASY_MINUTES = 40.0
+# Judgement, under this many runs a week: one session from two runs, none from one, and none before `RUN_WEEKS` of the
+# last `USUAL_WEEKS` held a run. A runner who runs every other day counts four.
+FEW_RUNS = 4
+RUN_WEEKS = 4
 RUN_MINUTES = 10.0  # a shorter outing is a warm-up or a few strides, not a run
 LONG_STEP = 1.10  # Frandsen 2025: no run over 10 % longer than the longest of the last 30 days
 LONG_RAISE = 1.08
@@ -331,6 +336,10 @@ class View:
     recorded_goal_mains: dict[date, tuple[str, float]] = field(default_factory=dict)
     level_known: bool = True  # False while the level is the population constant: no pace to set a session at
     endurance: tuple[float, float] | None = None  # slow and fast ends of the endurance pace shown, s/km
+    # Set by `counted` on the morning built; `ahead` keeps them as they are for the weeks it projects.
+    runs: int | None = None  # runs of a usual week; None leaves the rules for fewer than `FEW_RUNS` off
+    longest_minutes: float | None = None  # longest run of the last `LONG_DAYS` days
+    gap_days: int = GAP_DAYS
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -743,6 +752,56 @@ def past_weeks(view: View, before: date, weeks: int, excluded: Collection[date] 
     return out
 
 
+def open_weeks(view: View, before: date, n: int) -> list[list[Day]]:
+    """The last `n` complete calendar weeks before a Monday not mostly spent in a declared pause, oldest first.
+
+    Unlike `past_weeks`, a pause does not shorten the list: the weeks before it are looked for.
+    """
+    out: list[list[Day]] = []
+    for k in range(1, HISTORY_DAYS // 7 + 1):
+        start = before - timedelta(weeks=k)
+        if not mostly_paused(start, view.paused):
+            out.insert(0, week_days(view, start))
+            if len(out) == n:
+                break
+    return out
+
+
+def usual_runs(view: View, before: date) -> int:
+    """Runs of a usual week: half the median of the runs of two weeks in a row of the last eight, a half up.
+
+    By pairs so that a runner who alternates three and four counts four; a pair touching a week without a run is
+    left out, so that a stop does not lower the count. Eight weeks without a pair move back a week at a time until
+    they hold one: a long stop is not a runner who runs little. 0 when no pair was ever run.
+    """
+    weeks = [sum(1 for d in w if d.ran) for w in open_weeks(view, before, HISTORY_DAYS // 7)]
+    for end in range(len(weeks), min(len(weeks), SLOT_WEEKS[0]) - 1, -1):
+        pairs = [a + b for a, b in itertools.pairwise(weeks[max(0, end - SLOT_WEEKS[0]) : end]) if a and b]
+        if pairs:
+            return math.floor(statistics.median(pairs) / 2 + 0.5)
+    return 0
+
+
+def return_gap(view: View, before: date) -> int:
+    """Days without a run from which the return starts gently, past the longest gap between two usual weekdays."""
+    usual = [weekday for weekday, (share, _) in slots(view, before)[0].items() if share >= SLOT_SHARE]
+    if usual:
+        apart = max((b - a - 1) % 7 for a, b in zip(usual, usual[1:] + usual[:1], strict=True)) + 1
+    elif view.runs_per_week:
+        apart = math.ceil(7 / view.runs_per_week) + 1
+    else:
+        apart = 0
+    return max(GAP_DAYS, apart)
+
+
+def counted(view: View, longest_minutes: float) -> View:
+    """The view with its runs of a usual week, the longest run of the month in minutes and its return threshold."""
+    start = monday(view.day)
+    runs = view.runs_per_week if view.runs_per_week is not None else usual_runs(view, start)
+    gap = return_gap(view, start) if runs < FEW_RUNS else GAP_DAYS
+    return replace(view, runs=runs, longest_minutes=longest_minutes, gap_days=gap)
+
+
 def slots(view: View, before: date) -> tuple[dict[int, tuple[float, float]], float]:
     """Share of weeks with a run and usual length for each weekday; share of weekends with a run."""
     out = {}
@@ -829,8 +888,8 @@ def restart(view: View) -> tuple[int, int] | None:
 
     def owed(gap: int, declared: int) -> int:
         if declared >= 2:
-            gap = max(gap, GAP_DAYS)
-        return min(14, round(gap / GAP_SHARE)) if gap >= GAP_DAYS else 0
+            gap = max(gap, view.gap_days)
+        return min(14, round(gap / GAP_SHARE)) if gap >= view.gap_days else 0
 
     gap = (day - runs[-1]).days - 1
     if owed(gap, 0):
@@ -857,14 +916,14 @@ def back_lately(view: View, sunday: date) -> bool:
         return False
     gap = (view.day - runs[-1]).days - 1
     declared = sum(1 for i in range(1, gap + 1) if runs[-1] + timedelta(days=i) in view.paused)
-    if gap >= GAP_DAYS or declared >= 2:
+    if gap >= view.gap_days or declared >= 2:
         return True
     for k in range(len(runs) - 1, 0, -1):
         if (sunday - runs[k]).days > 14:
             break
         gap = (runs[k] - runs[k - 1]).days - 1
         declared = sum(1 for i in range(1, gap + 1) if runs[k - 1] + timedelta(days=i) in view.paused)
-        if gap >= GAP_DAYS or declared >= 2:
+        if gap >= view.gap_days or declared >= 2:
             return True
     return False
 
@@ -1022,7 +1081,7 @@ def session(
     if recovery is None:
         recovery = seconds
     work = reps * seconds + (reps - 1) * recovery
-    total = max(round(max(slot_minutes, SESSION_MINUTES) * 60), work + WARM_UP_MIN_S + COOL_DOWN_S)
+    total = max(slot_seconds(slot_minutes), work + WARM_UP_MIN_S + COOL_DOWN_S)
     out = {
         "type": name,
         "main": main,
@@ -1040,6 +1099,33 @@ def session(
     elif name == "vo2max" and view.pace_vo2max:
         out["pace_slow"], out["pace_fast"] = view.pace_vo2max
     return out
+
+
+def slot_seconds(slot_minutes: float) -> int:
+    """The shortest a session of the engine lasts: the usual slot, `SESSION_MINUTES` at least."""
+    return round(max(slot_minutes, SESSION_MINUTES) * 60)
+
+
+def fits(workout: dict[str, Any], cap_minutes: float) -> bool:
+    """Whether two repetitions of a session, with their warm-up and cool-down, last `cap_minutes` or less."""
+    two = 2 * workout["rep_seconds"] + workout["recovery_seconds"]
+    return two + WARM_UP_MIN_S + COOL_DOWN_S <= round(cap_minutes * 60)
+
+
+def held_to(workout: dict[str, Any], cap_minutes: float, slot_minutes: float) -> dict[str, Any]:
+    """A session that `fits` held to `cap_minutes`: repetitions dropped one at a time, the slot given up past it."""
+    cap = round(cap_minutes * 60)
+    if workout["seconds"] <= cap:
+        return workout
+    reps, seconds, recovery = workout["reps"], workout["rep_seconds"], workout["recovery_seconds"]
+
+    def work(n: int) -> int:
+        return n * seconds + (n - 1) * recovery
+
+    while reps > 2 and work(reps) + WARM_UP_MIN_S + COOL_DOWN_S > cap:
+        reps -= 1
+    total = min(cap, max(slot_seconds(slot_minutes), work(reps) + WARM_UP_MIN_S + COOL_DOWN_S))
+    return {**workout, "reps": reps, "warmup_seconds": total - work(reps) - COOL_DOWN_S, "seconds": total}
 
 
 def long_session(form: str, week: int, long_km: float, view: View, easy: float) -> dict[str, Any] | None:
@@ -1240,6 +1326,13 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     )
     other, profiled = upkeep_type(name, goal_week, view.long_end_strong)
     slot, weekend = slots(view, start)
+
+    def habit(d: date) -> bool:
+        return slot[d.weekday()][0] >= SLOT_SHARE
+
+    few = view.runs is not None and view.runs < FEW_RUNS
+    unseasoned = few and sum(1 for w in open_weeks(view, start, USUAL_WEEKS) if any(d.ran for d in w)) < RUN_WEEKS
+    cap_minutes = LONG_STEP * view.longest_minutes if few and view.longest_minutes is not None else None
     easy_rate, quality_load, usual_km = rates(view, start)
     pace = easy_pace(view, start)
     done = [view.get(start + timedelta(days=i)) for i in range((today - start).days)]
@@ -1293,11 +1386,15 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     if light:
         long_km *= LIGHT_SHARE
     long_day = start + timedelta(days=6)
+    no_long = False
+    if few:
+        weekend_days = [d for d in (long_day, long_day - timedelta(days=1)) if habit(d)]
+        long_day, no_long = (weekend_days[0], False) if weekend_days else (long_day, True)
     blocked: set[date] = set()
     moved_long = view.moves.get("long")
     if moved_long is not None and moved_long in days:
         if forced.get(moved_long, ("signal",))[0] == "signal" and moved_long not in no_quality:
-            long_day = moved_long
+            long_day, no_long = moved_long, False
         else:
             blocked.add(moved_long)
     long_why = [{"code": "long_basis", "recent_km": recent_km, "cap_km": cap_km}]
@@ -1351,6 +1448,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         if kinds["upkeep"] == kinds["main"]:  # two roles on one preferred day would land on the same day
             kinds["upkeep"] = ""
         needed = max(0, (1 if upkeep_spec is None else 2) - sum(1 for d in done if d.hard))
+    elif few and view.runs is not None:
+        needed = min(needed, max(0, (1 if view.runs > 1 else 0) - sum(1 for d in done if d.hard)))
     if not view.level_known:
         needed = 0
 
@@ -1365,19 +1464,20 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
 
     pins = {role: pinned(role) for role in ("main", "upkeep")}
 
-    def habit(d: date) -> bool:
-        return slot[d.weekday()][0] >= SLOT_SHARE
-
     # The number set says the week wanted, recovery the week possible: the guards on forced days, races, signs and
     # the taper still decide, and the number is then a ceiling, never a count to fill.
     retained: set[date] | None = None
     if view.runs_per_week is not None:
         week_dates = [start + timedelta(days=i) for i in range(7)]
-        first = [c.goal.day] if c is not None and c.goal.day in week_dates else []
-        if not long_done and not (c is not None and c.phase == "race"):
+        race = [c.goal.day] if c is not None and c.goal.day in week_dates else []
+        first: list[date] = []
+        if not long_done and not no_long and not (c is not None and c.phase == "race"):
             first.append(long_day)
         first += [d for d in (pins["main"], pins["upkeep"]) if d is not None and d in week_dates]
         usual = {d: slot[d.weekday()][0] for d in week_dates}
+        if few and view.runs_per_week <= 2:
+            first = [*sorted((d for d in week_dates if habit(d)), key=lambda d: (-usual[d], d not in first)), *first]
+        first = [*race, *first]
         run = [d.day for d in done if d.ran]
         before_run = running_days(view.runs_per_week, run, first, usual)
         # Checked against the day: the weeks `ahead` projects copy the view with a later one.
@@ -1399,6 +1499,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     # Signs shorten the long run; a return or a big day the day before replace it with an easy run.
     plan_long = (
         (weekend >= SLOT_SHARE if retained is None else long_day in retained)
+        and not no_long
         and not long_done
         and long_day in days
         and forced.get(long_day, ("signal",))[0] == "signal"
@@ -1421,6 +1522,28 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     roles = [role for role in ("upkeep", "main") if role not in ran][-needed:] if needed else []
     if goal_week and upkeep_spec is None:
         roles = [role for role in roles if role == "main"]
+    step = 0 if light else rated["hard"]
+
+    def cycle_session(role: str, slot_minutes: float) -> dict[str, Any] | None:
+        """A role's session when it is one of the engine's, an upkeep of a goal week outside the taper included."""
+        spec = main_spec if role == "main" else upkeep_spec
+        if c is None or spec is None:
+            return session(name if role == "main" else other, week, role == "main", light, view, slot_minutes, step)
+        if isinstance(spec, Kept) and not taper:
+            return upkeep_session(spec, view, slot_minutes, step, None)
+        return None
+
+    def stays(role: str) -> bool:
+        """Whether a role's session stays in a week of fewer than `FEW_RUNS` runs.
+
+        An engine session waits for weeks of running, and is dropped when two repetitions run longer than the cap;
+        a session at race pace and the taper keep the goal's preparation.
+        """
+        workout = cycle_session(role, 0.0)
+        return workout is None or (not unseasoned and (cap_minutes is None or fits(workout, cap_minutes)))
+
+    if few:
+        roles = [role for role in roles if stays(role)]
     placed: dict[str, date] = {}
     how: dict[date, str] = {}
     unavailable: dict[str, date] = {}
@@ -1531,7 +1654,6 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
                 why.append({"code": "preferred_unavailable", "day": unavailable[role_of[d]].isoformat()})
             if how.get(d) == "moved" and any(n < d for n in chosen if abs((n - d).days) == 1):
                 why.append({"code": "back_to_back"})
-            step = 0 if light else rated["hard"]
             if step:
                 why.append({"code": "rating_more_work" if step > 0 else "rating_less_work"})
             if c is not None and spec is not None:
@@ -1545,6 +1667,10 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
                     load *= workout["seconds"] / (max(minutes, SESSION_MINUTES) * 60)
             else:
                 workout = session(name if main else other, week, main, light, view, minutes, step)
+            if cap_minutes is not None and cycle_session(role_of[d], minutes) is not None:
+                shorter = held_to(workout, cap_minutes, minutes)
+                load *= shorter["seconds"] / workout["seconds"]
+                workout = shorter
             out[d] = Suggestion(d, "quality", workout["seconds"] / 60, load, why, session=workout)
         elif plan_long and d == long_day:
             minutes = long_km * pace / 60
@@ -1919,6 +2045,11 @@ def build(
         level_known=level_known,
         endurance=endurance,
     )
+    longest = max(
+        (a.minutes for a in activities if a.sport == "running" and 1 <= (today - a.day).days <= LONG_DAYS),
+        default=0.0,
+    )
+    view = counted(view, longest)
     suggestions, week = plan(view)
     start = monday(today)
     lifting = strength.week(
