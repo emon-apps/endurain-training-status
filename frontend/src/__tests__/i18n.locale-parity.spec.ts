@@ -300,7 +300,6 @@ describe('i18n untranslated locales', () => {
   })
 
   it('names only locales of the site in the real registry', () => {
-    expect(untranslatedLocales().length).toBeGreaterThan(0)
     expect(unknownRegistryCodes(untranslatedLocales(), otherLocales)).toEqual([])
   })
 

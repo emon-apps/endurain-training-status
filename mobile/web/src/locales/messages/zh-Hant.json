@@ -1,0 +1,53 @@
+{
+  "setup": {
+    "title": "連線到您的伺服器",
+    "intro": "請輸入您的 Endurain 伺服器網址。應用程式會保留已顯示內容的副本，因此不連線伺服器也能使用。",
+    "label": "伺服器網址",
+    "placeholder": "https://endurain.shili.example",
+    "connect": "連線",
+    "checking": "正在檢查…",
+    "invalid": "此網址無效。",
+    "unreachable": "此網址沒有回應。請檢查網址，以及手機能否連到伺服器（Wi-Fi、VPN）。",
+    "notEndurain": "有伺服器回應，但它看起來不是 Endurain。",
+    "httpHint": "可以使用以 http:// 開頭的網址（區域網路或 VPN）。"
+  },
+  "status": {
+    "offline": "離線",
+    "dataFrom": "{date} 的資料",
+    "noData": "尚未儲存任何內容",
+    "synced": "已同步 {date}",
+    "syncing": "正在同步…",
+    "pending": "{count} 項變更待傳送",
+    "preparing": "正在儲存以供離線使用 {done}/{total}",
+    "refresh": "重新整理",
+    "notifications": "通知",
+    "pull": "下拉重新整理",
+    "release": "放開重新整理"
+  },
+  "needsServer": "此操作需要伺服器。請在可連線到伺服器時再試一次。",
+  "needsServerPage": "離線：此頁面上的變更需要伺服器。",
+  "queued": "已儲存在手機上。可連線到伺服器時會自動傳送。",
+  "sent": "待傳送的變更已傳送到伺服器。",
+  "dropped": "伺服器拒絕了 {count} 項待傳送的變更，已將其捨棄。",
+  "stillOffline": "仍然無法連線到伺服器。",
+  "pullFailed": "無法取得新活動。",
+  "app": {
+    "title": "應用程式",
+    "server": "伺服器",
+    "lastSync": "上次同步",
+    "never": "從未",
+    "stored": "儲存在手機上",
+    "storedValue": "{count} 個回應，{size}",
+    "syncNow": "立即同步",
+    "prepare": "儲存以供離線使用",
+    "changeServer": "更換伺服器",
+    "changeServerConfirm": "要更換伺服器嗎？您將會登出，手機上儲存的資料也會被刪除。",
+    "clearCache": "清除已儲存的資料",
+    "clearCacheConfirm": "要刪除手機上儲存的資料嗎？之後會從伺服器重新下載。",
+    "licence": "自由軟體，AGPL-3.0-or-later。"
+  },
+  "login": {
+    "server": "伺服器：{url}",
+    "change": "更換"
+  }
+}
