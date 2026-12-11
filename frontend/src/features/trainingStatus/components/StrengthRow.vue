@@ -8,12 +8,18 @@ import type { StrengthSession, Suggestion } from '@/features/trainingStatus/type
 
 import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
+import WatchUpdateMark from '@/features/trainingStatus/components/WatchUpdateMark.vue'
 import { DRAGGABLE_ROW, PRESSABLE_ROW } from '@/features/trainingStatus/composables/useDragToMove'
 import { useStrengthText } from '@/features/trainingStatus/composables/useStrengthText'
 import { strengthRole, strengthState } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes } from '@/features/trainingStatus/utils/format'
 
-const props = defineProps<{ session: StrengthSession; suggestion: Suggestion }>()
+const props = defineProps<{
+  session: StrengthSession
+  suggestion: Suggestion
+  /** The send of this session on the watch holds an older version of it. */
+  toUpdate?: boolean
+}>()
 
 const { t } = useI18n()
 const text = useStrengthText()
@@ -52,6 +58,7 @@ const tag = computed(() => {
         <span class="text-item-title">{{ text.title(session) }}</span>
         <span class="text-body tabular-nums">{{ formatMinutes(session.minutes) }}</span>
       </div>
+      <WatchUpdateMark v-if="toUpdate" />
       <DayTag v-if="tag" :label="tag" :done="state === 'done'" />
     </RouterLink>
     <MoveMenu

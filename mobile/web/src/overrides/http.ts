@@ -32,7 +32,14 @@ export type { ApiFetchOptions }
 
 // GETs that trigger work on the server: never answered from the cache
 // a job status read from the cache would never move: always ask the server
-const LIVE_GETS = [/\/refresh(\?|$)/, /^\/auth\//, /\/export(\?|$)/, /^\/jobs\//]
+// a session told "on your watch" from an old copy may have changed since: unread offline
+const LIVE_GETS = [
+  /\/refresh(\?|$)/,
+  /^\/auth\//,
+  /\/export(\?|$)/,
+  /^\/jobs\//,
+  /^\/garmin\/workouts(\?|$)/,
+]
 
 const needsServerListeners = new Set<() => void>()
 const signedInListeners = new Set<() => void>()

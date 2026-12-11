@@ -5,6 +5,7 @@ import hashlib
 from garminconnect import workout as garmin_workout
 
 import modules.garmin.constants as garmin_constants
+import modules.garmin.schema as garmin_schema
 import modules.training_status.contracts as ts_contracts
 
 
@@ -32,6 +33,56 @@ def kind(planned: ts_contracts.PlannedRun | ts_contracts.PlannedStrength) -> gar
     if isinstance(planned, ts_contracts.PlannedRun):
         return "run"
     return "strength_a" if planned.slot == "a" else "strength_b"
+
+
+def is_current(
+    sent: garmin_schema.SentWorkout, planned: ts_contracts.PlannedRun | ts_contracts.PlannedStrength
+) -> bool:
+    """Whether the calendar already holds this very session, so sending it again would change nothing.
+
+    Args:
+        sent: The workout sent for the session's day and kind.
+        planned: The session planned for that day and kind now.
+
+    Returns:
+        Whether the workout was put on the calendar and was built from this session.
+    """
+    return sent.is_scheduled and sent.fingerprint == fingerprint(planned)
+
+
+def is_done(sent: garmin_schema.SentWorkout, week: ts_contracts.SessionsToSunday) -> bool:
+    """Whether the session a workout was sent for is already done that very day: its day's run, or its strength session.
+
+    A strength session done another day leaves the workout sent on its own day standing on Garmin, so it stays listed
+    for its removal.
+
+    Args:
+        sent: The workout sent.
+        week: The week from today to Sunday.
+
+    Returns:
+        Whether it is done.
+    """
+    if sent.kind == "run":
+        return sent.day in week.run_days_done
+    return (sent.kind.removeprefix("strength_"), sent.day) in week.strength_done
+
+
+def state(
+    sent: garmin_schema.SentWorkout, week: ts_contracts.SessionsToSunday | None
+) -> garmin_constants.SentWorkoutState:
+    """Tell whether a workout sent still holds the session the plan gives its day and kind.
+
+    Args:
+        sent: The workout sent.
+        week: The week from today to Sunday, or None when nothing is suggested.
+
+    Returns:
+        ``current`` when it is on the calendar and built from that session, ``outdated`` otherwise, including when
+        the day holds no such session any more.
+    """
+    planned = next((p for p in week.planned if p.day == sent.day and kind(p) == sent.kind), None) if week else None
+    return "current" if planned is not None and is_current(sent, planned) else "outdated"
 
 
 def _target(step: ts_contracts.PlannedStep) -> garmin_workout.PaceTarget | None:

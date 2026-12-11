@@ -611,8 +611,18 @@
       "sent": "Séance envoyée dans votre calendrier Garmin. Synchronisez la montre pour la retrouver dans Entraînements.",
       "already": "Cette séance est déjà sur votre montre.",
       "busy": "Un envoi est déjà en cours.",
-      "nothing": "Pas de séance à envoyer aujourd'hui.",
-      "failed": "L'envoi a échoué. Réessayez plus tard."
+      "nothing": "Pas de séance à envoyer ce jour-là.",
+      "failed": "L'envoi a échoué. Réessayez plus tard.",
+      "onWatch": "Sur votre montre",
+      "changed": "La séance a changé depuis l'envoi",
+      "update": "Mettre à jour sur ma montre",
+      "remove": "Retirer de la montre",
+      "removing": "Retrait en cours…",
+      "removed": "Retirée de votre montre.",
+      "removeFailed": "Le retrait a échoué.",
+      "runLeft": "Une course est encore sur votre montre",
+      "strengthLeft": "Une séance de renfo est encore sur votre montre",
+      "toUpdate": "Envoi à mettre à jour"
     }
   },
   "sessionDays": {

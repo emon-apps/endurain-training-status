@@ -611,8 +611,18 @@
       "sent": "Sessió enviada al teu calendari de Garmin. Sincronitza el rellotge per trobar-la a Entrenaments.",
       "already": "Aquesta sessió ja és al teu rellotge.",
       "busy": "Ja hi ha un enviament en curs.",
-      "nothing": "Avui no hi ha cap sessió per enviar.",
-      "failed": "L'enviament ha fallat. Torna-ho a intentar més tard."
+      "nothing": "No hi ha cap sessió per enviar aquell dia.",
+      "failed": "L'enviament ha fallat. Torna-ho a intentar més tard.",
+      "onWatch": "Al teu rellotge",
+      "changed": "La sessió ha canviat des de l'enviament",
+      "update": "Actualitza al meu rellotge",
+      "remove": "Treu del rellotge",
+      "removing": "Traient…",
+      "removed": "Treta del teu rellotge.",
+      "removeFailed": "No s'ha pogut treure.",
+      "runLeft": "Encara hi ha una cursa al teu rellotge",
+      "strengthLeft": "Encara hi ha una sessió de força al teu rellotge",
+      "toUpdate": "Enviament per actualitzar"
     }
   },
   "sessionDays": {

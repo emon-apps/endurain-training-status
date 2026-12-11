@@ -611,8 +611,18 @@
       "sent": "Antrenman Garmin takviminize gönderildi. Saati eşitleyin, Antrenmanlar altında bulacaksınız.",
       "already": "Bu antrenman zaten saatinizde.",
       "busy": "Bir gönderim zaten sürüyor.",
-      "nothing": "Bugün gönderilecek antrenman yok.",
-      "failed": "Gönderim başarısız. Daha sonra tekrar deneyin."
+      "nothing": "O gün gönderilecek antrenman yok.",
+      "failed": "Gönderim başarısız. Daha sonra tekrar deneyin.",
+      "onWatch": "Saatinizde",
+      "changed": "Antrenman gönderildikten sonra değişti",
+      "update": "Saatimde güncelle",
+      "remove": "Saatten kaldır",
+      "removing": "Kaldırılıyor…",
+      "removed": "Saatinizden kaldırıldı.",
+      "removeFailed": "Kaldırma başarısız.",
+      "runLeft": "Saatinizde hâlâ bir koşu var",
+      "strengthLeft": "Saatinizde hâlâ bir kuvvet antrenmanı var",
+      "toUpdate": "Gönderilen antrenman güncellenmeli"
     }
   },
   "sessionDays": {

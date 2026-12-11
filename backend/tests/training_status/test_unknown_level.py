@@ -260,7 +260,7 @@ def test_the_activity_detail_without_a_level_is_what_the_schema_describes():
 def test_no_step_sent_to_the_watch_carries_a_pace():
     # with distances: a run recorded without one plans a long run of no minutes, which the watch refuses
     suggestion = shown(histories.unsure_speed())["suggestion"]
-    runs = [planned_run_utils.planned_run({**suggestion, "day": d["day"]}, "en") for d in suggestion["days"]]
+    runs = [planned_run_utils.planned_run(suggestion, date.fromisoformat(d["day"]), "en") for d in suggestion["days"]]
 
     steps = [
         (run.day, step)

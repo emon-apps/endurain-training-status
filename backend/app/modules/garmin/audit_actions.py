@@ -1,4 +1,4 @@
-"""Audit actions written by the Garmin package: the account link, unlink and revocation, and workouts sent.
+"""Audit actions written by the Garmin package: the account link, unlink and revocation, workouts sent and removed.
 
 Ids are stable forever: rows outlive the code. ``details`` carry enumerated values only, never a username, a
 password, an MFA code or a token.
@@ -89,5 +89,35 @@ WORKOUT_SEND = jasil_audit.AuditAction(
     details_model=WorkoutSendDetails,
 )
 
+
+class WorkoutRemoveDetails(VersionedPayload):
+    """Details of ``garmin.workout.remove``.
+
+    Attributes:
+        kind: Whether a run or a strength session was removed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    SCHEMA_VERSION: ClassVar[int] = 1
+
+    kind: Literal["run", "strength"]
+
+
+WORKOUT_REMOVE = jasil_audit.AuditAction(
+    id="garmin.workout.remove",
+    category=jasil_audit.Category.DATA_TRANSFER,
+    severity=jasil_audit.Severity.LOW,
+    description_key="audit.garmin.workout.remove",
+    description_default="A run or strength session sent to Garmin Connect was removed from it",
+    details_model=WorkoutRemoveDetails,
+)
+
 #: Every action this package writes, registered by the composition root.
-ACTIONS: tuple[jasil_audit.AuditAction, ...] = (ACCOUNT_LINK, ACCOUNT_UNLINK, ACCOUNT_REVOKE, WORKOUT_SEND)
+ACTIONS: tuple[jasil_audit.AuditAction, ...] = (
+    ACCOUNT_LINK,
+    ACCOUNT_UNLINK,
+    ACCOUNT_REVOKE,
+    WORKOUT_SEND,
+    WORKOUT_REMOVE,
+)

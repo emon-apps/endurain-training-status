@@ -410,10 +410,19 @@ describe('the race day', () => {
   })
 
   it('sends nothing to the watch on the race day, as on a rest day', () => {
-    expect(canSendToWatch(planned('2026-12-20', { kind: 'race' }))).toBe(false)
-    expect(canSendToWatch(planned('2026-12-20', { kind: 'rest' }))).toBe(false)
-    expect(canSendToWatch(planned('2026-12-20', { kind: 'long' }))).toBe(true)
-    expect(canSendToWatch(planned('2026-12-20', { kind: 'long', is_done: true }))).toBe(false)
+    const week = { day: '2026-12-16', week: { start: '2026-12-14', done_days: [] } }
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'race' }), week)).toBe(false)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'rest' }), week)).toBe(false)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'long' }), week)).toBe(true)
+    expect(canSendToWatch(planned('2026-12-20', { kind: 'long', is_done: true }), week)).toBe(false)
+  })
+
+  it('sends a run of any day from today to Sunday, and none before or after', () => {
+    const week = { day: '2026-12-16', week: { start: '2026-12-14', done_days: [] } }
+    const run = (day: string) => canSendToWatch(planned(day, { kind: 'easy' }), week)
+    expect(['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20', '2026-12-21'].map(run)).toEqual(
+      [false, true, true, true, false],
+    )
   })
 
   it('counts easy, quality and long days as runs, done or not, and nothing else', () => {
@@ -686,10 +695,18 @@ describe("the link of today's run", () => {
   })
 })
 
+/** The week a page's day falls in, which bounds what it can send to the watch. */
+function weekOf(day: string) {
+  const monday = new Date(`${day}T00:00:00Z`)
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
+  return { start: monday.toISOString().slice(0, 10), done_days: [] }
+}
+
 describe('the session page', () => {
   function sessionPage(day: SuggestedDay, goal?: SuggestionGoal) {
+    const week = weekOf(day.day)
     const data = {
-      suggestion: { day: day.day, days: [day], done_today: null, paces: { easy: 330 }, goal },
+      suggestion: { day: day.day, week, days: [day], done_today: null, paces: { easy: 330 }, goal },
     }
     sessionStatus = data
     const router = createRouter({
@@ -2586,7 +2603,9 @@ describe('the endurance pace of a run without blocks', () => {
   }
 
   function header(day: SuggestedDay, paces: object = PACES) {
-    const data = { suggestion: { day: day.day, days: [day], done_today: null, paces } }
+    const data = {
+      suggestion: { day: day.day, week: weekOf(day.day), days: [day], done_today: null, paces },
+    }
     sessionStatus = data
     const router = createRouter({
       history: createMemoryHistory(),

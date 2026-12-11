@@ -120,3 +120,25 @@ class WorkoutSendRequestedPayload(VersionedPayload):
         if isinstance(planned, ts_contracts.PlannedRun):
             return cls(user_id=user_id, job_id=job_id, run=planned)
         return cls(user_id=user_id, job_id=job_id, strength=planned)
+
+
+# Published once per accepted workout removal when durable jobs are enabled; durable-delivery only, like the send.
+GARMIN_WORKOUT_REMOVAL_REQUESTED = "garmin.workout_removal_requested"
+
+
+class WorkoutRemovalRequestedPayload(VersionedPayload):
+    """Validated payload for the ``garmin.workout_removal_requested`` event.
+
+    Attributes:
+        user_id: The user whose Garmin Connect account holds the workout.
+        job_id: The job the removal records its state against.
+        sent_id: Id of the record Endurain keeps of the workout sent.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    SCHEMA_VERSION: ClassVar[int] = 1
+
+    user_id: uuid.UUID
+    job_id: uuid.UUID
+    sent_id: uuid.UUID

@@ -33,7 +33,7 @@ def by_pair(plan: ts_contracts.PlannedStrength, exercise_name: str) -> ts_contra
 def test_today_s_session_holds_every_exercise_of_the_page_in_order():
     today = session("a", equipment=("dumbbells",))
 
-    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "a", ["dumbbells"], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "a", TODAY, ["dumbbells"], "fr")
 
     assert plan is not None
     assert (plan.day, plan.slot, plan.name, plan.minutes) == (TODAY, "a", "Renfo A", today["minutes"])
@@ -52,33 +52,42 @@ def test_today_s_session_holds_every_exercise_of_the_page_in_order():
 
 
 def test_session_b_is_named_as_the_app_names_it():
-    plan = ts_planned_strength_utils.planned_strength(suggestion(session("b")), "b", [], "en")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(session("b")), "b", TODAY, [], "en")
 
     assert plan is not None
     assert plan.name == "Strength B"
 
 
 def test_a_session_done_is_not_sent():
-    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a", done=True)), "a", [], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a", done=True)), "a", TODAY, [], "fr")
 
     assert plan is None
 
 
-def test_a_session_given_another_day_is_not_sent():
+def test_a_session_given_another_day_is_not_sent_for_this_one():
     later = session("a", day=date(2026, 11, 28))
 
-    assert ts_planned_strength_utils.planned_strength(suggestion(later), "a", [], "fr") is None
+    assert ts_planned_strength_utils.planned_strength(suggestion(later), "a", TODAY, [], "fr") is None
+
+
+def test_a_session_to_come_is_sent_for_its_own_day():
+    later = session("a", day=date(2026, 11, 28))
+
+    plan = ts_planned_strength_utils.planned_strength(suggestion(later), "a", date(2026, 11, 28), [], "fr")
+
+    assert plan is not None
+    assert (plan.day, plan.slot, plan.name) == (date(2026, 11, 28), "a", "Renfo A")
 
 
 def test_a_slot_not_listed_this_week_is_not_sent():
-    assert ts_planned_strength_utils.planned_strength(suggestion(session("b")), "a", [], "fr") is None
+    assert ts_planned_strength_utils.planned_strength(suggestion(session("b")), "a", TODAY, [], "fr") is None
 
 
 def test_each_note_says_the_reps_then_the_reserve_then_the_hold_in_the_runner_s_language():
     today = suggestion(session("b", equipment=("barbell",)))
 
-    fr = ts_planned_strength_utils.planned_strength(today, "b", ["barbell"], "fr")
-    en = ts_planned_strength_utils.planned_strength(today, "b", ["barbell"], "en")
+    fr = ts_planned_strength_utils.planned_strength(today, "b", TODAY, ["barbell"], "fr")
+    en = ts_planned_strength_utils.planned_strength(today, "b", TODAY, ["barbell"], "en")
 
     assert fr is not None and en is not None
     assert by_pair(fr, "BODY_WEIGHT_JUMP_SQUAT").note == "≈ 10 répétitions"
@@ -94,7 +103,7 @@ def test_a_session_planned_with_reps_alone_still_says_per_side():
             if e["reps"] is not None:
                 e["seconds"] = None
 
-    plan = ts_planned_strength_utils.planned_strength(suggestion(old), "a", ["barbell"], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(old), "a", TODAY, ["barbell"], "fr")
 
     assert plan is not None
     lunge = by_pair(plan, "BARBELL_SPLIT_SQUAT")
@@ -105,7 +114,7 @@ def test_a_session_planned_with_reps_alone_still_says_per_side():
 def test_the_reserve_is_said_in_the_runner_s_language():
     today = suggestion(session("b", equipment=("barbell",)))
 
-    en = ts_planned_strength_utils.planned_strength(today, "b", ["barbell"], "en")
+    en = ts_planned_strength_utils.planned_strength(today, "b", TODAY, ["barbell"], "en")
 
     assert en is not None
     assert by_pair(en, "BARBELL_DEADLIFT").note == "≈ 6 reps · keep 2 reps in reserve"
@@ -114,7 +123,7 @@ def test_the_reserve_is_said_in_the_runner_s_language():
 def test_each_exercise_keeps_the_rest_the_page_gives_it():
     today = session("b", equipment=("barbell",))
 
-    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "b", ["barbell"], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "b", TODAY, ["barbell"], "fr")
 
     assert plan is not None
     assert [e.rest_seconds for e in plan.exercises] == [
@@ -127,7 +136,7 @@ def test_each_exercise_keeps_the_rest_the_page_gives_it():
 
 def test_an_exercise_done_on_each_side_says_so():
     plan = ts_planned_strength_utils.planned_strength(
-        suggestion(session("b", equipment=("barbell",))), "b", ["barbell"], "fr"
+        suggestion(session("b", equipment=("barbell",))), "b", TODAY, ["barbell"], "fr"
     )
 
     assert plan is not None
@@ -138,7 +147,7 @@ def test_an_exercise_done_on_each_side_says_so():
 
 
 def test_a_plank_is_held_for_a_time_and_counts_no_reps():
-    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a")), "a", [], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a")), "a", TODAY, [], "fr")
 
     assert plan is not None
     plank = by_pair(plan, "SIDE_PLANK")
@@ -153,7 +162,7 @@ def test_a_plank_is_held_for_a_time_and_counts_no_reps():
 
 
 def test_every_exercise_but_the_first_gives_time_to_set_it_up():
-    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a")), "a", [], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(session("a")), "a", TODAY, [], "fr")
 
     assert plan is not None
     assert [e.setup_seconds for e in plan.exercises] == [0] + [15] * (len(plan.exercises) - 1)
@@ -164,7 +173,7 @@ def test_the_heavy_exercise_carries_the_calves_done_in_its_rests_with_what_is_le
     content = strength.content("a", 14, ("heavy_dumbbells",), "threshold", False)
     today = {"slot": "a", "is_done": False, **content, "day": TODAY.isoformat()}
 
-    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "a", ["heavy_dumbbells"], "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion(today), "a", TODAY, ["heavy_dumbbells"], "fr")
 
     assert plan is not None
     (heavy,) = [e for e in plan.exercises if e.during_rest is not None]
@@ -186,10 +195,10 @@ def test_the_heavy_exercise_carries_the_calves_done_in_its_rests_with_what_is_le
 
 def test_only_a_loaded_exercise_done_on_each_side_gives_time_to_change_sides():
     a = ts_planned_strength_utils.planned_strength(
-        suggestion(session("a", equipment=("barbell",))), "a", ["barbell"], "fr"
+        suggestion(session("a", equipment=("barbell",))), "a", TODAY, ["barbell"], "fr"
     )
     b = ts_planned_strength_utils.planned_strength(
-        suggestion(session("b", equipment=("barbell",))), "b", ["barbell"], "fr"
+        suggestion(session("b", equipment=("barbell",))), "b", TODAY, ["barbell"], "fr"
     )
 
     assert a is not None and b is not None
@@ -197,7 +206,7 @@ def test_only_a_loaded_exercise_done_on_each_side_gives_time_to_change_sides():
     assert by_pair(b, "BARBELL_DEADLIFT").side_switch_seconds == 0
     assert by_pair(a, "SINGLE_LEG_STANDING_CALF_RAISE").side_switch_seconds == 0
     dumbbells = ts_planned_strength_utils.planned_strength(
-        suggestion(session("a", equipment=("dumbbells",))), "a", ["dumbbells"], "fr"
+        suggestion(session("a", equipment=("dumbbells",))), "a", TODAY, ["dumbbells"], "fr"
     )
     assert dumbbells is not None
     assert by_pair(dumbbells, "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE").side_switch_seconds == 5
@@ -207,7 +216,7 @@ def test_only_a_loaded_exercise_done_on_each_side_gives_time_to_change_sides():
 def test_the_bench_puts_the_foot_on_it_in_the_hip_raise():
     today = suggestion(session("b", equipment=("bench",)))
 
-    plan = ts_planned_strength_utils.planned_strength(today, "b", ["bench"], "fr")
+    plan = ts_planned_strength_utils.planned_strength(today, "b", TODAY, ["bench"], "fr")
 
     assert plan is not None
     assert any(e.exercise_name == "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH" for e in plan.exercises)

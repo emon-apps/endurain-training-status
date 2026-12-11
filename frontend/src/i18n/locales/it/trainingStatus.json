@@ -611,8 +611,18 @@
       "sent": "Seduta inviata al tuo calendario Garmin. Sincronizza l'orologio per trovarla in Allenamenti.",
       "already": "Questa seduta è già sul tuo orologio.",
       "busy": "Un invio è già in corso.",
-      "nothing": "Nessuna seduta da inviare oggi.",
-      "failed": "Invio non riuscito. Riprova più tardi."
+      "nothing": "Nessuna seduta da inviare quel giorno.",
+      "failed": "Invio non riuscito. Riprova più tardi.",
+      "onWatch": "Sul tuo orologio",
+      "changed": "La seduta è cambiata dall'invio",
+      "update": "Aggiorna sul mio orologio",
+      "remove": "Togli dall'orologio",
+      "removing": "Rimozione in corso…",
+      "removed": "Tolta dal tuo orologio.",
+      "removeFailed": "Rimozione non riuscita.",
+      "runLeft": "Una corsa è ancora sul tuo orologio",
+      "strengthLeft": "Una seduta di forza è ancora sul tuo orologio",
+      "toUpdate": "Invio da aggiornare"
     }
   },
   "sessionDays": {

@@ -22,8 +22,17 @@ export type GarminLinkStatus = Schemas['GarminLinkStatus']
 /** Where a queued Garmin Connect gear or health sync is, as the status endpoint reports it. */
 export type GarminSyncStatus = Schemas['GarminSyncStatus']
 
-/** Which of the two weekly strength sessions a watch send names. */
-export type StrengthSlot = Schemas['StrengthSession']['slot']
+/** A session sent to the Garmin Connect calendar, `current` while it is still the one planned. */
+export type SentWorkout = Schemas['SentWorkoutRead']
+
+/** One page of the sessions sent from today to Sunday. */
+export type SentWorkoutPage = Schemas['Page_SentWorkoutRead_']
+
+/** The session of a day sent to the Garmin Connect calendar. */
+export type WorkoutSendDto = Schemas['WorkoutSendRequest']
+
+/** What a watch send holds: the day's run, or strength session A or B. */
+export type WorkoutKind = WorkoutSendDto['kind']
 
 /** A queued activity sync of a date range (`activity_refresh`), as `POST /garmin/activities` and `POST /strava/activities` answer it. */
 export type ActivityRefreshJob = Schemas['ActivityIngestionJobRead']

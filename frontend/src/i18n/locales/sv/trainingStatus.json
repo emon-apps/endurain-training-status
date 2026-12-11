@@ -611,8 +611,18 @@
       "sent": "Passet har skickats till din Garmin-kalender. Synka klockan för att hitta det under Träningspass.",
       "already": "Det här passet finns redan på din klocka.",
       "busy": "En sändning pågår redan.",
-      "nothing": "Inget pass att skicka idag.",
-      "failed": "Det gick inte att skicka. Försök igen senare."
+      "nothing": "Inget pass att skicka den dagen.",
+      "failed": "Det gick inte att skicka. Försök igen senare.",
+      "onWatch": "På din klocka",
+      "changed": "Passet har ändrats sedan det skickades",
+      "update": "Uppdatera på min klocka",
+      "remove": "Ta bort från klockan",
+      "removing": "Tar bort…",
+      "removed": "Borttaget från din klocka.",
+      "removeFailed": "Det gick inte att ta bort.",
+      "runLeft": "En löprunda finns kvar på din klocka",
+      "strengthLeft": "Ett styrkepass finns kvar på din klocka",
+      "toUpdate": "Skickat pass att uppdatera"
     }
   },
   "sessionDays": {

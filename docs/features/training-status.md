@@ -112,7 +112,7 @@ What is done and what is planned until Sunday.
 | -- | ------- |
 | Open a session | Tap today's session or a coming day: the run part by part, with its duration, distance, load and paces, and **Why this session?**. Dashed parts are a jog or a climb, with no set pace; the easy parts are marked at the pace range of your easy runs. A day already run opens its analysis. The day of a road race opens too, on its **Pace** and its **Split times**. |
 | Move a session | **Move to…**, or press the day and drag it. **Put back** undoes it. |
-| Send it to your watch | With Garmin Connect linked, **Send to my watch** puts today's session, or today's strength session, in the Garmin Connect calendar. |
+| Send it to your watch | With Garmin Connect linked, **Send to my watch** on the page of a run or strength session puts it in the Garmin Connect calendar on its day, for any day from today to Sunday of this week, one session at a time. The page of the session says **On your watch** once Endurain has put it in the calendar: it tells what Endurain sent, not what Garmin Connect or the watch holds now. The day's row in **My week** marks a send to update or a session left on the watch. A session sent ahead does not follow the plan by itself: when anything in it no longer matches what the plan gives that day (its name, in the language of the account, a duration, a distance, a pace, an exercise), it reads **The session has changed since it was sent**, and **Update on my watch** sends the new one. **Remove from the watch** takes it off. |
 | See other weeks | The arrows. A past week shows what was run and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery. |
 
 ### Settings

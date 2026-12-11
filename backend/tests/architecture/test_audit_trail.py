@@ -171,6 +171,8 @@ _AUDITED_WRITES: dict[tuple[str, str], tuple[str, ...]] = {
     ("followers/user_router.py", "delete_follow_relationship"): ("followers.follow.remove",),
     ("garmin/router.py", "garminconnect_link"): ("garmin.account.link",),
     ("garmin/router.py", "garminconnect_unlink"): ("garmin.account.unlink",),
+    ("garmin/router.py", "garminconnect_send_workout"): ("garmin.workout.send",),
+    ("garmin/router.py", "garminconnect_remove_workout"): ("garmin.workout.remove",),
     ("garmin/router.py", "garminconnect_send_todays_workout"): ("garmin.workout.send",),
     ("garmin/router.py", "garminconnect_send_todays_strength_workout"): ("garmin.workout.send",),
     ("server_settings/logs_router.py", "clear_logs"): ("server_settings.logs.clear",),

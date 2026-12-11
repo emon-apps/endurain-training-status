@@ -227,8 +227,12 @@ def test_each_route_requires_the_scope_of_what_it_touches():
     assert _route_scopes("/activities", "POST") == {"activities:write"}
     assert _route_scopes("/gear", "POST") == {"gears:write"}
     assert _route_scopes("/health", "POST") == {"health:write"}
+    assert _route_scopes("/workouts", "POST") == {"activities:write"}
     assert _route_scopes("/workouts/today", "POST") == {"activities:write"}
     assert _route_scopes("/workouts/today/strength/{slot}", "POST") == {"activities:write"}
+    assert _route_scopes("/workouts", "GET") == {"activities:read"}
+    assert _route_scopes("/workouts/{workout_id}", "GET") == {"activities:read"}
+    assert _route_scopes("/workouts/{workout_id}", "DELETE") == {"activities:write"}
 
 
 def test_sending_todays_workout_is_queued_with_its_job_location():
@@ -246,6 +250,7 @@ def test_sending_todays_workout_is_queued_with_its_job_location():
     assert response.headers["Content-Location"] == f"/jobs/{_JOB_ID}"
     assert "Retry-After" in response.headers
     assert response.json()["kind"] == "garmin_sync_workout"
+    assert request_send.call_args.args[:3] == (MOCK_USER_ID, date.today(), "run")
 
 
 def test_a_workout_already_on_the_calendar_is_answered_without_a_body():
@@ -257,12 +262,12 @@ def test_a_workout_already_on_the_calendar_is_answered_without_a_body():
     assert response.content == b""
 
 
-def _strength_of_slot(user_id, slot, db):
+def _strength_of_slot(user_id, slot, day, db):
     exercise = ts_contracts.PlannedExercise(
         category="SQUAT", exercise_name="AIR_SQUAT", sets=1, reps=10, per_side=False, rest_seconds=0
     )
     return ts_contracts.PlannedStrength(
-        day=date(2026, 1, 31), slot=slot, name=f"Renfo {slot.upper()}", minutes=20, exercises=[exercise]
+        day=day, slot=slot, name=f"Renfo {slot.upper()}", minutes=20, exercises=[exercise]
     )
 
 
@@ -275,7 +280,7 @@ def test_the_strength_route_of_slot_b_queues_session_b():
     )
     with (
         patch.object(workout_service.garmin_service, "get_linked_user_integrations", return_value=MagicMock()),
-        patch.object(workout_service.ts_integration, "todays_strength", side_effect=_strength_of_slot),
+        patch.object(workout_service.ts_integration, "strength_of_day", side_effect=_strength_of_slot) as plan,
         patch.object(workout_service.garmin_crud, "get_sent_workout", return_value=None),
         patch.object(workout_service.core_config, "settings", MagicMock(JOBS_ENABLED=False)),
         patch.object(workout_service, "_send_pool") as pool,
@@ -288,16 +293,17 @@ def test_the_strength_route_of_slot_b_queues_session_b():
     assert response.json()["kind"] == "garmin_sync_workout"
     queued = pool.submit.call_args.args[1]
     assert (queued.run, queued.strength.slot, queued.strength.name) == (None, "b", "Renfo B")
+    assert plan.call_args.args[1:3] == ("b", date.today())
 
 
 def test_a_strength_session_already_on_the_calendar_is_answered_without_a_body():
     client, _ = _client()
-    with patch("modules.garmin.workout_service.request_strength_send", return_value=None) as request:
+    with patch("modules.garmin.workout_service.request_send", return_value=None) as request:
         response = client.post("/garmin/workouts/today/strength/a")
 
     assert response.status_code == 204
     assert response.content == b""
-    assert request.call_args.args[1] == "a"
+    assert request.call_args.args[:3] == (MOCK_USER_ID, date.today(), "strength_a")
 
 
 @pytest.mark.parametrize(
@@ -309,7 +315,7 @@ def test_a_strength_session_already_on_the_calendar_is_answered_without_a_body()
 )
 def test_a_strength_send_refused_is_answered_with_its_status(refusal, status_code):
     client, _ = _client()
-    with patch("modules.garmin.workout_service.request_strength_send", side_effect=refusal):
+    with patch("modules.garmin.workout_service.request_send", side_effect=refusal):
         response = client.post("/garmin/workouts/today/strength/a")
 
     assert response.status_code == status_code
@@ -317,8 +323,130 @@ def test_a_strength_send_refused_is_answered_with_its_status(refusal, status_cod
 
 def test_a_strength_slot_other_than_a_or_b_is_a_validation_error():
     client, _ = _client()
-    with patch("modules.garmin.workout_service.request_strength_send") as request:
+    with patch("modules.garmin.workout_service.request_send") as request:
         response = client.post("/garmin/workouts/today/strength/c")
 
     assert response.status_code == 422
     request.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["run", "strength_a", "strength_b"])
+def test_the_session_of_a_day_to_come_is_queued_with_its_job_location(kind):
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send") as request_send:
+        request_send.return_value = garmin_schema.GarminSyncStatus(
+            id=_JOB_ID,
+            kind="garmin_sync_workout",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            status=garmin_constants.SyncStatus.QUEUED,
+        )
+        response = client.post("/garmin/workouts", json={"date": "2026-02-01", "kind": kind})
+
+    assert response.status_code == 202
+    assert response.headers["Content-Location"] == f"/jobs/{_JOB_ID}"
+    assert "Retry-After" in response.headers
+    assert response.json()["kind"] == "garmin_sync_workout"
+    assert request_send.call_args.args[:3] == (MOCK_USER_ID, date(2026, 2, 1), kind)
+
+
+def test_a_session_of_a_day_to_come_already_on_the_calendar_is_answered_without_a_body():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send", return_value=None):
+        response = client.post("/garmin/workouts", json={"date": "2026-02-01", "kind": "run"})
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+@pytest.mark.parametrize(
+    ("refusal", "status_code"),
+    [
+        (core_exceptions.InvalidInputError("No run to send on 2026-02-02"), 400),
+        (core_exceptions.ConflictError("Garmin Connect is not linked"), 409),
+    ],
+)
+def test_a_send_of_a_day_to_come_refused_is_answered_with_its_status(refusal, status_code):
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send", side_effect=refusal):
+        response = client.post("/garmin/workouts", json={"date": "2026-02-02", "kind": "run"})
+
+    assert response.status_code == status_code
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"date": "2026-02-01"}, id="no-kind"),
+        pytest.param({"kind": "run"}, id="no-date"),
+        pytest.param({"date": "2026-02-01", "kind": "rest"}, id="unknown-kind"),
+        pytest.param({"date": "Saturday", "kind": "run"}, id="not-a-date"),
+        pytest.param({"date": "2026-02-01", "kind": "run", "user_id": str(MOCK_USER_ID)}, id="extra-field"),
+    ],
+)
+def test_a_malformed_send_of_a_day_to_come_is_a_validation_error(body):
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_send") as request:
+        response = client.post("/garmin/workouts", json=body)
+
+    assert response.status_code == 422
+    request.assert_not_called()
+
+
+_SENT_ID = uuid.UUID("b2000000-0000-4000-8000-000000000042")
+
+
+def test_the_sessions_sent_are_read_as_a_page():
+    client, _ = _client()
+    item = {"id": str(_SENT_ID), "date": "2026-02-01", "kind": "strength_b", "state": "outdated"}
+    page = garmin_schema.SentWorkoutPage.build([garmin_schema.SentWorkoutRead.model_validate(item)], 1, 1, 25)
+    with patch("modules.garmin.workout_service.list_sent", return_value=page) as list_sent:
+        response = client.get("/garmin/workouts")
+
+    assert response.status_code == 200
+    assert response.json() == {"items": [item], "total": 1, "page": 1, "num_records": 25, "next": None}
+    assert list_sent.call_args.args[0] == MOCK_USER_ID
+
+
+def test_a_send_that_is_not_the_users_is_not_found_by_id():
+    client, _ = _client()
+    with patch(
+        "modules.garmin.workout_service.get_sent", side_effect=core_exceptions.NotFoundError("Workout sent not found")
+    ) as get_sent:
+        response = client.get(f"/garmin/workouts/{_SENT_ID}")
+
+    assert response.status_code == 404
+    assert get_sent.call_args.args[:2] == (MOCK_USER_ID, _SENT_ID)
+
+
+def test_a_removal_is_queued_with_its_job_location():
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_removal") as request_removal:
+        request_removal.return_value = garmin_schema.GarminSyncStatus(
+            id=_JOB_ID,
+            kind="garmin_sync_workout",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            status=garmin_constants.SyncStatus.QUEUED,
+        )
+        response = client.delete(f"/garmin/workouts/{_SENT_ID}")
+
+    assert response.status_code == 202
+    assert response.headers["Content-Location"] == f"/jobs/{_JOB_ID}"
+    assert "Retry-After" in response.headers
+    assert response.json()["kind"] == "garmin_sync_workout"
+    assert request_removal.call_args.args[:2] == (MOCK_USER_ID, _SENT_ID)
+
+
+@pytest.mark.parametrize(
+    ("refusal", "status_code"),
+    [
+        (core_exceptions.NotFoundError("Workout sent not found"), 404),
+        (core_exceptions.ConflictError("Garmin Connect is not linked"), 409),
+        (core_exceptions.JobAlreadyRunningError("A send is already in progress", job_id=_JOB_ID), 409),
+    ],
+)
+def test_a_removal_refused_is_answered_with_its_status(refusal, status_code):
+    client, _ = _client()
+    with patch("modules.garmin.workout_service.request_removal", side_effect=refusal):
+        response = client.delete(f"/garmin/workouts/{_SENT_ID}")
+
+    assert response.status_code == status_code

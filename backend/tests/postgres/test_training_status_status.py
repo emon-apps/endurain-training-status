@@ -740,7 +740,7 @@ def test_nothing_is_sent_to_the_watch_on_race_day(pg_factory, engine):
 
     assert _today(_status(pg_factory)["suggestion"])["kind"] == "race"
     with pg_factory() as db:
-        assert ts_integration.todays_run(_USER, db) is None
+        assert ts_integration.run_of_day(_USER, date.today(), db) is None
 
 
 def test_the_run_sent_to_the_watch_is_named_in_each_runner_s_language(pg_factory):
@@ -753,8 +753,8 @@ def test_the_run_sent_to_the_watch_is_named_in_each_runner_s_language(pg_factory
     status = {"suggestion": {"day": date.today().isoformat(), "days": [easy]}}
 
     with patch.object(ts_service, "get_status", return_value=status), pg_factory() as db:
-        assert ts_integration.todays_run(_USER, db).name == "Footing facile"
-        assert ts_integration.todays_run(_OTHER, db).name == "Easy run"
+        assert ts_integration.run_of_day(_USER, date.today(), db).name == "Footing facile"
+        assert ts_integration.run_of_day(_OTHER, date.today(), db).name == "Easy run"
 
 
 def _held_weeks() -> list[Any]:
@@ -803,7 +803,7 @@ def test_the_strength_session_sent_to_the_watch_uses_the_saved_equipment_and_the
     status = {"suggestion": {"day": today, "days": [], "strength": {"sessions": [lifting]}}}
 
     with patch.object(ts_service, "get_status", return_value=status), pg_factory() as db:
-        plan = ts_integration.todays_strength(_USER, "b", db)
+        plan = ts_integration.strength_of_day(_USER, "b", date.today(), db)
 
     assert plan is not None
     assert plan.name == "Renfo B"

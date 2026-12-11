@@ -1,4 +1,4 @@
-"""Turn the day's strength session into the exercises a watch can guide."""
+"""Turn the strength session of a day into the exercises a watch can guide."""
 
 from collections.abc import Collection
 from datetime import date
@@ -53,13 +53,18 @@ def _exercise(
 
 
 def planned_strength(
-    suggestion: dict[str, Any], slot: Literal["a", "b"], equipment: Collection[str], language: str | None
+    suggestion: dict[str, Any],
+    slot: Literal["a", "b"],
+    day: date,
+    equipment: Collection[str],
+    language: str | None,
 ) -> ts_contracts.PlannedStrength | None:
-    """Build a strength session given on the suggestion's own day, named after its title in the app.
+    """Build a strength session given on a day of the week, named after its title in the app.
 
     Args:
         suggestion: The ``suggestion`` part of the training status.
         slot: Session A or session B.
+        day: The day the session must be given on.
         equipment: The equipment the athlete has, which picks the catalogue exercise of some movements.
         language: The athlete's language; one without texts of its own gets the English ones.
 
@@ -67,10 +72,7 @@ def planned_strength(
         The session, or None when it is not given this week, is given another day, or is already done.
     """
     session = next((s for s in suggestion["strength"]["sessions"] if s["slot"] == slot), None)
-    if session is None or session["is_done"]:
-        return None
-    day = date.fromisoformat(str(session["day"]))
-    if day != date.fromisoformat(str(suggestion["day"])):
+    if session is None or session["is_done"] or date.fromisoformat(str(session["day"])) != day:
         return None
     items = [item for b in session["blocks"] for item in b["exercises"]]
     return ts_contracts.PlannedStrength(

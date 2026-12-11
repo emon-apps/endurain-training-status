@@ -611,8 +611,18 @@
       "sent": "Trening je poslan v tvoj koledar Garmin. Sinhroniziraj uro, da ga najdeš med vadbami.",
       "already": "Ta trening je že na tvoji uri.",
       "busy": "Pošiljanje že poteka.",
-      "nothing": "Danes ni treninga za pošiljanje.",
-      "failed": "Pošiljanje ni uspelo. Poskusi znova pozneje."
+      "nothing": "Ta dan ni treninga za pošiljanje.",
+      "failed": "Pošiljanje ni uspelo. Poskusi znova pozneje.",
+      "onWatch": "Na tvoji uri",
+      "changed": "Trening se je od pošiljanja spremenil",
+      "update": "Posodobi na moji uri",
+      "remove": "Odstrani z ure",
+      "removing": "Odstranjevanje…",
+      "removed": "Odstranjeno s tvoje ure.",
+      "removeFailed": "Odstranjevanje ni uspelo.",
+      "runLeft": "Na tvoji uri je še tek",
+      "strengthLeft": "Na tvoji uri je še vadba za moč",
+      "toUpdate": "Poslani trening je treba posodobiti"
     }
   },
   "sessionDays": {

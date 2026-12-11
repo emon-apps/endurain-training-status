@@ -1,21 +1,28 @@
 """The workouts sent to Garmin Connect keep one row per user, day and kind, against real PostgreSQL."""
 
 import uuid
+from contextlib import contextmanager
 from datetime import date
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import jasil.testing as jasil_testing
 import pytest
 import sqlalchemy as sa
+from jasil.backends.state_memory import MemoryState
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 import core.exceptions as core_exceptions
 import modules.auth.schema as auth_schema
 import modules.garmin.crud as garmin_crud
+import modules.garmin.events as garmin_events
 import modules.garmin.models as garmin_models
 import modules.garmin.service as garmin_service
+import modules.garmin.sync_state_store as garmin_sync_state_store
+import modules.garmin.workout_service as garmin_workout_service
 from tests._helpers import alembic_chain
+from tests._helpers import garmin as garmin_helpers
 from tests._helpers.db import ensure_user
 
 _USER = uuid.UUID(int=41)
@@ -118,6 +125,106 @@ def test_an_expired_token_unlink_keeps_the_workouts_sent(pg_factory):
         garmin_service.unlink_expired_account(_USER, {"di_token": "old"}, db)
 
     assert _kinds_left(pg_factory, _USER) == {"run", "strength_a"}
+
+
+def _id_of(factory, user_id: uuid.UUID, day: date, kind: str) -> uuid.UUID:
+    with factory() as db:
+        return db.execute(
+            sa.select(_Workout.id).where(_Workout.user_id == user_id, _Workout.day == day, _Workout.kind == kind)
+        ).scalar_one()
+
+
+def test_the_sends_of_a_range_are_the_users_alone_by_day_then_kind(pg_factory):
+    _send_both(pg_factory)
+    with pg_factory() as db:
+        garmin_crud.save_sent_workout(_USER, date(2026, 11, 26), "run", 1, "before", db)
+        garmin_crud.save_sent_workout(_USER, date(2026, 11, 30), "run", 2, "after", db)
+        db.commit()
+
+    with pg_factory() as db:
+        sent = garmin_crud.list_sent_workouts(_USER, _DAY, date(2026, 11, 29), db)
+
+    assert [(s.day, s.kind, s.workout_id, s.is_scheduled) for s in sent] == [
+        (_DAY, "run", 101, True),
+        (date(2026, 11, 28), "strength_a", 303, False),
+    ]
+    assert sent[0].id == _id_of(pg_factory, _USER, _DAY, "run")
+
+
+def test_a_send_is_read_by_id_by_its_owner_alone(pg_factory):
+    _send_both(pg_factory)
+    sent_id = _id_of(pg_factory, _USER, _DAY, "run")
+
+    with pg_factory() as db:
+        own = garmin_crud.get_sent_workout_by_id(_USER, sent_id, db)
+        foreign = garmin_crud.get_sent_workout_by_id(_OTHER, sent_id, db)
+
+    assert own is not None and (own.day, own.kind, own.scheduled_id) == (_DAY, "run", 202)
+    assert foreign is None
+
+
+def test_a_send_taken_off_the_calendar_is_kept_unscheduled_for_its_owner_alone(pg_factory):
+    _send_both(pg_factory)
+
+    with pg_factory() as db:
+        garmin_crud.mark_unscheduled(_USER, _DAY, "run", db)
+        db.commit()
+    with pg_factory() as db:
+        own = garmin_crud.get_sent_workout(_USER, _DAY, "run", db)
+        other = garmin_crud.get_sent_workout(_OTHER, _DAY, "run", db)
+
+    assert own is not None and (own.is_scheduled, own.scheduled_id) == (False, None)
+    assert other is not None and (other.is_scheduled, other.scheduled_id) == (True, 202)
+
+
+def test_a_user_cannot_remove_the_send_of_another(pg_factory):
+    _send_both(pg_factory)
+    sent_id = _id_of(pg_factory, _USER, _DAY, "run")
+    states = garmin_sync_state_store.GarminSyncStateStore(state=MemoryState())
+
+    with (
+        pg_factory() as db,
+        patch.object(garmin_workout_service.garmin_service, "get_linked_user_integrations", return_value=MagicMock()),
+        patch.object(garmin_workout_service, "_send_pool") as pool,
+        jasil_testing.capture_audit() as audit,
+        pytest.raises(core_exceptions.NotFoundError),
+    ):
+        garmin_workout_service.request_removal(_OTHER, sent_id, states, garmin_helpers.rate_limits(), db)
+
+    pool.submit.assert_not_called()
+    audit.assert_not_audited("garmin.workout.remove")
+    assert _kinds_left(pg_factory, _USER) == {"run", "strength_a"}
+
+
+def test_a_removal_job_reads_the_send_again_for_its_own_user(pg_factory):
+    _send_both(pg_factory)
+    sent_id = _id_of(pg_factory, _USER, _DAY, "run")
+    states = garmin_sync_state_store.GarminSyncStateStore(state=MemoryState())
+    client = MagicMock()
+
+    @contextmanager
+    def linked(user_id, rate_limits):
+        yield SimpleNamespace(client=client, token={"t": 1})
+
+    def remove_as(user_id: uuid.UUID) -> None:
+        job = states.begin(user_id, garmin_workout_service._KIND, conflict="busy")
+        payload = garmin_events.WorkoutRemovalRequestedPayload(user_id=user_id, job_id=job.id, sent_id=sent_id)
+        garmin_workout_service.run_removal(payload, states, garmin_helpers.rate_limits())
+
+    with (
+        patch.object(garmin_workout_service.garmin_service, "linked_session", linked),
+        patch.object(garmin_workout_service.core_database, "SessionLocal", pg_factory),
+    ):
+        remove_as(_OTHER)
+        assert _kinds_left(pg_factory, _USER) == {"run", "strength_a"}
+        client.delete_workout.assert_not_called()
+
+        remove_as(_USER)
+
+    client.unschedule_workout.assert_called_once_with(202)
+    client.delete_workout.assert_called_once_with(101)
+    assert _kinds_left(pg_factory, _USER) == {"strength_a"}
+    assert _kinds_left(pg_factory, _OTHER) == {"run", "strength_a"}
 
 
 _INSERT_BEFORE_KINDS = sa.text(

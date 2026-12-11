@@ -32,8 +32,10 @@ _STARTING_ROUTES = {
     _Kind.GARMIN_SYNC_GEAR: [(garmin_router, "POST", "/gear")],
     _Kind.GARMIN_SYNC_HEALTH: [(garmin_router, "POST", "/health")],
     _Kind.GARMIN_SYNC_WORKOUT: [
+        (garmin_router, "POST", "/workouts"),
         (garmin_router, "POST", "/workouts/today"),
         (garmin_router, "POST", "/workouts/today/strength/{slot}"),
+        (garmin_router, "DELETE", "/workouts/{workout_id}"),
     ],
     _Kind.STRAVA_LINK: [(strava_router, "POST", "/link")],
     _Kind.STRAVA_GEAR: [(strava_router, "POST", "/gear")],

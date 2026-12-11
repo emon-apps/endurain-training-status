@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import type { SentWorkout } from '@/features/integrations/types'
 import type {
+  StrengthSession,
   SuggestedDay,
   SuggestedSession,
   Suggestion,
@@ -19,6 +22,9 @@ import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import TodayCard from '@/features/trainingStatus/components/TodayCard.vue'
 import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
 import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingStatusSessionView.vue'
+import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStatusWeekView.vue'
+import { listSentWorkouts } from '@/features/integrations/services/garmin'
+import { queryKeys } from '@/services/queryKeys'
 import { formatDay, formatMinutes, formatWeekday } from '@/features/trainingStatus/utils/format'
 import {
   type WeekModel,
@@ -51,9 +57,14 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
 vi.mock('@/composables/useToasts', () => ({
   useToasts: () => ({ success: vi.fn<() => void>(), error: vi.fn<() => void>() }),
 }))
-// Garmin is linked: only the day can keep the watch button away.
+// Garmin is linked unless a test unlinks it: only the day can keep the watch button away.
+let garminLinked = true
 vi.mock('@/features/auth/composables/useCurrentUser', () => ({
-  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: true }) }),
+  useCurrentUser: () => ({ data: ref({ isGarminConnectLinked: garminLinked }) }),
+}))
+vi.mock('@/features/integrations/services/garmin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/integrations/services/garmin')>()),
+  listSentWorkouts: vi.fn<() => Promise<unknown>>(),
 }))
 
 const THRESHOLD: SuggestedSession = {
@@ -192,7 +203,7 @@ describe('the session page of a day', () => {
     return { page: wrapper, router, replace }
   }
 
-  it('shows a session ahead by its weekday and date, its outline and its reasons, with nothing to send', async () => {
+  it('shows a session ahead by its weekday and date, its outline and its reasons, sent for its own day', async () => {
     const { page } = await sessionPage(THURSDAY)
 
     const caption = page.find('header .text-caption').text()
@@ -201,6 +212,13 @@ describe('the session page of a day', () => {
     expect(page.find('h3.text-card-heading').text()).toBe(`Threshold: 3 × ${formatMinutes(8)}`)
     expect(page.findComponent(SessionProfile).props('session')).toEqual(THRESHOLD)
     expect(page.text()).toContain(t('session.why'))
+    const send = page.find('send-to-watch-stub')
+    expect([send.attributes('date'), send.attributes('kind')]).toEqual([THURSDAY, 'run'])
+  })
+
+  it('offers nothing to send on a rest day ahead', async () => {
+    const { page } = await sessionPage(WEDNESDAY)
+
     expect(page.find('send-to-watch-stub').exists()).toBe(false)
   })
 
@@ -317,6 +335,197 @@ describe('the rows of this week', () => {
     const next = weekAhead(s, NEXT)!
     expect(next.kind).toBe('next')
     expect(rows(s, next).flatMap((li) => li.findAll('a'))).toHaveLength(0)
+  })
+})
+
+describe('what the watch holds, in the rows of this week', () => {
+  const router = makeRouter()
+  const FRIDAY = '2026-12-04'
+  let n = 0
+  const sent = (day: string, kind: SentWorkout['kind'], state: SentWorkout['state']) => ({
+    id: `0b7a0c1e-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    date: day,
+    kind,
+    state,
+  })
+  const LIFTING_A = {
+    slot: 'a',
+    day: FRIDAY,
+    is_done: false,
+    is_heavy: false,
+    is_light: false,
+    minutes: 30,
+    stage: 'base',
+    reasons: [],
+    blocks: [],
+    move_days: [],
+  } as unknown as StrengthSession
+
+  function rows(sends: SentWorkout[] | undefined, s: Suggestion = suggestion()) {
+    wrapper = mount(WeekBody, {
+      props: { week: weekFromSuggestion(s), suggestion: s, sends },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    return wrapper.findAll('section > ol > li')
+  }
+  const rowOf = (items: ReturnType<typeof rows>, day: string) =>
+    items.find((li) => li.attributes('data-day') === day)!
+  const marks = (items: ReturnType<typeof rows>) =>
+    Object.fromEntries(
+      items
+        .map((li) => [li.attributes('data-day'), li.findAll('[data-test="watch-update"]').length])
+        .filter(([, count]) => count),
+    )
+  const leftovers = (items: ReturnType<typeof rows>) =>
+    Object.fromEntries(
+      items
+        .map((li): [string | undefined, string[]] => [
+          li.attributes('data-day'),
+          li.findAll('[data-test="watch-leftover"]').map((line) => line.get('span').text()),
+        ])
+        .filter(([, lines]) => lines.length),
+    )
+
+  it('mark the day of a session that changed since it was sent, and leave it opening its page', () => {
+    const items = rows([sent(THURSDAY, 'run', 'outdated')])
+
+    expect(marks(items)).toEqual({ [THURSDAY]: 1 })
+    const mark = rowOf(items, THURSDAY).get('[data-test="watch-update"]')
+    expect(mark.text()).toBe('Sent session to update')
+    expect(mark.find('.sr-only').exists()).toBe(true)
+    expect(mark.element.closest('a')?.getAttribute('href')).toBe(`/session?day=${THURSDAY}`)
+    expect(leftovers(items)).toEqual({})
+  })
+
+  it('mark nothing of a session on the watch as planned', () => {
+    const items = rows([sent(THURSDAY, 'run', 'current'), sent(SUNDAY, 'run', 'current')])
+
+    expect([marks(items), leftovers(items)]).toEqual([{}, {}])
+  })
+
+  it('offer to remove a run left on the watch of a day that no longer has one, outside its link', () => {
+    const items = rows([sent(WEDNESDAY, 'run', 'outdated')])
+
+    expect(marks(items)).toEqual({})
+    expect(leftovers(items)).toEqual({
+      [WEDNESDAY]: ['A run is still on your watch'],
+    })
+    const line = rowOf(items, WEDNESDAY).get('[data-test="watch-leftover"]')
+    expect(line.element.closest('a')).toBeNull()
+    expect(line.get('button').text()).toBe('Remove from the watch')
+  })
+
+  it('put a strength session moved since it was sent on the row of the day it was sent for', () => {
+    const s = suggestion({ strength: { sessions: [LIFTING_A] } })
+    const items = rows([sent(THURSDAY, 'strength_a', 'outdated')], s)
+
+    expect(leftovers(items)).toEqual({
+      [THURSDAY]: ['A strength session is still on your watch'],
+    })
+    expect(marks(items)).toEqual({})
+  })
+
+  it('mark the strength row of a session that changed on its own day', () => {
+    const s = suggestion({ strength: { sessions: [LIFTING_A] } })
+    const items = rows([sent(FRIDAY, 'strength_a', 'outdated')], s)
+
+    expect(marks(items)).toEqual({ [FRIDAY]: 1 })
+    const mark = rowOf(items, FRIDAY).get('[data-test="watch-update"]')
+    expect(mark.element.closest('a')?.getAttribute('href')).toBe('/strength/a')
+  })
+
+  it('give a row one line for each send left on its watch', () => {
+    const s = suggestion({ strength: { sessions: [LIFTING_A] } })
+    const items = rows(
+      [sent(WEDNESDAY, 'run', 'outdated'), sent(WEDNESDAY, 'strength_a', 'outdated')],
+      s,
+    )
+
+    expect(leftovers(items)[WEDNESDAY]).toHaveLength(2)
+  })
+
+  it('show nothing of the watch until the sends are read', () => {
+    const items = rows(undefined)
+
+    expect(items.flatMap((li) => li.findAll('[data-test^="watch-"]'))).toHaveLength(0)
+  })
+})
+
+describe('what the watch holds, in the page of the week', () => {
+  const page = (items: SentWorkout[]) => ({
+    items,
+    total: items.length,
+    page: 1,
+    num_records: 25,
+    next: null,
+  })
+  const SENDS = [
+    { id: '0b7a0c1e-0000-4000-8000-0000000000f1', date: THURSDAY, kind: 'run', state: 'outdated' },
+    { id: '0b7a0c1e-0000-4000-8000-0000000000f2', date: WEDNESDAY, kind: 'run', state: 'outdated' },
+  ] as SentWorkout[]
+  let queryClient: QueryClient
+
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(listSentWorkouts).mockReset()
+    vi.mocked(listSentWorkouts).mockResolvedValue(page(SENDS))
+  })
+  afterEach(() => {
+    garminLinked = true
+  })
+
+  async function weekPage() {
+    status = {
+      activities_pending: 0,
+      load: {},
+      suggestion: suggestion(),
+    } as unknown as TrainingStatus
+    const router = makeRouter()
+    await router.push({ name: 'training-status-week' })
+    wrapper = mount(TrainingStatusWeekView, {
+      global: {
+        plugins: [i18n, router, [VueQueryPlugin, { queryClient }]],
+        stubs: {
+          StatusGate: {
+            setup: () => ({ data: status }),
+            template: '<div><slot :data="data" /></div>',
+          },
+        },
+      },
+    })
+    await flushPromises()
+    return wrapper
+  }
+  const shown = (w: ReturnType<typeof mount>) => ({
+    marks: w.findAll('[data-test="watch-update"]').length,
+    leftovers: w.findAll('[data-test="watch-leftover"]').length,
+  })
+
+  it('mark the sends it read in the rows of their days', async () => {
+    expect(shown(await weekPage())).toEqual({ marks: 1, leftovers: 1 })
+  })
+
+  it('show nothing of the sends still in the cache once Garmin is unlinked', async () => {
+    expect(shown(await weekPage())).toEqual({ marks: 1, leftovers: 1 })
+    wrapper!.unmount()
+
+    garminLinked = false
+    const unlinked = await weekPage()
+
+    expect(queryClient.getQueryData(queryKeys.trainingStatus.watchSends())).toBeDefined()
+    expect(shown(unlinked)).toEqual({ marks: 0, leftovers: 0 })
+  })
+
+  it('show nothing of the sends once a read again fails, though the last answer is kept', async () => {
+    const w = await weekPage()
+    expect(shown(w)).toEqual({ marks: 1, leftovers: 1 })
+
+    vi.mocked(listSentWorkouts).mockRejectedValue(new Error('offline'))
+    await queryClient.invalidateQueries({ queryKey: queryKeys.trainingStatus.watchSends() })
+    await flushPromises()
+
+    expect(queryClient.getQueryData(queryKeys.trainingStatus.watchSends())).toBeDefined()
+    expect(shown(w)).toEqual({ marks: 0, leftovers: 0 })
   })
 })
 

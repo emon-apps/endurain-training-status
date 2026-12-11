@@ -362,7 +362,7 @@ def todays(slot: str, value: int, equipment: tuple[str, ...], light: bool = Fals
     content = strength.content(slot, value, equipment, block, light)
     session = {"slot": slot, "is_done": False, **content, "day": DAY.isoformat()}
     suggestion = {"day": DAY.isoformat(), "days": [], "strength": {"sessions": [session]}}
-    plan = ts_planned_strength_utils.planned_strength(suggestion, slot, equipment, "fr")
+    plan = ts_planned_strength_utils.planned_strength(suggestion, slot, DAY, equipment, "fr")
     assert plan is not None
     return content, plan, garmin_workout_utils.to_strength_workout(plan).to_dict()
 

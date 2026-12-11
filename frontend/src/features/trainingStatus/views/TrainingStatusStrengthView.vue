@@ -14,6 +14,7 @@ import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import { formatMinutes, formatWeekday } from '@/features/trainingStatus/utils/format'
 import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
+import { canSendStrength, strengthKind } from '@/features/trainingStatus/utils/watch'
 
 const { t, locale } = useI18n()
 const text = useStrengthText()
@@ -34,10 +35,10 @@ const when = computed(() => {
     s.is_done ? 'trainingStatus.strength.page.today' : 'trainingStatus.strength.page.tonight',
   )
 })
-// The server only sends the session of the day, and not once it is done.
 const sendable = computed(() => {
   const s = session.value
-  return !!s && s.day === query.data.value?.suggestion?.day && !s.is_done
+  const suggestion = query.data.value?.suggestion
+  return !!s && !!suggestion && canSendStrength(s, suggestion)
 })
 const placement = computed(() => (session.value ? strengthPlacement(session.value) : undefined))
 
@@ -84,7 +85,8 @@ function details(e: StrengthExercise): string[] {
         <SendToWatch
           v-if="currentUser?.isGarminConnectLinked && sendable"
           :key="session.slot"
-          :strength="session.slot"
+          :date="session.day"
+          :kind="strengthKind(session)"
         />
 
         <Card

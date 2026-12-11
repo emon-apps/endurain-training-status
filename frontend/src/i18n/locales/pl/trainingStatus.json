@@ -611,8 +611,18 @@
       "sent": "Trening wysłany do Twojego kalendarza Garmin. Zsynchronizuj zegarek, aby znaleźć go wśród treningów.",
       "already": "Ten trening jest już na Twoim zegarku.",
       "busy": "Wysyłanie już trwa.",
-      "nothing": "Dziś nie ma treningu do wysłania.",
-      "failed": "Wysyłanie nie powiodło się. Spróbuj ponownie później."
+      "nothing": "Tego dnia nie ma treningu do wysłania.",
+      "failed": "Wysyłanie nie powiodło się. Spróbuj ponownie później.",
+      "onWatch": "Na Twoim zegarku",
+      "changed": "Trening zmienił się od wysłania",
+      "update": "Zaktualizuj na zegarku",
+      "remove": "Usuń z zegarka",
+      "removing": "Usuwanie…",
+      "removed": "Usunięto z Twojego zegarka.",
+      "removeFailed": "Usuwanie nie powiodło się.",
+      "runLeft": "Na Twoim zegarku nadal jest bieg",
+      "strengthLeft": "Na Twoim zegarku nadal jest trening siłowy",
+      "toUpdate": "Wysłany trening do aktualizacji"
     }
   },
   "sessionDays": {

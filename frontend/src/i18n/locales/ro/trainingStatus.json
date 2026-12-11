@@ -611,8 +611,18 @@
       "sent": "Ședință trimisă în calendarul tău Garmin. Sincronizează ceasul ca s-o găsești la Antrenamente.",
       "already": "Această ședință este deja pe ceasul tău.",
       "busy": "O trimitere este deja în curs.",
-      "nothing": "Nicio ședință de trimis azi.",
-      "failed": "Trimiterea a eșuat. Încearcă din nou mai târziu."
+      "nothing": "Nicio ședință de trimis în ziua aceea.",
+      "failed": "Trimiterea a eșuat. Încearcă din nou mai târziu.",
+      "onWatch": "Pe ceasul tău",
+      "changed": "Ședința s-a schimbat de la trimitere",
+      "update": "Actualizează pe ceas",
+      "remove": "Scoate de pe ceas",
+      "removing": "Se scoate…",
+      "removed": "Scoasă de pe ceasul tău.",
+      "removeFailed": "Scoaterea a eșuat.",
+      "runLeft": "O alergare este încă pe ceasul tău",
+      "strengthLeft": "O ședință de forță este încă pe ceasul tău",
+      "toUpdate": "Trimitere de actualizat"
     }
   },
   "sessionDays": {

@@ -611,8 +611,18 @@
       "sent": "Treening saadeti sinu Garmini kalendrisse. Sünkrooni kell, et leida see treeningute alt.",
       "already": "See treening on juba sinu kellas.",
       "busy": "Saatmine on juba pooleli.",
-      "nothing": "Täna pole treeningut, mida saata.",
-      "failed": "Saatmine ebaõnnestus. Proovi hiljem uuesti."
+      "nothing": "Sel päeval pole treeningut, mida saata.",
+      "failed": "Saatmine ebaõnnestus. Proovi hiljem uuesti.",
+      "onWatch": "Sinu kellas",
+      "changed": "Treening on pärast saatmist muutunud",
+      "update": "Uuenda mu kellas",
+      "remove": "Eemalda kellast",
+      "removing": "Eemaldatakse…",
+      "removed": "Sinu kellast eemaldatud.",
+      "removeFailed": "Eemaldamine ebaõnnestus.",
+      "runLeft": "Sinu kellas on veel jooks",
+      "strengthLeft": "Sinu kellas on veel jõutreening",
+      "toUpdate": "Saadetud treening vajab uuendamist"
     }
   },
   "sessionDays": {

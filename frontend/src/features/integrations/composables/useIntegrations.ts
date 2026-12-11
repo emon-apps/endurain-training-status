@@ -9,7 +9,7 @@ import type {
   GarminLoginInput,
   GarminSyncStatus,
   StravaSyncStatus,
-  StrengthSlot,
+  WorkoutKind,
 } from '@/features/integrations/types'
 import type { StepUpInput } from '@/features/security/types'
 
@@ -21,9 +21,9 @@ import {
   linkGarmin,
   retrieveGarminActivities,
   retrieveGarminGear,
-  sendTodaysStrength,
-  sendTodaysWorkout,
+  removeSentWorkout,
   retrieveGarminHealth,
+  sendWorkout,
   submitGarminMfa,
   unlinkGarmin,
 } from '@/features/integrations/services/garmin'
@@ -161,25 +161,26 @@ export function useRetrieveGarminGearMutation() {
   return useMutation<GarminSyncStatus, Error, void>({ mutationFn: () => retrieveGarminGear() })
 }
 
-/** Sends today's planned run to the Garmin Connect calendar (background task); `null` when already there. */
-export function useSendTodaysWorkoutMutation() {
+/**
+ * Sends the run or strength session of a day to the Garmin Connect calendar (background task);
+ * `null` when the same session is already there.
+ */
+export function useSendWorkoutMutation() {
   const client = useQueryClient()
-  return useMutation<GarminSyncStatus | null, Error, void>({
-    mutationFn: () => sendTodaysWorkout(),
+  return useMutation<GarminSyncStatus | null, Error, { date: string; kind: WorkoutKind }>({
+    mutationFn: ({ date, kind }) => sendWorkout(date, kind),
     onSuccess: (job) => {
       if (job) seedJob(client, job)
     },
   })
 }
 
-/** Sends today's strength session A or B to the Garmin Connect calendar (background task); `null` when already there. */
-export function useSendTodaysStrengthMutation() {
+/** Removes a session sent from the Garmin Connect calendar and library (background task). */
+export function useRemoveSentWorkoutMutation() {
   const client = useQueryClient()
-  return useMutation<GarminSyncStatus | null, Error, StrengthSlot>({
-    mutationFn: (slot) => sendTodaysStrength(slot),
-    onSuccess: (job) => {
-      if (job) seedJob(client, job)
-    },
+  return useMutation<GarminSyncStatus, Error, string>({
+    mutationFn: (id) => removeSentWorkout(id),
+    onSuccess: (job) => seedJob(client, job),
   })
 }
 

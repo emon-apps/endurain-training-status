@@ -611,8 +611,18 @@
       "sent": "Treniruotė išsiųsta į jūsų Garmin kalendorių. Sinchronizuokite laikrodį ir rasite ją skiltyje „Treniruotės“.",
       "already": "Ši treniruotė jau yra jūsų laikrodyje.",
       "busy": "Siuntimas jau vyksta.",
-      "nothing": "Šiandien nėra ką siųsti.",
-      "failed": "Išsiųsti nepavyko. Bandykite vėliau."
+      "nothing": "Tą dieną nėra ką siųsti.",
+      "failed": "Išsiųsti nepavyko. Bandykite vėliau.",
+      "onWatch": "Jūsų laikrodyje",
+      "changed": "Treniruotė pasikeitė po išsiuntimo",
+      "update": "Atnaujinti mano laikrodyje",
+      "remove": "Pašalinti iš laikrodžio",
+      "removing": "Šalinama…",
+      "removed": "Pašalinta iš jūsų laikrodžio.",
+      "removeFailed": "Pašalinti nepavyko.",
+      "runLeft": "Jūsų laikrodyje vis dar yra bėgimas",
+      "strengthLeft": "Jūsų laikrodyje vis dar yra jėgos treniruotė",
+      "toUpdate": "Išsiųstą treniruotę reikia atnaujinti"
     }
   },
   "sessionDays": {

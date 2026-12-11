@@ -66,6 +66,19 @@ def kinds(v: View) -> dict[int, str]:
     return {d.weekday(): s.kind for d, s in plan.items()}
 
 
+@pytest.mark.parametrize(
+    ("day", "inside"),
+    [
+        (date(2026, 11, 24), False),
+        (date(2026, 11, 25), True),
+        (date(2026, 11, 29), True),
+        (date(2026, 11, 30), False),
+    ],
+)
+def test_the_days_of_this_week_left_run_from_today_to_sunday(day, inside):
+    assert suggest.today_to_sunday(day, date(2026, 11, 25)) is inside
+
+
 def test_a_usual_week_holds_two_sessions_and_a_long_run():
     plan, week = suggest.plan(view(MONDAY))
     by_weekday = {d.weekday(): s for d, s in plan.items()}

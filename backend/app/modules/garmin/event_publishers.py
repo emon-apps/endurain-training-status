@@ -80,3 +80,27 @@ def publish_workout_send_requested(
         metadata={core_event_metadata.META_USER_ID: str(user_id)},
         schema_version=payload.SCHEMA_VERSION,
     )
+
+
+def publish_workout_removal_requested(
+    user_id: uuid.UUID, job_id: uuid.UUID, sent_id: uuid.UUID, db: Session, *, commit: Callable[[], None]
+) -> None:
+    """Publish ``garmin.workout_removal_requested`` so a durable worker removes the workout.
+
+    Args:
+        user_id: The user whose account holds the workout.
+        job_id: The job the removal records its state against.
+        sent_id: Id of the record of the workout sent.
+        db: The session to stage the event on.
+        commit: Zero-arg commit callable that ends the caller's transaction.
+    """
+    payload = garmin_events.WorkoutRemovalRequestedPayload(user_id=user_id, job_id=job_id, sent_id=sent_id)
+    platform_publisher.publish_committing(
+        garmin_events.GARMIN_WORKOUT_REMOVAL_REQUESTED,
+        payload.model_dump(mode="json"),
+        source=garmin_constants.WORKOUT_REMOVAL_SOURCE_API,
+        db=db,
+        commit=commit,
+        metadata={core_event_metadata.META_USER_ID: str(user_id)},
+        schema_version=payload.SCHEMA_VERSION,
+    )

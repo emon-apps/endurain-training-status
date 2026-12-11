@@ -6,7 +6,9 @@ import type {
   GarminLoginDto,
   GarminLoginInput,
   GarminMfaDto,
-  StrengthSlot,
+  SentWorkoutPage,
+  WorkoutKind,
+  WorkoutSendDto,
 } from '@/features/integrations/types'
 
 import type { StepUpInput, StepUpRequestDto } from '@/features/security/types'
@@ -105,30 +107,43 @@ export async function unlinkGarmin(stepUp: StepUpInput): Promise<void> {
 }
 
 /**
- * Sends the run planned for today to the user's Garmin Connect calendar. The send runs in the
- * background; follow the returned job with `useJobQuery`.
- *
- * @returns The queued send, or `null` when the same run is already on the calendar.
- * @throws {HttpError} When the request fails: 400 on a rest or pause day, 409 while a send runs.
+ * Lists the sessions sent to the Garmin Connect calendar from today to Sunday, each `current` or
+ * `outdated` against the plan.
  */
-export async function sendTodaysWorkout(): Promise<GarminSyncStatus | null> {
-  const job = await apiFetch<GarminSyncStatus | undefined>('/garmin/workouts/today', {
+export async function listSentWorkouts(signal?: AbortSignal): Promise<SentWorkoutPage> {
+  return apiFetch<SentWorkoutPage>('/garmin/workouts', { signal })
+}
+
+/**
+ * Sends the session planned for a day, from today to Sunday, to the user's Garmin Connect
+ * calendar. Follow the returned job with `useJobQuery`.
+ *
+ * @param date - The day of the session.
+ * @param kind - The day's run, or strength session A or B.
+ * @returns The queued send, or `null` when the same session is already on the calendar.
+ * @throws {HttpError} 400 when the day holds no such session, 409 while a send or removal runs.
+ */
+export async function sendWorkout(
+  date: string,
+  kind: WorkoutKind,
+): Promise<GarminSyncStatus | null> {
+  const body: WorkoutSendDto = { date, kind }
+  const job = await apiFetch<GarminSyncStatus | undefined>('/garmin/workouts', {
     method: 'POST',
+    body: JSON.stringify(body),
   })
   return job ?? null
 }
 
 /**
- * Sends strength session A or B planned for today to the user's Garmin Connect calendar. The send
- * runs in the background; follow the returned job with `useJobQuery`.
+ * Removes a sent session from the user's Garmin Connect calendar. Follow the returned job with
+ * `useJobQuery`.
  *
- * @param slot - The session to send.
- * @returns The queued send, or `null` when the same session is already on the calendar.
- * @throws {HttpError} When the request fails: 400 when the session is not today or is done, 409
- *   while a send runs.
+ * @param id - The send's id.
+ * @throws {HttpError} 404 for an unknown send, 409 while a send or removal runs.
  */
-export async function sendTodaysStrength(slot: StrengthSlot): Promise<GarminSyncStatus | null> {
-  const path = `/garmin/workouts/today/strength/${slot}`
-  const job = await apiFetch<GarminSyncStatus | undefined>(path, { method: 'POST' })
-  return job ?? null
+export async function removeSentWorkout(id: string): Promise<GarminSyncStatus> {
+  return apiFetch<GarminSyncStatus>(`/garmin/workouts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
 }

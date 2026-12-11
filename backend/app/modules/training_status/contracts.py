@@ -121,3 +121,21 @@ class PlannedStrength(BaseModel):
     name: str = Field(max_length=80)
     minutes: int = Field(gt=0)
     exercises: list[PlannedExercise]
+
+
+class SessionsToSunday(BaseModel):
+    """What the week holds from today to Sunday, as a module that sent its sessions elsewhere needs to read it.
+
+    Attributes:
+        today: The day the suggestion was built for.
+        planned: Every run and strength session that can still be sent, from today to Sunday.
+        run_days_done: The days whose run is recorded.
+        strength_done: The strength sessions of the week already done, each with the day it was done.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    today: date
+    planned: list[PlannedRun | PlannedStrength]
+    run_days_done: list[date]
+    strength_done: list[tuple[Literal["a", "b"], date]]

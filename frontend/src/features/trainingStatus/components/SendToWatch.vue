@@ -1,69 +1,59 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Watch } from '@lucide/vue'
 
-import type { GarminSyncStatus, StrengthSlot } from '@/features/integrations/types'
+import type { WorkoutKind } from '@/features/integrations/types'
 
 import { Button } from '@/components/ui/button'
-import { useJobQuery } from '@/composables/useJobQuery'
-import {
-  useSendTodaysStrengthMutation,
-  useSendTodaysWorkoutMutation,
-} from '@/features/integrations/composables/useIntegrations'
-import { isProblem, retryWaitMessage } from '@/services/problems'
+import { useWatchActions, useWatchSends } from '@/features/trainingStatus/composables/useWatchSends'
+import { pageWatch } from '@/features/trainingStatus/utils/watch'
 
-// Without `strength` the button sends today's run.
-const props = defineProps<{ strength?: StrengthSlot }>()
+// Shown only where the plan gives that day a session of that kind to send.
+const props = defineProps<{ date: string; kind: WorkoutKind }>()
 
 const { t } = useI18n()
-const sendRun = useSendTodaysWorkoutMutation()
-const sendStrength = useSendTodaysStrengthMutation()
-const send = computed(() => (props.strength === undefined ? sendRun : sendStrength))
-const jobId = ref<string | null>(null)
-const already = ref(false)
-const job = useJobQuery<'garmin_sync_workout'>(jobId, { intervalMs: 3000 })
+const sends = useWatchSends()
+const { send, remove, running, message } = useWatchActions()
+const shown = computed(() => pageWatch(sends.value, props.date, props.kind))
 
-function start() {
-  already.value = false
-  jobId.value = null
-  const callbacks = {
-    // A 409 names the running send, which may carry another session: it is not followed.
-    onSuccess: (sent: GarminSyncStatus | null) => {
-      if (sent) jobId.value = sent.id
-      else already.value = true
-    },
-  }
-  if (props.strength === undefined) sendRun.mutate(undefined, callbacks)
-  else sendStrength.mutate(props.strength, callbacks)
+function removeSent() {
+  const sent = shown.value.sent
+  if (sent) remove(sent.id)
 }
-
-const running = computed(
-  () =>
-    send.value.isPending.value ||
-    (jobId.value !== null && !['succeeded', 'failed'].includes(job.data.value?.status ?? 'queued')),
-)
-
-const message = computed(() => {
-  if (running.value) return t('trainingStatus.session.watch.sending')
-  if (already.value) return t('trainingStatus.session.watch.already')
-  const status = jobId.value !== null ? job.data.value?.status : undefined
-  if (status === 'succeeded') return t('trainingStatus.session.watch.sent')
-  if (status === 'failed') return t('trainingStatus.session.watch.failed')
-  const error = send.value.error.value
-  if (!error) return null
-  if (isProblem(error, 'invalid-input')) return t('trainingStatus.session.watch.nothing')
-  if (isProblem(error, 'conflict')) return t('trainingStatus.session.watch.busy')
-  return retryWaitMessage(error, t) ?? t('trainingStatus.session.watch.failed')
-})
 </script>
 
 <template>
   <div class="flex flex-col gap-2">
-    <Button class="self-start" :disabled="running" @click="start">
-      <Watch class="size-4" aria-hidden="true" />
-      {{ t('trainingStatus.session.watch.send') }}
-    </Button>
+    <p
+      v-if="shown.look !== 'send'"
+      class="flex items-center gap-2 text-item-title"
+      data-test="watch-state"
+    >
+      <Watch class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {{
+        shown.look === 'current'
+          ? t('trainingStatus.session.watch.onWatch')
+          : t('trainingStatus.session.watch.changed')
+      }}
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <Button
+        v-if="shown.look !== 'current'"
+        :disabled="running"
+        @click="send(props.date, props.kind)"
+      >
+        <Watch class="size-4" aria-hidden="true" />
+        {{
+          shown.look === 'outdated'
+            ? t('trainingStatus.session.watch.update')
+            : t('trainingStatus.session.watch.send')
+        }}
+      </Button>
+      <Button v-if="shown.sent" variant="outline" :disabled="running" @click="removeSent">
+        {{ t('trainingStatus.session.watch.remove') }}
+      </Button>
+    </div>
     <p v-if="message" class="text-body" role="status">{{ message }}</p>
   </div>
 </template>

@@ -35,6 +35,11 @@ function mutation() {
 }
 
 // Only the server seams are replaced: the screens read the status as fetched and mutate nothing.
+// No Garmin account is linked: the week reads no send.
+vi.mock('@/features/trainingStatus/composables/useWatchSends', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/trainingStatus/composables/useWatchSends')>()),
+  useWatchSends: () => ref(undefined),
+}))
 vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@/features/trainingStatus/composables/useTrainingStatus')

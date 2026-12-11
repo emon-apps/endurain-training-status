@@ -1,11 +1,13 @@
 """Garmin Connect request and response shapes."""
 
-from datetime import date
+import uuid
+from datetime import date as datetime_date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 import core.job_status as core_job_status
+import core.pagination as core_pagination
 import modules.garmin.constants as garmin_constants
 
 
@@ -33,6 +35,20 @@ class MFARequest(BaseModel):
         if isinstance(value, str):
             return "".join(value.split()).replace("-", "")
         return value
+
+
+class WorkoutSendRequest(BaseModel):
+    """The planned session a user sends to the Garmin Connect calendar.
+
+    Attributes:
+        date: Day of the session, from today to Sunday of this week.
+        kind: The day's run, or strength session A or B.
+    """
+
+    date: datetime_date
+    kind: Literal["run", "strength_a", "strength_b"]
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class GarminLinkStatus(core_job_status.JobStatus):
@@ -64,15 +80,40 @@ class SentWorkout(BaseModel):
     """A workout Endurain put in the user's Garmin Connect library for a day.
 
     Attributes:
+        id: Id of the record Endurain keeps of it.
         day: Local date the workout is planned for.
+        kind: What it holds.
         workout_id: Garmin Connect id of the workout.
         is_scheduled: Whether it was put on its day in the calendar.
         scheduled_id: Garmin Connect id of its calendar entry, when Garmin answered with one.
         fingerprint: Digest of the planned run or strength session the workout was built from.
     """
 
-    day: date
+    id: uuid.UUID
+    day: datetime_date
+    kind: garmin_constants.WorkoutKind
     workout_id: int
     is_scheduled: bool
     scheduled_id: int | None
     fingerprint: str
+
+
+class SentWorkoutRead(BaseModel):
+    """A session sent to the Garmin Connect calendar, and whether it is still the one planned.
+
+    Attributes:
+        id: Id of the send.
+        date: Day the session was sent for.
+        kind: The day's run, or strength session A or B.
+        state: ``current`` when the session planned that day is the one on the calendar; ``outdated`` when the
+            plan changed since, holds nothing to send any more, or the workout never reached the calendar.
+    """
+
+    id: uuid.UUID
+    date: datetime_date
+    kind: garmin_constants.WorkoutKind
+    state: garmin_constants.SentWorkoutState = Field(description="Whether the calendar holds the session planned")
+
+
+#: One page of the sessions sent from today to Sunday.
+SentWorkoutPage = core_pagination.Page[SentWorkoutRead]

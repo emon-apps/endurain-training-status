@@ -611,8 +611,18 @@
       "sent": "Harjoitus lähetetty Garmin-kalenteriisi. Synkronoi kello, niin löydät sen harjoituksista.",
       "already": "Tämä harjoitus on jo kellossasi.",
       "busy": "Lähetys on jo käynnissä.",
-      "nothing": "Tänään ei ole lähetettävää harjoitusta.",
-      "failed": "Lähetys epäonnistui. Yritä myöhemmin uudelleen."
+      "nothing": "Sille päivälle ei ole lähetettävää harjoitusta.",
+      "failed": "Lähetys epäonnistui. Yritä myöhemmin uudelleen.",
+      "onWatch": "Kellossasi",
+      "changed": "Harjoitus on muuttunut lähetyksen jälkeen",
+      "update": "Päivitä kelloon",
+      "remove": "Poista kellosta",
+      "removing": "Poistetaan…",
+      "removed": "Poistettu kellostasi.",
+      "removeFailed": "Poisto epäonnistui.",
+      "runLeft": "Kellossasi on vielä juoksu",
+      "strengthLeft": "Kellossasi on vielä voimatreeni",
+      "toUpdate": "Lähetetty harjoitus päivitettävä"
     }
   },
   "sessionDays": {

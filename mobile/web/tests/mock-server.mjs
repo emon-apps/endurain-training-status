@@ -52,7 +52,6 @@ let mode = 'ok'
 let refreshToken = 'rt-1'
 let tokenCount = 1
 let pendingChallenge = null
-let workoutSent = false
 let sessionDays = { vo2max: null, threshold: null, hills: null, runs_per_week: null, version: 0 }
 const fixtureStatus = FIXTURE && existsSync(FIXTURE) ? JSON.parse(readFileSync(FIXTURE, 'utf8')) : null
 // The versioned records the fake API keeps, by the name /__mock/advance takes. The setting starts as the
@@ -96,7 +95,10 @@ const MOVE_ROLES = ['main', 'upkeep', 'long', 'strength_a', 'strength_b']
 let todayRun = 'fixture'
 // Where /__mock/strength-b puts session B: as the fixture places it, or today, to do or done.
 let strengthB = 'fixture'
-const strengthSent = new Set()
+// The sessions on the watch, by `<date>/<kind>`: /__mock/today-run forgets the runs, /__mock/strength-b the strength.
+const watchSends = new Map()
+const WORKOUT_KINDS = ['run', 'strength_a', 'strength_b']
+let sendCount = 0
 // /__mock/workout-job?hold=1 keeps the watch send running until released, so the screen can be read while it runs.
 let workoutJobHeld = false
 // The weeks after this one, as /__mock/ahead sets it: four of them, or none during a pause.
@@ -937,15 +939,19 @@ function api(method, path, body, headers) {
   if (route === `GET /jobs/${REFRESH_JOB}`) {
     return json({ id: REFRESH_JOB, kind: 'activity_refresh', status: 'succeeded', created_at: new Date().toISOString(), finished_at: new Date().toISOString(), activity_ids: [] })
   }
-  // the watch send: a queued job, then the same run already on the calendar
-  if (route === 'POST /garmin/workouts/today') {
-    if (workoutSent) return { status: 204, value: undefined }
-    workoutSent = true
+  // the watch send of a day: a queued job, then the same session already on the calendar; every send stays current
+  if (route === 'POST /garmin/workouts') {
+    const { date, kind } = JSON.parse(body)
+    if (!WORKOUT_KINDS.includes(kind) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return problem(422, 'validation', `bad send ${body}`)
+    if (watchSends.has(`${date}/${kind}`)) return { status: 204, value: undefined }
+    watchSends.set(`${date}/${kind}`, { id: uuid(8000 + ++sendCount), date, kind, state: 'current' })
     return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'queued', created_at: new Date().toISOString(), finished_at: null }, 202)
   }
-  if ((m = route.match(/^POST \/garmin\/workouts\/today\/strength\/(a|b)$/))) {
-    if (strengthSent.has(m[1])) return { status: 204, value: undefined }
-    strengthSent.add(m[1])
+  if (route === 'GET /garmin/workouts') return json(page([...watchSends.values()]))
+  if ((m = route.match(/^DELETE \/garmin\/workouts\/([0-9a-f-]{36})$/))) {
+    const key = [...watchSends].find(([, sent]) => sent.id === m[1])?.[0]
+    if (!key) return problem(404, 'not-found', 'no such send')
+    watchSends.delete(key)
     return json({ id: WORKOUT_JOB, kind: 'garmin_sync_workout', status: 'queued', created_at: new Date().toISOString(), finished_at: null }, 202)
   }
   if (route === `GET /jobs/${WORKOUT_JOB}`) {
@@ -987,7 +993,7 @@ function handle(req, res) {
   if (url.pathname === '/__mock/today-run') {
     todayRun = url.searchParams.get('kind') ?? 'fixture'
     // a new day to run: nothing of it is on the watch yet
-    workoutSent = false
+    for (const [key, sent] of watchSends) if (sent.kind === 'run') watchSends.delete(key)
     res.end(todayRun)
     return
   }
@@ -998,7 +1004,7 @@ function handle(req, res) {
   }
   if (url.pathname === '/__mock/strength-b') {
     strengthB = url.searchParams.get('day') ?? 'fixture'
-    strengthSent.clear()
+    for (const [key, sent] of watchSends) if (sent.kind !== 'run') watchSends.delete(key)
     res.end(strengthB)
     return
   }

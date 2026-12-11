@@ -292,8 +292,10 @@ _TIERED_ENDPOINTS = [
     pytest.param(
         garmin_router.garminconnect_retrieve_health_days, core_rate_limit.PROVIDER_SYNC, id="garmin-retrieve-health"
     ),
+    pytest.param(garmin_router.garminconnect_send_workout, core_rate_limit.PROVIDER_SYNC, id="garmin-send-workout"),
+    pytest.param(garmin_router.garminconnect_remove_workout, core_rate_limit.PROVIDER_SYNC, id="garmin-remove-workout"),
     pytest.param(
-        garmin_router.garminconnect_send_todays_workout, core_rate_limit.PROVIDER_SYNC, id="garmin-send-workout"
+        garmin_router.garminconnect_send_todays_workout, core_rate_limit.PROVIDER_SYNC, id="garmin-send-todays-workout"
     ),
     pytest.param(
         garmin_router.garminconnect_send_todays_strength_workout,

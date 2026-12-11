@@ -40,6 +40,11 @@ vi.mock('@/features/trainingStatus/composables/useDragToMove', async (importOrig
     },
   }
 })
+// No Garmin account is linked: the week reads no send.
+vi.mock('@/features/trainingStatus/composables/useWatchSends', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/trainingStatus/composables/useWatchSends')>()),
+  useWatchSends: () => ref(undefined),
+}))
 vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@/features/trainingStatus/composables/useTrainingStatus')

@@ -38,6 +38,43 @@ def get_sent_workout(
     return garmin_serializers.to_read_schema(row) if row is not None else None
 
 
+def list_sent_workouts(
+    user_id: uuid.UUID, first_day: date, last_day: date, db: Session
+) -> list[garmin_schema.SentWorkout]:
+    """Return the workouts sent for a user's days in a range, by day then kind.
+
+    Args:
+        user_id: The workouts' owner.
+        first_day: First day of the range.
+        last_day: Last day of the range, included.
+        db: Database session.
+
+    Returns:
+        The sent workouts.
+    """
+    rows = db.execute(
+        select(_Row)
+        .where(_Row.user_id == user_id, _Row.day >= first_day, _Row.day <= last_day)
+        .order_by(_Row.day, _Row.kind)
+    ).scalars()
+    return [garmin_serializers.to_read_schema(row) for row in rows]
+
+
+def get_sent_workout_by_id(user_id: uuid.UUID, sent_id: uuid.UUID, db: Session) -> garmin_schema.SentWorkout | None:
+    """Return a workout sent for a user, by the id of its record.
+
+    Args:
+        user_id: The user asking, who must own it.
+        sent_id: Id of the record.
+        db: Database session.
+
+    Returns:
+        The sent workout, or None when no such record is the user's.
+    """
+    row = db.execute(select(_Row).where(_Row.id == sent_id, _Row.user_id == user_id)).scalar_one_or_none()
+    return garmin_serializers.to_read_schema(row) if row is not None else None
+
+
 def save_sent_workout(
     user_id: uuid.UUID, day: date, kind: garmin_constants.WorkoutKind, workout_id: int, fingerprint: str, db: Session
 ) -> None:
@@ -71,6 +108,22 @@ def mark_scheduled(
     if row is not None:
         row.is_scheduled = True
         row.scheduled_id = scheduled_id
+        db.flush()
+
+
+def mark_unscheduled(user_id: uuid.UUID, day: date, kind: garmin_constants.WorkoutKind, db: Session) -> None:
+    """Stage that the workout of a kind sent for a day is off the calendar, while still in the library.
+
+    Args:
+        user_id: The workout's owner.
+        day: The day it was planned for.
+        kind: What it holds.
+        db: Database session.
+    """
+    row = _row(user_id, day, kind, db)
+    if row is not None:
+        row.is_scheduled = False
+        row.scheduled_id = None
         db.flush()
 
 

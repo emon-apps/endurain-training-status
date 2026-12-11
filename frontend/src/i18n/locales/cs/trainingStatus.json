@@ -611,8 +611,18 @@
       "sent": "Trénink je ve vašem kalendáři Garmin. Synchronizujte hodinky a najdete ho mezi tréninky.",
       "already": "Tento trénink už v hodinkách máte.",
       "busy": "Odesílání už probíhá.",
-      "nothing": "Dnes není žádný trénink k odeslání.",
-      "failed": "Odeslání se nezdařilo. Zkuste to později."
+      "nothing": "Na ten den není žádný trénink k odeslání.",
+      "failed": "Odeslání se nezdařilo. Zkuste to později.",
+      "onWatch": "V hodinkách",
+      "changed": "Trénink se od odeslání změnil",
+      "update": "Aktualizovat v hodinkách",
+      "remove": "Odebrat z hodinek",
+      "removing": "Odebírání…",
+      "removed": "Odebráno z hodinek.",
+      "removeFailed": "Odebrání se nezdařilo.",
+      "runLeft": "V hodinkách je stále běh",
+      "strengthLeft": "V hodinkách je stále posilovací trénink",
+      "toUpdate": "Odeslaný trénink k aktualizaci"
     }
   },
   "sessionDays": {

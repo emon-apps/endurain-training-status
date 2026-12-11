@@ -509,7 +509,7 @@ def test_the_watch_gets_the_race_pace_kept_by_the_bound():
     plan, _ = suggest.plan(morning(today, replace(goal("10k"), target_seconds=2142)))
     (paced,) = pace_days(plan)
     suggestion = {"day": paced.day.isoformat(), "days": [suggest.describe(s) for s in plan.values()]}
-    run = planned_run_utils.planned_run(suggestion, "en")
+    run = planned_run_utils.planned_run(suggestion, paced.day, "en")
     assert run is not None
     rep = run.steps[1].steps[0]
     assert (rep.pace_slow, rep.pace_fast) == (231, 225)
@@ -550,7 +550,7 @@ def test_the_watch_gets_nothing_on_race_day_and_a_warm_up_does_not_mark_it_done(
     race = goal("10k")
     plan, _ = suggest.plan(morning(RACE - timedelta(days=1), race))
     suggestion = {"day": RACE.isoformat(), "days": [suggest.describe(s, None, race) for s in plan.values()]}
-    assert planned_run_utils.planned_run(suggestion, "en") is None
+    assert planned_run_utils.planned_run(suggestion, RACE, "en") is None
     warm_up = Day(RACE, 20.0, 0.0, 0.0, 15.0, 20.0, 2.5, 2.5, 15.0)
     assert warm_up.ran
     assert not suggest.describe(plan[RACE], warm_up, race)["is_done"]

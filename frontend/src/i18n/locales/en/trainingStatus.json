@@ -611,8 +611,18 @@
       "sent": "Session sent to your Garmin calendar. Sync the watch to find it under Workouts.",
       "already": "This session is already on your watch.",
       "busy": "A send is already in progress.",
-      "nothing": "No session to send today.",
-      "failed": "Sending failed. Try again later."
+      "nothing": "No session to send that day.",
+      "failed": "Sending failed. Try again later.",
+      "onWatch": "On your watch",
+      "changed": "The session has changed since it was sent",
+      "update": "Update on my watch",
+      "remove": "Remove from the watch",
+      "removing": "Removing…",
+      "removed": "Removed from your watch.",
+      "removeFailed": "Removal failed.",
+      "runLeft": "A run is still on your watch",
+      "strengthLeft": "A strength session is still on your watch",
+      "toUpdate": "Sent session to update"
     }
   },
   "sessionDays": {

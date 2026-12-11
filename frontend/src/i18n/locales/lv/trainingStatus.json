@@ -611,8 +611,18 @@
       "sent": "Treniņš nosūtīts uz jūsu Garmin kalendāru. Sinhronizējiet pulksteni, lai to atrastu treniņu sarakstā.",
       "already": "Šis treniņš jau ir jūsu pulkstenī.",
       "busy": "Sūtīšana jau notiek.",
-      "nothing": "Šodien nav treniņa, ko sūtīt.",
-      "failed": "Sūtīšana neizdevās. Mēģiniet vēlreiz vēlāk."
+      "nothing": "Tajā dienā nav treniņa, ko sūtīt.",
+      "failed": "Sūtīšana neizdevās. Mēģiniet vēlreiz vēlāk.",
+      "onWatch": "Jūsu pulkstenī",
+      "changed": "Treniņš ir mainījies kopš nosūtīšanas",
+      "update": "Atjaunināt manā pulkstenī",
+      "remove": "Noņemt no pulksteņa",
+      "removing": "Noņem…",
+      "removed": "Noņemts no jūsu pulksteņa.",
+      "removeFailed": "Noņemšana neizdevās.",
+      "runLeft": "Jūsu pulkstenī joprojām ir skrējiens",
+      "strengthLeft": "Jūsu pulkstenī joprojām ir spēka treniņš",
+      "toUpdate": "Nosūtītais treniņš jāatjaunina"
     }
   },
   "sessionDays": {

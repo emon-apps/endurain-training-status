@@ -41,6 +41,7 @@ SCHEDULED_SLOT_WAIT_SECONDS = 600
 SYNC_SOURCE_API = "api:garmin_sync"
 SYNC_SOURCE_SCHEDULER = "scheduler:garmin_health_sync"
 WORKOUT_SOURCE_API = "api:garmin_workout_send"
+WORKOUT_REMOVAL_SOURCE_API = "api:garmin_workout_remove"
 
 # Longest health range one request may ask for: each day is a Garmin round trip.
 MAX_HEALTH_RANGE_DAYS = 31
@@ -48,6 +49,9 @@ MAX_HEALTH_RANGE_DAYS = 31
 
 #: What a workout sent for a day holds; a day keeps one workout of each.
 WorkoutKind = Literal["run", "strength_a", "strength_b"]
+
+#: Whether a workout sent still holds the session planned for its day and kind, on the calendar.
+SentWorkoutState = Literal["current", "outdated"]
 
 
 class SyncKind(StrEnum):

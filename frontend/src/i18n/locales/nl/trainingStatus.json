@@ -611,8 +611,18 @@
       "sent": "Training naar je Garmin-agenda gestuurd. Synchroniseer het horloge om hem te vinden onder Workouts.",
       "already": "Deze training staat al op je horloge.",
       "busy": "Er wordt al verstuurd.",
-      "nothing": "Vandaag geen training om te versturen.",
-      "failed": "Versturen mislukt. Probeer het later opnieuw."
+      "nothing": "Die dag geen training om te versturen.",
+      "failed": "Versturen mislukt. Probeer het later opnieuw.",
+      "onWatch": "Op je horloge",
+      "changed": "De training is veranderd sinds het versturen",
+      "update": "Bijwerken op mijn horloge",
+      "remove": "Van het horloge halen",
+      "removing": "Verwijderen…",
+      "removed": "Van je horloge gehaald.",
+      "removeFailed": "Verwijderen mislukt.",
+      "runLeft": "Er staat nog een loop op je horloge",
+      "strengthLeft": "Er staat nog een krachttraining op je horloge",
+      "toUpdate": "Verstuurde training bij te werken"
     }
   },
   "sessionDays": {

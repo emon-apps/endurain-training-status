@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { Flag } from '@lucide/vue'
 
+import type { SentWorkout } from '@/features/integrations/types'
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
 import { Badge } from '@/components/ui/badge'
@@ -21,6 +22,8 @@ import DayTag from '@/features/trainingStatus/components/DayTag.vue'
 import MoreInfo from '@/features/trainingStatus/components/MoreInfo.vue'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
+import WatchLeftovers from '@/features/trainingStatus/components/WatchLeftovers.vue'
+import WatchUpdateMark from '@/features/trainingStatus/components/WatchUpdateMark.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import {
   type DayTone,
@@ -36,8 +39,10 @@ import {
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
 import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
+import { strengthKind, weekWatch } from '@/features/trainingStatus/utils/watch'
 
-const props = defineProps<{ week: WeekModel; suggestion: Suggestion }>()
+// `sends`: the sessions sent to the watch, once read; this week's rows alone show them.
+const props = defineProps<{ week: WeekModel; suggestion: Suggestion; sends?: SentWorkout[] }>()
 const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
 const metricTab = computed<string>({
   get: () => metric.value,
@@ -172,6 +177,21 @@ const loadBar = computed(() => {
     }),
   }
 })
+
+/** The sends a day of this week flags, none until they are read. */
+function watchOf(day: string) {
+  return current.value && props.sends ? weekWatch(props.sends, day, props.suggestion) : []
+}
+
+function toUpdate(day: string, kind: SentWorkout['kind']): boolean {
+  return watchOf(day).some((w) => w.look === 'update' && w.sent.kind === kind)
+}
+
+function leftovers(day: string): SentWorkout[] {
+  return watchOf(day)
+    .filter((w) => w.look === 'leftover')
+    .map((w) => w.sent)
+}
 
 /** Which session a planned day holds, for the move menu; none for easy and done days. */
 function roleOf(d: WeekDay): SessionRole | null {
@@ -468,6 +488,7 @@ function rowOf(d: WeekDay) {
                   <span v-if="r.meta" class="text-body tabular-nums">{{ r.meta }}</span>
                   <span v-if="r.planned" class="text-body tabular-nums">{{ r.planned }}</span>
                 </div>
+                <WatchUpdateMark v-if="toUpdate(r.day, 'run')" />
                 <DayTag v-if="r.tag" :label="r.tag" :done="r.ran" :today="r.today" />
               </component>
               <MoveMenu v-if="r.role" :suggestion="suggestion" :day="r.day" :role="r.role" />
@@ -486,7 +507,11 @@ function rowOf(d: WeekDay) {
             </span>
             <template v-if="current">
               <template v-for="session in strengthOn(suggestion, r.day)" :key="session.slot">
-                <StrengthRow :session="session" :suggestion="suggestion" />
+                <StrengthRow
+                  :session="session"
+                  :suggestion="suggestion"
+                  :to-update="toUpdate(r.day, strengthKind(session))"
+                />
                 <span
                   v-if="isLifted(r.day, strengthRole(session))"
                   data-test="hole"
@@ -495,6 +520,7 @@ function rowOf(d: WeekDay) {
                   :style="holeStyle"
                 />
               </template>
+              <WatchLeftovers v-if="sends && r.day >= suggestion.day" :sends="leftovers(r.day)" />
             </template>
           </li>
         </ol>

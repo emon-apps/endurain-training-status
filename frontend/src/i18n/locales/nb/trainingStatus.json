@@ -611,8 +611,18 @@
       "sent": "Økten er sendt til Garmin-kalenderen din. Synkroniser klokken for å finne den under Treningsøkter.",
       "already": "Denne økten ligger allerede på klokken din.",
       "busy": "En sending pågår allerede.",
-      "nothing": "Ingen økt å sende i dag.",
-      "failed": "Sendingen mislyktes. Prøv igjen senere."
+      "nothing": "Ingen økt å sende den dagen.",
+      "failed": "Sendingen mislyktes. Prøv igjen senere.",
+      "onWatch": "På klokken din",
+      "changed": "Økten er endret siden den ble sendt",
+      "update": "Oppdater på klokken min",
+      "remove": "Fjern fra klokken",
+      "removing": "Fjerner…",
+      "removed": "Fjernet fra klokken din.",
+      "removeFailed": "Fjerningen mislyktes.",
+      "runLeft": "En løpetur ligger fortsatt på klokken din",
+      "strengthLeft": "En styrkeøkt ligger fortsatt på klokken din",
+      "toUpdate": "Sendt økt må oppdateres"
     }
   },
   "sessionDays": {

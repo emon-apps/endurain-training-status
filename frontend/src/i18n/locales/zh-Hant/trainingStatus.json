@@ -611,8 +611,18 @@
       "sent": "訓練已傳送到您的 Garmin 行事曆。同步手錶後，可在「訓練課程」中找到。",
       "already": "這次訓練已經在您的手錶上。",
       "busy": "已有一次傳送正在進行。",
-      "nothing": "今天沒有可傳送的訓練。",
-      "failed": "傳送失敗。請稍後再試。"
+      "nothing": "那天沒有可傳送的訓練。",
+      "failed": "傳送失敗。請稍後再試。",
+      "onWatch": "已在您的手錶上",
+      "changed": "傳送後訓練已有變更",
+      "update": "在我的手錶上更新",
+      "remove": "從手錶移除",
+      "removing": "正在移除…",
+      "removed": "已從您的手錶移除。",
+      "removeFailed": "移除失敗。",
+      "runLeft": "您的手錶上還有一次跑步",
+      "strengthLeft": "您的手錶上還有一次重量訓練",
+      "toUpdate": "已傳送的訓練需要更新"
     }
   },
   "sessionDays": {

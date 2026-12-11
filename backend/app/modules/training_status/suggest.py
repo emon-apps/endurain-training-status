@@ -366,6 +366,11 @@ def monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def today_to_sunday(day: date, today: date) -> bool:
+    """Whether a day falls from today to the Sunday of this week, both included."""
+    return today <= day <= monday(today) + timedelta(days=6)
+
+
 class Reps(NamedTuple):
     """Repetitions of a session: its type, how many, seconds of each and seconds between two."""
 

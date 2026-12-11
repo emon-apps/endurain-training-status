@@ -611,8 +611,18 @@
       "sent": "Passet er sendt til din Garmin-kalender. Synkronisér uret for at finde det under Træningspas.",
       "already": "Dette pas er allerede på dit ur.",
       "busy": "En afsendelse er allerede i gang.",
-      "nothing": "Intet pas at sende i dag.",
-      "failed": "Afsendelsen mislykkedes. Prøv igen senere."
+      "nothing": "Intet pas at sende den dag.",
+      "failed": "Afsendelsen mislykkedes. Prøv igen senere.",
+      "onWatch": "På dit ur",
+      "changed": "Passet er ændret siden afsendelsen",
+      "update": "Opdatér på mit ur",
+      "remove": "Fjern fra uret",
+      "removing": "Fjerner…",
+      "removed": "Fjernet fra dit ur.",
+      "removeFailed": "Fjernelsen mislykkedes.",
+      "runLeft": "Der ligger stadig en løbetur på dit ur",
+      "strengthLeft": "Der ligger stadig et styrkepas på dit ur",
+      "toUpdate": "Afsendt pas skal opdateres"
     }
   },
   "sessionDays": {

@@ -20,12 +20,15 @@ import type {
   TrainingStatus,
 } from '@/features/trainingStatus/types'
 
+import type { SentWorkout } from '@/features/integrations/types'
+
 import i18n, { loadLocaleMessages } from '@/i18n'
 import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import SendToWatch from '@/features/trainingStatus/components/SendToWatch.vue'
 import TrainingStatusStrengthView from '@/features/trainingStatus/views/TrainingStatusStrengthView.vue'
 import { strengthPlacement, strengthVerdict } from '@/features/trainingStatus/utils/suggestion'
 import { apiFetch, HttpError } from '@/services/http'
+import { queryKeys } from '@/services/queryKeys'
 
 interface StrengthTexts {
   label: string
@@ -102,6 +105,10 @@ vi.mock('@/components/ui/dropdown-menu', () => {
 
 const TUESDAY = '2026-12-01'
 const FRIDAY = '2026-12-04'
+
+function sends(items: SentWorkout[]) {
+  return { items, total: items.length, page: 1, num_records: 25, next: null }
+}
 
 function exercise(fields: Partial<StrengthExercise>): StrengthExercise {
   return {
@@ -252,9 +259,11 @@ beforeEach(() => {
   cancel.mutate.mockReset()
   notify.mockReset()
   garminLinked = true
-  // 204: the session is already on the calendar, so no job is followed.
+  // Nothing sent yet; a send answers 204: the session is already on the calendar, so no job is followed.
   vi.mocked(apiFetch).mockReset()
-  vi.mocked(apiFetch).mockResolvedValue(undefined)
+  vi.mocked(apiFetch).mockImplementation(async (path, init) =>
+    path === '/garmin/workouts' && !init?.method ? sends([]) : undefined,
+  )
 })
 
 afterEach(() => {
@@ -266,8 +275,10 @@ async function mountPage(slot: string, suggestion: Suggestion | null) {
   status = { activities_pending: 0, load: {}, suggestion } as unknown as TrainingStatus
   setActivePinia(createPinia())
   await router.push({ name: 'training-status-strength', params: { slot } })
+  // Without retries, a refused read settles at once into its error.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   wrapper = mount(TrainingStatusStrengthView, {
-    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
   return wrapper
@@ -685,9 +696,10 @@ describe('the strength session page', () => {
     await watchButton(w)[0]!.trigger('click')
     await flushPromises()
 
-    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today/strength/b', { method: 'POST' })
-    const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => path)
-    expect(paths).not.toContain('/garmin/workouts/today')
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts', {
+      method: 'POST',
+      body: JSON.stringify({ date: TUESDAY, kind: 'strength_b' }),
+    })
     expect(sendLine(w)).toBe('This session is already on your watch.')
     expect(notify).not.toHaveBeenCalled()
   })
@@ -731,6 +743,7 @@ describe('the strength session page', () => {
     w.unmount()
     wrapper = undefined
     const run = mount(SendToWatch, {
+      props: { date: TUESDAY, kind: 'run' as const },
       global: { plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
     await run.get('button').trigger('click')
@@ -769,12 +782,27 @@ describe('the strength session page', () => {
     await watchButton(w)[0]!.trigger('click')
     await flushPromises()
 
-    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today/strength/a', { method: 'POST' })
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts', {
+      method: 'POST',
+      body: JSON.stringify({ date: TUESDAY, kind: 'strength_a' }),
+    })
   })
 
-  it('offers no watch button on another day, once done, or without Garmin', async () => {
+  it('sends a session later in the week for its own day', async () => {
+    const w = await mountPage('b', week([strength('a', TUESDAY), strength('b', FRIDAY)]))
+
+    await watchButton(w)[0]!.trigger('click')
+    await flushPromises()
+
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts', {
+      method: 'POST',
+      body: JSON.stringify({ date: FRIDAY, kind: 'strength_b' }),
+    })
+  })
+
+  it('offers no watch button on a day past, once done, or without Garmin', async () => {
     const cases: [string, Suggestion, boolean][] = [
-      ['another day', week([strength('a', TUESDAY), strength('b', FRIDAY)]), true],
+      ['a day past', week([strength('a', TUESDAY), strength('b', '2026-11-30')]), true],
       ['done', week([strength('b', TUESDAY, { is_done: true })]), true],
       ['no Garmin', week([strength('b', TUESDAY)]), false],
     ]
@@ -851,5 +879,230 @@ describe('the move menu of a strength session', () => {
 
     const plain = mountMenu(ranToday)
     expect(plain.find('button').attributes('aria-label')).toBe('Move to…')
+  })
+})
+
+describe('what the watch holds of a session', () => {
+  const SENT_ID = '0b7a0c1e-0000-4000-8000-0000000000e1'
+  const JOB_ID = '0b7a0c1e-0000-4000-8000-0000000000e2'
+  const sent = (kind: SentWorkout['kind'], state: SentWorkout['state'], date = TUESDAY) => ({
+    id: SENT_ID,
+    date,
+    kind,
+    state,
+  })
+
+  // A job answered already ended, so that no poll is waited for.
+  function server(
+    items: SentWorkout[] | Promise<never>,
+    ends: 'succeeded' | 'failed' = 'succeeded',
+  ) {
+    const job = { id: JOB_ID, kind: 'garmin_sync_workout', status: ends }
+    // A refused read is handed over unawaited: it is only settled once the query reads it.
+    if (items instanceof Promise) items.catch(() => {})
+    vi.mocked(apiFetch).mockImplementation((path, init) => {
+      if (path === '/garmin/workouts' && !init?.method) {
+        return items instanceof Promise ? items : Promise.resolve(sends(items))
+      }
+      return Promise.resolve(job)
+    })
+  }
+
+  const line = (w: ReturnType<typeof mount>) =>
+    w.findComponent(SendToWatch).find('[role="status"]').text()
+
+  function shown(w: ReturnType<typeof mount>) {
+    const send = w.findComponent(SendToWatch)
+    const state = send.find('[data-test="watch-state"]')
+    return {
+      state: state.exists() ? state.text() : null,
+      buttons: send.findAll('button').map((b) => b.text()),
+    }
+  }
+
+  const reads = () => {
+    const calls = vi.mocked(apiFetch).mock.calls
+    return calls.filter(([path, init]) => path === '/garmin/workouts' && !init?.method).length
+  }
+
+  it('offers the send alone when nothing was sent', async () => {
+    server([])
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    expect(shown(w)).toEqual({ state: null, buttons: ['Send to my watch'] })
+  })
+
+  it('says the session is on the watch, offers its removal and no send', async () => {
+    server([sent('strength_b', 'current')])
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    expect(shown(w)).toEqual({ state: 'On your watch', buttons: ['Remove from the watch'] })
+  })
+
+  it('says the session changed since it was sent, and offers its update and its removal', async () => {
+    server([sent('strength_b', 'outdated')])
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    expect(shown(w)).toEqual({
+      state: 'The session has changed since it was sent',
+      buttons: ['Update on my watch', 'Remove from the watch'],
+    })
+    await w.findComponent(SendToWatch).findAll('button')[0]!.trigger('click')
+    await flushPromises()
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts', {
+      method: 'POST',
+      body: JSON.stringify({ date: TUESDAY, kind: 'strength_b' }),
+    })
+  })
+
+  it('reads the send of its own day and kind only', async () => {
+    server([
+      sent('strength_a', 'current'),
+      sent('run', 'current'),
+      sent('strength_b', 'current', FRIDAY),
+    ])
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    expect(shown(w)).toEqual({ state: null, buttons: ['Send to my watch'] })
+  })
+
+  it('offers the send alone while the sends are not read, or could not be', async () => {
+    const pending = () => new Promise<never>(() => {})
+    const refused = () => Promise.reject<never>(new Error('offline'))
+    for (const read of [pending, refused]) {
+      server(read())
+      const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+      expect(shown(w)).toEqual({ state: null, buttons: ['Send to my watch'] })
+      w.unmount()
+    }
+    wrapper = undefined
+  })
+
+  it('removes the send, says so once the job is done, and reads the sends again', async () => {
+    server([sent('strength_b', 'current')])
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+    const before = reads()
+
+    await w.findComponent(SendToWatch).get('button').trigger('click')
+    await flushPromises()
+
+    expect(apiFetch).toHaveBeenCalledWith(`/garmin/workouts/${SENT_ID}`, { method: 'DELETE' })
+    expect(line(w)).toBe('Removed from your watch.')
+    expect(reads()).toBeGreaterThan(before)
+  })
+
+  it('says a removal failed when its job failed, and reads the sends again', async () => {
+    server([sent('strength_b', 'current')], 'failed')
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+    const before = reads()
+
+    await w.findComponent(SendToWatch).get('button').trigger('click')
+    await flushPromises()
+
+    expect(line(w)).toBe('Removal failed.')
+    expect(reads()).toBeGreaterThan(before)
+  })
+
+  function watchBlock(queryClient: QueryClient) {
+    return mount(SendToWatch, {
+      props: { date: TUESDAY, kind: 'strength_b' as const },
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient }]] },
+    })
+  }
+
+  it('shows nothing of a send still in the cache once Garmin is unlinked', async () => {
+    server([sent('strength_b', 'current')])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const linked = watchBlock(queryClient)
+    await flushPromises()
+    expect(shown(linked).state).toBe('On your watch')
+    linked.unmount()
+
+    garminLinked = false
+    const unlinked = watchBlock(queryClient)
+    await flushPromises()
+
+    expect(queryClient.getQueryData(queryKeys.trainingStatus.watchSends())).toBeDefined()
+    expect(shown(unlinked)).toEqual({ state: null, buttons: ['Send to my watch'] })
+    unlinked.unmount()
+  })
+
+  it('shows nothing of the sends once a read again fails, though the last answer is kept', async () => {
+    server([sent('strength_b', 'current')])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const w = watchBlock(queryClient)
+    await flushPromises()
+    expect(shown(w).state).toBe('On your watch')
+
+    server(Promise.reject<never>(new Error('offline')))
+    await queryClient.invalidateQueries({ queryKey: queryKeys.trainingStatus.watchSends() })
+    await flushPromises()
+
+    expect(queryClient.getQueryData(queryKeys.trainingStatus.watchSends())).toBeDefined()
+    expect(shown(w)).toEqual({ state: null, buttons: ['Send to my watch'] })
+    w.unmount()
+  })
+
+  it('says a send is under way when a removal meets one', async () => {
+    server([sent('strength_b', 'current')])
+    const read = vi.mocked(apiFetch).getMockImplementation()!
+    vi.mocked(apiFetch).mockImplementation(async (path, init) => {
+      if (init?.method === 'DELETE') {
+        throw new HttpError(
+          409,
+          'Conflict',
+          null,
+          'urn:endurain:error:conflict',
+          null,
+          [],
+          null,
+          JOB_ID,
+        )
+      }
+      return read(path, init)
+    })
+    const w = await mountPage('b', week([strength('b', TUESDAY)]))
+
+    await w.findComponent(SendToWatch).get('button').trigger('click')
+    await flushPromises()
+
+    expect(line(w)).toBe('A send is already in progress.')
+  })
+
+  it("shows the run's send on the run's page the same way", async () => {
+    server([sent('run', 'current')])
+    const run = mount(SendToWatch, {
+      props: { date: TUESDAY, kind: 'run' as const },
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    await flushPromises()
+
+    expect(shown(run)).toEqual({ state: 'On your watch', buttons: ['Remove from the watch'] })
+    run.unmount()
+  })
+
+  it('reads no send without Garmin', async () => {
+    const { useWatchSendsQuery } =
+      await import('@/features/trainingStatus/composables/useWatchSends')
+    const Host = defineComponent({
+      setup: () => {
+        useWatchSendsQuery()
+        return () => null
+      },
+    })
+    const paths: unknown[] = []
+    for (const linked of [false, true]) {
+      garminLinked = linked
+      vi.mocked(apiFetch).mockClear()
+      const host = mount(Host, {
+        global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] },
+      })
+      await flushPromises()
+      paths.push(vi.mocked(apiFetch).mock.calls.map(([path]) => path))
+      host.unmount()
+    }
+
+    expect(paths).toEqual([[], ['/garmin/workouts']])
   })
 })

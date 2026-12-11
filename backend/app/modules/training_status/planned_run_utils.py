@@ -1,4 +1,4 @@
-"""Turn the day's suggestion into the steps of a run a watch can guide."""
+"""Turn the suggestion of a day into the steps of a run a watch can guide."""
 
 from datetime import date
 from typing import Any
@@ -74,30 +74,31 @@ def _long_with_blocks(
     return ts_contracts.PlannedRun(day=day, kind="long", name=_session_title(session, language), steps=steps)
 
 
-def planned_run(suggestion: dict[str, Any], language: str | None) -> ts_contracts.PlannedRun | None:
-    """Build the run suggested for the suggestion's own day, named after the day's title in the app.
+def planned_run(suggestion: dict[str, Any], day: date, language: str | None) -> ts_contracts.PlannedRun | None:
+    """Build the run suggested for a day of the week, named after that day's title in the app.
 
     The recovery after the last repetition of a repeat is not run. An optional easy day is named an easy run,
     not "easy run or rest": the name becomes that of the run recorded.
 
     Args:
         suggestion: The ``suggestion`` part of the training status.
+        day: The day whose run to build.
         language: The runner's language; one without titles of its own gets the English ones.
 
     Returns:
-        The run, or None on a rest or pause day and once today's run is recorded.
+        The run, or None when the suggestion has no such day, on a rest, pause or race day and once the day's run
+        is recorded.
     """
-    day = date.fromisoformat(str(suggestion["day"]))
-    today = next((d for d in suggestion["days"] if date.fromisoformat(str(d["day"])) == day), None)
-    if today is None or today.get("is_done") or today["kind"] not in ("easy", "quality", "long"):
+    planned = next((d for d in suggestion["days"] if date.fromisoformat(str(d["day"])) == day), None)
+    if planned is None or planned.get("is_done") or planned["kind"] not in ("easy", "quality", "long"):
         return None
-    if today["kind"] == "quality" and today["session"]:
-        return _quality(day, today["session"], language)
-    if today["kind"] == "long" and today["session"]:
-        return _long_with_blocks(day, today["session"], suggestion["paces"]["easy"], language)
-    if today["kind"] == "long" and today["distance_km"]:
-        km = round(today["distance_km"], 1)
+    if planned["kind"] == "quality" and planned["session"]:
+        return _quality(day, planned["session"], language)
+    if planned["kind"] == "long" and planned["session"]:
+        return _long_with_blocks(day, planned["session"], suggestion["paces"]["easy"], language)
+    if planned["kind"] == "long" and planned["distance_km"]:
+        km = round(planned["distance_km"], 1)
         step = ts_contracts.PlannedStep(kind="run", metres=round(km * 1000))
         return ts_contracts.PlannedRun(day=day, kind="long", name=_title("long", language), steps=[step])
-    step = ts_contracts.PlannedStep(kind="run", seconds=today["minutes"] * 60)
-    return ts_contracts.PlannedRun(day=day, kind=today["kind"], name=_title(today["kind"], language), steps=[step])
+    step = ts_contracts.PlannedStep(kind="run", seconds=planned["minutes"] * 60)
+    return ts_contracts.PlannedRun(day=day, kind=planned["kind"], name=_title(planned["kind"], language), steps=[step])

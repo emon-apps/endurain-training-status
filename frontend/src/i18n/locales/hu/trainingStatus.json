@@ -611,8 +611,18 @@
       "sent": "Az edzés bekerült a Garmin-naptáradba. Szinkronizáld az órát, és az Edzések között megtalálod.",
       "already": "Ez az edzés már az órádon van.",
       "busy": "Egy küldés már folyamatban van.",
-      "nothing": "Ma nincs küldendő edzés.",
-      "failed": "A küldés nem sikerült. Próbáld újra később."
+      "nothing": "Arra a napra nincs küldendő edzés.",
+      "failed": "A küldés nem sikerült. Próbáld újra később.",
+      "onWatch": "Az órádon",
+      "changed": "Az edzés megváltozott a küldés óta",
+      "update": "Frissítés az órámon",
+      "remove": "Eltávolítás az óráról",
+      "removing": "Eltávolítás…",
+      "removed": "Eltávolítva az órádról.",
+      "removeFailed": "Az eltávolítás nem sikerült.",
+      "runLeft": "Egy futás még az órádon van",
+      "strengthLeft": "Egy erőnléti edzés még az órádon van",
+      "toUpdate": "Frissítendő küldés"
     }
   },
   "sessionDays": {

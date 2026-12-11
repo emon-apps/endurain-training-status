@@ -168,6 +168,7 @@ const shot = (name) => page.screenshot({ path: `${SHOTS}${name}.png` })
 // The tabs drawn beside the tab shown are `inert`: a check reads and taps the tab shown, never one beside it.
 const shownOnly = (selector) => `${selector}:not([inert] *)`
 const text = (value) => page.getByText(value, { exact: false }).and(page.locator(shownOnly('*'))).first()
+const watchState = () => page.locator(shownOnly('[data-test="watch-state"]')).first()
 
 // upstream's ErrorBoundary replaces a crashed page with an alert block
 async function pageRendered(label) {
@@ -754,24 +755,33 @@ try {
     })
   })
 
-  await check('session page: the run of the day is sent to the watch', async () => {
+  await check('session page: the run of the day is sent to the watch, which then says it is on it', async () => {
     await page.goto(`${BASE}/index.html#/training-status/session`)
     await text('Pourquoi cette séance').waitFor({ timeout: 10_000 })
     await noSideScroll('session page')
     await page.screenshot({ path: `${SHOTS}05d-session-send.png`, fullPage: true })
-    const send = page.getByRole('button', { name: /Envoyer sur ma montre/ })
+    const send = page.getByRole('button', { name: 'Envoyer sur ma montre' })
     // a run recorded today: the session is done and nothing is left to send
     if ((await send.count()) === 0) {
       await text('Séance faite').waitFor({ timeout: 2000 })
       return
     }
+    const started = Date.now()
     await send.click()
     await text('Séance envoyée').waitFor({ timeout: 10_000 })
-    await send.scrollIntoViewIfNeeded()
+    await watchState().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error('once sent, the page does not say the session is on the watch')
+    })
+    const said = (await watchState().innerText()).replace(/\s+/g, ' ').trim()
+    if (said !== 'Sur votre montre') throw new Error(`once sent, the page says "${said}"`)
+    if (await send.count()) throw new Error('once on the watch, the page still offers to send it')
+    await page.getByRole('button', { name: 'Retirer de la montre' }).waitFor({ timeout: 2000 })
     await shot('05e-session-sent')
-    await send.click()
-    await text('déjà sur votre montre').waitFor({ timeout: 10_000 })
-    await shot('05f-session-already')
+    const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path.startsWith('/garmin/workouts') && e.at >= started)
+    const { day } = JSON.parse(readFileSync(process.env.TRAINING_STATUS_FIXTURE ?? '', 'utf8')).suggestion
+    const wanted = [{ path: '/garmin/workouts', body: { date: day, kind: 'run' } }]
+    const sent = posted.map((e) => ({ path: e.path, body: JSON.parse(e.body) }))
+    if (JSON.stringify(sent) !== JSON.stringify(wanted)) throw new Error(`the tap sent ${JSON.stringify(sent)}, expected ${JSON.stringify(wanted)}`)
   })
 
   // before any visit of the week and settings pages: what they show can only come from the prefetch
@@ -1243,6 +1253,14 @@ try {
     if (!shown.includes(enduranceLine())) throw new Error(`${label} shows no "${enduranceLine()}": "${shown.slice(0, 200)}"`)
   }
 
+  // The sends a tap made since `started`: exactly one POST /garmin/workouts, of that day and kind.
+  async function sentOnce(started, date, kind) {
+    const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path.startsWith('/garmin/workouts') && e.at >= started)
+    const sent = posted.map((e) => ({ path: e.path, body: JSON.parse(e.body || 'null') }))
+    const wanted = [{ path: '/garmin/workouts', body: { date, kind } }]
+    if (JSON.stringify(sent) !== JSON.stringify(wanted)) throw new Error(`the tap sent ${JSON.stringify(sent)}, expected ${JSON.stringify(wanted)}`)
+  }
+
   await check('today card: a long run with blocks opens its session, which is sent to the watch', async () => {
     try {
       const card = await todayCard('long-blocks')
@@ -1285,8 +1303,7 @@ try {
         throw new Error('the session page of a long run offers no sending to the watch')
       }
       await text('Séance envoyée').waitFor({ timeout: 10_000 })
-      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/garmin/workouts/today' && e.at >= started)
-      if (posted.length !== 1) throw new Error(`${posted.length} POST /garmin/workouts/today after the tap, expected 1`)
+      await sentOnce(started, fixtureSuggestion?.day, 'run')
     } finally {
       await setTodayRun('fixture')
     }
@@ -1352,8 +1369,7 @@ try {
         throw new Error('the session page of an easy run offers no sending to the watch')
       }
       await text('Séance envoyée').waitFor({ timeout: 10_000 })
-      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path === '/garmin/workouts/today' && e.at >= started)
-      if (posted.length !== 1) throw new Error(`${posted.length} POST /garmin/workouts/today after the tap, expected 1`)
+      await sentOnce(started, fixtureSuggestion?.day, 'run')
     } finally {
       // the checks after this one read the fixture's own day
       const card = await todayCard('fixture')
@@ -1374,6 +1390,99 @@ try {
     await pageRendered('session page of a hilly long run')
     const header = spaced(await page.locator(shownOnly('main')).first().innerText())
     if (header.includes(enduranceLine())) throw new Error(`a hilly long run shows "${enduranceLine()}"`)
+  })
+
+  const dayAhead = fixtureSuggestion?.days.find(
+    (d) => d.day > fixtureSuggestion.day && !d.is_done && ['easy', 'quality', 'long'].includes(d.kind),
+  )?.day
+  const sendButton = () => page.getByRole('button', { name: 'Envoyer sur ma montre' })
+
+  await check('offline: the page of a run to come needs the server to send it, and nothing is sent on return', async () => {
+    if (!dayAhead) throw new Error('the fixture plans no run after its day')
+    const left = []
+    const leaving = (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/garmin/workouts')) left.push(request.url())
+    }
+    const started = Date.now()
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/session?day=${dayAhead}`)
+      await sendButton().waitFor({ timeout: 10_000 })
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      const needs = text('nécessite le serveur')
+      await needs.waitFor({ state: 'detached', timeout: 10_000 })
+      await sendButton().waitFor({ timeout: 8000 }).catch(() => {
+        throw new Error(`offline, the page of ${dayAhead} offers no sending to the watch`)
+      })
+      page.on('request', leaving)
+      await sendButton().click()
+      await needs.waitFor({ timeout: 8000 }).catch(() => {
+        throw new Error(`no "needs the server" message after a send offline from the page of ${dayAhead}`)
+      })
+      await sleep(500)
+      const waiting = page.getByTestId('pending-count')
+      if (await waiting.count()) throw new Error(`the send left a write waiting: "${await waiting.innerText()}"`)
+      await shot('05m-session-ahead-offline')
+      await setMode('ok')
+      await page.getByTestId('sync-button').click()
+      await sleep(3000)
+      const reached = (await mockLog()).filter((e) => e.method === 'POST' && e.path.startsWith('/garmin/workouts') && e.at >= started)
+      if (left.length || reached.length) {
+        throw new Error(`offline: ${left.length} send(s) left the phone; back online: ${reached.length} reached the server`)
+      }
+    } finally {
+      page.off('request', leaving)
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  await check('session page of a run to come: sent to the watch for its own day', async () => {
+    if (!dayAhead) throw new Error('the fixture plans no run after its day')
+    await page.goto(`${BASE}/index.html#/training-status/session?day=${dayAhead}`)
+    await pageRendered(`session page of ${dayAhead}`)
+    await sendButton().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`the page of ${dayAhead}, to come this week, offers no sending to the watch`)
+    })
+    const started = Date.now()
+    await sendButton().click()
+    await text('Séance envoyée').waitFor({ timeout: 10_000 })
+    await sentOnce(started, dayAhead, 'run')
+    await watchState().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error(`once sent, the page of ${dayAhead} does not say the run is on the watch`)
+    })
+    await shot('05m2-session-ahead-sent')
+  })
+
+  // An old copy of the sends would call "on the watch" a session that changed or was removed since.
+  await check('offline: what is on the watch is never read from the copy', async () => {
+    try {
+      if (!dayAhead) throw new Error('the fixture plans no run after its day')
+      await page.goto(`${BASE}/index.html#/training-status/session?day=${dayAhead}`)
+      await watchState().waitFor({ timeout: 10_000 }).catch(() => {
+        throw new Error(`online, the page of ${dayAhead} does not say the run sent is on the watch`)
+      })
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await page.locator(shownOnly('main h3')).first().waitFor({ timeout: 10_000 })
+      await pageRendered(`offline session page of ${dayAhead}`)
+      // the send button shows until the sends are read: a read from the copy lands after it
+      await sleep(2000)
+      if (await watchState().count()) {
+        throw new Error(`offline, the page of ${dayAhead} says "${(await watchState().innerText()).trim()}" from the copy`)
+      }
+      await sendButton().waitFor({ timeout: 8000 }).catch(() => {
+        throw new Error(`offline, the page of ${dayAhead} offers no sending to the watch`)
+      })
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+      await setTodayRun('fixture')
+    }
   })
 
   await check('week page: a session moves and the preferred days are saved', async () => {
@@ -2168,7 +2277,7 @@ try {
   })
 
   // A run planned after today: a row that is both a link and held by a long press.
-  await check('week page: a session ahead lifts on a long press, and a tap opens its own page without the watch', async () => {
+  await check('week page: a session ahead lifts on a long press, and a tap opens its own page, which sends it to the watch', async () => {
     try {
       await weekWithRun()
       const index = await dayItems().evaluateAll(
@@ -2202,9 +2311,9 @@ try {
       await pageRendered(`session page of ${day}`)
       const caption = spaced(await page.locator('main header .text-caption').first().innerText())
       if (caption.includes("Aujourd'hui")) throw new Error(`the page of ${day} is dated "${caption}"`)
-      if (await page.getByRole('button', { name: /Envoyer sur ma montre/ }).count()) {
-        throw new Error(`the page of ${day} offers to send a session to the watch`)
-      }
+      await page.getByRole('button', { name: 'Envoyer sur ma montre' }).waitFor({ timeout: 5000 }).catch(() => {
+        throw new Error(`the page of ${day}, still to come this week, offers no sending to the watch`)
+      })
       await shot('05j3-session-ahead')
     } finally {
       await tallScreenDone()
@@ -3168,10 +3277,10 @@ try {
   })
 
   // the address typed or kept, not a click: the only check of the production router's route
-  await check('strength page opens by its URL with its blocks, and is sent to the watch only today and not done', async () => {
+  await check('strength page opens by its URL with its blocks, and is sent to the watch on its day to come, not once done', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
     const when = page.locator('[data-test="when"]')
-    const watch = page.getByRole('button', { name: /montre/i })
+    const watch = page.getByRole('button', { name: 'Envoyer sur ma montre' })
     // the phone redraws once the status it stored is older than 20 s and asked again, as for the today card
     async function strengthB(day, wanted) {
       await setStrengthB(day)
@@ -3191,13 +3300,16 @@ try {
       await text('Soulevé de terre sur une jambe avec haltères').waitFor({ timeout: 2000 })
       const day = spaced(await when.first().innerText())
       if (/^(Ce soir|Aujourd'hui)/i.test(day)) throw new Error(`session B is not on another day than today: "${day}"`)
-      if (await watch.count()) throw new Error(`${await watch.count()} watch button(s) for a session on another day ("${day}")`)
+      await watch.waitFor({ timeout: 5000 }).catch(() => {
+        throw new Error(`no watch button for session B to come on another day of the week ("${day}")`)
+      })
       await noSideScroll('strength page')
       await shot('05k-strength-page')
       await page.screenshot({ path: `${SHOTS}05k2-strength-page-full.png`, fullPage: true })
 
       await strengthB('done', /^Aujourd'hui/i)
-      if (await watch.count()) throw new Error(`${await watch.count()} watch button(s) for a session done today`)
+      const anyWatch = page.getByRole('button', { name: /montre/i })
+      if (await anyWatch.count()) throw new Error(`${await anyWatch.count()} watch button(s) for a session done today`)
 
       await strengthB('today', /^Ce soir/i)
       const started = Date.now()
@@ -3208,11 +3320,7 @@ try {
       }
       await text('Séance envoyée').waitFor({ timeout: 10_000 })
       await shot('05k3-strength-sent')
-      const posted = (await mockLog()).filter((e) => e.method === 'POST' && e.path.startsWith('/garmin/workouts/today') && e.at >= started)
-      const paths = posted.map((e) => e.path)
-      if (JSON.stringify(paths) !== JSON.stringify(['/garmin/workouts/today/strength/b'])) {
-        throw new Error(`the tap sent ${JSON.stringify(paths)}, expected only /garmin/workouts/today/strength/b`)
-      }
+      await sentOnce(started, fixtureSuggestion?.day, 'strength_b')
     } finally {
       await setStrengthB('fixture')
     }
@@ -4606,7 +4714,8 @@ try {
       page.evaluate((source) => {
         const wanted = new RegExp(source)
         const shown = (selector) => [...document.querySelectorAll(`${selector}:not([inert] *)`)]
-        const button = shown('button').find((b) => /Envoyer sur ma montre/.test(b.textContent))
+        // once the send is read back, the removal takes the place of the send
+        const button = shown('button').find((b) => /Envoyer sur ma montre|Retirer de la montre/.test(b.textContent))
         const status = shown('[role="status"]').find((el) => wanted.test(el.textContent))
         const rect = (el) => (el ? { top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) } : null)
         return {

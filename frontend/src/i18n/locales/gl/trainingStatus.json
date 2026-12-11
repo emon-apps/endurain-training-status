@@ -611,8 +611,18 @@
       "sent": "Sesión enviada ao teu calendario de Garmin. Sincroniza o reloxo para atopala en Adestramentos.",
       "already": "Esta sesión xa está no teu reloxo.",
       "busy": "Xa hai un envío en curso.",
-      "nothing": "Hoxe non hai ningunha sesión que enviar.",
-      "failed": "O envío fallou. Téntao de novo máis tarde."
+      "nothing": "Non hai ningunha sesión que enviar ese día.",
+      "failed": "O envío fallou. Téntao de novo máis tarde.",
+      "onWatch": "No teu reloxo",
+      "changed": "A sesión cambiou desde o envío",
+      "update": "Actualizar no meu reloxo",
+      "remove": "Quitar do reloxo",
+      "removing": "Quitando…",
+      "removed": "Quitada do teu reloxo.",
+      "removeFailed": "Non se puido quitar.",
+      "runLeft": "Aínda hai unha carreira no teu reloxo",
+      "strengthLeft": "Aínda hai unha sesión de forza no teu reloxo",
+      "toUpdate": "Envío por actualizar"
     }
   },
   "sessionDays": {

@@ -9,7 +9,9 @@ import {
   retrieveGarminActivities,
   retrieveGarminGear,
   retrieveGarminHealth,
-  sendTodaysWorkout,
+  listSentWorkouts,
+  removeSentWorkout,
+  sendWorkout,
   submitGarminMfa,
   unlinkGarmin,
 } from '@/features/integrations/services/garmin'
@@ -303,7 +305,7 @@ describe('garmin service', () => {
     )
   })
 
-  it("sendTodaysWorkout POSTs today's workout and returns the queued send", async () => {
+  it('sendWorkout POSTs the day and kind of the session and returns the queued send', async () => {
     const job = {
       id: '00000000-0000-4000-8000-0000000000a7',
       kind: 'garmin_sync_workout',
@@ -311,15 +313,31 @@ describe('garmin service', () => {
     }
     vi.mocked(apiFetch).mockResolvedValueOnce(job)
 
-    await expect(sendTodaysWorkout()).resolves.toBe(job)
-    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts/today', { method: 'POST' })
+    await expect(sendWorkout('2026-12-05', 'strength_b')).resolves.toBe(job)
+    expect(apiFetch).toHaveBeenCalledWith('/garmin/workouts', {
+      method: 'POST',
+      body: JSON.stringify({ date: '2026-12-05', kind: 'strength_b' }),
+    })
   })
 
-  it('sendTodaysWorkout answers null when the same run is already on the calendar', async () => {
+  it('sendWorkout answers null when the same session is already on the calendar', async () => {
     // a 204 has no body
     vi.mocked(apiFetch).mockResolvedValueOnce(undefined)
 
-    await expect(sendTodaysWorkout()).resolves.toBeNull()
+    await expect(sendWorkout('2026-12-05', 'run')).resolves.toBeNull()
+  })
+
+  it('listSentWorkouts reads the sends and removeSentWorkout DELETEs one by its id', async () => {
+    const page = { items: [], total: 0, page: 1, num_records: 25, next: null }
+    const job = { id: '00000000-0000-4000-8000-0000000000a8', kind: 'garmin_sync_workout' }
+    vi.mocked(apiFetch).mockResolvedValueOnce(page).mockResolvedValueOnce(job)
+
+    await expect(listSentWorkouts()).resolves.toBe(page)
+    await expect(removeSentWorkout('0b7a0c1e-0000-4000-8000-0000000000f1')).resolves.toBe(job)
+    expect(vi.mocked(apiFetch).mock.calls).toEqual([
+      ['/garmin/workouts', { signal: undefined }],
+      ['/garmin/workouts/0b7a0c1e-0000-4000-8000-0000000000f1', { method: 'DELETE' }],
+    ])
   })
 
   it('retrieveGarminGear POSTs the gear path and returns the queued job', async () => {

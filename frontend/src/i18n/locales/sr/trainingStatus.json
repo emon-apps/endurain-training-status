@@ -611,8 +611,18 @@
       "sent": "Trening je poslat u vaš Garmin kalendar. Sinhronizujte sat i naći ćete ga pod „Treninzi”.",
       "already": "Ovaj trening je već na vašem satu.",
       "busy": "Slanje je već u toku.",
-      "nothing": "Danas nema treninga za slanje.",
-      "failed": "Slanje nije uspelo. Pokušajte ponovo kasnije."
+      "nothing": "Za taj dan nema treninga za slanje.",
+      "failed": "Slanje nije uspelo. Pokušajte ponovo kasnije.",
+      "onWatch": "Na vašem satu",
+      "changed": "Trening se promenio posle slanja",
+      "update": "Ažuriraj na mom satu",
+      "remove": "Ukloni sa sata",
+      "removing": "Uklanjanje…",
+      "removed": "Uklonjeno sa vašeg sata.",
+      "removeFailed": "Uklanjanje nije uspelo.",
+      "runLeft": "Na vašem satu je još trčanje",
+      "strengthLeft": "Na vašem satu je još trening snage",
+      "toUpdate": "Poslati trening treba ažurirati"
     }
   },
   "sessionDays": {

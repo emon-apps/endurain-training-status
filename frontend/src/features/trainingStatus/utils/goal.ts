@@ -4,10 +4,12 @@ import type {
   RaceGoalFields,
   RaceKey,
   SuggestedDay,
+  Suggestion,
   SuggestionGoal,
 } from '@/features/trainingStatus/types'
 
 import { parseRaceTime } from '@/features/trainingStatus/utils/declaredLevel'
+import { addDays } from '@/features/trainingStatus/utils/weeks'
 import {
   formatNumber,
   formatPredicted,
@@ -196,9 +198,20 @@ export function isRunDay(day: SuggestedDay): boolean {
   return day.kind === 'easy' || day.kind === 'quality' || day.kind === 'long'
 }
 
-/** Whether today's run can be sent to the watch: the server has nothing to send on a rest or race day. */
-export function canSendToWatch(day: SuggestedDay): boolean {
-  return !day.is_done && isRunDay(day)
+/** Whether a day falls from the suggestion's day to the Sunday of its week: the days the server sends. */
+export function inSendWindow(day: string, suggestion: Pick<Suggestion, 'day' | 'week'>): boolean {
+  return suggestion.day <= day && day <= addDays(suggestion.week.start, 6)
+}
+
+/**
+ * Whether the run of a day can be sent to the watch: a run not done yet, from today to Sunday. The server has
+ * nothing to send on a rest or race day.
+ */
+export function canSendToWatch(
+  day: SuggestedDay,
+  suggestion: Pick<Suggestion, 'day' | 'week'>,
+): boolean {
+  return !day.is_done && isRunDay(day) && inSendWindow(day.day, suggestion)
 }
 
 /**

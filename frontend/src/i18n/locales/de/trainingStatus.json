@@ -611,8 +611,18 @@
       "sent": "Einheit an deinen Garmin-Kalender gesendet. Synchronisiere die Uhr, um sie unter Workouts zu finden.",
       "already": "Diese Einheit ist schon auf deiner Uhr.",
       "busy": "Es wird bereits gesendet.",
-      "nothing": "Heute keine Einheit zum Senden.",
-      "failed": "Senden fehlgeschlagen. Versuche es später noch einmal."
+      "nothing": "An dem Tag keine Einheit zum Senden.",
+      "failed": "Senden fehlgeschlagen. Versuche es später noch einmal.",
+      "onWatch": "Auf deiner Uhr",
+      "changed": "Die Einheit hat sich seit dem Senden geändert",
+      "update": "Auf meiner Uhr aktualisieren",
+      "remove": "Von der Uhr entfernen",
+      "removing": "Wird entfernt…",
+      "removed": "Von deiner Uhr entfernt.",
+      "removeFailed": "Entfernen fehlgeschlagen.",
+      "runLeft": "Ein Lauf ist noch auf deiner Uhr",
+      "strengthLeft": "Eine Krafteinheit ist noch auf deiner Uhr",
+      "toUpdate": "Gesendete Einheit zu aktualisieren"
     }
   },
   "sessionDays": {

@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
 import WeekPager from '@/features/trainingStatus/components/WeekPager.vue'
+import { useWatchSends } from '@/features/trainingStatus/composables/useWatchSends'
 import { weekFromSuggestion } from '@/features/trainingStatus/utils/suggestion'
 
 const { t } = useI18n()
+const sends = useWatchSends()
 
 const metric = ref<'km' | 'load'>('km')
 </script>
@@ -33,6 +35,7 @@ const metric = ref<'km' | 'load'>('km')
               v-model:metric="metric"
               :week="weekFromSuggestion(data.suggestion)"
               :suggestion="data.suggestion"
+              :sends="sends"
             />
           </template>
           <template #other="{ week }">

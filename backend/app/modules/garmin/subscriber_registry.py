@@ -32,4 +32,12 @@ DURABLE_SUBSCRIBER_NETS: tuple[DurableSubscriberNet, ...] = (
             "nothing derived is left to re-create."
         ),
     ),
+    DurableSubscriberNet(
+        garmin_subscribers.WORKOUT_REMOVAL_SUBSCRIBER_ID,
+        None,
+        exempt_reason=(
+            "A workout removal is a command the user gives from the page and repeats when it failed; "
+            "nothing derived is left to re-create."
+        ),
+    ),
 )

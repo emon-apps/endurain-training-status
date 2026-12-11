@@ -46,8 +46,9 @@ const shown = computed(() => {
   return s?.days.find((d) => d.day === wanted)
 })
 const today = computed(() => !!shown.value && shown.value.day === suggestion.value?.day)
-// The server sends today's session alone: on another day it would go under that day's title.
-const sendable = computed(() => today.value && canSendToWatch(shown.value!))
+const sendable = computed(
+  () => !!shown.value && !!suggestion.value && canSendToWatch(shown.value, suggestion.value),
+)
 // Once run, the evening's prediction has read the race itself: its pace and marks no longer hold.
 const race = computed(() => {
   const goal = suggestion.value?.goal
@@ -217,7 +218,12 @@ function distance(day: SuggestedDay): string {
           </Card>
         </template>
 
-        <SendToWatch v-if="currentUser?.isGarminConnectLinked && sendable" />
+        <SendToWatch
+          v-if="currentUser?.isGarminConnectLinked && sendable"
+          :key="shown.day"
+          :date="shown.day"
+          kind="run"
+        />
 
         <template v-if="shown.session">
           <Card class="flex flex-col gap-2">
