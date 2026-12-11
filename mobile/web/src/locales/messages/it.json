@@ -33,6 +33,7 @@
   "pullFailed": "Non è stato possibile recuperare le nuove attività.",
   "app": {
     "title": "Applicazione",
+    "version": "Versione",
     "server": "Server",
     "lastSync": "Ultima sincronizzazione",
     "never": "mai",

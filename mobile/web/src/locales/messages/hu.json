@@ -33,6 +33,7 @@
   "pullFailed": "Az új tevékenységeket nem sikerült letölteni.",
   "app": {
     "title": "Alkalmazás",
+    "version": "Verzió",
     "server": "Kiszolgáló",
     "lastSync": "Utolsó szinkronizálás",
     "never": "soha",

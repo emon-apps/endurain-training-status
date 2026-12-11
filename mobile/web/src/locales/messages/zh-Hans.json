@@ -33,6 +33,7 @@
   "pullFailed": "无法获取新活动。",
   "app": {
     "title": "应用",
+    "version": "版本",
     "server": "服务器",
     "lastSync": "上次同步",
     "never": "从未",

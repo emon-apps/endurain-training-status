@@ -33,6 +33,7 @@
   "pullFailed": "Nove aktivnosti nije bilo moguće dohvatiti.",
   "app": {
     "title": "Aplikacija",
+    "version": "Verzija",
     "server": "Poslužitelj",
     "lastSync": "Zadnja sinkronizacija",
     "never": "nikad",

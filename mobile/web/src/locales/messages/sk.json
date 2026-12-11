@@ -33,6 +33,7 @@
   "pullFailed": "Nové aktivity sa nepodarilo stiahnuť.",
   "app": {
     "title": "Aplikácia",
+    "version": "Verzia",
     "server": "Server",
     "lastSync": "Posledná synchronizácia",
     "never": "nikdy",

@@ -33,6 +33,7 @@
   "pullFailed": "Activitățile noi nu au putut fi preluate.",
   "app": {
     "title": "Aplicație",
+    "version": "Versiune",
     "server": "Server",
     "lastSync": "Ultima sincronizare",
     "never": "niciodată",

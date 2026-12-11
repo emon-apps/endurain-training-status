@@ -33,6 +33,7 @@
   "pullFailed": "Nieuwe activiteiten konden niet worden opgehaald.",
   "app": {
     "title": "App",
+    "version": "Versie",
     "server": "Server",
     "lastSync": "Laatste synchronisatie",
     "never": "nooit",

@@ -33,6 +33,7 @@
   "pullFailed": "New activities could not be fetched.",
   "app": {
     "title": "Application",
+    "version": "Version",
     "server": "Server",
     "lastSync": "Last sync",
     "never": "never",

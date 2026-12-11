@@ -33,6 +33,7 @@
   "pullFailed": "Naujų veiklų gauti nepavyko.",
   "app": {
     "title": "Programėlė",
+    "version": "Versija",
     "server": "Serveris",
     "lastSync": "Paskutinė sinchronizacija",
     "never": "niekada",

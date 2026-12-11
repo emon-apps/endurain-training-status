@@ -25,6 +25,7 @@ const router = useRouter()
 const toasts = useToasts()
 const { pendingText, formatMoment } = useSyncStatus()
 
+const version = __APP_VERSION__
 const server = currentServer()
 // answers are counted in characters, pictures in bytes: close enough for a summary
 const countStored = () => ({
@@ -91,6 +92,10 @@ const rowClass =
     <p class="mb-1 px-1 text-caption">{{ t('mobile.app.title') }}</p>
     <Card padding="none" class="overflow-hidden">
       <dl class="flex flex-col gap-2 px-4 py-3 text-sm">
+        <div class="flex flex-wrap justify-between gap-x-3">
+          <dt class="text-muted-foreground">{{ t('mobile.app.version') }}</dt>
+          <dd>{{ version }}</dd>
+        </div>
         <div class="flex flex-wrap justify-between gap-x-3">
           <dt class="text-muted-foreground">{{ t('mobile.app.server') }}</dt>
           <dd class="break-all">{{ server }}</dd>

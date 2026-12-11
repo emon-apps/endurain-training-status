@@ -8,6 +8,7 @@ import vueI18n from '@intlify/unplugin-vue-i18n/vite'
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const upstream = (path: string) => here(`./upstream/${path}`)
+const appVersion: string = JSON.parse(readFileSync(here('../package.json'), 'utf8')).version
 
 /**
  * Upstream modules replaced by a mobile version. Keep this list short: each
@@ -98,6 +99,7 @@ function mobileLayer(): Plugin {
 
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   publicDir: here('./upstream/public'),
   plugins: [
     mobileLayer(),

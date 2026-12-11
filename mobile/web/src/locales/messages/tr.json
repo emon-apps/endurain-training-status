@@ -33,6 +33,7 @@
   "pullFailed": "Yeni etkinlikler alınamadı.",
   "app": {
     "title": "Uygulama",
+    "version": "Sürüm",
     "server": "Sunucu",
     "lastSync": "Son eşitleme",
     "never": "hiç",

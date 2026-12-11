@@ -33,6 +33,7 @@
   "pullFailed": "Neue Aktivitäten konnten nicht abgerufen werden.",
   "app": {
     "title": "App",
+    "version": "Version",
     "server": "Server",
     "lastSync": "Letzte Synchronisierung",
     "never": "nie",

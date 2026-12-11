@@ -33,6 +33,7 @@
   "pullFailed": "Uusia aktiviteetteja ei voitu hakea.",
   "app": {
     "title": "Sovellus",
+    "version": "Versio",
     "server": "Palvelin",
     "lastSync": "Viimeisin synkronointi",
     "never": "ei koskaan",

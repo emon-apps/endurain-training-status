@@ -33,6 +33,7 @@
   "pullFailed": "Nove aktivnosti nije bilo moguće preuzeti.",
   "app": {
     "title": "Aplikacija",
+    "version": "Verzija",
     "server": "Server",
     "lastSync": "Poslednja sinhronizacija",
     "never": "nikad",

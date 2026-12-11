@@ -33,6 +33,7 @@
   "pullFailed": "Jaunās aktivitātes neizdevās ielādēt.",
   "app": {
     "title": "Lietotne",
+    "version": "Versija",
     "server": "Serveris",
     "lastSync": "Pēdējā sinhronizācija",
     "never": "nekad",

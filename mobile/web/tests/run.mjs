@@ -3435,6 +3435,19 @@ try {
     if ((await page.getByTestId('sync-status').count()) !== 0) throw new Error('the top bar shows a status line after saving for offline use')
   })
 
+  await check('menu: the app block opens on the version of the app', async () => {
+    // mobile/package.json carries the release version; web/package.json and the site's carry others
+    const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    await page.goto(`${BASE}/index.html#/menu`)
+    const panel = page.getByTestId('app-panel')
+    await panel.waitFor({ timeout: 5000 })
+    const row = panel.locator('dl > div').first()
+    const label = (await row.locator('dt').textContent())?.trim()
+    const value = (await row.locator('dd').textContent())?.trim()
+    if (label !== 'Version') throw new Error(`the first row of the app block is "${label}", not "Version"`)
+    if (value !== version) throw new Error(`the app block shows version "${value}", expected "${version}"`)
+  })
+
   // ---- the easy heart rate: a versioned setting --------------------------------
   // values apart from the stored one, so a value read again cannot be mistaken for another
   const easyHr = (step) => (givenEasyHr ?? 140) + 2 * step

@@ -33,6 +33,7 @@
   "pullFailed": "Nye aktiviteter kunne ikke hentes.",
   "app": {
     "title": "App",
+    "version": "Version",
     "server": "Server",
     "lastSync": "Seneste synkronisering",
     "never": "aldrig",

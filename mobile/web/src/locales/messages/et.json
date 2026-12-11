@@ -33,6 +33,7 @@
   "pullFailed": "Uusi tegevusi ei õnnestunud tuua.",
   "app": {
     "title": "Rakendus",
+    "version": "Versioon",
     "server": "Server",
     "lastSync": "Viimane sünkroonimine",
     "never": "mitte kunagi",

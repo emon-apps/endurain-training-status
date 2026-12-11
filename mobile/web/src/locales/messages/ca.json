@@ -33,6 +33,7 @@
   "pullFailed": "No s'han pogut obtenir les activitats noves.",
   "app": {
     "title": "Aplicació",
+    "version": "Versió",
     "server": "Servidor",
     "lastSync": "Última sincronització",
     "never": "mai",

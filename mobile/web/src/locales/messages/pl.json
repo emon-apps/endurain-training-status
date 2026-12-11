@@ -33,6 +33,7 @@
   "pullFailed": "Nie udało się pobrać nowych aktywności.",
   "app": {
     "title": "Aplikacja",
+    "version": "Wersja",
     "server": "Serwer",
     "lastSync": "Ostatnia synchronizacja",
     "never": "nigdy",
