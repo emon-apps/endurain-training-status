@@ -203,7 +203,7 @@ export function buildChartConfiguration(
         },
         // Zoom along the x-axis: wheel or a dragged zone with a mouse, pinch on
         // touch. Dragging selects, so panning with a mouse takes Shift; a
-        // finger still pans freely (the plugin only asks mice for the key).
+        // finger pans across without it; a vertical swipe scrolls the page (see `mount`).
         zoom: options.zoom
           ? {
               zoom: {
@@ -248,6 +248,11 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
     name: 'chartjs',
     mount(target: HTMLElement, options: ChartRenderOptions): ChartInstance {
       const canvas = document.createElement('canvas')
+      if (options.zoom) {
+        // An `!important` `pan-y` beats the inline `touch-action: none` hammerjs keeps rewriting, so the page
+        // scrolls under a finger; literal, as a composed utility computed `auto` on WebView 113.
+        canvas.classList.add('[touch-action:pan-y]!')
+      }
       target.replaceChildren(canvas)
 
       let current = options
@@ -297,8 +302,24 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
       const initialConfig = configure(options)
       let currentType = initialConfig.type
       let chart = new Chart(canvas, initialConfig)
+
+      // Window applied after construction: the zoom plugin resets to the limits of the first build.
+      const rebuild = (): void => {
+        chart.destroy()
+        const config = configure({ ...current, window: null })
+        chart = new Chart(canvas, config)
+        currentType = config.type
+        applyWindow(current)
+      }
+
       if (options.zoom) {
         canvas.addEventListener('dblclick', () => current.onWindowChange?.(null))
+        // The zoom plugin ignores `pancancel`: a pan the browser takes over leaves it deaf, until rebuilt.
+        canvas.addEventListener('pointercancel', () => {
+          if (chart.isZoomingOrPanning()) {
+            rebuild()
+          }
+        })
       }
 
       return {
@@ -308,9 +329,7 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
           // Chart.js can't swap a chart's geometry in place, so recreate when
           // the kind changes; otherwise patch the data and re-render.
           if (currentType !== nextConfig.type) {
-            chart.destroy()
-            chart = new Chart(canvas, nextConfig)
-            currentType = nextConfig.type
+            rebuild()
             return
           }
           chart.data = nextConfig.data

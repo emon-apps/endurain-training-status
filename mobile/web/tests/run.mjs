@@ -4803,8 +4803,8 @@ try {
   })
 
   // On the bench's WebView 113 the composed rule computed `auto` while a recent Chromium computes it right,
-  // so the text of what sets the value is pinned here.
-  async function literalTouchAction(locator, what) {
+  // so the text of what sets the value is pinned here. When a declaration is `!important`, only those decide.
+  async function literalTouchAction(locator, what, expected) {
     const values = await locator.evaluate((el) => {
       const found = []
       const walk = (rules) => {
@@ -4816,15 +4816,18 @@ try {
           try {
             matches = el.matches(rule.selectorText)
           } catch {}
-          if (matches) found.push(value.trim())
+          if (matches) found.push({ value: value.trim(), important: rule.style.getPropertyPriority('touch-action') === 'important' })
         }
       }
       for (const sheet of document.styleSheets) walk(sheet.cssRules)
-      if (el.style.touchAction) found.push(el.style.touchAction.trim())
-      return found
+      if (el.style.touchAction) {
+        found.push({ value: el.style.touchAction.trim(), important: el.style.getPropertyPriority('touch-action') === 'important' })
+      }
+      const important = found.filter((f) => f.important)
+      return (important.length ? important : found).map((f) => f.value)
     })
     if (values.length === 0) throw new Error(`no rule sets touch-action on ${what}`)
-    if (values.some((v) => v.replace(/\s+/g, ' ') !== 'pan-y pinch-zoom')) {
+    if (values.some((v) => v.replace(/\s+/g, ' ') !== expected)) {
       throw new Error(`the touch-action rules of ${what} are ${JSON.stringify(values)}`)
     }
   }
@@ -4845,7 +4848,7 @@ try {
   })
 
   await check('tabs swipe: its touch-action rule is literal, with no custom property', async () => {
-    await literalTouchAction(await tabPage(), 'the page beside the tabs')
+    await literalTouchAction(await tabPage(), 'the page beside the tabs', 'pan-y pinch-zoom')
   })
 
   await check('tabs swipe: two fingers, one on the week and one on the title, change neither the tab nor the week', async () => {
@@ -4869,6 +4872,169 @@ try {
       if (!page.url().includes('#/training-status/week')) throw new Error(`a pinch changed the tab: ${page.url()}`)
     } finally {
       // a pinch may leave the page zoomed
+      await page.reload()
+    }
+  })
+
+  // ---- a metric chart of an activity under a finger: the page scrolls, the chart zooms and pans ----
+  const CHART_ACTIVITY = '0b7a0c1e-0000-4000-8000-000000000103'
+  const activityChart = () => page.locator('main .h-56 > canvas').first()
+  const resetZoom = () => page.getByRole('button', { name: 'Réinitialiser le zoom', exact: true })
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY))
+  const chartFigures = () => page.locator('main dl').allInnerTexts().then((all) => all.join(' | '))
+
+  async function chartInView(label) {
+    await page.goto(`${BASE}/index.html#/activity/${CHART_ACTIVITY}`)
+    await page.reload()
+    await activityChart().waitFor({ timeout: 15_000 })
+    await sleep(800)
+    // the pinch of an earlier check survives the reloads, and a zoomed page puts the fingers beside the chart
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+    return centreChart(label)
+  }
+
+  async function centreChart(label) {
+    await activityChart().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await sleep(300)
+    const box = await activityChart().boundingBox()
+    const centre = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), width: box.width, height: box.height }
+    const hit = await activityChart().evaluate((el, { x, y }) => {
+      const found = document.elementFromPoint(x, y)
+      return found === el ? null : `${found?.tagName} "${found?.className}" (page scale ${window.visualViewport?.scale})`
+    }, centre)
+    if (hit) throw new Error(`${label}: the middle of the chart is ${hit}, not its canvas`)
+    const room = await page.evaluate(() => document.scrollingElement.scrollHeight - window.innerHeight - window.scrollY)
+    if (room < 200) throw new Error(`${label}: only ${room} px of page left to scroll below the chart`)
+    return centre
+  }
+
+  async function pinchChart(c, label) {
+    const reach = Math.min(110, c.width / 2 - 10)
+    await gesture([
+      { from: [c.x - 20, c.y], to: [c.x - reach, c.y] },
+      { from: [c.x + 20, c.y], to: [c.x + reach, c.y] },
+    ])
+    await resetZoom().waitFor({ timeout: 4000 }).catch(async () => {
+      const scale = await page.evaluate(() => window.visualViewport?.scale)
+      const inline = await activityChart().evaluate((el) => el.style.touchAction)
+      throw new Error(`${label}: two fingers did not zoom the chart (page scale ${scale}, inline touch-action "${inline}")`)
+    })
+  }
+
+  await check('activity chart: one finger moved up from a chart scrolls the page', async () => {
+    try {
+      const c = await chartInView('one finger up')
+      const before = await scrollY()
+      await gesture([{ from: [c.x, c.y + 90], to: [c.x, c.y - 90] }])
+      const after = await scrollY()
+      if (after - before < 50) throw new Error(`scrollY went from ${before} to ${after}`)
+    } finally {
+      await page.reload()
+    }
+  })
+
+  await check('activity chart: the canvas leaves the vertical scroll to the browser, by a literal rule', async () => {
+    await chartInView('touch-action')
+    const style = await activityChart().evaluate((el) => ({ computed: getComputedStyle(el).touchAction, inline: el.style.touchAction }))
+    if (style.computed !== 'pan-y') throw new Error(`the chart has touch-action "${style.computed}" (inline "${style.inline}")`)
+    await literalTouchAction(activityChart(), 'an activity chart', 'pan-y')
+  })
+
+  await check('activity chart: two fingers moving apart zoom the chart, not the page', async () => {
+    try {
+      const c = await chartInView('pinch')
+      await pinchChart(c, 'pinch')
+      const scale = await page.evaluate(() => window.visualViewport?.scale)
+      if (scale !== 1) throw new Error(`the page itself is zoomed to ${scale}`)
+    } finally {
+      await page.reload()
+    }
+  })
+
+  await check('activity chart: zoomed, one finger across moves the window and not the page', async () => {
+    try {
+      const c = await chartInView('zoomed across')
+      await pinchChart(c, 'setup')
+      const figures = await chartFigures()
+      const before = await scrollY()
+      await gesture([{ from: [c.x + 80, c.y], to: [c.x - 80, c.y] }])
+      const after = await scrollY()
+      if (Math.abs(after - before) > 2) throw new Error(`the page scrolled from ${before} to ${after}`)
+      if ((await chartFigures()) === figures) throw new Error(`the figures under the charts did not follow: ${figures}`)
+      if (!(await resetZoom().isVisible())) throw new Error('the reset button left')
+    } finally {
+      await page.reload()
+    }
+  })
+
+  await check('activity chart: zoomed, one finger up scrolls the page, and a finger across still moves the window', async () => {
+    try {
+      const c = await chartInView('zoomed up')
+      await pinchChart(c, 'setup')
+      const before = await scrollY()
+      await gesture([{ from: [c.x, c.y + 90], to: [c.x, c.y - 90] }])
+      const after = await scrollY()
+      if (after - before < 50) throw new Error(`scrollY went from ${before} to ${after}`)
+      if (!(await resetZoom().isVisible())) throw new Error('the reset button left after the scroll')
+      const again = await centreChart('zoomed up, back on the chart')
+      const figures = await chartFigures()
+      await gesture([{ from: [again.x + 80, again.y], to: [again.x - 80, again.y] }])
+      if ((await chartFigures()) === figures) throw new Error(`after the scroll, a finger across no longer moves the window: ${figures}`)
+    } finally {
+      await page.reload()
+    }
+  })
+
+  // The tooltip is only canvas pixels, shown for a touch within a pixel of a point: tap along the stroke.
+  const chartImage = () => activityChart().evaluate((el) => el.toDataURL())
+  async function tapUntilTooltip(label) {
+    const targets = await activityChart().evaluate((el) => {
+      const data = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+      const box = el.getBoundingClientRect()
+      const sx = box.width / el.width
+      const sy = box.height / el.height
+      const found = []
+      for (const share of [0.3, 0.45, 0.6]) {
+        const px = Math.round(el.width * share)
+        let py = 0
+        // the fill and the grid are translucent; the first opaque pixel from the top is the stroke
+        while (py < el.height && data[(py * el.width + px) * 4 + 3] < 200) py += 1
+        while (py < el.height && data[(py * el.width + px) * 4 + 3] >= 200) {
+          found.push({ x: box.x + (px + 0.5) * sx, y: box.y + (py + 0.5) * sy })
+          py += 1
+        }
+      }
+      return found
+    })
+    if (targets.length === 0) throw new Error(`${label}: no curve found in the canvas`)
+    for (const { x, y } of targets) {
+      const before = await chartImage()
+      await touches('touchStart', [[x, y]])
+      await touches('touchEnd', [])
+      await sleep(350)
+      if ((await chartImage()) !== before) return
+    }
+    throw new Error(`${label}: none of ${targets.length} taps on the curve changed the chart`)
+  }
+
+  await check('activity chart: after a finger up from a chart scrolled the page, a tap on its curve shows the value', async () => {
+    try {
+      const c = await chartInView('tap after scroll')
+      await tapUntilTooltip('fresh page (witness)')
+      const before = await scrollY()
+      // steps of 2 px, so that the chart's pan starts past its 10 px before the browser takes the scroll
+      const from = [c.x, c.y + 90]
+      for (let k = 0; k <= 90; k += 1) {
+        await touches(k === 0 ? 'touchStart' : 'touchMove', [[from[0], from[1] - 2 * k]])
+        await sleep(16)
+      }
+      await touches('touchEnd', [])
+      await sleep(300)
+      const after = await scrollY()
+      if (after - before < 50) throw new Error(`scrollY went from ${before} to ${after}`)
+      await centreChart('tap after scroll, back on the chart')
+      await tapUntilTooltip('after the scroll')
+    } finally {
       await page.reload()
     }
   })
