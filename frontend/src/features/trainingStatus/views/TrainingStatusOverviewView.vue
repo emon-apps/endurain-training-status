@@ -2,7 +2,7 @@
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
-import { TriangleAlert } from '@lucide/vue'
+import { ChevronRight, TriangleAlert } from '@lucide/vue'
 
 import type { StatusLabel, TrainingStatus } from '@/features/trainingStatus/types'
 
@@ -18,6 +18,7 @@ import { LIFTED_LOOK } from '@/features/trainingStatus/composables/useHoldToLift
 import { formatPredicted, formatSigned } from '@/features/trainingStatus/utils/format'
 import { knownRaces, levelUnknown } from '@/features/trainingStatus/utils/level'
 import { loadChart } from '@/features/trainingStatus/utils/loadChart'
+import { MAX_HEART_RATE_ANCHOR } from '@/features/trainingStatus/utils/maxHeartRate'
 import { recoverySummary } from '@/features/trainingStatus/utils/recovery'
 import { STATUS_LOOK, TONE_CLASS, statusTone } from '@/features/trainingStatus/utils/verdicts'
 
@@ -136,19 +137,32 @@ function action(status: StatusLabel): string | null {
         <template #hrMax>
           <Card
             v-if="data.athlete?.hr_max_exceeded"
+            as-child
             data-card-key="hrMax"
             padding="sm"
-            :class="['flex items-start gap-2 text-hint', LIFTED_LOOK]"
+            :class="[
+              'flex items-start gap-2 text-hint transition-colors hover:bg-accent',
+              CARD_LINK,
+              LIFTED_LOOK,
+            ]"
           >
-            <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-            <span>
-              {{
-                t('trainingStatus.overview.hrMaxWarning', {
-                  observed: data.athlete.hr_max_observed,
-                  configured: Math.round(data.athlete.hr_max),
-                })
-              }}
-            </span>
+            <RouterLink
+              :to="{ name: 'training-status-settings', hash: `#${MAX_HEART_RATE_ANCHOR}` }"
+            >
+              <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+              <span class="flex-1">
+                {{
+                  t('trainingStatus.overview.hrMaxWarning', {
+                    observed: data.athlete.hr_max_observed,
+                    configured: Math.round(data.athlete.hr_max),
+                  })
+                }}
+              </span>
+              <ChevronRight
+                class="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </RouterLink>
           </Card>
         </template>
 

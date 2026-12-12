@@ -890,6 +890,16 @@
     "title": "Einstellungen",
     "resetCards": "Kartenreihenfolge zurücksetzen"
   },
+  "maxHeartRate": {
+    "title": "Maximale Herzfrequenz",
+    "entered": "Von dir eingegeben: {hr} bpm.",
+    "age": "Nach deinem Alter: {hr} bpm.",
+    "default": "Standardwert: {hr} bpm.",
+    "save": "Speichern",
+    "clear": "Meinen Wert löschen",
+    "observed": "{observed} bpm mit Brustgurt erfasst.",
+    "adopt": "{observed} bpm übernehmen"
+  },
   "welcome": {
     "title": "Ein paar Antworten, um den Plan anzupassen",
     "optional": "Optional",

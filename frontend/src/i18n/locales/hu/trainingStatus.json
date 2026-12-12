@@ -890,6 +890,16 @@
     "title": "Beállítások",
     "resetCards": "Kártyák visszaállítása az alapértelmezett sorrendbe"
   },
+  "maxHeartRate": {
+    "title": "Maximális pulzus",
+    "entered": "Te adtad meg: {hr} bpm.",
+    "age": "Az életkorod alapján: {hr} bpm.",
+    "default": "Alapértelmezett érték: {hr} bpm.",
+    "save": "Mentés",
+    "clear": "Saját érték törlése",
+    "observed": "{observed} bpm mellkaspánttal rögzítve.",
+    "adopt": "{observed} bpm használata"
+  },
   "welcome": {
     "title": "Néhány válasz a terv igazításához",
     "optional": "Nem kötelező",

@@ -890,6 +890,16 @@
     "title": "Settings",
     "resetCards": "Put the cards back in the default order"
   },
+  "maxHeartRate": {
+    "title": "Maximum heart rate",
+    "entered": "Entered by you: {hr} bpm.",
+    "age": "From your age: {hr} bpm.",
+    "default": "Default value: {hr} bpm.",
+    "save": "Save",
+    "clear": "Clear my value",
+    "observed": "{observed} bpm recorded with a chest strap.",
+    "adopt": "Use {observed} bpm"
+  },
   "welcome": {
     "title": "A few answers to fit the plan",
     "optional": "Optional",

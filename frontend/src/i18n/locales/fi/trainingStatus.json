@@ -890,6 +890,16 @@
     "title": "Asetukset",
     "resetCards": "Palauta kortit oletusjärjestykseen"
   },
+  "maxHeartRate": {
+    "title": "Maksimisyke",
+    "entered": "Itse syöttämäsi: {hr} bpm.",
+    "age": "Ikäsi perusteella: {hr} bpm.",
+    "default": "Oletusarvo: {hr} bpm.",
+    "save": "Tallenna",
+    "clear": "Tyhjennä oma arvoni",
+    "observed": "{observed} bpm tallennettu sykevyöllä.",
+    "adopt": "Käytä {observed} bpm"
+  },
   "welcome": {
     "title": "Muutama vastaus suunnitelman sovittamiseksi",
     "optional": "Valinnainen",

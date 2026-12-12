@@ -890,6 +890,16 @@
     "title": "Réglages",
     "resetCards": "Remettre les cartes dans l'ordre par défaut"
   },
+  "maxHeartRate": {
+    "title": "Pouls maximal",
+    "entered": "Saisi par vous : {hr} bpm.",
+    "age": "D'après votre âge : {hr} bpm.",
+    "default": "Valeur par défaut : {hr} bpm.",
+    "save": "Enregistrer",
+    "clear": "Effacer ma valeur",
+    "observed": "{observed} bpm relevés à la ceinture.",
+    "adopt": "Adopter {observed} bpm"
+  },
   "welcome": {
     "title": "Quelques réponses pour adapter le plan",
     "optional": "Facultatif",

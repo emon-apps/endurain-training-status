@@ -7,6 +7,7 @@ import DeclaredLevelCard from '@/features/trainingStatus/components/DeclaredLeve
 import { Button } from '@/components/ui/button'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
+import MaxHeartRateCard from '@/features/trainingStatus/components/MaxHeartRateCard.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import SessionDaysCard from '@/features/trainingStatus/components/SessionDaysCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
@@ -20,6 +21,7 @@ import {
   useTrainingStatusQuery,
 } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { useCardOrderStore } from '@/features/trainingStatus/stores/cardOrder'
+import { useProfileQuery } from '@/features/profile/composables/useProfile'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -37,6 +39,7 @@ const queries = [
   useIntentQuery(),
   useGoalQuery(),
   useDeclaredLevelQuery(),
+  useProfileQuery(),
 ]
 const loading = computed(() => queries.some((query) => query.isPending.value))
 const GESTURES = ['touchstart', 'wheel', 'keydown'] as const
@@ -74,6 +77,7 @@ onBeforeUnmount(() => stopWaiting())
         <DeclaredLevelCard />
         <IntentCard />
         <SessionDaysCard />
+        <MaxHeartRateCard v-if="data.athlete" :athlete="data.athlete" />
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />
         <StrengthSettingsCard />
       </template>

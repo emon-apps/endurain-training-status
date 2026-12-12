@@ -890,6 +890,16 @@
     "title": "Innstillinger",
     "resetCards": "Tilbakestill kortrekkefølgen"
   },
+  "maxHeartRate": {
+    "title": "Makspuls",
+    "entered": "Lagt inn av deg: {hr} bpm.",
+    "age": "Ut fra alderen din: {hr} bpm.",
+    "default": "Standardverdi: {hr} bpm.",
+    "save": "Lagre",
+    "clear": "Fjern verdien min",
+    "observed": "{observed} bpm registrert med pulsbelte.",
+    "adopt": "Bruk {observed} bpm"
+  },
   "welcome": {
     "title": "Noen svar for å tilpasse planen",
     "optional": "Valgfritt",

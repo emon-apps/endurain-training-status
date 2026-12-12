@@ -890,6 +890,16 @@
     "title": "Definições",
     "resetCards": "Repor os cartões na ordem predefinida"
   },
+  "maxHeartRate": {
+    "title": "Frequência cardíaca máxima",
+    "entered": "Introduzida por ti: {hr} bpm.",
+    "age": "Segundo a tua idade: {hr} bpm.",
+    "default": "Valor predefinido: {hr} bpm.",
+    "save": "Guardar",
+    "clear": "Apagar o meu valor",
+    "observed": "{observed} bpm registados com cinta cardíaca.",
+    "adopt": "Adotar {observed} bpm"
+  },
   "welcome": {
     "title": "Algumas respostas para ajustar o plano",
     "optional": "Opcional",

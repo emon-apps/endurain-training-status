@@ -44,6 +44,7 @@ import TrainingStatusSessionView from '@/features/trainingStatus/views/TrainingS
 
 import { easyThresholdNote } from '@/features/trainingStatus/utils/easyThreshold'
 import { flagLabels } from '@/features/trainingStatus/utils/flags'
+import { MAX_HEART_RATE_ANCHOR } from '@/features/trainingStatus/utils/maxHeartRate'
 import {
   formatMinutes,
   formatNumber,
@@ -1628,7 +1629,7 @@ describe('the load page', () => {
 describe('the cards of today that open a tab', () => {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['overview', 'load', 'predictions', 'fitness'].map((name) => ({
+    routes: ['overview', 'load', 'predictions', 'fitness', 'settings'].map((name) => ({
       path: `/${name}`,
       name: `training-status-${name}`,
       component: { render: () => null },
@@ -1733,6 +1734,24 @@ describe('the cards of today that open a tab', () => {
     expect(link.attributes('href')).toBe(href('training-status-fitness', '#recovery'))
     expect(link.text()).toBe(label + i18n.global.t('trainingStatus.recovery.allNormal'))
     inVerdictCard(link)
+    holdsNothingInteractive(link)
+  })
+
+  it('makes the max heart rate warning one link to its settings card', async () => {
+    const athlete = { hr_max: 186.4, hr_max_observed: 196, hr_max_exceeded: true }
+    const page = await today([], {}, { athlete })
+    const warning = i18n.global.t('trainingStatus.overview.hrMaxWarning', {
+      observed: 196,
+      configured: 186,
+    })
+    const { link } = linkHolding(page, warning)
+    expect(link.attributes('href')).toBe(
+      href('training-status-settings', `#${MAX_HEART_RATE_ANCHOR}`),
+    )
+    expect(link.attributes('data-slot')).toBe('card')
+    expect(link.attributes('data-card-key')).toBe('hrMax')
+    expect(link.text()).toBe(warning)
+    expect(link.findAll('svg')).toHaveLength(2)
     holdsNothingInteractive(link)
   })
 

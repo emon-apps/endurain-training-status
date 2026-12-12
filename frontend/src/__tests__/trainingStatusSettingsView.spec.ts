@@ -5,7 +5,12 @@ import { ref, type Ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import type { Balance, SuggestionGoal, TrainingStatus } from '@/features/trainingStatus/types'
+import type {
+  Athlete,
+  Balance,
+  SuggestionGoal,
+  TrainingStatus,
+} from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -21,6 +26,7 @@ const loading = {
   intent: ref(false),
   goal: ref(false),
   declaredLevel: ref(false),
+  profile: ref(false),
 }
 const pendingQuery = (pending: Ref<boolean>) => ({ data: ref(undefined), isPending: pending })
 
@@ -42,6 +48,10 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useGoalQuery: () => pendingQuery(loading.goal),
   useDeclaredLevelQuery: () => pendingQuery(loading.declaredLevel),
 }))
+vi.mock('@/features/profile/composables/useProfile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/profile/composables/useProfile')>()),
+  useProfileQuery: () => pendingQuery(loading.profile),
+}))
 
 const GOAL: SuggestionGoal = {
   kind: 'half',
@@ -60,6 +70,15 @@ const race = (seconds: number) => ({ seconds, low: seconds - 60, high: seconds +
 const PREDICTIONS = { '5k': race(1200), '10k': race(2500), half: race(5520), marathon: race(11600) }
 
 const BALANCE = { easy_hr: 151, easy_hr_entered: false, easy_hr_given: null } as Balance
+
+const ATHLETE: Athlete = {
+  hr_max: 186,
+  hr_max_source: 'profile',
+  hr_max_observed: null,
+  hr_max_exceeded: false,
+  hr_rest: 52,
+  hr_rest_measured: true,
+}
 
 const STUB = { render: () => null }
 
@@ -89,11 +108,13 @@ async function mountSettings(
   balance: Balance | null = BALANCE,
   suggestion = true,
   predicted = true,
+  athlete: Athlete | null = ATHLETE,
 ) {
   status = {
     activities_pending: 0,
     load: {},
     balance,
+    ...(athlete && { athlete }),
     suggestion: suggestion ? { day: '2026-12-01', goal: GOAL } : null,
     ...(predicted && { predictions: { races: PREDICTIONS } }),
   } as unknown as TrainingStatus
@@ -110,6 +131,7 @@ async function mountSettings(
         SessionDaysCard: true,
         StrengthSettingsCard: true,
         IntentCard: true,
+        MaxHeartRateCard: true,
         EasyThresholdCard: true,
       },
     },
@@ -119,7 +141,7 @@ async function mountSettings(
 }
 
 describe('the settings page', () => {
-  it('holds the six setting cards: the race, the level, state of mind, days, first threshold, then strength', async () => {
+  it('holds the seven setting cards: the race, the level, state of mind, days, max heart rate, first threshold, then strength', async () => {
     const { w } = await mountSettings()
 
     const html = w.html()
@@ -128,6 +150,7 @@ describe('the settings page', () => {
       'declared-level-card-stub',
       'intent-card-stub',
       'session-days-card-stub',
+      'max-heart-rate-card-stub',
       'easy-threshold-card-stub',
       'strength-settings-card-stub',
     ].map((card) => html.indexOf(`<${card}`))
@@ -143,6 +166,16 @@ describe('the settings page', () => {
     const { w: without } = await mountSettings('', null)
     expect(without.find('easy-threshold-card-stub').exists()).toBe(false)
     expect(without.find('strength-settings-card-stub').exists()).toBe(true)
+  })
+
+  it('gives the max heart rate card the athlete, and leaves it out without one', async () => {
+    const { w } = await mountSettings()
+    expect(w.find('max-heart-rate-card-stub').attributes('athlete')).toBeDefined()
+    wrapper!.unmount()
+
+    const { w: without } = await mountSettings('', BALANCE, true, true, null)
+    expect(without.find('max-heart-rate-card-stub').exists()).toBe(false)
+    expect(without.find('easy-threshold-card-stub').exists()).toBe(true)
   })
 
   it('gives the race card the day and the race of the suggestion', async () => {

@@ -890,6 +890,16 @@
     "title": "Setări",
     "resetCards": "Pune cardurile înapoi în ordinea implicită"
   },
+  "maxHeartRate": {
+    "title": "Puls maxim",
+    "entered": "Introdus de tine: {hr} bpm.",
+    "age": "După vârsta ta: {hr} bpm.",
+    "default": "Valoare implicită: {hr} bpm.",
+    "save": "Salvează",
+    "clear": "Șterge valoarea mea",
+    "observed": "{observed} bpm înregistrate cu centura de piept.",
+    "adopt": "Folosește {observed} bpm"
+  },
   "welcome": {
     "title": "Câteva răspunsuri pentru a potrivi planul",
     "optional": "Opțional",

@@ -890,6 +890,16 @@
     "title": "Podešavanja",
     "resetCards": "Vrati kartice na podrazumevani redosled"
   },
+  "maxHeartRate": {
+    "title": "Maksimalan puls",
+    "entered": "Uneli ste: {hr} bpm.",
+    "age": "Prema vašim godinama: {hr} bpm.",
+    "default": "Podrazumevana vrednost: {hr} bpm.",
+    "save": "Sačuvaj",
+    "clear": "Obriši moju vrednost",
+    "observed": "{observed} bpm zabeleženo grudnim pojasom.",
+    "adopt": "Koristi {observed} bpm"
+  },
   "welcome": {
     "title": "Nekoliko odgovora za prilagođavanje plana",
     "optional": "Opciono",

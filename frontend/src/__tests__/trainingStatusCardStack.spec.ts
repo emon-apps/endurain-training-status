@@ -144,6 +144,8 @@ const VIEWS: Record<Exclude<CardScreen, 'week'>, Component> = {
   fitness: TrainingStatusFitnessView,
 }
 
+const ROUTES = ['overview', 'load', 'predictions', 'fitness', 'data', 'activity', 'settings']
+
 let router: Router
 const mounted: VueWrapper[] = []
 
@@ -152,7 +154,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   router = createRouter({
     history: createMemoryHistory(),
-    routes: ['overview', 'load', 'predictions', 'fitness', 'data', 'activity'].map((name) => ({
+    routes: ROUTES.map((name) => ({
       path: `/${name}/:id?`,
       name: `training-status-${name}`,
       component: { render: () => null },
@@ -367,6 +369,15 @@ describe('a press on a card', () => {
     press(page.get('[data-test="day-empty"]').element, 'touch')
     vi.advanceTimersByTime(HOLD_MS)
     expect(lifted(page)).toEqual([])
+  })
+
+  it('lifts the max heart rate warning, a link, under a finger held on its text', async () => {
+    const page = await screen('overview')
+    const card = page.get('[data-card-key="hrMax"]').element
+    expect(card.tagName).toBe('A')
+    press(card.querySelector('span')!, 'touch')
+    vi.advanceTimersByTime(HOLD_MS)
+    expect(lifted(page)).toEqual([card])
   })
 
   it('opens a card leading to a tab on a short tap, not once lifted and let go', async () => {

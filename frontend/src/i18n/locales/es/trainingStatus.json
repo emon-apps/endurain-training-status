@@ -890,6 +890,16 @@
     "title": "Ajustes",
     "resetCards": "Volver a poner las tarjetas en el orden por defecto"
   },
+  "maxHeartRate": {
+    "title": "Frecuencia cardíaca máxima",
+    "entered": "Introducida por ti: {hr} ppm.",
+    "age": "Según tu edad: {hr} ppm.",
+    "default": "Valor predeterminado: {hr} ppm.",
+    "save": "Guardar",
+    "clear": "Borrar mi valor",
+    "observed": "{observed} ppm registrados con banda de pecho.",
+    "adopt": "Adoptar {observed} ppm"
+  },
   "welcome": {
     "title": "Unas respuestas para ajustar el plan",
     "optional": "Opcional",

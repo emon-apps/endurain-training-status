@@ -890,6 +890,16 @@
     "title": "Configuració",
     "resetCards": "Torna a posar les targetes en l'ordre per defecte"
   },
+  "maxHeartRate": {
+    "title": "Freqüència cardíaca màxima",
+    "entered": "Introduïda per tu: {hr} bpm.",
+    "age": "Segons la teva edat: {hr} bpm.",
+    "default": "Valor per defecte: {hr} bpm.",
+    "save": "Desa",
+    "clear": "Esborra el meu valor",
+    "observed": "{observed} bpm registrats amb cinturó de pit.",
+    "adopt": "Adopta {observed} bpm"
+  },
   "welcome": {
     "title": "Unes quantes respostes per ajustar el pla",
     "optional": "Opcional",

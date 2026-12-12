@@ -424,6 +424,15 @@ export interface Suggestion {
   ahead?: Schemas['SuggestionAhead']
 }
 
+export interface Athlete {
+  hr_max: number
+  hr_max_source: 'profile' | 'age' | 'default'
+  hr_max_observed: number | null
+  hr_max_exceeded: boolean
+  hr_rest: number
+  hr_rest_measured: boolean
+}
+
 export interface TrainingStatus {
   generated_at: string
   activities_total: number
@@ -431,14 +440,7 @@ export interface TrainingStatus {
   analysing: boolean
   engine_version: number
   status: StatusLabel
-  athlete?: {
-    hr_max: number
-    hr_max_source: 'profile' | 'age' | 'default'
-    hr_max_observed: number | null
-    hr_max_exceeded: boolean
-    hr_rest: number
-    hr_rest_measured: boolean
-  }
+  athlete?: Athlete
   load?: {
     days: LoadDay[]
     week: number

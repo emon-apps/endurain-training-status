@@ -890,6 +890,16 @@
     "title": "Indstillinger",
     "resetCards": "Nulstil kortenes rækkefølge"
   },
+  "maxHeartRate": {
+    "title": "Maksimal puls",
+    "entered": "Indtastet af dig: {hr} bpm.",
+    "age": "Ud fra din alder: {hr} bpm.",
+    "default": "Standardværdi: {hr} bpm.",
+    "save": "Gem",
+    "clear": "Ryd min værdi",
+    "observed": "{observed} bpm registreret med pulsbælte.",
+    "adopt": "Brug {observed} bpm"
+  },
   "welcome": {
     "title": "Et par svar for at tilpasse planen",
     "optional": "Valgfrit",

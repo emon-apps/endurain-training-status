@@ -890,6 +890,16 @@
     "title": "Nastavitve",
     "resetCards": "Vrni kartice v privzeti vrstni red"
   },
+  "maxHeartRate": {
+    "title": "Največji srčni utrip",
+    "entered": "Tvoja vrednost: {hr} utrip/min.",
+    "age": "Glede na tvojo starost: {hr} utrip/min.",
+    "default": "Privzeta vrednost: {hr} utrip/min.",
+    "save": "Shrani",
+    "clear": "Počisti mojo vrednost",
+    "observed": "{observed} utrip/min zabeleženih s prsnim pasom.",
+    "adopt": "Uporabi {observed} utrip/min"
+  },
   "welcome": {
     "title": "Nekaj odgovorov za prilagoditev načrta",
     "optional": "Neobvezno",

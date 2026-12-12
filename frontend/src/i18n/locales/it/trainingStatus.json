@@ -890,6 +890,16 @@
     "title": "Impostazioni",
     "resetCards": "Rimetti le schede nell'ordine predefinito"
   },
+  "maxHeartRate": {
+    "title": "Frequenza cardiaca massima",
+    "entered": "Inserita da te: {hr} bpm.",
+    "age": "In base alla tua età: {hr} bpm.",
+    "default": "Valore predefinito: {hr} bpm.",
+    "save": "Salva",
+    "clear": "Cancella il mio valore",
+    "observed": "{observed} bpm registrati con la fascia cardio.",
+    "adopt": "Usa {observed} bpm"
+  },
   "welcome": {
     "title": "Qualche risposta per adattare il piano",
     "optional": "Facoltativo",

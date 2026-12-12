@@ -890,6 +890,16 @@
     "title": "Inställningar",
     "resetCards": "Återställ kortordningen"
   },
+  "maxHeartRate": {
+    "title": "Maxpuls",
+    "entered": "Angiven av dig: {hr} slag/min.",
+    "age": "Utifrån din ålder: {hr} slag/min.",
+    "default": "Standardvärde: {hr} slag/min.",
+    "save": "Spara",
+    "clear": "Rensa mitt värde",
+    "observed": "{observed} slag/min registrerade med pulsband.",
+    "adopt": "Använd {observed} slag/min"
+  },
   "welcome": {
     "title": "Några svar för att anpassa planen",
     "optional": "Valfritt",

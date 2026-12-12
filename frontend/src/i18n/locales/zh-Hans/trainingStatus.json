@@ -890,6 +890,16 @@
     "title": "设置",
     "resetCards": "将卡片恢复为默认顺序"
   },
+  "maxHeartRate": {
+    "title": "最大心率",
+    "entered": "您输入的：{hr} 次/分。",
+    "age": "根据您的年龄：{hr} 次/分。",
+    "default": "默认值：{hr} 次/分。",
+    "save": "保存",
+    "clear": "清除我的数值",
+    "observed": "胸带记录：{observed} 次/分。",
+    "adopt": "采用 {observed} 次/分"
+  },
   "welcome": {
     "title": "回答几个问题，让计划更适合您",
     "optional": "可选",

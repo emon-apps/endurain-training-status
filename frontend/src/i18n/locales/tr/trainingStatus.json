@@ -890,6 +890,16 @@
     "title": "Ayarlar",
     "resetCards": "Kartları varsayılan sıraya döndür"
   },
+  "maxHeartRate": {
+    "title": "Maksimum nabız",
+    "entered": "Sizin girdiğiniz: {hr} bpm.",
+    "age": "Yaşınıza göre: {hr} bpm.",
+    "default": "Varsayılan değer: {hr} bpm.",
+    "save": "Kaydet",
+    "clear": "Değerimi temizle",
+    "observed": "Göğüs bandıyla kaydedilen: {observed} bpm.",
+    "adopt": "{observed} bpm kullan"
+  },
   "welcome": {
     "title": "Planı size uyarlamak için birkaç yanıt",
     "optional": "İsteğe bağlı",

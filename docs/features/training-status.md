@@ -31,7 +31,7 @@ One verdict on where your training stands always comes first; a session for the 
 
 The home page shows the same verdict and the session of the day, and leads here.
 
-The first time, the page offers four optional settings above it, until you press **Done**: your level, your race and your running week are found in [Settings](#settings) once a first activity is analysed, your birth date and maximum heart rate in your account profile.
+The first time, the page offers four optional settings above it, until you press **Done**: your level, your race, your running week and your maximum heart rate are found in [Settings](#settings) once a first activity is analysed, your birth date in your account profile, where the maximum heart rate can be set too.
 
 ### The verdict
 
@@ -85,7 +85,9 @@ The label beside the verdict says how much data it rests on, over the last 28 da
 
 ### Maximum heart rate
 
-Every load figure depends on the maximum heart rate in your profile. The page tells you when a chest strap recorded more than 2 bpm above it for at least 20 seconds, on a run of the last two years. If the reading is right, raise it.
+Every load figure depends on the maximum heart rate in your profile. The page tells you when a chest strap recorded more than 2 bpm above it for at least 20 seconds, on a run of the last two years. The warning opens the **Maximum heart rate** card in [Settings](#settings), which offers the reading with a **Use *N* bpm** button. Nothing changes until you press it.
+
+The value is entered and cleared in that card or in your account profile: it is the same value.
 
 Without a value entered, the calculation takes 208 − 0.7 × your age from your birth date, or 185 bpm without one. A run is then read as a race only once you mark it, or once you enter your maximum heart rate.
 
@@ -118,7 +120,7 @@ What is done and what is planned until Sunday.
 
 ### Settings
 
-**Settings** opens from **My week**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
+**Settings** opens from **My week**, from the first threshold line of the **Intensity · 4 weeks** card on **Load**, and from the maximum heart rate warning on **Today**.
 
 **Put the cards back in the default order** does so on the five pages, and shows only once cards were moved.
 
@@ -137,6 +139,10 @@ What is done and what is planned until Sunday.
 - A taper, a race week, signs of illness and a break can plan fewer.
 
 **My running week: session days.** The day you have a track or a hill. The session goes there when it can.
+
+**Maximum heart rate.** The value the calculation takes, and where it comes from: **Entered by you**, **From your age** or **Default value**. **Save** enters a whole number from 30 to 250 bpm. **Clear my value** removes the value entered: the calculation goes back to 208 − 0.7 × your age, or 185 bpm without a birth date. When a chest strap recorded more than 2 bpm above the value taken, the card shows the reading and **Use *N* bpm**, which enters it.
+
+It is the maximum heart rate of your account profile, so it also sets the [heart-rate zones](activities.md#heart-rate-zones) of your activities. Without a value entered, the zones take 220 minus your age, not the formula above.
 
 **My strength training.** Up to two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have. With nothing ticked, body weight alone.
 

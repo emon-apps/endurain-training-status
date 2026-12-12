@@ -890,6 +890,16 @@
     "title": "Instellingen",
     "resetCards": "Kaartvolgorde herstellen"
   },
+  "maxHeartRate": {
+    "title": "Maximale hartslag",
+    "entered": "Door jou ingevoerd: {hr} bpm.",
+    "age": "Op basis van je leeftijd: {hr} bpm.",
+    "default": "Standaardwaarde: {hr} bpm.",
+    "save": "Opslaan",
+    "clear": "Mijn waarde wissen",
+    "observed": "{observed} bpm geregistreerd met een borstband.",
+    "adopt": "{observed} bpm gebruiken"
+  },
   "welcome": {
     "title": "Een paar antwoorden om het plan aan te passen",
     "optional": "Optioneel",

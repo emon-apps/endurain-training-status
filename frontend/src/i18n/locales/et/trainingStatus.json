@@ -890,6 +890,16 @@
     "title": "Seaded",
     "resetCards": "Pane kaardid tagasi vaikejärjestusse"
   },
+  "maxHeartRate": {
+    "title": "Maksimaalne pulss",
+    "entered": "Sinu sisestatud: {hr} bpm.",
+    "age": "Sinu vanuse järgi: {hr} bpm.",
+    "default": "Vaikeväärtus: {hr} bpm.",
+    "save": "Salvesta",
+    "clear": "Kustuta minu väärtus",
+    "observed": "{observed} bpm salvestatud rinnavööga.",
+    "adopt": "Kasuta {observed} bpm"
+  },
   "welcome": {
     "title": "Mõni vastus plaani sobitamiseks",
     "optional": "Valikuline",

@@ -890,6 +890,16 @@
     "title": "Nastavenia",
     "resetCards": "Vrátiť karty do predvoleného poradia"
   },
+  "maxHeartRate": {
+    "title": "Maximálna tepová frekvencia",
+    "entered": "Zadané vami: {hr} bpm.",
+    "age": "Podľa vášho veku: {hr} bpm.",
+    "default": "Predvolená hodnota: {hr} bpm.",
+    "save": "Uložiť",
+    "clear": "Vymazať moju hodnotu",
+    "observed": "{observed} bpm zaznamenaných hrudným pásom.",
+    "adopt": "Použiť {observed} bpm"
+  },
   "welcome": {
     "title": "Pár odpovedí na prispôsobenie plánu",
     "optional": "Voliteľné",

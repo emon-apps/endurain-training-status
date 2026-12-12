@@ -890,6 +890,16 @@
     "title": "Ustawienia",
     "resetCards": "Przywróć domyślną kolejność kart"
   },
+  "maxHeartRate": {
+    "title": "Maksymalne tętno",
+    "entered": "Wpisane przez Ciebie: {hr} bpm.",
+    "age": "Na podstawie Twojego wieku: {hr} bpm.",
+    "default": "Wartość domyślna: {hr} bpm.",
+    "save": "Zapisz",
+    "clear": "Wyczyść moją wartość",
+    "observed": "{observed} bpm zarejestrowane pasem piersiowym.",
+    "adopt": "Użyj {observed} bpm"
+  },
   "welcome": {
     "title": "Kilka odpowiedzi, by dopasować plan",
     "optional": "Opcjonalnie",

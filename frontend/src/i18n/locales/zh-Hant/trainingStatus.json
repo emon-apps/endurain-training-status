@@ -890,6 +890,16 @@
     "title": "設定",
     "resetCards": "將卡片恢復為預設順序"
   },
+  "maxHeartRate": {
+    "title": "最大心率",
+    "entered": "您輸入的：{hr} bpm。",
+    "age": "根據您的年齡：{hr} bpm。",
+    "default": "預設值：{hr} bpm。",
+    "save": "儲存",
+    "clear": "清除我的數值",
+    "observed": "胸帶記錄：{observed} bpm。",
+    "adopt": "採用 {observed} bpm"
+  },
   "welcome": {
     "title": "回答幾個問題，讓計畫更適合您",
     "optional": "可選",

@@ -890,6 +890,16 @@
     "title": "Iestatījumi",
     "resetCards": "Atjaunot kartīšu noklusējuma secību"
   },
+  "maxHeartRate": {
+    "title": "Maksimālais pulss",
+    "entered": "Jūsu ievadīts: {hr} bpm.",
+    "age": "Pēc jūsu vecuma: {hr} bpm.",
+    "default": "Noklusējuma vērtība: {hr} bpm.",
+    "save": "Saglabāt",
+    "clear": "Notīrīt manu vērtību",
+    "observed": "{observed} bpm reģistrēti ar krūšu siksnu.",
+    "adopt": "Izmantot {observed} bpm"
+  },
   "welcome": {
     "title": "Dažas atbildes, lai pielāgotu plānu",
     "optional": "Pēc izvēles",

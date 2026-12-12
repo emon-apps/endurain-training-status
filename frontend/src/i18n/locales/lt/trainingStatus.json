@@ -890,6 +890,16 @@
     "title": "Nustatymai",
     "resetCards": "Grąžinti korteles į numatytąją tvarką"
   },
+  "maxHeartRate": {
+    "title": "Maksimalus pulsas",
+    "entered": "Įvedėte jūs: {hr} bpm.",
+    "age": "Pagal jūsų amžių: {hr} bpm.",
+    "default": "Numatytoji reikšmė: {hr} bpm.",
+    "save": "Išsaugoti",
+    "clear": "Išvalyti mano reikšmę",
+    "observed": "{observed} bpm užfiksuota krūtinės diržu.",
+    "adopt": "Naudoti {observed} bpm"
+  },
   "welcome": {
     "title": "Keli atsakymai planui pritaikyti",
     "optional": "Nebūtina",

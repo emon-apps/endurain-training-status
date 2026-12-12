@@ -12,7 +12,7 @@ import {
   useProfileQuery,
   useUpdateProfileMutation,
 } from '@/features/profile/composables/useProfile'
-import { maxHeartRateValidator } from '@/features/users/utils/userFieldOptions'
+import { maxHeartRateError } from '@/features/trainingStatus/utils/maxHeartRate'
 import { cn } from '@/lib/utils'
 import { isStaleWrite } from '@/services/ifMatch'
 import { todayIsoDate } from '@/utils/datetime'
@@ -49,14 +49,12 @@ const message = computed(() => {
 function submit(): void {
   const read = query.data.value
   if (!read) return
-  const hrInvalidMessage = t('settings.users.form.maxHeartRateInvalid')
   const hr = toNumberOrNull(maxHr.value)
-  // A number field holding text reads as empty: only `badInput` tells it from a field left blank.
-  const unreadable = Boolean(maxHrField.value?.validity.badInput)
-  const hrInvalid =
-    unreadable || (hr !== null && !Number.isInteger(hr))
-      ? hrInvalidMessage
-      : maxHeartRateValidator(hrInvalidMessage)(maxHr.value)
+  const hrInvalid = maxHeartRateError(
+    maxHr.value,
+    maxHrField.value,
+    t('settings.users.form.maxHeartRateInvalid'),
+  )
   checked.value = {
     birthdate: birthdate.value > today ? t('trainingStatus.welcome.birthdateFuture') : undefined,
     maxHr: hrInvalid ?? undefined,
