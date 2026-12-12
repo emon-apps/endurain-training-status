@@ -17,5 +17,6 @@
   "strength.per_side": "per side",
   "strength.about_reps": "≈ {n} reps",
   "strength.reserve": "keep {n} reps in reserve",
-  "strength.hold": "hold {seconds} at the top"
+  "strength.hold": "hold {seconds} at the top",
+  "title": "Training status"
 }

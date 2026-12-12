@@ -211,3 +211,8 @@ export function saveIntent(intent: Intent['intent'], version: number): Promise<I
     body: JSON.stringify({ intent }),
   })
 }
+
+/** The runs and strength sessions left from today to Sunday, as an iCalendar file; 404 when none is left. */
+export function downloadWeekCalendar(): Promise<Blob> {
+  return apiFetch<Blob>('/training_status/week/calendar', { responseType: 'blob' })
+}

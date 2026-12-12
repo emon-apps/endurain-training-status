@@ -579,7 +579,11 @@
     "loadLineAhead": "Zaplanowane: ≈ {projected}.",
     "forecast": "Prognoza.",
     "notKept": "Plan tego tygodnia nie został zrealizowany.",
-    "pastOffline": "Ten tydzień nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć."
+    "pastOffline": "Ten tydzień nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
+    "calendar": {
+      "add": "Dodaj do mojego kalendarza",
+      "saved": "Plik zawiera tydzień taki, jaki jest dziś. Jeśli plan się zmieni, wydarzenia już dodane do Twojego kalendarza się nie zmienią."
+    }
   },
   "session": {
     "title": "Trening",

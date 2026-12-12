@@ -110,6 +110,7 @@ import modules.strava.audit_actions as strava_audit_actions
 import modules.strava.integration_service as strava_integration
 import modules.strava.scheduled_jobs as strava_scheduled_jobs
 import modules.strava.subscriber_registry as strava_subscriber_registry
+import modules.training_status.audit_actions as training_status_audit_actions
 import modules.training_status.scheduled_jobs as training_status_scheduled_jobs
 import modules.users.contributor_registry as users_contributor_registry
 import modules.users.contributors as users_contributors
@@ -380,7 +381,11 @@ MODULES: tuple[RuntimeModule, ...] = (
     ),
     RuntimeModule(name="gear_components", recurring_jobs=gear_components_scheduled_jobs.recurring_jobs),
     RuntimeModule(name="health", recurring_jobs=health_scheduled_jobs.recurring_jobs),
-    RuntimeModule(name="training_status", recurring_jobs=training_status_scheduled_jobs.recurring_jobs),
+    RuntimeModule(
+        name="training_status",
+        recurring_jobs=training_status_scheduled_jobs.recurring_jobs,
+        audit_actions=training_status_audit_actions.ACTIONS,
+    ),
     RuntimeModule(name="lockout", audit_actions=lockout_audit_actions.ACTIONS),
     RuntimeModule(name="login_audit", audit_actions=login_audit_actions.ACTIONS),
     RuntimeModule(name="mfa_backup_codes", audit_actions=mfa_backup_codes_audit_actions.ACTIONS),

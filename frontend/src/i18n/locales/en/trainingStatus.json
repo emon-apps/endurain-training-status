@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} planned.",
     "forecast": "A forecast.",
     "notKept": "The plan of this week was not kept.",
-    "pastOffline": "This week has not been loaded yet. Try again once the network is back."
+    "pastOffline": "This week has not been loaded yet. Try again once the network is back.",
+    "calendar": {
+      "add": "Add to my calendar",
+      "saved": "The file holds the week as it stands today. If the plan changes, the events already added to your calendar do not."
+    }
   },
   "session": {
     "title": "Session",

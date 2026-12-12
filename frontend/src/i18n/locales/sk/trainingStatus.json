@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} v pláne.",
     "forecast": "Odhad.",
     "notKept": "Plán tohto týždňa sa nedodržal.",
-    "pastOffline": "Tento týždeň ešte nie je načítaný. Skúste to znova, keď bude sieť späť."
+    "pastOffline": "Tento týždeň ešte nie je načítaný. Skúste to znova, keď bude sieť späť.",
+    "calendar": {
+      "add": "Pridať do môjho kalendára",
+      "saved": "Súbor obsahuje týždeň taký, aký je dnes. Keď sa plán zmení, udalosti, ktoré už máte v kalendári, sa nezmenia."
+    }
   },
   "session": {
     "title": "Tréning",

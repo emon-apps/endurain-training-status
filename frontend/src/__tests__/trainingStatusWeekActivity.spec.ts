@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { mount } from '@vue/test-utils'
@@ -126,7 +127,7 @@ afterEach(() => {
 function links(week: WeekModel, s: Suggestion = suggestion()): Record<string, string[]> {
   wrapper = mount(WeekBody, {
     props: { week, suggestion: s },
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
   })
   const out: Record<string, string[]> = {}
   for (const li of wrapper.findAll('section > ol > li')) {

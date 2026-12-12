@@ -17,5 +17,6 @@
   "strength.per_side": "na stranu",
   "strength.about_reps": "≈ {n} opak.",
   "strength.reserve": "nechajte si {n} opakovania v rezerve",
-  "strength.hold": "vydržte {seconds} hore"
+  "strength.hold": "vydržte {seconds} hore",
+  "title": "Stav tréningu"
 }

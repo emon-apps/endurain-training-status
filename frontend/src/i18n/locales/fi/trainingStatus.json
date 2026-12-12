@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} suunniteltu.",
     "forecast": "Ennuste.",
     "notKept": "Tämän viikon suunnitelmaa ei noudatettu.",
-    "pastOffline": "Tätä viikkoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa."
+    "pastOffline": "Tätä viikkoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
+    "calendar": {
+      "add": "Lisää kalenteriini",
+      "saved": "Tiedostossa on viikko sellaisena kuin se on tänään. Jos suunnitelma muuttuu, kalenteriisi jo lisätyt tapahtumat eivät muutu."
+    }
   },
   "session": {
     "title": "Harjoitus",

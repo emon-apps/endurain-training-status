@@ -17,5 +17,6 @@
   "strength.per_side": "puolta kohden",
   "strength.about_reps": "toistoja ≈ {n}",
   "strength.reserve": "jätä {n} toistoa varalle",
-  "strength.hold": "pidä {seconds} ylhäällä"
+  "strength.hold": "pidä {seconds} ylhäällä",
+  "title": "Harjoittelun tila"
 }

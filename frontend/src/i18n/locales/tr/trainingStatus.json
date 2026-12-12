@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} planlandı.",
     "forecast": "Bu bir tahmin.",
     "notKept": "Bu haftanın planı saklanmadı.",
-    "pastOffline": "Bu hafta henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin."
+    "pastOffline": "Bu hafta henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
+    "calendar": {
+      "add": "Takvimime ekle",
+      "saved": "Dosya, haftayı bugünkü hâliyle içerir. Plan değişirse takviminize önceden eklenmiş etkinlikler değişmez."
+    }
   },
   "session": {
     "title": "Antrenman",

@@ -17,5 +17,6 @@
   "strength.per_side": "per lato",
   "strength.about_reps": "≈ {n} rip.",
   "strength.reserve": "tieni {n} ripetizioni in riserva",
-  "strength.hold": "tieni {seconds} in alto"
+  "strength.hold": "tieni {seconds} in alto",
+  "title": "Stato di allenamento"
 }

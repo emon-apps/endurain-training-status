@@ -24,6 +24,7 @@ import MoveMenu from '@/features/trainingStatus/components/MoveMenu.vue'
 import StrengthRow from '@/features/trainingStatus/components/StrengthRow.vue'
 import WatchLeftovers from '@/features/trainingStatus/components/WatchLeftovers.vue'
 import WatchUpdateMark from '@/features/trainingStatus/components/WatchUpdateMark.vue'
+import WeekCalendarButton from '@/features/trainingStatus/components/WeekCalendarButton.vue'
 import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import {
   type DayTone,
@@ -573,4 +574,6 @@ function rowOf(d: WeekDay) {
       </Card>
     </template>
   </CardStack>
+
+  <WeekCalendarButton v-if="current" :suggestion="suggestion" />
 </template>

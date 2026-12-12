@@ -579,7 +579,11 @@
     "loadLineAhead": "計畫 ≈ {projected}。",
     "forecast": "這是預測。",
     "notKept": "這一週的計畫沒有保存下來。",
-    "pastOffline": "這一週還沒有載入。網路恢復後請再試一次。"
+    "pastOffline": "這一週還沒有載入。網路恢復後請再試一次。",
+    "calendar": {
+      "add": "加入我的行事曆",
+      "saved": "此檔案中的本週安排以今天為準。如果計畫有變，已加入您行事曆的活動不會隨之更改。"
+    }
   },
   "session": {
     "title": "訓練",

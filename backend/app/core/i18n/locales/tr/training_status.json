@@ -17,5 +17,6 @@
   "strength.per_side": "taraf başına",
   "strength.about_reps": "≈ {n} tekrar",
   "strength.reserve": "{n} tekrar yedekte bırakın",
-  "strength.hold": "en üstte {seconds} tutun"
+  "strength.hold": "en üstte {seconds} tutun",
+  "title": "Antrenman durumu"
 }

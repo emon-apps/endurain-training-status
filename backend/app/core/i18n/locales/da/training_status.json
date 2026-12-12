@@ -17,5 +17,6 @@
   "strength.per_side": "pr. side",
   "strength.about_reps": "≈ {n} gent.",
   "strength.reserve": "hav {n} gentagelser i reserve",
-  "strength.hold": "hold {seconds} i toppen"
+  "strength.hold": "hold {seconds} i toppen",
+  "title": "Træningsstatus"
 }

@@ -579,7 +579,11 @@
     "loadLineAhead": "Planirano: ≈ {projected}.",
     "forecast": "Prognoza.",
     "notKept": "Plan ove nedelje nije ispoštovan.",
-    "pastOffline": "Ova nedelja još nije učitana. Pokušajte ponovo kada se mreža vrati."
+    "pastOffline": "Ova nedelja još nije učitana. Pokušajte ponovo kada se mreža vrati.",
+    "calendar": {
+      "add": "Dodaj u moj kalendar",
+      "saved": "Datoteka sadrži nedelju kakva je danas. Ako se plan promeni, događaji koje ste već dodali u svoj kalendar neće se promeniti."
+    }
   },
   "session": {
     "title": "Trening",

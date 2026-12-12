@@ -16,6 +16,19 @@ def _text(key: str, language: str | None, **values: str) -> str:
     return core_i18n.t(f"strength.{key}", language, "training_status", **values)
 
 
+def title(slot: Literal["a", "b"], language: str | None) -> str:
+    """Return the title the app gives session A or B, in the athlete's language.
+
+    Args:
+        slot: Session A or session B.
+        language: The athlete's language; one without texts of its own gets the English ones.
+
+    Returns:
+        The title.
+    """
+    return _text(f"titles.{slot}", language)
+
+
 def _note(item: dict[str, Any], language: str | None) -> str | None:
     parts: list[str] = []
     timed = item["seconds"] is not None
@@ -78,7 +91,7 @@ def planned_strength(
     return ts_contracts.PlannedStrength(
         day=day,
         slot=slot,
-        name=_text(f"titles.{slot}", language),
+        name=title(slot, language),
         minutes=session["minutes"],
         exercises=[_exercise(item, equipment, language, first=i == 0) for i, item in enumerate(items)],
     )

@@ -579,7 +579,11 @@
     "loadLineAhead": "Načrtovano: ≈ {projected}.",
     "forecast": "Napoved.",
     "notKept": "Načrt tega tedna ni bil izpolnjen.",
-    "pastOffline": "Ta teden še ni naložen. Poskusi znova, ko bo omrežje spet na voljo."
+    "pastOffline": "Ta teden še ni naložen. Poskusi znova, ko bo omrežje spet na voljo.",
+    "calendar": {
+      "add": "Dodaj v moj koledar",
+      "saved": "Datoteka vsebuje teden, kakršen je danes. Če se načrt spremeni, se dogodki, ki so že v tvojem koledarju, ne spremenijo."
+    }
   },
   "session": {
     "title": "Trening",

@@ -305,3 +305,17 @@ const PLACEMENT: StrengthReason['code'][] = [
 export function strengthPlacement(s: StrengthSession): StrengthReason | undefined {
   return s.reasons.find((r) => PLACEMENT.includes(r.code))
 }
+
+const CALENDAR_RUNS: SuggestedDay['kind'][] = ['easy', 'quality', 'long']
+
+/**
+ * Whether the week's calendar file would hold an event: a run or a strength session left from today to Sunday.
+ * Mirrors the server's `week_entries`, which answers 404 otherwise; an optional day is left out, a calendar
+ * would make it a duty. The days of the suggestion run from today to Sunday already.
+ */
+export function hasCalendarEntries(suggestion: Suggestion): boolean {
+  const run = suggestion.days.some(
+    (d) => !d.is_done && !d.optional && CALENDAR_RUNS.includes(d.kind) && d.day >= suggestion.day,
+  )
+  return run || suggestion.strength.sessions.some((s) => !s.is_done && s.day >= suggestion.day)
+}

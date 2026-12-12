@@ -579,7 +579,11 @@
     "loadLineAhead": "Plānots ≈ {projected}.",
     "forecast": "Prognoze.",
     "notKept": "Šīs nedēļas plāns netika ievērots.",
-    "pastOffline": "Šī nedēļa vēl nav ielādēta. Mēģiniet vēlreiz, kad tīkls atgriezīsies."
+    "pastOffline": "Šī nedēļa vēl nav ielādēta. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
+    "calendar": {
+      "add": "Pievienot manam kalendāram",
+      "saved": "Failā ir nedēļa tāda, kāda tā ir šodien. Ja plāns mainās, jūsu kalendāram jau pievienotie notikumi nemainās."
+    }
   },
   "session": {
     "title": "Treniņš",

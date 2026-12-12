@@ -17,5 +17,6 @@
   "strength.per_side": "на кожен бік",
   "strength.about_reps": "≈ {n} повт.",
   "strength.reserve": "залиште {n} повторення в запасі",
-  "strength.hold": "утримуйте {seconds} у верхній точці"
+  "strength.hold": "утримуйте {seconds} у верхній точці",
+  "title": "Статус тренувань"
 }

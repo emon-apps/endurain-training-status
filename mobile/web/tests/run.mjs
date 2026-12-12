@@ -924,6 +924,25 @@ try {
     if (await weekPager().locator('table').count()) throw new Error('a week whose plan was not kept shows the table')
   })
 
+  await check('week: this week offers no calendar file in the app', async () => {
+    const calendar = JSON.parse(readFileSync(new URL('locales/fr/trainingStatus.json', SITE_I18N), 'utf8')).week.calendar
+    if (!calendar?.add || !calendar?.saved) throw new Error('the site has no text for the calendar button')
+    // The site offers the file while a session is left this week: without one, no button would prove nothing.
+    const { suggestion } = JSON.parse(readFileSync(process.env.TRAINING_STATUS_FIXTURE ?? '', 'utf8'))
+    const runLeft = suggestion.days.some(
+      (d) => !d.is_done && !d.optional && ['easy', 'quality', 'long'].includes(d.kind) && d.day >= suggestion.day,
+    )
+    const strengthLeft = suggestion.strength.sessions.some((s) => !s.is_done && s.day >= suggestion.day)
+    if (!runLeft && !strengthLeft) throw new Error('the fixture leaves no session this week, so the check proves nothing')
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    await weekShown(null, 'this week')
+    await weekPager().locator('section > ol > li').first().waitFor({ timeout: 10_000 })
+    if (await weekPager().getByRole('button', { name: calendar.add }).count()) {
+      throw new Error(`this week shows "${calendar.add}"`)
+    }
+    if (await weekPager().getByText(calendar.saved).count()) throw new Error('this week shows the line of the calendar file')
+  })
+
   await check('week: switching between km and load moves neither the tabs nor the chart, at 360 and 411 px', async () => {
     try {
       for (const width of [360, 411]) {

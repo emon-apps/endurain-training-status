@@ -17,5 +17,6 @@
   "strength.per_side": "katrai pusei",
   "strength.about_reps": "≈ {n} atk.",
   "strength.reserve": "paturiet rezervē {n} atkārtojumus",
-  "strength.hold": "augšā noturiet {seconds}"
+  "strength.hold": "augšā noturiet {seconds}",
+  "title": "Treniņu statuss"
 }

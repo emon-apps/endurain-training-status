@@ -17,5 +17,6 @@
   "strength.per_side": "kummalgi poolel",
   "strength.about_reps": "kordusi ≈ {n}",
   "strength.reserve": "jäta {n} kordust varuks",
-  "strength.hold": "hoia {seconds} ülemises asendis"
+  "strength.hold": "hoia {seconds} ülemises asendis",
+  "title": "Treeningu olek"
 }

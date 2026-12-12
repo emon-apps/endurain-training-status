@@ -317,6 +317,9 @@ _TIERED_ENDPOINTS = [
     pytest.param(training_status_router.set_settings, core_rate_limit.WRITE, id="training-status-settings"),
     pytest.param(training_status_router.set_race_flag, core_rate_limit.WRITE, id="training-status-race"),
     pytest.param(training_status_router.set_effort_flag, core_rate_limit.WRITE, id="training-status-effort"),
+    pytest.param(
+        training_status_router.download_week_calendar, core_rate_limit.SENSITIVE, id="training-status-week-calendar"
+    ),
     pytest.param(garmin_router.garminconnect_link, core_rate_limit.SENSITIVE, id="garmin-link"),
     pytest.param(garmin_router.garminconnect_mfa_code, core_rate_limit.SENSITIVE, id="garmin-mfa"),
     pytest.param(garmin_router.garminconnect_unlink, core_rate_limit.WRITE, id="garmin-unlink"),

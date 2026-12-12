@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} previstos.",
     "forecast": "És una previsió.",
     "notKept": "El pla d'aquesta setmana no s'ha conservat.",
-    "pastOffline": "Aquesta setmana encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa."
+    "pastOffline": "Aquesta setmana encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
+    "calendar": {
+      "add": "Afegeix al meu calendari",
+      "saved": "El fitxer recull la setmana tal com és avui. Si el pla canvia, els esdeveniments que ja has afegit al teu calendari no canvien."
+    }
   },
   "session": {
     "title": "Sessió",

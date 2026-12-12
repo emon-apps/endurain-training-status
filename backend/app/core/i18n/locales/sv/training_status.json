@@ -17,5 +17,6 @@
   "strength.per_side": "per sida",
   "strength.about_reps": "≈ {n} rep.",
   "strength.reserve": "spara {n} repetitioner i reserv",
-  "strength.hold": "håll {seconds} i toppläget"
+  "strength.hold": "håll {seconds} i toppläget",
+  "title": "Träningsstatus"
 }

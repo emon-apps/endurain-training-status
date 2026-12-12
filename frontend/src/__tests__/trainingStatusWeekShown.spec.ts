@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -243,7 +244,7 @@ async function mountWeek(week: string, s: Suggestion = suggestion()) {
   await router.push({ name: 'training-status-week', query: { week } })
   wrapper = mount(TrainingStatusWeekView, {
     global: {
-      plugins: [i18n, router],
+      plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]],
       stubs: {
         RaceGoalCard: true,
         SessionDaysCard: true,
@@ -383,7 +384,9 @@ describe('the way to the settings', () => {
 
     status = undefined
     await router.push({ name: 'training-status-week' })
-    wrapper = mount(TrainingStatusWeekView, { global: { plugins: [i18n, router] } })
+    wrapper = mount(TrainingStatusWeekView, {
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
     await flushPromises()
     expect(settingsLinks(wrapper)).toHaveLength(1)
   })
@@ -718,7 +721,7 @@ describe('a day with neither a plan nor a run', () => {
     }
     wrapper = mount(WeekBody, {
       props: { week, suggestion: suggestion() },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
 
     expect(dayRows(wrapper)).toHaveLength(1)
@@ -739,7 +742,7 @@ describe('a day with neither a plan nor a run', () => {
     }
     wrapper = mount(WeekBody, {
       props: { week, suggestion: suggestion() },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
 
     const [empty, run] = dayRows(wrapper)
@@ -784,7 +787,7 @@ describe('the load card of the week', () => {
   function loadCard(s: Suggestion) {
     wrapper = mount(WeekBody, {
       props: { week: weekFromSuggestion(s), suggestion: s },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
     return wrapper
       .findAll('[data-slot="card"]')
@@ -868,7 +871,7 @@ describe('the race day of this week', () => {
   function rowLinks(s: Suggestion) {
     wrapper = mount(WeekBody, {
       props: { week: weekFromSuggestion(s), suggestion: s },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
     const out: Record<string, string[]> = {}
     for (const li of dayRows(wrapper)) {

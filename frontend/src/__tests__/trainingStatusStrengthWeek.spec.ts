@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { nextTick, ref } from 'vue'
@@ -173,7 +174,7 @@ function mountWeek(suggestion: Suggestion) {
   status = { activities_pending: 0, load: {}, suggestion } as unknown as TrainingStatus
   wrapper = mount(TrainingStatusWeekView, {
     global: {
-      plugins: [i18n, router],
+      plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]],
       stubs: {
         RaceGoalCard: true,
         SessionDaysCard: true,

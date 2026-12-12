@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} planlagt.",
     "forecast": "En prognose.",
     "notKept": "Ukens plan ble ikke fulgt.",
-    "pastOffline": "Denne uken er ikke hentet ennå. Prøv igjen når nettet er tilbake."
+    "pastOffline": "Denne uken er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
+    "calendar": {
+      "add": "Legg til i kalenderen min",
+      "saved": "Filen inneholder uken slik den ser ut i dag. Hvis planen endres, endres ikke hendelsene du allerede har lagt til i kalenderen din."
+    }
   },
   "session": {
     "title": "Økt",

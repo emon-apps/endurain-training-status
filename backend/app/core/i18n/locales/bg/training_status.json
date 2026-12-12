@@ -17,5 +17,6 @@
   "strength.per_side": "на страна",
   "strength.about_reps": "≈ {n} повт.",
   "strength.reserve": "оставете {n} повторения в резерв",
-  "strength.hold": "задръжте {seconds} в горна позиция"
+  "strength.hold": "задръжте {seconds} в горна позиция",
+  "title": "Тренировъчен статус"
 }

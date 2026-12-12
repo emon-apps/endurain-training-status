@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} plaanitud.",
     "forecast": "Prognoos.",
     "notKept": "Selle nädala plaanist ei peetud kinni.",
-    "pastOffline": "Seda nädalat pole veel laaditud. Proovi uuesti, kui võrk on tagasi."
+    "pastOffline": "Seda nädalat pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
+    "calendar": {
+      "add": "Lisa minu kalendrisse",
+      "saved": "Fail sisaldab nädalat sellisena, nagu see on täna. Kui plaan muutub, ei muutu sündmused, mille oled juba oma kalendrisse lisanud."
+    }
   },
   "session": {
     "title": "Treening",

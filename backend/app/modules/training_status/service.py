@@ -11,6 +11,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import fitdecode
+import jasil.audit as jasil_audit
 import numpy as np
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 import core.config as core_config
 import core.etag as core_etag
 import core.exceptions as core_exceptions
+import core.i18n as core_i18n
 import core.logger as core_logger
 import core.pagination as core_pagination
 import modules.activities.activity.contracts as activity_contracts
@@ -29,6 +31,8 @@ import modules.activities.activity_streams.integration_service as activity_strea
 import modules.activities.activity_track.contracts as activity_track_contracts
 import modules.activities.activity_track.integration_service as activity_track_integration
 import modules.health.health_sleep.integration_service as health_sleep_integration
+import modules.training_status.audit_actions as ts_audit_actions
+import modules.training_status.calendar_utils as ts_calendar_utils
 import modules.training_status.crud as ts_crud
 import modules.training_status.schema as ts_schema
 import modules.users.users.integration_service as users_integration
@@ -1710,6 +1714,40 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         result = build_status(user_id, db)
         _cache[user_id] = (key, result)
     return result
+
+
+def week_calendar(user_id: uuid.UUID, db: Session) -> str:
+    """Return the sessions a user has left to do from today to Sunday as an iCalendar file, and audit the download.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The file.
+
+    Raises:
+        NotFoundError: When nothing is suggested, or nothing is left to do this week.
+    """
+    suggestion = get_status(user_id, db).get("suggestion")
+    if not suggestion:
+        raise core_exceptions.NotFoundError("No session suggested this week")
+    language = users_integration.require_user(user_id, db).preferred_language
+    entries = ts_calendar_utils.week_entries(suggestion, language)
+    if not entries:
+        raise core_exceptions.NotFoundError("No session left to do this week")
+    name = core_i18n.t("title", language, "training_status")
+    calendar = ts_calendar_utils.render(entries, user_id, datetime.now(UTC), name)
+    jasil_audit.stage(
+        db,
+        ts_audit_actions.WEEK_CALENDAR_DOWNLOAD,
+        target_type="user",
+        target_id=str(user_id),
+        target_owner_id=str(user_id),
+    )
+    db.commit()
+    logger.info("Week calendar downloaded", extra=core_logger.context(user_id=user_id, sessions=len(entries)))
+    return calendar
 
 
 def invalidate(user_id: uuid.UUID) -> None:

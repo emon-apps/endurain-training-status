@@ -579,7 +579,11 @@
     "loadLineAhead": "Suplanuota ≈ {projected}.",
     "forecast": "Prognozė.",
     "notKept": "Šios savaitės plano nesilaikyta.",
-    "pastOffline": "Ši savaitė dar neįkelta. Bandykite dar kartą, kai atsiras ryšys."
+    "pastOffline": "Ši savaitė dar neįkelta. Bandykite dar kartą, kai atsiras ryšys.",
+    "calendar": {
+      "add": "Pridėti į mano kalendorių",
+      "saved": "Faile yra savaitė tokia, kokia ji yra šiandien. Jei planas pasikeis, jau į jūsų kalendorių įtraukti įvykiai nepasikeis."
+    }
   },
   "session": {
     "title": "Treniruotė",

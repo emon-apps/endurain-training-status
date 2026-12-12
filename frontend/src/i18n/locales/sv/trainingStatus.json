@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} planerat.",
     "forecast": "En prognos.",
     "notKept": "Veckans plan följdes inte.",
-    "pastOffline": "Den här veckan har inte laddats än. Försök igen när nätet är tillbaka."
+    "pastOffline": "Den här veckan har inte laddats än. Försök igen när nätet är tillbaka.",
+    "calendar": {
+      "add": "Lägg till i min kalender",
+      "saved": "Filen innehåller veckan som den ser ut i dag. Om planen ändras ändras inte de händelser du redan har lagt till i din kalender."
+    }
   },
   "session": {
     "title": "Pass",

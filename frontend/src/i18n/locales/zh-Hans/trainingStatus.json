@@ -579,7 +579,11 @@
     "loadLineAhead": "计划 ≈ {projected}。",
     "forecast": "这是预测。",
     "notKept": "这一周的计划没有保存下来。",
-    "pastOffline": "这一周还没有加载。网络恢复后请重试。"
+    "pastOffline": "这一周还没有加载。网络恢复后请重试。",
+    "calendar": {
+      "add": "添加到我的日历",
+      "saved": "该文件中的本周安排以今天为准。如果计划有变，已添加到您日历中的事件不会随之更改。"
+    }
   },
   "session": {
     "title": "训练",

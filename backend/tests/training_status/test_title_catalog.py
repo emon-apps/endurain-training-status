@@ -66,8 +66,16 @@ def test_every_language_titles_each_kind_of_run_sent(locale):
 
 
 @pytest.mark.parametrize("locale", sorted(core_i18n.SUPPORTED_LOCALES))
-def test_every_server_text_is_a_run_title_or_a_strength_text(locale):
-    assert set(_server(locale)) == _KEYS | _STRENGTH_KEYS
+def test_every_server_text_is_a_run_title_a_strength_text_or_the_page_title(locale):
+    assert set(_server(locale)) == _KEYS | _STRENGTH_KEYS | {"title"}
+
+
+@pytest.mark.parametrize("locale", sorted(core_i18n.SUPPORTED_LOCALES))
+def test_the_page_title_is_the_app_s_own_and_fills_in_nothing(locale):
+    title = _server(locale)["title"]
+
+    assert title == _site_catalog(locale)["title"]
+    assert not _fields(title)
 
 
 @pytest.mark.parametrize("locale", sorted(core_i18n.SUPPORTED_LOCALES))

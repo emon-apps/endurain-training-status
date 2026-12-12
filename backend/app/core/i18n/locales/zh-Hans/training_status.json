@@ -17,5 +17,6 @@
   "strength.per_side": "每侧",
   "strength.about_reps": "≈ {n} 次",
   "strength.reserve": "保留 {n} 次余力",
-  "strength.hold": "在顶端保持 {seconds}"
+  "strength.hold": "在顶端保持 {seconds}",
+  "title": "训练状态"
 }

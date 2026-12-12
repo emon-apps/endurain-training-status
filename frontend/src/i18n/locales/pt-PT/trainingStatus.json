@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} planeada.",
     "forecast": "Uma estimativa.",
     "notKept": "O plano desta semana não foi guardado.",
-    "pastOffline": "Esta semana ainda não foi carregada. Tenta novamente quando a rede voltar."
+    "pastOffline": "Esta semana ainda não foi carregada. Tenta novamente quando a rede voltar.",
+    "calendar": {
+      "add": "Adicionar ao meu calendário",
+      "saved": "O ficheiro contém a semana tal como está hoje. Se o plano mudar, os eventos que já adicionaste ao teu calendário não mudam."
+    }
   },
   "session": {
     "title": "Sessão",

@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} geplant.",
     "forecast": "Eine Vorhersage.",
     "notKept": "Der Plan dieser Woche wurde nicht gespeichert.",
-    "pastOffline": "Diese Woche wurde noch nicht geladen. Versuche es noch einmal, wenn das Netz wieder da ist."
+    "pastOffline": "Diese Woche wurde noch nicht geladen. Versuche es noch einmal, wenn das Netz wieder da ist.",
+    "calendar": {
+      "add": "Zu meinem Kalender hinzufügen",
+      "saved": "Die Datei enthält die Woche, wie sie heute aussieht. Ändert sich der Plan, bleiben die Termine, die du schon in deinen Kalender übernommen hast, wie sie sind."
+    }
   },
   "session": {
     "title": "Einheit",

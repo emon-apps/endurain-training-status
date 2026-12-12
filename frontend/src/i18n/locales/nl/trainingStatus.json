@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} gepland.",
     "forecast": "Een voorspelling.",
     "notKept": "Het plan van deze week is niet bewaard.",
-    "pastOffline": "Deze week is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is."
+    "pastOffline": "Deze week is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
+    "calendar": {
+      "add": "Aan mijn agenda toevoegen",
+      "saved": "Het bestand bevat de week zoals die er vandaag uitziet. Als het plan verandert, veranderen de afspraken die je al aan je agenda hebt toegevoegd niet."
+    }
   },
   "session": {
     "title": "Training",

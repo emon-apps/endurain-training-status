@@ -17,5 +17,6 @@
   "strength.per_side": "pro Seite",
   "strength.about_reps": "≈ {n} Wdh.",
   "strength.reserve": "{n} Wiederholungen in Reserve lassen",
-  "strength.hold": "oben {seconds} halten"
+  "strength.hold": "oben {seconds} halten",
+  "title": "Trainingsstatus"
 }

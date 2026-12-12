@@ -17,5 +17,6 @@
   "strength.per_side": "per kant",
   "strength.about_reps": "≈ {n} herh.",
   "strength.reserve": "houd {n} herhalingen in reserve",
-  "strength.hold": "houd {seconds} vast bovenin"
+  "strength.hold": "houd {seconds} vast bovenin",
+  "title": "Trainingsstatus"
 }

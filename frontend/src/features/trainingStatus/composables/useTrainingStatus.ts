@@ -15,6 +15,7 @@ import type {
 
 import {
   cancelMove,
+  downloadWeekCalendar,
   endPause,
   fetchDeclaredLevel,
   fetchFatigueRating,
@@ -56,6 +57,18 @@ export function useTrainingStatusQuery() {
     // Activities are analysed in the background, so keep asking until none is left.
     refetchInterval: (query) =>
       (query.state.data?.activities_pending ?? 0) > 0 ? POLL_WHILE_ANALYSING_MS : false,
+  })
+}
+
+/**
+ * The week as a calendar file; the caller saves it. A refusal reads the status again: a 404 means the page shows
+ * a session left that is no longer left, recorded on another device since, and the button then goes.
+ */
+export function useDownloadWeekCalendarMutation() {
+  const client = useQueryClient()
+  return useMutation<Blob, Error, void>({
+    mutationFn: () => downloadWeekCalendar(),
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.status() }),
   })
 }
 

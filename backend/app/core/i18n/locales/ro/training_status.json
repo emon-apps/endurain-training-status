@@ -17,5 +17,6 @@
   "strength.per_side": "pe fiecare parte",
   "strength.about_reps": "≈ {n} rep.",
   "strength.reserve": "păstrează {n} repetări în rezervă",
-  "strength.hold": "menține {seconds} în poziția de sus"
+  "strength.hold": "menține {seconds} în poziția de sus",
+  "title": "Stare de antrenament"
 }

@@ -66,6 +66,7 @@ Replaced modules:
 | `src/services/http.ts` | `src/overrides/http.ts` | Offline cache, outbox, mobile auth. Must keep the same exports: `API_BASE_URL`, `HttpError`, `apiFetch`. |
 | `src/main.ts` | `src/main.ts` + `src/boot.ts` | Server setup before start; same start sequence otherwise. Not swapped, simply not imported. |
 | `src/App.vue` | `src/shell/MobileApp.vue` | Phone shell. Not swapped, simply not imported. |
+| `src/features/trainingStatus/components/WeekCalendarButton.vue` | `src/overrides/WeekCalendarButton.vue` | The shell cannot hand a file to Android: the empty component offers no download. Must keep the same prop: `suggestion`. |
 | `src/components/layout/AppNavbar.vue`, `AppBottomNav.vue` | `src/shell/TopBar.vue`, `BottomNav.vue` | Sync state, 5 tabs incl. training status. Not imported. |
 | `index.html`, `vite.config.ts` | own files | No `env.js`, no PWA service worker, no CSP meta (it would block the user's server), `base: './'`. |
 

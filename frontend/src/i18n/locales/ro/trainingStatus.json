@@ -579,7 +579,11 @@
     "loadLineAhead": "Planificat: ≈ {projected}.",
     "forecast": "O prognoză.",
     "notKept": "Planul acestei săptămâni nu a fost păstrat.",
-    "pastOffline": "Această săptămână nu a fost încă preluată. Încearcă din nou când revine rețeaua."
+    "pastOffline": "Această săptămână nu a fost încă preluată. Încearcă din nou când revine rețeaua.",
+    "calendar": {
+      "add": "Adaugă în calendarul meu",
+      "saved": "Fișierul conține săptămâna așa cum este azi. Dacă planul se schimbă, evenimentele deja adăugate în calendarul tău nu se schimbă."
+    }
   },
   "session": {
     "title": "Ședință",

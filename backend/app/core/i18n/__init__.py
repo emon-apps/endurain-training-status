@@ -2,9 +2,10 @@
 
 Translation catalogs are JSON files shipped in ``locales/<code>/<catalog>.json``
 relative to this package: ``email`` for the emails, ``training_status`` for the
-titles of the runs sent to a watch. Catalogs are trusted source-controlled content and
-must never be sourced from user input — :func:`t` calls ``str.format`` on
-catalog values, which would otherwise allow attribute traversal attacks.
+titles of the runs sent to a watch and the name of the week's calendar. Catalogs
+are trusted source-controlled content and must never be sourced from user input —
+:func:`t` calls ``str.format`` on catalog values, which would otherwise allow
+attribute traversal attacks.
 """
 
 import functools

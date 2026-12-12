@@ -17,5 +17,6 @@
   "strength.per_side": "ανά πλευρά",
   "strength.about_reps": "≈ {n} επαν.",
   "strength.reserve": "κρατήστε {n} επαναλήψεις σε απόθεμα",
-  "strength.hold": "κρατήστε {seconds} στο πάνω σημείο"
+  "strength.hold": "κρατήστε {seconds} στο πάνω σημείο",
+  "title": "Κατάσταση προπόνησης"
 }

@@ -16,6 +16,8 @@ const appVersion: string = JSON.parse(readFileSync(here('../package.json'), 'utf
  */
 const OVERRIDES: Record<string, string> = {
   'src/services/http.ts': 'src/overrides/http.ts',
+  'src/features/trainingStatus/components/WeekCalendarButton.vue':
+    'src/overrides/WeekCalendarButton.vue',
 }
 
 /**

@@ -17,5 +17,6 @@
   "strength.per_side": "kiekvienai pusei",
   "strength.about_reps": "≈ {n} pak.",
   "strength.reserve": "palikite {n} pakartojimus atsargoje",
-  "strength.hold": "viršuje išlaikykite {seconds}"
+  "strength.hold": "viršuje išlaikykite {seconds}",
+  "title": "Treniruočių būsena"
 }

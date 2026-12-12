@@ -579,7 +579,11 @@
     "loadLineAhead": "≈ {projected} tervezve.",
     "forecast": "Előrejelzés.",
     "notKept": "A hét terve nem valósult meg.",
-    "pastOffline": "Ez a hét még nincs betöltve. Próbáld újra, ha visszajött a hálózat."
+    "pastOffline": "Ez a hét még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
+    "calendar": {
+      "add": "Hozzáadás a naptáramhoz",
+      "saved": "A fájl a hetet a mai állapotában tartalmazza. Ha a terv megváltozik, a naptáradba már felvett események nem változnak."
+    }
   },
   "session": {
     "title": "Edzés",

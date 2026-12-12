@@ -17,5 +17,6 @@
   "strength.per_side": "per costat",
   "strength.about_reps": "≈ {n} rep.",
   "strength.reserve": "deixa {n} repeticions en reserva",
-  "strength.hold": "aguanta {seconds} a dalt"
+  "strength.hold": "aguanta {seconds} a dalt",
+  "title": "Estat d'entrenament"
 }

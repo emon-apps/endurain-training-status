@@ -285,7 +285,7 @@ describe('the rows of this week', () => {
   function rows(s: Suggestion, week: WeekModel = weekFromSuggestion(s)) {
     wrapper = mount(WeekBody, {
       props: { week, suggestion: s },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
     return wrapper.findAll('section > ol > li')
   }

@@ -17,5 +17,6 @@
   "strength.per_side": "oldalanként",
   "strength.about_reps": "≈ {n} ismétlés",
   "strength.reserve": "hagyj {n} ismétlést tartalékban",
-  "strength.hold": "tartsd ki fent {seconds} ideig"
+  "strength.hold": "tartsd ki fent {seconds} ideig",
+  "title": "Edzési állapot"
 }

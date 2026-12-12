@@ -5,9 +5,11 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, Security, status
 
+import core.cache_control as core_cache_control
 import core.date_range as core_date_range
 import core.dependencies as core_dependencies
 import core.etag as core_etag
+import core.openapi_contract as core_openapi_contract
 import core.pagination as core_pagination
 import core.rate_limit as core_rate_limit
 import modules.auth.dependencies as auth_dependencies
@@ -51,6 +53,39 @@ def read_past_week(
     A day other than a Monday is 422; this week, a later one and one before the first activity are 404.
     """
     return ts_service.read_past_week(token_user_id, start_date, db)
+
+
+@router.get(
+    "/week/calendar",
+    response_class=Response,
+    responses={
+        **core_openapi_contract.binary_response(
+            "text/calendar",
+            description="The sessions left to do from today to Sunday, one all-day event each.",
+            headers=core_openapi_contract.NO_STORE_RESPONSE_HEADERS,
+        ),
+        404: {"description": "Nothing is suggested, or nothing is left to do this week."},
+    },
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.SENSITIVE)
+def download_week_calendar(
+    request: Request,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> Response:
+    """Download the runs and strength sessions left to do from today to Sunday, as an iCalendar file.
+
+    Each session is an all-day event on its day, named as the app names it, its figures in the description. A
+    day already run, a rest, pause or race day and an optional day are left out. 404 when nothing is suggested or
+    nothing is left to do this week.
+    """
+    calendar = ts_service.week_calendar(token_user_id, db)
+    return Response(
+        content=calendar,
+        media_type="text/calendar",
+        headers={"Content-Disposition": 'attachment; filename="week.ics"', **core_cache_control.NO_STORE_HEADERS},
+    )
 
 
 @router.get(
