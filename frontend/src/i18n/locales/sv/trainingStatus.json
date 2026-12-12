@@ -561,7 +561,12 @@
     "pager": "Veckor",
     "previous": "Föregående vecka",
     "next": "Nästa vecka",
-    "thisWeek": "Den här veckan",
+    "backToThisWeek": "Tillbaka till den här veckan",
+    "relative": {
+      "current": "Den här veckan",
+      "past": "Förra veckan | För {n} veckor sedan",
+      "ahead": "Nästa vecka | Om {n} veckor"
+    },
     "pastError": "Veckan är inte tillgänglig",
     "kmDone": "sprunget",
     "review": {

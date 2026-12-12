@@ -561,7 +561,12 @@
     "pager": "Hetek",
     "previous": "Előző hét",
     "next": "Következő hét",
-    "thisWeek": "Ez a hét",
+    "backToThisWeek": "Vissza erre a hétre",
+    "relative": {
+      "current": "Ez a hét",
+      "past": "Múlt hét | {n} héttel ezelőtt",
+      "ahead": "Jövő hét | {n} hét múlva"
+    },
     "pastError": "A hét nem érhető el",
     "kmDone": "lefutva",
     "review": {

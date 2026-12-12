@@ -4790,7 +4790,7 @@ try {
   await check('week at 360 px: a past week and its row of weeks do not scroll sideways', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(-1)}`)
     await weekPager().getByText('Prévu :').first().waitFor({ timeout: 8000 })
-    await weekNav().getByRole('button', { name: 'Cette semaine' }).waitFor({ timeout: 4000 })
+    await weekNav().getByRole('button', { name: 'Revenir à cette semaine' }).waitFor({ timeout: 4000 })
     const row = await weekNav().evaluate((el) => ({
       scroll: el.scrollWidth,
       client: el.clientWidth,

@@ -561,7 +561,12 @@
     "pager": "Haftalar",
     "previous": "Önceki hafta",
     "next": "Sonraki hafta",
-    "thisWeek": "Bu hafta",
+    "backToThisWeek": "Bu haftaya dön",
+    "relative": {
+      "current": "Bu hafta",
+      "past": "Geçen hafta | {n} hafta önce",
+      "ahead": "Gelecek hafta | {n} hafta sonra"
+    },
     "pastError": "Hafta kullanılamıyor",
     "kmDone": "koşuldu",
     "review": {

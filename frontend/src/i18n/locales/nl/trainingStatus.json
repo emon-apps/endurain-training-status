@@ -561,7 +561,12 @@
     "pager": "Weken",
     "previous": "Vorige week",
     "next": "Volgende week",
-    "thisWeek": "Deze week",
+    "backToThisWeek": "Terug naar deze week",
+    "relative": {
+      "current": "Deze week",
+      "past": "Vorige week | {n} weken geleden",
+      "ahead": "Volgende week | Over {n} weken"
+    },
     "pastError": "Week niet beschikbaar",
     "kmDone": "gelopen",
     "review": {

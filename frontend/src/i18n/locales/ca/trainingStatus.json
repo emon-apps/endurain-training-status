@@ -561,7 +561,12 @@
     "pager": "Setmanes",
     "previous": "Setmana anterior",
     "next": "Setmana següent",
-    "thisWeek": "Aquesta setmana",
+    "backToThisWeek": "Torna a aquesta setmana",
+    "relative": {
+      "current": "Aquesta setmana",
+      "past": "La setmana passada | Fa {n} setmanes",
+      "ahead": "La setmana vinent | D'aquí a {n} setmanes"
+    },
     "pastError": "Setmana no disponible",
     "kmDone": "recorreguts",
     "review": {

@@ -561,7 +561,12 @@
     "pager": "Semaines",
     "previous": "Semaine précédente",
     "next": "Semaine suivante",
-    "thisWeek": "Cette semaine",
+    "backToThisWeek": "Revenir à cette semaine",
+    "relative": {
+      "current": "Cette semaine",
+      "past": "Semaine dernière | Il y a {n} semaines",
+      "ahead": "Semaine prochaine | Dans {n} semaines"
+    },
     "pastError": "Semaine indisponible",
     "kmDone": "parcourus",
     "review": {

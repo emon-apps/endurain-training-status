@@ -19,6 +19,7 @@ import {
   previousWeek,
   shownWeek,
   weeksAhead,
+  weeksFrom,
 } from '@/features/trainingStatus/utils/weeks'
 
 // Only the network seam is replaced; the real `HttpError` stays so `instanceof` checks hold.
@@ -102,8 +103,12 @@ function off(w: Mounted, key: string) {
 }
 
 function thisWeekButton(w: Mounted) {
-  const label = i18n.global.t('trainingStatus.week.thisWeek')
+  const label = i18n.global.t('trainingStatus.week.backToThisWeek')
   return w.findAll('button').find((b) => b.text() === label)
+}
+
+function relative(w: Mounted) {
+  return w.get('[data-test="week-relative"]').text()
 }
 
 function showsCurrent(w: Mounted) {
@@ -210,6 +215,51 @@ describe('turning the weeks', () => {
     expect(showsCurrent(wrapper)).toBe(false)
     expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     expect(weekReads()).toHaveLength(0)
+  })
+})
+
+describe('where the shown week stands', () => {
+  const t = i18n.global.t
+  const CURRENT_LABEL = 'trainingStatus.week.relative.current'
+
+  it('counts the weeks from this one, before and after', () => {
+    expect(weeksFrom(CURRENT, CURRENT)).toBe(0)
+    expect(weeksFrom(CURRENT, LAST_WEEK)).toBe(-1)
+    expect(weeksFrom(CURRENT, '2026-11-09')).toBe(-3)
+    expect(weeksFrom(CURRENT, '2026-12-07')).toBe(1)
+    expect(weeksFrom(CURRENT, '2026-12-14')).toBe(2)
+    expect(weeksFrom('2026-03-23', '2026-03-30')).toBe(1)
+    expect(weeksFrom('2026-01-05', '2025-12-29')).toBe(-1)
+  })
+
+  it('names this week under its dates, with no way back to it', async () => {
+    const { wrapper } = await pager(suggestion(AHEAD))
+
+    expect(relative(wrapper)).toBe(t(CURRENT_LABEL))
+    expect(thisWeekButton(wrapper)).toBeUndefined()
+  })
+
+  it.each([
+    [LAST_WEEK, 'trainingStatus.week.relative.past', 1],
+    ['2026-11-09', 'trainingStatus.week.relative.past', 3],
+    ['2026-12-07', 'trainingStatus.week.relative.ahead', 1],
+    ['2026-12-14', 'trainingStatus.week.relative.ahead', 2],
+  ])('says how far %s stands, and offers the way back', async (week, key, n) => {
+    vi.mocked(apiFetch).mockResolvedValue(pastWeek('2026-11-16'))
+    const { wrapper } = await pager(suggestion(AHEAD), week)
+
+    expect(relative(wrapper)).toBe(t(key, n))
+    expect(relative(wrapper)).not.toBe(t(CURRENT_LABEL))
+    expect(wrapper.text()).not.toContain(t(CURRENT_LABEL))
+    const back = thisWeekButton(wrapper)
+    expect(back).toBeDefined()
+    expect(back!.attributes('data-variant')).toBe('outline')
+  })
+
+  it('tells one week from several', () => {
+    expect(t('trainingStatus.week.relative.past', 1)).not.toContain('1')
+    expect(t('trainingStatus.week.relative.past', 3)).toContain('3')
+    expect(t('trainingStatus.week.relative.ahead', 2)).toContain('2')
   })
 })
 

@@ -561,7 +561,12 @@
     "pager": "Nedēļas",
     "previous": "Iepriekšējā nedēļa",
     "next": "Nākamā nedēļa",
-    "thisWeek": "Šī nedēļa",
+    "backToThisWeek": "Atpakaļ uz šo nedēļu",
+    "relative": {
+      "current": "Šī nedēļa",
+      "past": "Pirms {n} nedēļām | Pirms {n} nedēļas | Pirms {n} nedēļām",
+      "ahead": "Pēc {n} nedēļām | Pēc {n} nedēļas | Pēc {n} nedēļām"
+    },
     "pastError": "Nedēļa nav pieejama",
     "kmDone": "noskrieti",
     "review": {

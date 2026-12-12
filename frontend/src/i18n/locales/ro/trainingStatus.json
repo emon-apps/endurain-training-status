@@ -561,7 +561,12 @@
     "pager": "Săptămâni",
     "previous": "Săptămâna anterioară",
     "next": "Săptămâna următoare",
-    "thisWeek": "Săptămâna aceasta",
+    "backToThisWeek": "Înapoi la săptămâna aceasta",
+    "relative": {
+      "current": "Săptămâna aceasta",
+      "past": "Săptămâna trecută | Acum {n} săptămâni | Acum {n} de săptămâni",
+      "ahead": "Săptămâna viitoare | Peste {n} săptămâni | Peste {n} de săptămâni"
+    },
     "pastError": "Săptămână indisponibilă",
     "kmDone": "alergați",
     "review": {

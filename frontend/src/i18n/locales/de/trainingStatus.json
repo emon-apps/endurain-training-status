@@ -561,7 +561,12 @@
     "pager": "Wochen",
     "previous": "Vorherige Woche",
     "next": "Nächste Woche",
-    "thisWeek": "Diese Woche",
+    "backToThisWeek": "Zurück zu dieser Woche",
+    "relative": {
+      "current": "Diese Woche",
+      "past": "Letzte Woche | Vor {n} Wochen",
+      "ahead": "Nächste Woche | In {n} Wochen"
+    },
     "pastError": "Woche nicht verfügbar",
     "kmDone": "gelaufen",
     "review": {

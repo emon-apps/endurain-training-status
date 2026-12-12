@@ -561,7 +561,12 @@
     "pager": "Nedelje",
     "previous": "Prethodna nedelja",
     "next": "Sledeća nedelja",
-    "thisWeek": "Ova nedelja",
+    "backToThisWeek": "Nazad na ovu nedelju",
+    "relative": {
+      "current": "Ova nedelja",
+      "past": "Pre {n} nedelje | Pre {n} nedelje | Pre {n} nedelja",
+      "ahead": "Za {n} nedelju | Za {n} nedelje | Za {n} nedelja"
+    },
     "pastError": "Nedelja nije dostupna",
     "kmDone": "istrčano",
     "review": {

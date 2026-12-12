@@ -561,7 +561,12 @@
     "pager": "Tedni",
     "previous": "Prejšnji teden",
     "next": "Naslednji teden",
-    "thisWeek": "Ta teden",
+    "backToThisWeek": "Nazaj na ta teden",
+    "relative": {
+      "current": "Ta teden",
+      "past": "Pred {n} tednom | Pred {n} tednoma | Pred {n} tedni | Pred {n} tedni",
+      "ahead": "Čez {n} teden | Čez {n} tedna | Čez {n} tedne | Čez {n} tednov"
+    },
     "pastError": "Teden ni na voljo",
     "kmDone": "pretečeno",
     "review": {

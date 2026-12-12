@@ -561,7 +561,12 @@
     "pager": "Tjedni",
     "previous": "Prethodni tjedan",
     "next": "Sljedeći tjedan",
-    "thisWeek": "Ovaj tjedan",
+    "backToThisWeek": "Natrag na ovaj tjedan",
+    "relative": {
+      "current": "Ovaj tjedan",
+      "past": "Prije {n} tjedna | Prije {n} tjedna | Prije {n} tjedana",
+      "ahead": "Za {n} tjedan | Za {n} tjedna | Za {n} tjedana"
+    },
     "pastError": "Tjedan nije dostupan",
     "kmDone": "istrčano",
     "review": {

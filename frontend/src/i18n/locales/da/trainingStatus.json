@@ -561,7 +561,12 @@
     "pager": "Uger",
     "previous": "Forrige uge",
     "next": "Næste uge",
-    "thisWeek": "Denne uge",
+    "backToThisWeek": "Tilbage til denne uge",
+    "relative": {
+      "current": "Denne uge",
+      "past": "Sidste uge | For {n} uger siden",
+      "ahead": "Næste uge | Om {n} uger"
+    },
     "pastError": "Ugen er ikke tilgængelig",
     "kmDone": "udført",
     "review": {

@@ -51,3 +51,9 @@ export function nextWeek(shown: string, current: string, ahead: string[]): strin
   const after = addDays(shown, 7)
   return after <= current || ahead.includes(after) ? after : null
 }
+
+/** Weeks from the Monday `current` to the Monday `shown`: negative before it, positive after. */
+export function weeksFrom(current: string, shown: string): number {
+  const days = (Date.parse(`${shown}T00:00:00Z`) - Date.parse(`${current}T00:00:00Z`)) / 86_400_000
+  return Math.round(days / 7)
+}

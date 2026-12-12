@@ -561,7 +561,12 @@
     "pager": "Týždne",
     "previous": "Predchádzajúci týždeň",
     "next": "Ďalší týždeň",
-    "thisWeek": "Tento týždeň",
+    "backToThisWeek": "Späť na tento týždeň",
+    "relative": {
+      "current": "Tento týždeň",
+      "past": "Minulý týždeň | Pred {n} týždňami | Pred {n} týždňami",
+      "ahead": "Budúci týždeň | O {n} týždne | O {n} týždňov"
+    },
     "pastError": "Týždeň nie je dostupný",
     "kmDone": "odbehnuté",
     "review": {

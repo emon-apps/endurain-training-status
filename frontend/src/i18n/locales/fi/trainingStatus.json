@@ -561,7 +561,12 @@
     "pager": "Viikot",
     "previous": "Edellinen viikko",
     "next": "Seuraava viikko",
-    "thisWeek": "Tämä viikko",
+    "backToThisWeek": "Takaisin tähän viikkoon",
+    "relative": {
+      "current": "Tämä viikko",
+      "past": "Viime viikko | {n} viikkoa sitten",
+      "ahead": "Ensi viikko | {n} viikon päästä"
+    },
     "pastError": "Viikko ei saatavilla",
     "kmDone": "juostu",
     "review": {

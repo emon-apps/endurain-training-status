@@ -561,7 +561,12 @@
     "pager": "Savaitės",
     "previous": "Ankstesnė savaitė",
     "next": "Kita savaitė",
-    "thisWeek": "Ši savaitė",
+    "backToThisWeek": "Grįžti į šią savaitę",
+    "relative": {
+      "current": "Ši savaitė",
+      "past": "Prieš {n} savaitę | Prieš {n} savaites | Prieš {n} savaičių",
+      "ahead": "Po {n} savaitės | Po {n} savaičių | Po {n} savaičių"
+    },
     "pastError": "Savaitė nepasiekiama",
     "kmDone": "nubėgta",
     "review": {

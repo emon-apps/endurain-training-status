@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronLeft, ChevronRight, CloudOff } from '@lucide/vue'
+import { CalendarCheck, ChevronLeft, ChevronRight, CloudOff } from '@lucide/vue'
 
 import type { Suggestion } from '@/features/trainingStatus/types'
 
@@ -19,6 +19,7 @@ import {
   previousWeek,
   shownWeek,
   weeksAhead,
+  weeksFrom,
 } from '@/features/trainingStatus/utils/weeks'
 import { isProblem, isUnreachable } from '@/services/problems'
 
@@ -50,6 +51,13 @@ const range = computed(() =>
     end: formatDay(addDays(shown.value, 6), locale.value),
   }),
 )
+const relative = computed(() => {
+  const n = weeksFrom(current.value, shown.value)
+  if (n === 0) return t('trainingStatus.week.relative.current')
+  return n < 0
+    ? t('trainingStatus.week.relative.past', -n)
+    : t('trainingStatus.week.relative.ahead', n)
+})
 
 function go(week: string | null) {
   // `replace`, never `push`: the app's back button walks `history.back()` (`mobile/web/src/native/index.ts`), and
@@ -94,8 +102,15 @@ watch(query.error, (error) => {
           class="flex min-h-12 items-center text-center text-body font-medium text-foreground"
           >{{ range }}</span
         >
-        <Button v-if="shown !== current" variant="link" class="h-12" @click="go(null)">
-          {{ t('trainingStatus.week.thisWeek') }}
+        <p data-test="week-relative" class="text-caption text-muted-foreground">{{ relative }}</p>
+        <Button
+          v-if="shown !== current"
+          variant="outline"
+          class="mt-2 h-auto min-h-12 max-w-full whitespace-normal text-center"
+          @click="go(null)"
+        >
+          <CalendarCheck class="size-4" aria-hidden="true" />
+          {{ t('trainingStatus.week.backToThisWeek') }}
         </Button>
       </div>
       <Button

@@ -561,7 +561,12 @@
     "pager": "周",
     "previous": "上一周",
     "next": "下一周",
-    "thisWeek": "本周",
+    "backToThisWeek": "回到本周",
+    "relative": {
+      "current": "本周",
+      "past": "{n} 周前",
+      "ahead": "{n} 周后"
+    },
     "pastError": "该周不可用",
     "kmDone": "已跑",
     "review": {

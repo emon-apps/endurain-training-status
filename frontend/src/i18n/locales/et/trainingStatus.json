@@ -561,7 +561,12 @@
     "pager": "Nädalad",
     "previous": "Eelmine nädal",
     "next": "Järgmine nädal",
-    "thisWeek": "See nädal",
+    "backToThisWeek": "Tagasi selle nädala juurde",
+    "relative": {
+      "current": "See nädal",
+      "past": "Eelmine nädal | {n} nädalat tagasi",
+      "ahead": "Järgmine nädal | {n} nädala pärast"
+    },
     "pastError": "Nädal pole saadaval",
     "kmDone": "joostud",
     "review": {
