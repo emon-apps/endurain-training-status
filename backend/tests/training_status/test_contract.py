@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import get_args
 
@@ -265,7 +266,18 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
         pace, marks = suggest.race_splits(kind, race["seconds"], None)
         splits = (pace, [(m["km"], m["seconds"]) for m in marks])
     pace, shown_passages = splits
-    assert out["suggestion"]["goal"] == {
+    shown_goal = out["suggestion"]["goal"]
+    taper_start = date.fromisoformat(shown_goal.pop("taper_start_date"))
+    assert (goal.day - taper_start).days in suggest.TAPER_DAYS.values()
+    weeks = shown_goal.pop("weeks")
+    if days_ahead < 0:
+        assert weeks == []
+    else:
+        starts = [suggest.monday(day) + timedelta(weeks=k) for k in range(len(weeks))]
+        assert [w["start_date"] for w in weeks] == [d.isoformat() for d in starts]
+        assert starts[-1] == suggest.monday(goal.day)
+        assert (weeks[0]["phase"], weeks[-1]["phase"]) == (phase, "race")
+    assert shown_goal == {
         "kind": kind,
         "day": goal.day.isoformat(),
         "days_left": days_ahead,
@@ -281,6 +293,46 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
     }
     if phase == "race":
         assert [d["kind"] for d in out["suggestion"]["days"]][-1] == "race"
+
+
+def test_a_midweek_race_read_the_next_day_has_no_week_left():
+    day = date(2026, 5, 29)
+    goal = suggest.Goal(date(2026, 5, 28), 21097.5, "half", 0.0, target_seconds=5400)
+    assert (goal.day.weekday(), day.weekday()) == (3, 4)
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
+    shown_goal = sent(schema.TrainingStatus, {**HEAD, **body})["suggestion"]["goal"]
+    taper_start = date.fromisoformat(shown_goal.pop("taper_start_date"))
+    assert (goal.day - taper_start).days in suggest.TAPER_DAYS.values()
+    assert shown_goal == {
+        "kind": "half",
+        "day": "2026-05-28",
+        "days_left": -1,
+        "phase": "recovery",
+        "expected_seconds": None,
+        "low_seconds": None,
+        "high_seconds": None,
+        "target_seconds": None,
+        "pace": None,
+        "passages": [],
+        "specific_weeks": 8,
+        "specific_weeks_left": 0,
+        "weeks": [],
+    }
+
+
+def test_a_race_on_a_monday_ends_the_weeks_with_its_own():
+    day = date(2026, 5, 27)
+    goal = suggest.Goal(date(2026, 6, 29), 10000.0, "10k", 0.0)
+    assert (goal.day.weekday(), day.weekday()) == (0, 2)
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
+    weeks = sent(schema.TrainingStatus, {**HEAD, **body})["suggestion"]["goal"]["weeks"]
+    starts = [date.fromisoformat(w["start_date"]) for w in weeks]
+    assert starts[0] == date(2026, 5, 25)
+    assert all((b - a).days == 7 for a, b in pairwise(starts))
+    assert (weeks[-1]["start_date"], weeks[-1]["phase"]) == ("2026-06-29", "race")
+    assert [w["phase"] for w in weeks[:-1]].count("race") == 0
 
 
 def test_without_a_goal_the_suggestion_has_no_goal_field():

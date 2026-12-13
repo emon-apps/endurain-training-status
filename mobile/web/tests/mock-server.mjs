@@ -105,6 +105,8 @@ let workoutJobHeld = false
 let ahead = 'weeks'
 // /__mock/heavy?on=1 triples the kilometres and quadruples the load of every week: the widest figures a week shows.
 let heavy = false
+// Where the race served is, as /__mock/race?at= sets it: the stored day, or a far or past one that leaves it stored.
+let raceAt = 'stored'
 // /__mock/level?known=0 serves the status gen_status.py built for the same athlete with no level: its goal and weeks
 // ahead are the engine's own, as the server sends them without a level, not the mock's.
 let levelKnown = true
@@ -369,13 +371,32 @@ const RACE_MARKS_KM = {
   marathon: [5, 10, 15, 20, ROAD_METRES.half / 1000, 25, 30, 35, 40],
 }
 
-// The stored race as the suggestion names it, counted from the status's own day. The mock does not plan: a race
-// ahead is served in its specific weeks, which is where the checks set it, and a past one as back to the cycle.
+// The weeks from this one to the race's, phased back from the race: its week, one of taper, up to eight specific,
+// up to six lengthening the long run, the rest general, every fourth before the specific ones light. Not the server's
+// plan: a layout the page can be checked against, which keeps a race 45 days ahead in its specific weeks.
+function raceWeeks(today, day) {
+  const mondayOf = (d) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7))
+  const first = mondayOf(today)
+  const count = Math.round((Date.parse(mondayOf(day)) - Date.parse(first)) / (7 * 86_400_000)) + 1
+  return Array.from({ length: count }, (_, i) => {
+    const before = count - 1 - i
+    const phase = before === 0 ? 'race' : before === 1 ? 'taper' : before <= 9 ? 'specific' : before <= 15 ? 'lead' : 'general'
+    return { start_date: addDays(first, 7 * i), phase, is_light: before > 9 && before % 4 === 0 }
+  })
+}
+
+// The stored race as the suggestion names it, counted from the status's own day, in the phase of its first week; a
+// past one is back to the cycle. /__mock/race?at=far serves its day 350 days ahead, at=past 3 days behind.
 function suggestionGoal(today) {
-  const { day, kind } = versioned.goal
-  if (!day || !kind) return null
+  const { kind } = versioned.goal
+  if (!versioned.goal.day || !kind) return null
+  const day = raceAt === 'far' ? addDays(today, 350) : raceAt === 'past' ? addDays(today, -3) : versioned.goal.day
   const daysLeft = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
-  const phase = daysLeft >= 0 ? 'specific' : 'after'
+  const weeks = daysLeft >= 0 ? raceWeeks(today, day) : []
+  const phase = weeks.length ? weeks[0].phase : 'after'
+  // from ten days out, but not before the taper week nor today
+  const taperWeek = weeks.find((week) => week.phase === 'taper') ?? weeks.at(-1)
+  const taperStart = taperWeek ? [addDays(day, -10), taperWeek.start_date, today].sort().at(-1) : null
   // no time for a trail, nor once the race is past
   const expected = kind !== 'trail' && phase !== 'after' ? PREDICTED_SECONDS[kind] : null
   const target = expected === null ? null : versioned.goal.target_seconds
@@ -392,6 +413,8 @@ function suggestionGoal(today) {
     target_seconds: target,
     pace,
     passages: pace === null ? [] : RACE_MARKS_KM[kind].map((km) => ({ km, seconds: Math.round(pace * km) })),
+    taper_start_date: taperStart,
+    weeks,
   }
 }
 
@@ -1016,6 +1039,11 @@ function handle(req, res) {
   if (url.pathname === '/__mock/heavy') {
     heavy = url.searchParams.get('on') === '1'
     res.end(String(heavy))
+    return
+  }
+  if (url.pathname === '/__mock/race') {
+    raceAt = url.searchParams.get('at') ?? 'stored'
+    res.end(raceAt)
     return
   }
   if (url.pathname === '/__mock/ahead') {

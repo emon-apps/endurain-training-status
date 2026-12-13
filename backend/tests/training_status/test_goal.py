@@ -322,7 +322,7 @@ def test_the_upkeep_in_turns_follows_the_calendar_and_a_rolling_trail_s_climbs_t
 
 
 def specific_weeks(today: date, race) -> tuple[int, int]:
-    shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES, level=LEVEL))
+    shown_goal = suggest.goal_of(View(today, {}, [], goal=race, races=RACES, level=LEVEL), "normal")
     assert shown_goal is not None
     return shown_goal["specific_weeks"], shown_goal["specific_weeks_left"]
 
@@ -773,20 +773,20 @@ def race_time(g: dict | None) -> tuple[float | None, float | None, float | None]
 
 def test_a_road_goal_shows_its_predicted_time_and_range():
     today = RACE_WEEK - timedelta(weeks=5)
-    expected, low, high = race_time(suggest.goal_of(morning(today, goal("half"))))
+    expected, low, high = race_time(suggest.goal_of(morning(today, goal("half")), "normal"))
     assert (expected, low, high) == (5300.0, 5170.0, 5450.0)
     assert low < expected < high
 
 
 def test_a_marathon_goal_shows_the_marathon_prediction_and_its_range():
     today = RACE_WEEK - timedelta(weeks=5)
-    assert race_time(suggest.goal_of(morning(today, goal("marathon")))) == (11200.0, 10900.0, 11600.0)
+    assert race_time(suggest.goal_of(morning(today, goal("marathon")), "normal")) == (11200.0, 10900.0, 11600.0)
 
 
 def test_a_trail_goal_shows_no_race_time_but_keeps_its_plan():
     today = RACE_WEEK - timedelta(weeks=5)
     view = morning(today, goal("trail", ascent_m=1200.0))
-    shown_goal = suggest.goal_of(view)
+    shown_goal = suggest.goal_of(view, "normal")
     assert race_time(shown_goal) == (None, None, None)
     assert shown_goal is not None and shown_goal["phase"] == "specific"
     plan, _ = suggest.plan(morning(RACE_WEEK, goal("trail", ascent_m=1200.0)))
@@ -794,7 +794,7 @@ def test_a_trail_goal_shows_no_race_time_but_keeps_its_plan():
 
 
 def test_without_a_goal_nothing_is_shown():
-    assert suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), None)) is None
+    assert suggest.goal_of(morning(RACE_WEEK - timedelta(weeks=5), None), "normal") is None
 
 
 @pytest.mark.parametrize(
@@ -808,36 +808,36 @@ def test_without_a_goal_nothing_is_shown():
 )
 def test_the_time_shown_is_the_prediction_of_the_day_whatever_the_weeks_left(today):
     for kind in ("half", "marathon"):
-        assert race_time(suggest.goal_of(morning(today, goal(kind)))) == tuple(RACES[kind].values()), kind
+        assert race_time(suggest.goal_of(morning(today, goal(kind)), "normal")) == tuple(RACES[kind].values()), kind
 
 
 def test_a_target_time_is_shown_beside_the_prediction_until_the_race_day():
     target = replace(goal("half"), target_seconds=5400)
     for today in (RACE_WEEK - timedelta(weeks=5), RACE):
-        shown = suggest.goal_of(morning(today, target))
+        shown = suggest.goal_of(morning(today, target), "normal")
         assert shown is not None and shown["target_seconds"] == 5400, today
         assert race_time(shown) == (5300.0, 5170.0, 5450.0), today
-    after = suggest.goal_of(morning(RACE + timedelta(days=1), target))
+    after = suggest.goal_of(morning(RACE + timedelta(days=1), target), "normal")
     assert after is not None and after["target_seconds"] is None
 
 
 def test_without_a_target_time_or_on_a_trail_none_is_shown():
     today = RACE_WEEK - timedelta(weeks=5)
-    automatic = suggest.goal_of(morning(today, goal("half")))
-    trail = suggest.goal_of(morning(today, replace(goal("trail", ascent_m=500.0), target_seconds=9000)))
+    automatic = suggest.goal_of(morning(today, goal("half")), "normal")
+    trail = suggest.goal_of(morning(today, replace(goal("trail", ascent_m=500.0), target_seconds=9000)), "normal")
     assert automatic is not None and automatic["target_seconds"] is None
     assert trail is not None and trail["target_seconds"] is None
 
 
 def test_the_goal_shown_on_the_race_eve_is_in_its_race_phase():
-    shown_goal = suggest.goal_of(morning(RACE - timedelta(days=1), goal("10k")))
+    shown_goal = suggest.goal_of(morning(RACE - timedelta(days=1), goal("10k")), "normal")
     assert shown_goal is not None and shown_goal["phase"] == "race"
 
 
 def test_the_race_day_keeps_its_time_and_a_race_run_shows_none():
-    assert race_time(suggest.goal_of(morning(RACE, goal("10k")))) == (2380.0, 2320.0, 2450.0)
+    assert race_time(suggest.goal_of(morning(RACE, goal("10k")), "normal")) == (2380.0, 2320.0, 2450.0)
     for days_after, shown_phase in ((1, "recovery"), (8, "after")):
-        shown_goal = suggest.goal_of(morning(RACE + timedelta(days=days_after), goal("10k")))
+        shown_goal = suggest.goal_of(morning(RACE + timedelta(days=days_after), goal("10k")), "normal")
         assert race_time(shown_goal) == (None, None, None)
         assert shown_goal is not None and shown_goal["phase"] == shown_phase
 
@@ -849,19 +849,19 @@ def passages(g: dict | None) -> tuple[int | None, list[tuple[float, int]]]:
 
 def test_a_road_goal_shows_the_even_pace_of_its_predicted_time_and_the_splits_at_that_pace():
     today = RACE_WEEK - timedelta(weeks=3)
-    assert passages(suggest.goal_of(morning(today, goal("half")))) == (
+    assert passages(suggest.goal_of(morning(today, goal("half")), "normal")) == (
         251,
         [(5.0, 1255), (10.0, 2510), (15.0, 3765), (20.0, 5020)],
     )
-    assert passages(suggest.goal_of(morning(today, goal("5k")))) == (
+    assert passages(suggest.goal_of(morning(today, goal("5k")), "normal")) == (
         228,
         [(1.0, 228), (2.0, 456), (3.0, 684), (4.0, 912)],
     )
-    assert passages(suggest.goal_of(morning(today, goal("10k")))) == (
+    assert passages(suggest.goal_of(morning(today, goal("10k")), "normal")) == (
         238,
         [(2.0, 476), (4.0, 952), (5.0, 1190), (6.0, 1428), (8.0, 1904)],
     )
-    assert passages(suggest.goal_of(morning(today, goal("marathon")))) == (
+    assert passages(suggest.goal_of(morning(today, goal("marathon")), "normal")) == (
         265,
         [
             (5.0, 1325),
@@ -887,7 +887,7 @@ def test_each_split_is_the_whole_second_nearest_the_pace_times_its_distance():
 def test_a_time_aimed_at_sets_the_pace_and_the_splits_even_past_the_bound_of_the_training_paces():
     today = RACE_WEEK - timedelta(weeks=3)
     faster = replace(goal("half"), target_seconds=4770)  # 10 % under the 5300 s predicted
-    assert passages(suggest.goal_of(morning(today, faster))) == (
+    assert passages(suggest.goal_of(morning(today, faster), "normal")) == (
         226,
         [(5.0, 1130), (10.0, 2260), (15.0, 3390), (20.0, 4520)],
     )
@@ -907,10 +907,10 @@ def test_no_pace_nor_split_without_a_time_for_a_trail_or_once_the_race_is_past()
     assert suggest.race_splits("10k", None, None) == (None, [])
     today = RACE_WEEK - timedelta(weeks=3)
     trail = suggest.Goal(RACE, 25000.0, "trail", 300.0, target_seconds=9000)
-    assert passages(suggest.goal_of(morning(today, trail))) == (None, [])
-    assert passages(suggest.goal_of(morning(RACE, goal("10k"))))[0] == 238
+    assert passages(suggest.goal_of(morning(today, trail), "normal")) == (None, [])
+    assert passages(suggest.goal_of(morning(RACE, goal("10k")), "normal"))[0] == 238
     aimed = replace(goal("10k"), target_seconds=2300)
-    assert passages(suggest.goal_of(morning(RACE + timedelta(days=1), aimed))) == (None, [])
+    assert passages(suggest.goal_of(morning(RACE + timedelta(days=1), aimed), "normal")) == (None, [])
 
 
 def test_the_climbs_beside_a_rolling_trail_are_its_upkeep_session():
@@ -984,9 +984,9 @@ def test_a_race_not_run_leaves_its_easy_days_then_the_cycle_comes_back():
 def test_the_time_shown_is_read_again_each_week_from_the_level_of_the_day():
     race = goal("half")
     today = RACE_WEEK - timedelta(weeks=5)
-    assert race_time(suggest.goal_of(morning(today, race))) == (5300.0, 5170.0, 5450.0)
+    assert race_time(suggest.goal_of(morning(today, race), "normal")) == (5300.0, 5170.0, 5450.0)
     slower = {k: {x: v * 1.02 for x, v in r.items()} for k, r in RACES.items()}
-    later = race_time(suggest.goal_of(replace(morning(today + timedelta(weeks=1), race), races=slower)))
+    later = race_time(suggest.goal_of(replace(morning(today + timedelta(weeks=1), race), races=slower), "normal"))
     assert later == tuple(slower["half"].values())
 
 

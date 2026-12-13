@@ -1885,6 +1885,211 @@ try {
     await shot('05k-today-goal-light')
   })
 
+  // ---- the weeks to the race: a page of its own, opened from the race line of the week -------------------
+  const racePath = /#\/training-status\/race$/
+  const raceWeeksLink = () => page.locator(shownOnly('main a[href$="#/training-status/race"]'))
+  const raceBars = () => page.locator(shownOnly('[data-frieze] [data-week]'))
+  const PHASE_NAMES = {
+    general: 'Préparation générale',
+    lead: 'Allongement de la sortie longue',
+    specific: 'Préparation spécifique',
+    taper: 'Affûtage',
+  }
+  const statusAsked = async () => (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status').length
+  const mainSlice = async () =>
+    (await page.locator(shownOnly('main')).first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
+  const servedGoal = async () => {
+    const answer = await fetch(`${BASE}/api/v1/training_status`, { headers: { Authorization: 'Bearer at-check' } })
+    return (await answer.json()).suggestion?.goal ?? null
+  }
+  /** The page drawn from `goal`: its bars, phase lines, light Mondays, and no figure. */
+  async function raceWeeksShown(label, goal, phases) {
+    const weeks = goal?.weeks ?? []
+    if (!weeks.length) throw new Error(`${label}: the simulated server serves no weeks to the race (goal ${JSON.stringify(goal)?.slice(0, 160)})`)
+    const wanted = weeks.map((week) => week.start_date).join(',')
+    let drawn = []
+    for (const started = Date.now(); ; ) {
+      drawn = await raceBars().evaluateAll((bars) => bars.map((bar) => bar.dataset.week))
+      if (drawn.join(',') === wanted) break
+      if (Date.now() - started > 10_000) {
+        throw new Error(
+          `${label}: ${drawn.length} bar(s) on ${page.url()}, not the ${weeks.length} weeks served (first ${drawn[0] ?? '-'} vs ${weeks[0].start_date}; ` +
+            `GET /training_status seen ${await statusAsked()} time(s); page: "${await mainSlice()}")`,
+        )
+      }
+      await sleep(200)
+    }
+    const runs = []
+    for (const week of weeks) {
+      if (runs.at(-1)?.phase === week.phase) runs.at(-1).weeks += 1
+      else runs.push({ phase: week.phase, weeks: 1 })
+    }
+    if (runs.map((run) => run.phase).join(',') !== phases.join(',')) {
+      throw new Error(`${label}: the simulated server serves the phases ${runs.map((run) => run.phase).join(', ')}, not ${phases.join(', ')}`)
+    }
+    const lines = await page.locator(shownOnly('main li[data-phase]')).evaluateAll((all) =>
+      all.map((li) => ({ phase: li.dataset.phase, text: li.innerText.replace(/\s+/g, ' ').trim() })),
+    )
+    const faults = []
+    if (lines.map((line) => line.phase).join(',') !== phases.join(',')) {
+      faults.push(`phase lines [${lines.map((line) => line.phase).join(', ')}], not [${phases.join(', ')}]`)
+    }
+    runs.forEach((run, i) => {
+      const line = lines[i]?.text ?? ''
+      if (run.phase === 'race') {
+        if (!line.startsWith('Jour de course · ')) faults.push(`last line "${line}", not the race day`)
+        return
+      }
+      const count = `${PHASE_NAMES[run.phase]} · ${run.weeks} semaine${run.weeks > 1 ? 's' : ''}`
+      const from = i === 0 ? line === count : line.startsWith(`${count} · à partir du `)
+      if (!from) faults.push(`"${line}", not "${count}"${i === 0 ? '' : ' · à partir du …'}`)
+    })
+    const light = weeks.filter((week) => week.is_light).length
+    const lightLine = page.locator(shownOnly('main [data-light]'))
+    if (!light && (await lightLine.count())) faults.push(`a light weeks line "${await lightLine.innerText()}" with no light week served`)
+    if (light) {
+      const shown = (await lightLine.count()) ? await lightLine.innerText() : ''
+      const days = shown.replace(/^Semaines allégées : /, '').split(', ').filter(Boolean)
+      if (!shown.startsWith('Semaines allégées : ') || days.length !== light) {
+        faults.push(`light weeks line "${shown}", not the ${light} light Monday(s) served`)
+      }
+    }
+    const figure = (await page.locator(shownOnly('main')).first().innerText()).match(/\bkm\b|≈|\d\s?min\b|\bmin\b/)
+    if (figure) faults.push(`a figure on the page: "${figure[0]}"`)
+    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
+  }
+  // A restart forgets which stored answers the app's writes made stale: the race and status are read again.
+  const restartWithServedRace = async () => {
+    await dropStoredAnswers(['/training_status', '/training_status/goal'])
+    await page.reload()
+  }
+  /** No side scroll of the page, nor inside the frieze, and its last bar ends within the screen. */
+  async function friezeFits(label) {
+    await noSideScroll(label)
+    const frieze = await page.locator(shownOnly('[data-frieze]')).evaluate((row) => ({
+      scroll: row.scrollWidth,
+      client: row.clientWidth,
+      right: row.lastElementChild.getBoundingClientRect().right,
+    }))
+    const viewport = page.viewportSize().width
+    if (frieze.scroll > frieze.client || frieze.right > viewport + 0.5) {
+      throw new Error(`${label}: the frieze is ${frieze.scroll}px wide in ${frieze.client}px, its last bar ends at ${frieze.right}px of ${viewport}px`)
+    }
+  }
+
+  await check('race goal: the weeks to the race open from the week line, a bar per week and a line per phase, back and offline', async () => {
+    const goal = await servedGoal()
+    await page.goto(`${BASE}/index.html#/training-status/week`)
+    try {
+      await text(goalLine).waitFor({ timeout: 10_000 })
+    } catch {
+      throw new Error(`the week does not show a line like ${goalLine} (page: "${await mainSlice()}")`)
+    }
+    if (!(await raceWeeksLink().count())) {
+      throw new Error(`the race line of the week is not a link to #/training-status/race (${(goal?.weeks ?? []).length} weeks served)`)
+    }
+    const link = page.getByRole('link', { name: /^Les semaines jusqu'à la course : Semi du / })
+    if (!(await link.count())) throw new Error(`the link to the weeks to the race is not named after the race line: "${await raceWeeksLink().first().getAttribute('aria-label')}"`)
+    await link.first().click()
+    await page.waitForURL(racePath, { timeout: 10_000 }).catch(() => {
+      throw new Error(`the race line led to ${page.url()}`)
+    })
+    await pageRendered('weeks to the race')
+    await raceWeeksShown('weeks to the race', goal, ['specific', 'taper', 'race'])
+    await friezeFits('weeks to the race at 390 px')
+    await shot('05l-race-weeks-light')
+    try {
+      await page.setViewportSize({ width: 360, height: 844 })
+      await friezeFits('weeks to the race at 360 px')
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+
+    await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
+    await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 }).catch(() => {
+      throw new Error(`the back arrow of the weeks to the race led to ${page.url()}`)
+    })
+    await text(goalLine).waitFor({ timeout: 10_000 })
+
+    await page.goto(`${BASE}/index.html#/training-status/race`)
+    await raceWeeksShown('weeks to the race online again', goal, ['specific', 'taper', 'race'])
+    await setMode('refuse')
+    try {
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await pageRendered('weeks to the race offline')
+      await raceWeeksShown('weeks to the race offline', goal, ['specific', 'taper', 'race'])
+      await friezeFits('weeks to the race offline')
+      await shot('05l2-race-weeks-offline')
+    } finally {
+      await setMode('ok')
+      await restartWithServedRace()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
+    }
+  })
+
+  await check('race goal: the weeks to the race typed as an address wait for the status, fit 360 px a year ahead, and give way to the week once run', async () => {
+    const heldStatus = /\/api\/v1\/training_status(\?|$)/
+    const gate = released()
+    const hold = async (route) => {
+      if (route.request().method() === 'GET') await gate.gate
+      await route.continue().catch(() => {})
+    }
+    try {
+      await fetch(`${BASE}/__mock/race?at=far`)
+      const far = await servedGoal()
+      if ((far?.weeks ?? []).length <= 26) {
+        throw new Error(`the simulated far race serves ${(far?.weeks ?? []).length} weeks, not more than 26`)
+      }
+      await page.setViewportSize({ width: 360, height: 844 })
+      await page.goto(`${BASE}/index.html#/training-status/week`)
+      await dropStoredAnswers(['/training_status'])
+      await page.route(heldStatus, hold)
+      // the app's own telemetry logs to the console while a read waits; only an error the page did not catch counts
+      const crashes = []
+      const crashed = (error) => crashes.push(String(error).slice(0, 200))
+      page.on('pageerror', crashed)
+      await page.goto(`${BASE}/index.html#/training-status/race`)
+      await page.reload()
+      try {
+        await page.locator(shownOnly('main [aria-busy="true"]')).first().waitFor({ timeout: 10_000 })
+      } catch {
+        throw new Error(`typed address, status held: no loading state on ${page.url()} (page: "${await mainSlice()}")`)
+      }
+      await pageRendered('typed address, status held')
+      if (!racePath.test(page.url())) throw new Error(`typed address, status held: left for ${page.url()}`)
+      gate.open()
+      await raceWeeksShown('typed address, a year ahead', far, ['general', 'lead', 'specific', 'taper', 'race'])
+      if (!racePath.test(page.url())) throw new Error(`typed address, status read: left for ${page.url()}`)
+      await friezeFits('a year ahead at 360 px')
+      await shot('05l3-race-weeks-year-360')
+      page.off('pageerror', crashed)
+      if (crashes.length) throw new Error(`typed address: ${crashes.join(' | ')}`)
+      if (await text("Statut d'entraînement indisponible").count()) throw new Error('typed address: the status is said unavailable')
+      await page.unroute(heldStatus, hold)
+
+      await fetch(`${BASE}/__mock/race?at=past`)
+      const past = await servedGoal()
+      if (past?.phase !== 'after' || (past?.weeks ?? []).length) {
+        throw new Error(`the simulated past race serves phase ${past?.phase} and ${(past?.weeks ?? []).length} weeks`)
+      }
+      await dropStoredAnswers(['/training_status'])
+      await page.reload()
+      await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 }).catch(async () => {
+        throw new Error(`the weeks to a race already run stay on ${page.url()} (page: "${await mainSlice()}")`)
+      })
+      await pageRendered('weeks to a race already run')
+    } finally {
+      gate.open()
+      await page.unroute(heldStatus, hold).catch(() => {})
+      await fetch(`${BASE}/__mock/race?at=stored`).catch(() => {})
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(`${BASE}/index.html#/training-status/week`).catch(() => {})
+      await restartWithServedRace().catch(() => {})
+      await text(goalLine).waitFor({ timeout: 10_000 }).catch(() => {})
+    }
+  })
+
   await check('race goal: a planned time typed on the settings goes out to the second, shows on the Today card, then goes back to automatic', async () => {
     if (!goalDay) throw new Error('the fixture carries no suggestion day to set a race from')
     const card = page.locator('#race')

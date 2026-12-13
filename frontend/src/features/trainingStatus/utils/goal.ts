@@ -1,5 +1,6 @@
 import type {
   GoalKind,
+  GoalWeekPhase,
   RaceGoal,
   RaceGoalFields,
   RaceKey,
@@ -220,4 +221,34 @@ export function canSendToWatch(
  */
 export function opensRaceDay(day: SuggestedDay, goal: SuggestionGoal | null | undefined): boolean {
   return day.kind === 'race' && !day.is_done && goal?.pace != null
+}
+
+/** A phase on the way to the race; `day` is null when it starts this week. */
+export interface RacePhaseLine {
+  phase: GoalWeekPhase
+  weeks: number
+  day: string | null
+}
+
+/**
+ * The phases of `goal.weeks` in order. Neither the taper's first day nor the race day need be a Monday.
+ */
+export function racePhaseLines(goal: SuggestionGoal): RacePhaseLine[] {
+  const lines: RacePhaseLine[] = []
+  ;(goal.weeks ?? []).forEach((week, i) => {
+    const line = lines[lines.length - 1]
+    if (line?.phase === week.phase) line.weeks += 1
+    else lines.push({ phase: week.phase, weeks: 1, day: i === 0 ? null : week.start_date })
+  })
+  for (const line of lines) {
+    if (line.phase === 'taper' && line.day && goal.taper_start_date)
+      line.day = goal.taper_start_date
+    if (line.phase === 'race') line.day = goal.day
+  }
+  return lines
+}
+
+/** The Mondays of the light weeks of the cycle on the way to the race. */
+export function lightMondays(goal: SuggestionGoal): string[] {
+  return (goal.weeks ?? []).filter((week) => week.is_light).map((week) => week.start_date)
 }

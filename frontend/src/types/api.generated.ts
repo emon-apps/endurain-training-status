@@ -8569,6 +8569,35 @@ export interface components {
          */
         GoalType: "calories" | "activities" | "distance" | "elevation" | "duration";
         /**
+         * GoalWeek
+         * @description A week on the way to the race, as the plan will read it on its Monday.
+         *
+         *     Attributes:
+         *         start_date: Monday of the week.
+         *         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
+         *             weeks, the taper or the race week.
+         *         is_light: Whether the week is the light one of the cycle.
+         */
+        GoalWeek: {
+            /**
+             * Is Light
+             * @description Whether the week is the light one of the cycle
+             */
+            is_light: boolean;
+            /**
+             * Phase
+             * @description Phase of the week: general training, the marathon's lengthening of the long run, the specific weeks, the taper or the race week
+             * @enum {string}
+             */
+            phase: "general" | "lead" | "specific" | "taper" | "race";
+            /**
+             * Start Date
+             * Format: date
+             * @description Monday of the week
+             */
+            start_date: string;
+        };
+        /**
          * HRVStatus
          * @description Enum representing the Heart Rate Variability (HRV) status classification.
          *
@@ -15906,6 +15935,9 @@ export interface components {
          *         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
          *         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
          *             taper on.
+         *         taper_start_date: First day of the taper, any weekday; null in a suggestion kept before this field existed.
+         *         weeks: Each week from this one to the race week, in order; empty once the race day is past, and in a
+         *             suggestion kept before this field existed.
          */
         SuggestionGoal: {
             /**
@@ -15964,10 +15996,20 @@ export interface components {
              */
             specific_weeks_left: number;
             /**
+             * Taper Start Date
+             * @description First day of the taper, any weekday; null in a suggestion kept before this field existed
+             */
+            taper_start_date?: string | null;
+            /**
              * Target Seconds
              * @description Time the athlete aims at, in seconds; null when the plan follows the prediction, for a trail, and once the race is past
              */
             target_seconds: number | null;
+            /**
+             * Weeks
+             * @description Each week from this one to the race week, in order; empty once the race day is past, and in a suggestion kept before this field existed
+             */
+            weeks?: components["schemas"]["GoalWeek"][];
         };
         /**
          * SuggestionNextWeek

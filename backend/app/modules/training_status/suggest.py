@@ -948,12 +948,10 @@ def week_target(view: View, start: date, c: Countdown | None = None) -> tuple[fl
     aimed = [usual * (LIGHT_SHARE if fourth_week(w[0].day) else 1.0) for w in weeks[-2:]]
     ceiling = max(WEEK_STEP * max(recent), 0.4 * usual)
     tapering = c is not None and c.phase in ("taper", "race")
-    # The week before the taper stays full, whatever its place in the block: it is the last full one before the race.
-    before_taper = c is not None and c.phase == "specific" and start + timedelta(weeks=1) == min(c.excluded)
     why: dict[str, Any]
     if view.monday_signals:
         target, why = LIGHT_SHARE * usual, {"code": "light_signals", "signals": view.monday_signals}
-    elif fourth_week(start) and not before_taper and not tapering:
+    elif light_block_week(start, c):
         target, why = LIGHT_SHARE * usual, {"code": "light_block"}
     else:
         # Each week is read against what it aimed at, a fourth week against its light share. A week a sign on
@@ -1022,6 +1020,14 @@ def block(start: date) -> tuple[str, int]:
 def fourth_week(start: date) -> bool:
     """Whether the week of a Monday is the last of its block, the light one of the calendar."""
     return block(start)[1] == BLOCK_WEEKS - 1
+
+
+def light_block_week(start: date, c: Countdown | None) -> bool:
+    """Whether the week of a Monday is the light one of the cycle, on the way to the goal `c` if any."""
+    tapering = c is not None and c.phase in ("taper", "race")
+    # The week before the taper stays full, whatever its place in the block: it is the last full one before the race.
+    before_taper = c is not None and c.phase == "specific" and start + timedelta(weeks=1) == min(c.excluded)
+    return fourth_week(start) and not before_taper and not tapering
 
 
 def rating_features(r: Rated) -> list[float]:
@@ -2103,7 +2109,7 @@ def build(
             "endurance_fast": None if endurance is None else endurance[1],
         },
     }
-    if (shown_goal := goal_of(view)) is not None:
+    if (shown_goal := goal_of(view, week.get("mode", "normal"))) is not None:
         out["goal"] = shown_goal
     return out
 
@@ -2138,15 +2144,28 @@ def race_splits(
     return pace, [{"km": km, "seconds": round(pace * km)} for km in RACE_MARKS_KM[kind]]
 
 
-def goal_of(view: View) -> dict[str, Any] | None:
+def goal_of(view: View, mode: str) -> dict[str, Any] | None:
     """The goal as the page shows it this morning; None without one, or once it changes nothing any more.
 
     A road race carries the time predicted today for its distance, its range, the time the athlete aims at, and
     the even pace and splits of the time shown, the one aimed at when given, until the race day itself: once it is
     past, a time predicted would move as the race is uploaded. A trail carries none: read off the road distance
-    its sessions follow, its time was 7 to 10.5 % off.
+    its sessions follow, its time was 7 to 10.5 % off. The weeks run from this one to the race week, each with the
+    phase `plan` reads on its Monday and whether it is the light one of the cycle; this week's is light when `mode`,
+    what `plan` gave this morning, is; none are left once the race day is past.
+
+    Args:
+        view: This morning.
+        mode: The mode of the week `plan` gave this morning.
+
+    Returns:
+        The goal as shown, or None.
+
+    Raises:
+        ValueError: A Monday before the race without a countdown, which this morning's goal and level rule out.
     """
-    c = countdown(view, monday(view.day))
+    start = monday(view.day)
+    c = countdown(view, start)
     if c is None:
         return None
     times: dict[str, float | None] = {
@@ -2167,6 +2186,17 @@ def goal_of(view: View) -> dict[str, Any] | None:
         }
         pace, passages = race_splits(c.goal.kind, race["seconds"], c.goal.target_seconds)
     left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
+    weeks: list[dict[str, Any]] = []
+    # On the date, not the phase: every Monday after the race reads as recovery or after, never as the race week.
+    if view.day <= c.goal.day:
+        weeks.append({"start_date": start.isoformat(), "phase": c.phase, "is_light": mode == "light"})
+        w = start + timedelta(weeks=1)
+        while w <= monday(c.goal.day):
+            later = countdown(replace(view, day=w), w)
+            if later is None:
+                raise ValueError("a goal read this morning is read on every Monday up to its race")
+            weeks.append({"start_date": w.isoformat(), "phase": later.phase, "is_light": light_block_week(w, later)})
+            w += timedelta(weeks=1)
     return {
         "kind": c.goal.kind,
         "day": c.goal.day.isoformat(),
@@ -2177,4 +2207,6 @@ def goal_of(view: View) -> dict[str, Any] | None:
         **times,
         "pace": pace,
         "passages": passages,
+        "taper_start_date": c.first_taper_day.isoformat(),
+        "weeks": weeks,
     }

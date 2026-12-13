@@ -2,7 +2,7 @@
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { Flag } from '@lucide/vue'
+import { ChevronRight, Flag } from '@lucide/vue'
 
 import type { SentWorkout } from '@/features/integrations/types'
 import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
@@ -76,6 +76,8 @@ const block = computed(() =>
   text.block(props.week.block, current.value ? props.suggestion.goal : null),
 )
 const goalLine = computed(() => (current.value ? text.goalLine(props.suggestion.goal) : null))
+// Once the race is run its weeks are gone, and the line no longer opens them.
+const opensRace = computed(() => !!goalLine.value && !!props.suggestion.goal?.weeks?.length)
 const predicted = computed(() => (current.value ? text.predicted(props.suggestion.goal) : null))
 const forecast = computed(() => props.week.kind === 'next' || props.week.kind === 'outline')
 const past = computed(() => props.week.kind === 'past')
@@ -320,7 +322,17 @@ function rowOf(d: WeekDay) {
   </div>
 
   <div v-if="goalLine" class="flex flex-col gap-0.5">
-    <span class="flex items-center gap-2 text-item-title">
+    <RouterLink
+      v-if="opensRace"
+      :to="{ name: 'training-status-race' }"
+      :aria-label="t('trainingStatus.raceGoal.openWeeks', { line: goalLine })"
+      class="flex min-h-11 items-center gap-2 rounded-md text-item-title focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
+      {{ goalLine }}
+      <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </RouterLink>
+    <span v-else class="flex items-center gap-2 text-item-title">
       <Flag class="size-4 shrink-0 text-goal" aria-hidden="true" />
       {{ goalLine }}
     </span>

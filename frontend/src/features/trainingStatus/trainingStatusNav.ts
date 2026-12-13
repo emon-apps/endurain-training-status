@@ -24,6 +24,7 @@ export const TRAINING_STATUS_ICON = Gauge
 // Pages without a tab, and the tab marked when one is the first page opened.
 const FALLBACK_TAB: Record<string, string> = {
   'training-status-session': 'training-status-overview',
+  'training-status-race': 'training-status-week',
   'training-status-strength': 'training-status-week',
   'training-status-settings': 'training-status-week',
   'training-status-activity': 'training-status-load',

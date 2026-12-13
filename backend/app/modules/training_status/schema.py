@@ -1036,6 +1036,7 @@ class Quality(BaseModel):
 SuggestionSignal = Literal["hrv_below", "resting_hr_elevated", "sleep_below_usual", "possible_illness", "unusual_night"]
 GoalKind = Literal["5k", "10k", "half", "marathon", "trail"]
 GoalPhase = Literal["general", "lead", "specific", "taper", "race", "recovery", "after"]
+GoalWeekPhase = Literal["general", "lead", "specific", "taper", "race"]
 
 
 class SuggestionReason(BaseModel):
@@ -1386,6 +1387,24 @@ class GoalPassage(BaseModel):
     seconds: int = Field(description="Elapsed time at the mark, in seconds")
 
 
+class GoalWeek(BaseModel):
+    """A week on the way to the race, as the plan will read it on its Monday.
+
+    Attributes:
+        start_date: Monday of the week.
+        phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
+            weeks, the taper or the race week.
+        is_light: Whether the week is the light one of the cycle.
+    """
+
+    start_date: datetime_date = Field(description="Monday of the week")
+    phase: GoalWeekPhase = Field(
+        description="Phase of the week: general training, the marathon's lengthening of the long run, the specific "
+        "weeks, the taper or the race week"
+    )
+    is_light: bool = Field(description="Whether the week is the light one of the cycle")
+
+
 class SuggestionGoal(BaseModel):
     """The race aimed at and where the week stands on the way to it.
 
@@ -1408,6 +1427,9 @@ class SuggestionGoal(BaseModel):
         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
             taper on.
+        taper_start_date: First day of the taper, any weekday; null in a suggestion kept before this field existed.
+        weeks: Each week from this one to the race week, in order; empty once the race day is past, and in a
+            suggestion kept before this field existed.
     """
 
     kind: GoalKind
@@ -1443,6 +1465,16 @@ class SuggestionGoal(BaseModel):
     )
     specific_weeks_left: int = Field(
         description="Specific weeks still ahead of the taper, the current week counted; 0 from the taper on"
+    )
+    # Defaults: the suggestion rows kept before these fields existed do not carry them.
+    taper_start_date: datetime_date | None = Field(
+        default=None,
+        description="First day of the taper, any weekday; null in a suggestion kept before this field existed",
+    )
+    weeks: list[GoalWeek] = Field(
+        default_factory=list,
+        description="Each week from this one to the race week, in order; empty once the race day is past, and in a "
+        "suggestion kept before this field existed",
     )
 
 
