@@ -273,8 +273,9 @@ def set_goal(
 ) -> ts_schema.GoalRead:
     """Replace the race the athlete aims at, or remove it with every field null.
 
-    A road race runs its official distance with a null climb; a trail gives its climb, 0 when flat. The day is today
-    or later.
+    A road race has a null climb and runs its official distance, or 3 km to a marathon for `road`; a `road` race
+    within 3 % of a standard distance is saved and answered as that race, at its official distance. A trail gives
+    its climb, 0 when flat. The day is today or later.
     """
     goal = ts_service.set_goal(token_user_id, payload, db, if_match=if_match)
     core_etag.set_etag(response, goal.version)

@@ -314,3 +314,16 @@ def test_no_name_carries_the_app_s_name_or_a_no_break_space(day, language):
 
     assert "Endurain" not in name
     assert "\u00a0" not in name
+
+
+def test_a_race_pace_session_is_named_race_pace_and_keeps_its_pace_range():
+    day = suggestion(
+        "quality",
+        session=session("pace_race", reps=3, rep_seconds=480, recovery_seconds=90, pace_slow=236.0, pace_fast=230.0),
+    )
+
+    assert ts_planned_run_utils.planned_run(day, TODAY, "fr").name == "Allure de course : 3 × 8 min"
+    run = ts_planned_run_utils.planned_run(day, TODAY, "en")
+    assert run.name == "Race pace: 3 × 8 min"
+    rep = run.steps[1].steps[0]
+    assert (rep.kind, rep.seconds, rep.pace_slow, rep.pace_fast) == ("interval", 480, 236, 230)

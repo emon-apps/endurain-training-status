@@ -116,7 +116,8 @@ export function useSuggestionText() {
     return day.km ? `${minutes} · ≈\u00a0${km(day.km)}` : minutes
   }
 
-  function reason(r: SuggestionReason): string {
+  /** `goal` is the race of the same suggestion, which names a race at another distance by its length. */
+  function reason(r: SuggestionReason, goal?: SuggestionGoal | null): string {
     const day = r.day ? formatDay(r.day, locale.value) : ''
     return t(`trainingStatus.today.reasons.${r.code}`, {
       days: r.days_off ?? r.easy_days ?? 0,
@@ -125,7 +126,7 @@ export function useSuggestionText() {
       block: r.block ? t(`trainingStatus.today.week.blocks.${r.block}`) : '',
       recent: r.recent_km ? km(r.recent_km) : '',
       cap: r.cap_km ? km(r.cap_km) : '',
-      race: r.kind ? race(r.kind) : '',
+      race: r.kind ? race(r.kind, goal?.distance_m) : '',
       phase: r.phase ? t(`trainingStatus.raceGoal.phases.${r.phase}`) : '',
       goal: r.goal_pace_s_km ? formatPaceKm(r.goal_pace_s_km) : '',
       kept: r.kept_pace_s_km ? formatPaceKm(r.kept_pace_s_km) : '',
@@ -133,13 +134,16 @@ export function useSuggestionText() {
     })
   }
 
-  function race(kind: GoalKind): string {
+  /** A race at another distance by its length when it is known, as a trail's is written; any other by its kind. */
+  function race(kind: GoalKind, metres?: number | null): string {
+    if (kind === 'road' && metres != null) return withUnit(trailKm(metres / 1000), 'km')
     return t(`trainingStatus.raceGoal.kinds.${kind}`)
   }
 
-  /** A road race by its kind; a trail by its length too, which no kind names. */
+  /** A road race by its name or its length; a trail by its length too, which no kind names. */
   function raceFigures(day: SuggestedDay): string {
     const kind = day.reasons.find((r) => r.code === 'race')?.kind
+    if (kind === 'road' && day.distance_km) return race(kind, day.distance_km * 1000)
     if (kind !== 'trail') return kind ? race(kind) : ''
     const length = day.distance_km ? withUnit(trailKm(day.distance_km), 'km') : ''
     return [race(kind), length].filter(Boolean).join(' · ')
@@ -156,7 +160,7 @@ export function useSuggestionText() {
     if (!goal || goal.phase === 'after') return null
     const parts = [
       t('trainingStatus.raceGoal.line', {
-        race: race(goal.kind),
+        race: race(goal.kind, goal.distance_m),
         day: formatDay(goal.day, locale.value),
       }),
     ]

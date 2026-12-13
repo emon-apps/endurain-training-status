@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km-es tempó: {reps} × {rep}",
   "titles.pace_half": "Félmaratoni tempó: {reps} × {rep}",
   "titles.pace_marathon": "Maratoni tempó: {reps} × {rep}",
+  "titles.pace_race": "Versenytempó: {reps} × {rep}",
   "titles.uphill_long": "Hosszú emelkedők: {reps} × {rep}",
   "titles.steady": "Hosszú futás: {reps} × {rep} maratoni tempóban",
   "titles.surges": "Hosszú futás: {reps} gyorsítás, egyenként {rep}",

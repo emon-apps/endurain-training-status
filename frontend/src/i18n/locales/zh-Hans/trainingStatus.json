@@ -509,6 +509,7 @@
       "pace_10k": "10 km 配速：{reps} × {rep}",
       "pace_half": "半程马拉松配速：{reps} × {rep}",
       "pace_marathon": "马拉松配速：{reps} × {rep}",
+      "pace_race": "比赛配速：{reps} × {rep}",
       "uphill_long": "长坡跑：{reps} × {rep}",
       "steady": "长距离跑：{reps} × {rep} 马拉松配速",
       "surges": "长距离跑：{reps} × {rep} 加速跑"
@@ -694,6 +695,7 @@
       "day": "请选择今天或之后的日期。",
       "kind": "请选择距离。",
       "distance": "请输入长度（km）。",
+      "bounds": "{min} 至 {max} km。",
       "ascent": "请输入爬升（米），平路填 0。",
       "target": "请输入成绩，例如 1:24:30，或者留空。",
       "invalid": "比赛未保存：请检查日期和距离。",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "半程马拉松",
       "marathon": "马拉松",
+      "road": "其他距离",
       "trail": "越野跑"
     },
     "phases": {

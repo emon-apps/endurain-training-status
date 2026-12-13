@@ -37,15 +37,20 @@ export function formatPaceKm(secondsPerKm: number): string {
   return withUnit(formatPace(secondsPerKm), '/km')
 }
 
+/** From the half marathon up, by its name or, for a race at another distance, by its length in metres. */
+function halfOrLonger(race: RaceKey | number): boolean {
+  return typeof race === 'number' ? race >= 21097.5 : race === 'half' || race === 'marathon'
+}
+
 /** A predicted time, no finer than it is known: to the minute from the half marathon up, to 5 s below. */
-export function roundPredicted(seconds: number, race: RaceKey): number {
-  const step = race === 'half' || race === 'marathon' ? 60 : 5
+export function roundPredicted(seconds: number, race: RaceKey | number): number {
+  const step = halfOrLonger(race) ? 60 : 5
   return Math.round(seconds / step) * step
 }
 
-export function formatPredicted(seconds: number, race: RaceKey): string {
+export function formatPredicted(seconds: number, race: RaceKey | number): string {
   const rounded = roundPredicted(seconds, race)
-  if (race === 'half' || race === 'marathon') return formatHours(rounded)
+  if (halfOrLonger(race)) return formatHours(rounded)
   return formatRaceTime(rounded)
 }
 

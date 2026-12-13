@@ -509,6 +509,7 @@
       "pace_10k": "10 km-tempo: {reps} × {rep}",
       "pace_half": "Halvmaratontempo: {reps} × {rep}",
       "pace_marathon": "Maratontempo: {reps} × {rep}",
+      "pace_race": "Loppfart: {reps} × {rep}",
       "uphill_long": "Långa backar: {reps} × {rep}",
       "steady": "Långpass: {reps} × {rep} i maratontempo",
       "surges": "Långpass: {reps} fartökningar på {rep}"
@@ -694,6 +695,7 @@
       "day": "Välj idag eller en senare dag.",
       "kind": "Välj en distans.",
       "distance": "Ange längden i km.",
+      "bounds": "Från {min} till {max} km.",
       "ascent": "Ange stigningen i meter, 0 om det är platt.",
       "target": "Ange en tid, till exempel 1:24:30, eller lämna fältet tomt.",
       "invalid": "Loppet sparades inte: kontrollera datum och distans.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Halvmaraton",
       "marathon": "Maraton",
+      "road": "Annan distans",
       "trail": "Terränglopp"
     },
     "phases": {

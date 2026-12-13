@@ -6,6 +6,7 @@
   "titles.pace_10k": "Tempo na 10 km: {reps} × {rep}",
   "titles.pace_half": "Polmaratónske tempo: {reps} × {rep}",
   "titles.pace_marathon": "Maratónske tempo: {reps} × {rep}",
+  "titles.pace_race": "Pretekové tempo: {reps} × {rep}",
   "titles.uphill_long": "Dlhé kopce: {reps} × {rep}",
   "titles.steady": "Dlhý beh: {reps} × {rep} v maratónskom tempe",
   "titles.surges": "Dlhý beh: {reps}-krát zrýchlenie na {rep}",

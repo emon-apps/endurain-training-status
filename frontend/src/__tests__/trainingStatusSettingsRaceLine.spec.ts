@@ -62,13 +62,15 @@ let race: RaceGoal
 let plan: SuggestionGoal | null
 // While set, a read of the status waits for it.
 let held: Promise<void> | null = null
+// What the server saves of a body it takes; as sent unless a test says otherwise.
+let keep: (sent: RaceGoal) => RaceGoal = (sent) => sent
 
 function serve() {
   apiFetch.mockReset()
   apiFetch.mockImplementation(async (path, init) => {
     if (path === '/training_status/goal') {
       if (init?.method === 'PUT') {
-        race = { ...(JSON.parse(String(init.body)) as RaceGoal), version: race.version + 1 }
+        race = { ...keep(JSON.parse(String(init.body)) as RaceGoal), version: race.version + 1 }
       }
       return race
     }
@@ -98,6 +100,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   held = null
+  keep = (sent) => sent
 })
 
 /** The settings page of the module, opened on `race` as the plan reads it (`plan`). */
@@ -267,6 +270,49 @@ describe('the line the race card gives once a race is saved', () => {
     expect(card(w).text()).toContain('Race in 1 day: taper only.')
   })
 
+  it('is decided on the race the server saved, a 21 km at another distance being the half', async () => {
+    race = HALF
+    plan = planned(HALF.day!, 'general', 8)
+    keep = (sent) =>
+      sent.kind === 'road' && sent.distance_m === 21000
+        ? { ...sent, kind: 'half', distance_m: 21097.5 }
+        : sent
+    const { w } = await settings()
+    plan = planned('2026-12-06', 'taper', 0)
+    vi.setSystemTime(Date.now() + 1000)
+    await button(w, 'change').trigger('click')
+    await card(w).find('#training-status-race-day').setValue('2026-12-06')
+    await card(w).find('#training-status-race-kind').setValue('road')
+    await card(w).find('#training-status-race-km').setValue('21')
+    await card(w).find('form').trigger('submit')
+    await flushPromises()
+    await flushPromises()
+
+    expect(race.kind).toBe('half')
+    expect(card(w).text()).toContain(TAPER)
+  })
+
+  it('is decided on the distance the server saved, for two races at another distance the same day', async () => {
+    /** The card once a 15 km is saved and the plan reads another distance of `metres` that day. */
+    async function savedAgainst(metres: number): Promise<string> {
+      race = { ...HALF, kind: 'road', distance_m: 15000 }
+      plan = planned(HALF.day!, 'general', 8)
+      const { w } = await settings()
+      await saveOn(w, '2026-12-06', {
+        ...planned('2026-12-06', 'taper', 0),
+        kind: 'road',
+        distance_m: metres,
+      })
+      const text = card(w).text()
+      w.unmount()
+      wrapper = undefined
+      return text
+    }
+
+    expect(await savedAgainst(15000)).toContain(TAPER)
+    expect(await savedAgainst(12000)).not.toContain('taper only')
+  })
+
   it('is not shown again after leaving the settings and coming back', async () => {
     race = HALF
     plan = planned(HALF.day!, 'general', 8)
@@ -312,5 +358,13 @@ describe('the line for a race saved, as the plan reads it', () => {
     const older: Partial<SuggestionGoal> = planned('2026-12-06', 'taper', 0)
     delete older.specific_weeks_left
     expect(racePlanLine(SAVED, older as SuggestionGoal)).toBe(null)
+  })
+
+  it('is nothing for a race at another distance the same day, when the plan gives its distance', () => {
+    const road = { day: '2026-12-06', kind: 'road' as const, distance_m: 15000 }
+    const shown = { ...planned('2026-12-06', 'taper', 0), kind: 'road' as const }
+    expect(racePlanLine(road, { ...shown, distance_m: 15000 })).toEqual({ days: 5 })
+    expect(racePlanLine(road, { ...shown, distance_m: 12000 })).toBe(null)
+    expect(racePlanLine(road, shown)).toEqual({ days: 5 })
   })
 })

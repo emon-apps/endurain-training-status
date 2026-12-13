@@ -6,6 +6,7 @@
   "titles.pace_10k": "Темпо за 10 km: {reps} × {rep}",
   "titles.pace_half": "Темпо за полумаратон: {reps} × {rep}",
   "titles.pace_marathon": "Маратонско темпо: {reps} × {rep}",
+  "titles.pace_race": "Темпо за състезанието: {reps} × {rep}",
   "titles.uphill_long": "Дълги баири: {reps} × {rep}",
   "titles.steady": "Дълго бягане: {reps} × {rep} с маратонско темпо",
   "titles.surges": "Дълго бягане: {reps} ускорения по {rep}",

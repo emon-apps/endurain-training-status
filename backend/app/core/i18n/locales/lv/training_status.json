@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km temps: {reps} × {rep}",
   "titles.pace_half": "Pusmaratona temps: {reps} × {rep}",
   "titles.pace_marathon": "Maratona temps: {reps} × {rep}",
+  "titles.pace_race": "Sacensību temps: {reps} × {rep}",
   "titles.uphill_long": "Gari kāpumi: {reps} × {rep}",
   "titles.steady": "Garais skrējiens: {reps} × {rep} maratona tempā",
   "titles.surges": "Garais skrējiens: paātrinājumi {reps} × {rep}",

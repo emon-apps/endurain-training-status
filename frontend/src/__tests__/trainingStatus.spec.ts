@@ -471,6 +471,19 @@ describe('the race day', () => {
     ).toBeNull()
   })
 
+  it('rounds the time of a race at another distance by its length, as the four names are', () => {
+    function road(metres: number, seconds: number): string | undefined {
+      const times = { expected_seconds: seconds, low_seconds: seconds, high_seconds: seconds }
+      return goalTimes({ ...HALF, ...times, kind: 'road', distance_m: metres })?.time
+    }
+    expect(road(15000, 3389)).toBe('56:30')
+    expect(road(15000, 3387)).toBe('56:25')
+    expect(road(30000, 7200)).toBe('2\u00a0h\u00a000')
+    expect(road(30000, 7229)).toBe('2\u00a0h\u00a000')
+    expect(road(21000, 5403)).toBe('1:30:05')
+    expect(road(22000, 5403)).toBe('1\u00a0h\u00a030')
+  })
+
   it('names the fields a refusal points at, and none when it points at the whole race', () => {
     const refused = (field: string) =>
       new HttpError(
@@ -524,6 +537,58 @@ describe('the weeks before the race', () => {
       'Half marathon on Dec 20 · 45 days to go · specific preparation',
     )
     expect(text.goalLine({ ...HALF, phase: 'after', days_left: -40 })).toBeNull()
+  })
+
+  const FIFTEEN: SuggestionGoal = { ...HALF, kind: 'road', distance_m: 15000 }
+  const FIFTEEN_KM = withUnit(formatNumber(15), 'km')
+
+  it('names a race at another distance by its kilometres, and by "Other distance" without them', () => {
+    const text = suggestionText()
+    expect(text.goalLine({ ...FIFTEEN, phase: 'specific', days_left: 45 })).toBe(
+      `${FIFTEEN_KM} on Dec 20 · 45 days to go · specific preparation`,
+    )
+    expect(text.goalLine({ ...FIFTEEN, distance_m: 12500 })).toMatch(
+      new RegExp(`^${withUnit(formatNumber(12.5, 1), 'km')} on Dec 20 · `),
+    )
+    const older: Partial<SuggestionGoal> = { ...FIFTEEN }
+    delete older.distance_m
+    expect(text.goalLine(older as SuggestionGoal)).toMatch(/^Other distance on Dec 20 · /)
+  })
+
+  it('names the day of a race at another distance by its kilometres alone', () => {
+    const text = suggestionText()
+    const day = planned('2026-12-20', {
+      kind: 'race',
+      distance_km: 15,
+      reasons: [{ code: 'race', kind: 'road' }],
+    })
+    expect(text.figures(day)).toBe(FIFTEEN_KM)
+  })
+
+  it('titles a race pace session without naming a distance, with its pace range', async () => {
+    const session: SuggestedSession = {
+      ...VO2MAX,
+      type: 'pace_race',
+      reps: 3,
+      rep_seconds: 480,
+      pace_slow: 230,
+      pace_fast: 225,
+    }
+    const text = suggestionText()
+    expect(text.sessionTitle(session)).toBe(`Race pace: 3 × ${formatMinutes(8)}`)
+    expect(text.pace(session)).toBe(
+      i18n.global.t('trainingStatus.session.between', {
+        slow: formatPaceKm(230),
+        fast: formatPaceKm(225),
+      }),
+    )
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      expect(text.sessionTitle(session)).toBe(`Allure de course : 3 × ${formatMinutes(8)}`)
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
   })
 
   it('gives the predicted time with its range while automatic, and the planned time to the second once typed', () => {
@@ -659,6 +724,18 @@ describe('a long run with blocks', () => {
       const page = card(raceDay(), null, TRAIL)
       expect(page.text()).not.toContain('See the session')
       expect(page.text()).toContain('Why?')
+    })
+
+    it('names a race at another distance by its kilometres among the reasons of the day once run', () => {
+      const fifteen = { ...ROAD, kind: 'road' as const, distance_m: 15000 }
+      const day = raceDay({
+        is_done: true,
+        distance_km: 15,
+        reasons: [{ code: 'race', kind: 'road' }],
+      })
+      expect(card(day, null, fifteen).text()).toContain(
+        `Your race: ${withUnit(formatNumber(15), 'km')}.`,
+      )
     })
 
     it('still opens the race after a warm-up, which does not run it', () => {
@@ -950,6 +1027,34 @@ describe('the session page', () => {
       [i18n.global.t('trainingStatus.racesShort.half'), '1:45:29'],
       ['25\u00a0km', '2:05:00'],
     ])
+  })
+
+  it('gives a race at another distance its pace, its marks and its name, and no half-way mark', () => {
+    const fifteen: SuggestionGoal = {
+      ...HALF_SPLITS,
+      kind: 'road',
+      distance_m: 15000,
+      expected_seconds: 3389,
+      low_seconds: 3300,
+      high_seconds: 3480,
+      pace: 226,
+      passages: [
+        { km: 5, seconds: 1130 },
+        { km: 10, seconds: 2260 },
+      ],
+    }
+    const page = sessionPage(
+      { ...RACE_DAY, distance_km: 15, reasons: [{ code: 'race', kind: 'road' }] },
+      fifteen,
+    )
+    expect(paceTile(page)?.props('value')).toBe('3:46\u00a0/km')
+    expect(splits(page)).toEqual([
+      ['5\u00a0km', '18:50'],
+      ['10\u00a0km', '37:40'],
+    ])
+    expect(page.text()).not.toContain(i18n.global.t('trainingStatus.racesShort.half'))
+    expect(page.text()).toContain(`Your race: ${withUnit(formatNumber(15), 'km')}.`)
+    expect(page.text()).not.toContain('trainingStatus.')
   })
 
   it('gives the planned time and its pace once the runner typed one', () => {

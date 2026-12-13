@@ -291,8 +291,8 @@ class Day:
 class Goal:
     """A race aimed at.
 
-    Its day, distance in metres, kind (5k, 10k, half, marathon or trail), a trail's climb, and the time the athlete
-    aims at in seconds, None to follow the prediction.
+    Its day, distance in metres, kind (5k, 10k, half, marathon, road for a road race at another distance, or trail),
+    a trail's climb, and the time the athlete aims at in seconds, None to follow the prediction.
     """
 
     day: date
@@ -513,9 +513,11 @@ def taper_share(n: int, days_before: int) -> float:
 def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float, level: float | None) -> tuple[str, float]:
     """The road distance a goal follows and the seconds it is expected to take, a trail's from its climb.
 
+    A road race at another distance follows its profile, `predict.race_profile`, and takes its own time.
+
     Args:
         goal: The race aimed at.
-        races: The predicted times, by name.
+        races: The predicted times, by name, and under `road` the one of a road race at another distance.
         gamma: Endurance coefficient.
         level: Log of the one-hour speed; a trail reads it, never a time served, which carries a preparation.
 
@@ -525,6 +527,8 @@ def road_of(goal: Goal, races: dict[str, dict[str, float]], gamma: float, level:
     Raises:
         ValueError: A trail without a level.
     """
+    if goal.kind == "road":
+        return predict.race_profile(goal.distance_m), races["road"]["seconds"]
     if goal.kind != "trail":
         return goal.kind, races[goal.kind]["seconds"]
     if level is None:
@@ -558,7 +562,12 @@ def countdown(view: View, start: date) -> Countdown | None:
         return None
     recovery = frozenset(goal.day + timedelta(days=k) for k in range(1, easy_days + 1))
     first_specific = first_taper - timedelta(weeks=weeks)
-    race, metres = view.races[road], predict.RACE_DISTANCES[road]
+    # A road race at another distance runs its race pace at its own time over its own distance; the side of the band
+    # is still the profile's, as the shape of the session is.
+    if goal.kind == "road":
+        race, metres = view.races["road"], goal.distance_m
+    else:
+        race, metres = view.races[road], predict.RACE_DISTANCES[road]
     if road in ("5k", "10k"):
         pace = (race["seconds"] / metres * 1000, race["low"] / metres * 1000)
     else:
@@ -608,8 +617,21 @@ def countdown(view: View, start: date) -> Countdown | None:
 
 
 def main_table(c: Countdown) -> list[Reps]:
-    """The main sessions a goal follows through its specific weeks."""
-    return UPHILL if c.goal.kind == "trail" and c.grade > TRAIL_GRADE[1] else SPECIFIC_SESSIONS[c.road]
+    """The main sessions a goal follows through its specific weeks.
+
+    A road race at another distance takes its profile's table under `pace_race`: `steps_done` reads the type here,
+    so a type set only on the session sent would keep the table at its first rank.
+    """
+    if c.goal.kind == "trail" and c.grade > TRAIL_GRADE[1]:
+        return UPHILL
+    if c.goal.kind == "road":
+        return [spec._replace(type="pace_race") for spec in SPECIFIC_SESSIONS[c.road]]
+    return SPECIFIC_SESSIONS[c.road]
+
+
+def preferred_as(c: Countdown, spec: Reps | Kept) -> str:
+    """The engine session whose preferred day a goal session takes; a `pace_race` takes its profile's."""
+    return PREFERRED_AS[SPECIFIC_SESSIONS[c.road][0].type if spec.type == "pace_race" else spec.type]
 
 
 def steps_done(view: View, c: Countdown, start: date) -> int:
@@ -1453,9 +1475,9 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
     if c is not None and goal_week:
         main_spec, upkeep_spec = goal_sessions(c)
         if main_spec is not None:
-            kinds["main"] = PREFERRED_AS[main_spec.type]
+            kinds["main"] = preferred_as(c, main_spec)
         if upkeep_spec is not None:
-            kinds["upkeep"] = PREFERRED_AS[upkeep_spec.type]
+            kinds["upkeep"] = preferred_as(c, upkeep_spec)
         if kinds["upkeep"] == kinds["main"]:  # two roles on one preferred day would land on the same day
             kinds["upkeep"] = ""
         needed = max(0, (1 if upkeep_spec is None else 2) - sum(1 for d in done if d.hard))
@@ -2121,10 +2143,19 @@ RACE_MARKS_KM: dict[str, tuple[float, ...]] = {
     "half": (5.0, 10.0, 15.0, 20.0),
     "marathon": (5.0, 10.0, 15.0, 20.0, predict.RACE_DISTANCES["half"] / 1000, 25.0, 30.0, 35.0, 40.0),
 }
+# A road race at another distance: a split every step of its profile, the last at least half a step before the
+# finish, none at half way. A convention of presentation.
+ROAD_MARK_STEP_M = {"5k": 1000.0, "10k": 2000.0, "half": 5000.0, "marathon": 5000.0}
+
+
+def road_marks_km(distance_m: float) -> tuple[float, ...]:
+    """The marks of a road race at another distance, in kilometres."""
+    step = ROAD_MARK_STEP_M[predict.race_profile(distance_m)]
+    return tuple(step * k / 1000 for k in range(1, math.floor((distance_m - step / 2) / step) + 1))
 
 
 def race_splits(
-    kind: str, expected_seconds: float | None, target_seconds: int | None
+    kind: str, expected_seconds: float | None, target_seconds: int | None, distance_m: float | None = None
 ) -> tuple[int | None, list[dict[str, Any]]]:
     """The even pace of the race time shown and the elapsed time at each mark of the course at that pace.
 
@@ -2132,27 +2163,38 @@ def race_splits(
         kind: A road race kind.
         expected_seconds: Time predicted today, None while the level is unknown.
         target_seconds: Time the athlete aims at, None when the plan follows the prediction.
+        distance_m: Metres of a `road` race; a standard kind runs its official distance.
 
     Returns:
-        The pace in whole seconds per kilometre over the official distance, and each mark's `km` and `seconds`;
+        The pace in whole seconds per kilometre over the distance of the race, and each mark's `km` and `seconds`;
         None and no mark without a time to show.
+
+    Raises:
+        ValueError: A `road` race without its distance.
     """
+    if kind == "road":
+        if distance_m is None:
+            raise ValueError("a road race at another distance is split over its own distance")
+        metres, marks = distance_m, road_marks_km(distance_m)
+    else:
+        metres, marks = predict.RACE_DISTANCES[kind], RACE_MARKS_KM[kind]
     shown = target_seconds if target_seconds is not None else expected_seconds
     if shown is None:
         return None, []
-    pace = round(shown / (predict.RACE_DISTANCES[kind] / 1000))
-    return pace, [{"km": km, "seconds": round(pace * km)} for km in RACE_MARKS_KM[kind]]
+    pace = round(shown / (metres / 1000))
+    return pace, [{"km": km, "seconds": round(pace * km)} for km in marks]
 
 
 def goal_of(view: View, mode: str) -> dict[str, Any] | None:
     """The goal as the page shows it this morning; None without one, or once it changes nothing any more.
 
-    A road race carries the time predicted today for its distance, its range, the time the athlete aims at, and
-    the even pace and splits of the time shown, the one aimed at when given, until the race day itself: once it is
-    past, a time predicted would move as the race is uploaded. A trail carries none: read off the road distance
-    its sessions follow, its time was 7 to 10.5 % off. The weeks run from this one to the race week, each with the
-    phase `plan` reads on its Monday and whether it is the light one of the cycle; this week's is light when `mode`,
-    what `plan` gave this morning, is; none are left once the race day is past.
+    Every goal carries its distance in metres. A road race carries the time predicted today for its distance, its
+    range, the time the athlete aims at, and the even pace and splits of the time shown over that distance, the one
+    aimed at when given, until the race day itself: once it is past, a time predicted would move as the race is
+    uploaded. A trail carries none: read off the road distance its sessions follow, its time was 7 to 10.5 % off.
+    The weeks run from this one to the race week, each with the phase `plan` reads on its Monday and whether it is
+    the light one of the cycle; this week's is light when `mode`, what `plan` gave this morning, is; none are left
+    once the race day is past.
 
     Args:
         view: This morning.
@@ -2177,14 +2219,14 @@ def goal_of(view: View, mode: str) -> dict[str, Any] | None:
     pace: int | None = None
     passages: list[dict[str, Any]] = []
     if c.goal.kind != "trail" and view.day <= c.goal.day:
-        race = view.races[c.road]
+        race = view.races["road" if c.goal.kind == "road" else c.road]
         times = {
             "expected_seconds": race["seconds"],
             "low_seconds": race["low"],
             "high_seconds": race["high"],
             "target_seconds": c.goal.target_seconds,
         }
-        pace, passages = race_splits(c.goal.kind, race["seconds"], c.goal.target_seconds)
+        pace, passages = race_splits(c.goal.kind, race["seconds"], c.goal.target_seconds, c.goal.distance_m)
     left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
     weeks: list[dict[str, Any]] = []
     # On the date, not the phase: every Monday after the race reads as recovery or after, never as the race week.
@@ -2199,6 +2241,7 @@ def goal_of(view: View, mode: str) -> dict[str, Any] | None:
             w += timedelta(weeks=1)
     return {
         "kind": c.goal.kind,
+        "distance_m": c.goal.distance_m,
         "day": c.goal.day.isoformat(),
         "days_left": (c.goal.day - view.day).days,
         "phase": c.phase,

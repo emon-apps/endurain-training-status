@@ -30,7 +30,7 @@ watchEffect(() => {
 const title = computed(() =>
   goal.value
     ? t('trainingStatus.raceGoal.line', {
-        race: text.race(goal.value.kind),
+        race: text.race(goal.value.kind, goal.value.distance_m),
         day: formatDay(goal.value.day, locale.value),
       })
     : t('trainingStatus.raceGoal.title'),

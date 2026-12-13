@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km temposu: {reps} × {rep}",
   "titles.pace_half": "Yarı maraton temposu: {reps} × {rep}",
   "titles.pace_marathon": "Maraton temposu: {reps} × {rep}",
+  "titles.pace_race": "Yarış temposu: {reps} × {rep}",
   "titles.uphill_long": "Uzun yokuş: {reps} × {rep}",
   "titles.steady": "Uzun koşu: {reps} × {rep} maraton temposunda",
   "titles.surges": "Uzun koşu: {reps} × {rep} hızlanma",

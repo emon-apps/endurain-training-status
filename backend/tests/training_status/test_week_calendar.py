@@ -373,3 +373,14 @@ def test_the_uid_differs_by_day_kind_and_user():
     assert _uids(theirs)[0] not in _uids(mine)
     assert str(MOCK_USER_ID) not in mine
     assert str(uuid.UUID(int=MOCK_USER_ID.int)).replace("-", "") not in mine
+
+
+def test_a_race_pace_session_is_named_race_pace_and_carries_its_pace():
+    week = _suggestion([_day(0, "quality", 50, session=_session("pace_race", 3, 480, 90, 236.0, 230.0))])
+
+    (french,) = ts_calendar_utils.week_entries(week, "fr")
+    (english,) = ts_calendar_utils.week_entries(week, "en")
+
+    assert french.summary == "Allure de course : 3 × 8 min"
+    assert english.summary == "Race pace: 3 × 8 min"
+    assert english.description == "50 min\n3 × 8 min / 1 min 30\n3:56\u20133:50 /km"

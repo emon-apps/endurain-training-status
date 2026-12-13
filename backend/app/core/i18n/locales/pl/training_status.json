@@ -6,6 +6,7 @@
   "titles.pace_10k": "Tempo na 10 km: {reps} × {rep}",
   "titles.pace_half": "Tempo na półmaraton: {reps} × {rep}",
   "titles.pace_marathon": "Tempo na maraton: {reps} × {rep}",
+  "titles.pace_race": "Tempo startowe: {reps} × {rep}",
   "titles.uphill_long": "Długie podbiegi: {reps} × {rep}",
   "titles.steady": "Długie wybieganie: {reps} × {rep} w tempie na maraton",
   "titles.surges": "Długie wybieganie, przebieżki: {reps} × {rep}",

@@ -509,6 +509,7 @@
       "pace_10k": "10 km tempas: {reps} × {rep}",
       "pace_half": "Pusmaratonio tempas: {reps} × {rep}",
       "pace_marathon": "Maratono tempas: {reps} × {rep}",
+      "pace_race": "Varžybų tempas: {reps} × {rep}",
       "uphill_long": "Ilgos įkalnės: {reps} × {rep}",
       "steady": "Ilgas bėgimas: {reps} × {rep} maratono tempu",
       "surges": "Ilgas bėgimas: pagreitėjimai {reps} × {rep}"
@@ -694,6 +695,7 @@
       "day": "Pasirinkite šiandieną arba vėlesnę dieną.",
       "kind": "Pasirinkite atstumą.",
       "distance": "Įveskite ilgį kilometrais.",
+      "bounds": "Nuo {min} iki {max} km.",
       "ascent": "Įveskite pakilimą metrais, 0, jei trasa lygi.",
       "target": "Įveskite laiką, pavyzdžiui, 1:24:30, arba palikite tuščią.",
       "invalid": "Varžybos neišsaugotos: patikrinkite datą ir atstumą.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Pusmaratonis",
       "marathon": "Maratonas",
+      "road": "Kitas atstumas",
       "trail": "Trailas"
     },
     "phases": {

@@ -509,6 +509,7 @@
       "pace_10k": "10 km temps: {reps} × {rep}",
       "pace_half": "Pusmaratona temps: {reps} × {rep}",
       "pace_marathon": "Maratona temps: {reps} × {rep}",
+      "pace_race": "Sacensību temps: {reps} × {rep}",
       "uphill_long": "Gari kāpumi: {reps} × {rep}",
       "steady": "Garais skrējiens: {reps} × {rep} maratona tempā",
       "surges": "Garais skrējiens: paātrinājumi {reps} × {rep}"
@@ -694,6 +695,7 @@
       "day": "Izvēlieties šodienu vai vēlāku dienu.",
       "kind": "Izvēlieties attālumu.",
       "distance": "Ievadiet garumu (km).",
+      "bounds": "No {min} līdz {max} km.",
       "ascent": "Ievadiet kāpumu metros, 0, ja maršruts ir līdzens.",
       "target": "Ievadiet laiku, piemēram, 1:24:30, vai atstājiet tukšu.",
       "invalid": "Sacensības netika saglabātas: pārbaudiet datumu un attālumu.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Pusmaratons",
       "marathon": "Maratons",
+      "road": "Cits attālums",
       "trail": "Taku skrējiens"
     },
     "phases": {

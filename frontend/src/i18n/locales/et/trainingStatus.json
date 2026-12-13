@@ -509,6 +509,7 @@
       "pace_10k": "10 km tempo: {reps} × {rep}",
       "pace_half": "Poolmaratoni tempo: {reps} × {rep}",
       "pace_marathon": "Maratoni tempo: {reps} × {rep}",
+      "pace_race": "Võistlustempo: {reps} × {rep}",
       "uphill_long": "Pikad tõusud: {reps} × {rep}",
       "steady": "Pikk jooks: {reps} × {rep} maratonitempos",
       "surges": "Pikk jooks: {reps} kiirendust, igaüks {rep}"
@@ -694,6 +695,7 @@
       "day": "Vali tänane või hilisem päev.",
       "kind": "Vali distants.",
       "distance": "Sisesta pikkus (km).",
+      "bounds": "{min} kuni {max} km.",
       "ascent": "Sisesta tõus meetrites, tasase puhul 0.",
       "target": "Sisesta aeg, näiteks 1:24:30, või jäta tühjaks.",
       "invalid": "Võistlust ei salvestatud: kontrolli kuupäeva ja distantsi.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Poolmaraton",
       "marathon": "Maraton",
+      "road": "Muu distants",
       "trail": "Maastikujooks"
     },
     "phases": {

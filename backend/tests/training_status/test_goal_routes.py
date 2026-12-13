@@ -183,3 +183,97 @@ def test_a_target_time_that_is_not_one_for_the_race_names_its_field(body):
         [("body.target_seconds", "int_from_float")],
     )
     save.assert_not_called()
+
+
+def _road(distance_m: float, **changes: Any) -> dict[str, Any]:
+    return _body(kind="road", distance_m=distance_m, **changes)
+
+
+@pytest.mark.parametrize(
+    ("body", "kind", "distance_m"),
+    [
+        pytest.param(lambda: _road(15000), "road", 15000.0, id="road-15-km"),
+        pytest.param(lambda: _road(3000), "road", 3000.0, id="road-3-km"),
+        pytest.param(lambda: _road(12500), "road", 12500.0, id="road-12-5-km"),
+        pytest.param(lambda: _road(30000), "road", 30000.0, id="road-30-km"),
+        pytest.param(lambda: _road(21000), "half", 21097.5, id="road-21-km-is-a-half"),
+        pytest.param(lambda: _road(10200), "10k", 10000.0, id="road-10-2-km-is-a-10k"),
+        pytest.param(lambda: _road(42195), "marathon", 42195.0, id="road-of-a-marathon-is-a-marathon"),
+        pytest.param(lambda: _road(43000), "marathon", 42195.0, id="road-43-km-is-a-marathon"),
+        pytest.param(lambda: _road(10290), "10k", 10000.0, id="road-2-9-percent-past-a-10k-is-a-10k"),
+        pytest.param(lambda: _road(10310), "road", 10310.0, id="road-3-1-percent-past-a-10k-stays-road"),
+        pytest.param(lambda: _road(43400), "marathon", 42195.0, id="road-2-9-percent-past-a-marathon-is-a-marathon"),
+        pytest.param(lambda: _road(9710), "10k", 10000.0, id="road-2-9-percent-short-of-a-10k-is-a-10k"),
+        pytest.param(lambda: _road(9690), "road", 9690.0, id="road-3-1-percent-short-of-a-10k-stays-road"),
+    ],
+)
+def test_a_road_race_is_saved_at_its_distance_or_as_the_standard_race_within_3_percent(body, kind, distance_m):
+    code, save = _put(body())
+
+    assert code == 200
+    saved = save.call_args.args[1]
+    assert (saved.kind, saved.distance_m, saved.ascent_m) == (kind, distance_m, None)
+
+
+def test_a_road_race_takes_a_target_time():
+    code, save = _put(_road(20000, target_seconds=5400))
+
+    assert code == 200
+    saved = save.call_args.args[1]
+    assert (saved.kind, saved.distance_m, saved.target_seconds) == ("road", 20000.0, 5400)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(lambda: _road(2999), id="road-under-3-km"),
+        pytest.param(lambda: _road(44000), id="road-past-a-marathon"),
+        pytest.param(lambda: _road(43500), id="road-3-1-percent-past-a-marathon"),
+        pytest.param(lambda: _road(100000), id="road-of-100-km"),
+        pytest.param(lambda: _road(100000, target_seconds=36000), id="road-of-100-km-with-a-target"),
+    ],
+)
+def test_a_road_race_out_of_3_km_to_a_marathon_names_its_distance(body):
+    response, save = _send(body())
+
+    assert response.status_code == 422
+    assert [(e["field"], e["type"]) for e in response.json()["errors"]] == [("body.distance_m", "value_error")]
+    save.assert_not_called()
+
+
+def test_a_road_race_has_no_climb():
+    code, save = _put(_road(15000, ascent_m=0))
+
+    assert code == 422
+    save.assert_not_called()
+
+
+def test_the_target_time_of_a_road_race_is_bounded_on_its_own_distance():
+    fast, fast_save = _send(_road(30000, target_seconds=4400))
+    slow, slow_save = _send(_road(15000, target_seconds=10500))
+
+    assert fast.status_code == 200
+    assert fast_save.call_args.args[1].target_seconds == 4400
+    assert slow.status_code == 422
+    assert [(e["field"], e["type"]) for e in slow.json()["errors"]] == [("body.target_seconds", "value_error")]
+    slow_save.assert_not_called()
+
+
+def test_the_target_time_of_a_road_race_brought_to_a_standard_one_is_bounded_on_the_standard_distance():
+    # 1.500 m/s over 43.4 km, 1.458 over the marathon it is saved as: saved, it could not be sent back.
+    response, save = _send(_road(43400, target_seconds=28933))
+
+    assert response.status_code == 422
+    assert [(e["field"], e["type"]) for e in response.json()["errors"]] == [("body.target_seconds", "value_error")]
+    save.assert_not_called()
+
+
+def test_a_saved_road_race_is_read_at_its_own_distance():
+    stored = ts_schema.GoalRead(
+        day=date.today(), kind="road", distance_m=15000.0, ascent_m=None, target_seconds=4500, version=2
+    )
+    with patch.object(ts_router.ts_service, "read_goal", return_value=stored):
+        response = _client().get("/training_status/goal")
+
+    assert response.status_code == 200
+    assert (response.json()["kind"], response.json()["distance_m"]) == ("road", 15000.0)

@@ -267,7 +267,7 @@ function distance(day: SuggestedDay): string {
           <h3 class="text-item-title">{{ t('trainingStatus.session.why') }}</h3>
           <ul class="flex flex-col gap-1 text-body text-foreground">
             <li v-for="r in shown.reasons" :key="r.code">
-              {{ text.reason(r) }}
+              {{ text.reason(r, suggestion.goal) }}
             </li>
           </ul>
         </Card>

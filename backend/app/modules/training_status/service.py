@@ -1274,6 +1274,15 @@ def compute_status(
         return out
 
     races = predict_races(current, marathon, lack)
+    # The race aimed at, when it runs another distance, goes to the plan alone: `predictions.races` keeps the four.
+    planned_races: dict[str, dict[str, float]] = {} if level is None else races
+    if level is not None and goal is not None and goal.kind == "road":
+        seconds, low, high = predict.road_race(current, goal.distance_m, history, lack["half"], marathon)
+        low, high = predict.shown_range(seconds, low, high)
+        planned_races = {
+            **races,
+            "road": {"seconds": seconds, "low": low, "high": high, "pace": pace(seconds, goal.distance_m)},
+        }
     shown_races: dict[str, dict[str, Any]] = races
     if level is None:
         shown_races = {name: dict.fromkeys(race) for name, race in races.items()}
@@ -1591,7 +1600,7 @@ def compute_status(
         preferred,
         moves,
         goal,
-        {} if level is None else races,
+        planned_races,
         level=level,
         strength_enabled=strength_enabled,
         strength_equipment=strength_equipment,

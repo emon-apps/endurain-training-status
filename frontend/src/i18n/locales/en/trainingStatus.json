@@ -509,6 +509,7 @@
       "pace_10k": "10 km pace: {reps} × {rep}",
       "pace_half": "Half marathon pace: {reps} × {rep}",
       "pace_marathon": "Marathon pace: {reps} × {rep}",
+      "pace_race": "Race pace: {reps} × {rep}",
       "uphill_long": "Long hills: {reps} × {rep}",
       "steady": "Long run: {reps} × {rep} at marathon pace",
       "surges": "Long run: {reps} surges of {rep}"
@@ -694,6 +695,7 @@
       "day": "Choose today or a later day.",
       "kind": "Choose a distance.",
       "distance": "Enter the length in km.",
+      "bounds": "From {min} to {max} km.",
       "ascent": "Enter the climb in metres, 0 if flat.",
       "target": "Enter a time, for example 1:24:30, or leave it empty.",
       "invalid": "The race was not saved: check the date and the distance.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Half marathon",
       "marathon": "Marathon",
+      "road": "Other distance",
       "trail": "Trail"
     },
     "phases": {

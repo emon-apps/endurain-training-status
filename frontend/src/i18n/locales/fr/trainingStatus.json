@@ -509,6 +509,7 @@
       "pace_10k": "Allure 10 km : {reps} × {rep}",
       "pace_half": "Allure semi : {reps} × {rep}",
       "pace_marathon": "Allure marathon : {reps} × {rep}",
+      "pace_race": "Allure de course : {reps} × {rep}",
       "uphill_long": "Côtes longues : {reps} × {rep}",
       "steady": "Sortie longue : {reps} × {rep} à l'allure marathon",
       "surges": "Sortie longue : {reps} accélérations de {rep}"
@@ -694,6 +695,7 @@
       "day": "Choisissez aujourd'hui ou un jour suivant.",
       "kind": "Choisissez une distance.",
       "distance": "Indiquez la longueur en km.",
+      "bounds": "De {min} à {max} km.",
       "ascent": "Indiquez le dénivelé en mètres, 0 si c'est plat.",
       "target": "Indiquez un chrono, par exemple 1:24:30, ou laissez vide.",
       "invalid": "La course n'a pas été enregistrée : vérifiez la date et la distance.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Semi",
       "marathon": "Marathon",
+      "road": "Autre distance",
       "trail": "Trail"
     },
     "phases": {

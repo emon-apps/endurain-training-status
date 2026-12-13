@@ -279,6 +279,7 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
         assert (weeks[0]["phase"], weeks[-1]["phase"]) == (phase, "race")
     assert shown_goal == {
         "kind": kind,
+        "distance_m": metres,
         "day": goal.day.isoformat(),
         "days_left": days_ahead,
         "phase": phase,
@@ -306,6 +307,7 @@ def test_a_midweek_race_read_the_next_day_has_no_week_left():
     assert (goal.day - taper_start).days in suggest.TAPER_DAYS.values()
     assert shown_goal == {
         "kind": "half",
+        "distance_m": 21097.5,
         "day": "2026-05-28",
         "days_left": -1,
         "phase": "recovery",
@@ -333,6 +335,37 @@ def test_a_race_on_a_monday_ends_the_weeks_with_its_own():
     assert all((b - a).days == 7 for a, b in pairwise(starts))
     assert (weeks[-1]["start_date"], weeks[-1]["phase"]) == ("2026-06-29", "race")
     assert [w["phase"] for w in weeks[:-1]].count("race") == 0
+
+
+def test_a_road_race_at_another_distance_is_planned_and_the_predictions_keep_their_four_distances():
+    day = histories.END
+    goal = suggest.Goal(day + timedelta(days=45), 15000.0, "road")
+    activities = histories.until(histories.constant(race_days_ago=100), day)
+    body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    races = out["predictions"]["races"]
+    assert set(races) == {"5k", "10k", "half", "marathon"}
+    shown_goal = out["suggestion"]["goal"]
+    assert (shown_goal["kind"], shown_goal["distance_m"], shown_goal["phase"]) == ("road", 15000.0, "specific")
+    assert shown_goal["pace"] == round(shown_goal["expected_seconds"] / 15)
+    assert races["10k"]["pace"] < shown_goal["expected_seconds"] / 15 < races["half"]["pace"]
+    assert shown_goal["low_seconds"] < shown_goal["expected_seconds"] < shown_goal["high_seconds"]
+    paced = [d["session"] for d in out["suggestion"]["days"] if d["kind"] == "quality" and d["session"]["main"]]
+    assert [s["type"] for s in paced] == ["pace_race"]
+    assert paced[0]["pace_fast"] == pytest.approx(shown_goal["expected_seconds"] / 15)
+    assert paced[0]["pace_slow"] == pytest.approx(shown_goal["high_seconds"] / 15)
+
+
+def test_a_road_race_at_another_distance_waits_for_a_level():
+    activities = histories.treadmill()
+    goal = suggest.Goal(histories.END + timedelta(days=45), 15000.0, "road")
+    body, _, _ = service.compute_status(
+        activities, histories.health(), 190.0, "profile", "male", histories.END, goal=goal
+    )
+    out = sent(schema.TrainingStatus, {**HEAD, **body})
+    assert out["predictions"]["level_known"] is False
+    assert "goal" not in out["suggestion"]
+    assert set(out["predictions"]["races"]) == {"5k", "10k", "half", "marathon"}
 
 
 def test_without_a_goal_the_suggestion_has_no_goal_field():

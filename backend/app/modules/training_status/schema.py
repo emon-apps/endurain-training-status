@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import date as datetime_date
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 
 from pydantic import (
     AfterValidator,
@@ -1034,7 +1034,7 @@ class Quality(BaseModel):
 
 
 SuggestionSignal = Literal["hrv_below", "resting_hr_elevated", "sleep_below_usual", "possible_illness", "unusual_night"]
-GoalKind = Literal["5k", "10k", "half", "marathon", "trail"]
+GoalKind = Literal["5k", "10k", "half", "marathon", "road", "trail"]
 GoalPhase = Literal["general", "lead", "specific", "taper", "race", "recovery", "after"]
 GoalWeekPhase = Literal["general", "lead", "specific", "taper", "race"]
 
@@ -1139,6 +1139,7 @@ class SuggestedSession(BaseModel):
         "pace_10k",
         "pace_half",
         "pace_marathon",
+        "pace_race",
         "uphill_long",
         "steady",
         "surges",
@@ -1410,6 +1411,7 @@ class SuggestionGoal(BaseModel):
 
     Attributes:
         kind: Kind of race.
+        distance_m: Distance of the race, in metres; null in a suggestion kept before this field existed.
         day: Day of the race.
         days_left: Days from today to the race; negative once it is past.
         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
@@ -1421,7 +1423,7 @@ class SuggestionGoal(BaseModel):
         target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
             trail, and once the race is past.
         pace: Even pace of the race time shown, the planned time when one is entered, else today's prediction, in
-            whole seconds per kilometre over the official distance; null for a trail and once the race is past.
+            whole seconds per kilometre over the distance of the race; null for a trail and once the race is past.
         passages: Elapsed time at each mark of the course at that pace; empty for a trail and once the race is
             past.
         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
@@ -1453,7 +1455,7 @@ class SuggestionGoal(BaseModel):
     pace: int | None = Field(
         default=None,
         description="Even pace of the race time shown, the planned time when one is entered, else today's "
-        "prediction, in whole seconds per kilometre over the official distance; null for a trail and once the "
+        "prediction, in whole seconds per kilometre over the distance of the race; null for a trail and once the "
         "race is past",
     )
     passages: list[GoalPassage] = Field(
@@ -1467,6 +1469,10 @@ class SuggestionGoal(BaseModel):
         description="Specific weeks still ahead of the taper, the current week counted; 0 from the taper on"
     )
     # Defaults: the suggestion rows kept before these fields existed do not carry them.
+    distance_m: float | None = Field(
+        default=None,
+        description="Distance of the race, in metres; null in a suggestion kept before this field existed",
+    )
     taper_start_date: datetime_date | None = Field(
         default=None,
         description="First day of the taper, any weekday; null in a suggestion kept before this field existed",
@@ -1593,15 +1599,21 @@ class GoalFields(BaseModel):
 
     Attributes:
         day: Day of the race.
-        kind: Kind of race.
-        distance_m: Distance of the race, in metres.
+        kind: Kind of race: a standard road distance, road for a road race at another distance, or trail.
+        distance_m: Distance of the race, in metres; 3 km to a marathon for a road race at another distance.
         ascent_m: Positive climb of a trail, in metres; null for a road race.
         target_seconds: Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail.
     """
 
     day: datetime_date | None = Field(description="Day of the race")
-    kind: GoalKind | None = Field(description="Kind of race")
-    distance_m: float | None = Field(gt=0, le=1_000_000, description="Distance of the race, in metres")
+    kind: GoalKind | None = Field(
+        description="Kind of race: a standard road distance, road for a road race at another distance, or trail"
+    )
+    distance_m: float | None = Field(
+        gt=0,
+        le=1_000_000,
+        description="Distance of the race, in metres; 3 km to a marathon for a road race at another distance",
+    )
     ascent_m: float | None = Field(
         ge=0, le=100_000, description="Positive climb of a trail, in metres; null for a road race"
     )
@@ -1614,14 +1626,26 @@ class GoalFields(BaseModel):
 class Goal(GoalFields):
     """The race to aim at, or every field null to remove the goal.
 
-    A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
-    or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s.
+    A road race has no climb and runs its official distance, or 3 km to a marathon for `road`; a `road` race within
+    3 % of a standard distance is saved as that race, at its official distance. A trail needs its climb, 0 when flat.
+    The day is today or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s over the distance
+    given.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    # A field validator rather than `_check_race`, so that the refusal names `target_seconds`: the form marks the
-    # fields a 422 names, and a model validator names none.
+    # Field validators rather than `_check_race`, so that a refusal names `distance_m` or `target_seconds`: the form
+    # marks the fields a 422 names, and a model validator names none.
+    @field_validator("distance_m")
+    @classmethod
+    def _check_distance(cls, distance_m: float | None, info: ValidationInfo) -> float | None:
+        if distance_m is None or info.data.get("kind") != "road":
+            return distance_m
+        # Past a marathon neither the law of the prediction nor the cost of the preparation is established.
+        if not predict.ROAD_MIN_M <= distance_m < predict.RACE_DISTANCES["marathon"] * (1 + predict.STANDARD_TOLERANCE):
+            raise ValueError("A road race is 3 km to a marathon")
+        return distance_m
+
     @field_validator("target_seconds")
     @classmethod
     def _check_target(cls, target_seconds: int | None, info: ValidationInfo) -> int | None:
@@ -1632,8 +1656,14 @@ class Goal(GoalFields):
             raise ValueError("A target time needs its race")
         if kind == "trail":
             raise ValueError("A trail takes no target time")
+        # A refused distance is missing from `info.data`: its refusal is enough. A road race is bounded on the
+        # distance it is saved at, so that the race read back can be sent back.
+        metres = info.data.get("distance_m") if kind == "road" else predict.RACE_DISTANCES[kind]
+        if metres is None:
+            return target_seconds
+        metres = predict.official_distance(metres)
         low, high = predict.RACE_SPEED_RANGE
-        if not low <= predict.RACE_DISTANCES[kind] / target_seconds <= high:
+        if not low <= metres / target_seconds <= high:
             raise ValueError("The target time is not one a runner can run")
         return target_seconds
 
@@ -1650,6 +1680,13 @@ class Goal(GoalFields):
                 raise ValueError("A trail needs its climb, 0 when flat")
         elif self.ascent_m is not None:
             raise ValueError("Only a trail has a climb")
+        elif self.kind == "road":
+            # One name for a race: within 3 % of a standard distance it is that race, as a race run is read.
+            # Set on `self`: what an after validator returns in its place is dropped when called through `__init__`.
+            official = predict.official_distance(self.distance_m)
+            for name in get_args(RaceKey):
+                if predict.RACE_DISTANCES[name] == official:
+                    self.kind, self.distance_m = name, official
         elif self.distance_m != predict.RACE_DISTANCES[self.kind]:
             raise ValueError(f"A {self.kind} is {predict.RACE_DISTANCES[self.kind]} metres")
         return self

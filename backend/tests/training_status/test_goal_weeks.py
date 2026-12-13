@@ -217,3 +217,15 @@ def test_a_goal_week_names_only_the_phases_before_the_race_day():
     assert read.model_dump(mode="json")["weeks"] == g["weeks"]
     with pytest.raises(ValueError):
         schema.GoalWeek.model_validate({"start_date": "2027-03-08", "phase": "recovery", "is_light": False})
+
+
+@pytest.mark.parametrize(("metres", "kind"), [(15000.0, "half"), (32000.0, "marathon")])
+def test_a_road_race_at_another_distance_has_the_weeks_of_its_profile(metres, kind):
+    race = suggest.Goal(date(2027, 4, 25), metres, "road")
+    races = {**RACES, "road": {"seconds": 3450.0, "low": 3380.0, "high": 3540.0}}
+    g = suggest.goal_of(View(READ_ON, {}, [], goal=race, races=races, level=LEVEL), "normal")
+    assert g is not None
+    same = shown(kind, date(2027, 4, 25))
+    assert (g["taper_start_date"], g["weeks"]) == (same["taper_start_date"], same["weeks"])
+    assert ("lead" in phases(g)) is (kind == "marathon")
+    assert schema.SuggestionGoal.model_validate(g).model_dump(mode="json")["weeks"] == g["weeks"]

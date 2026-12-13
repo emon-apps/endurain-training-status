@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km-tempo: {reps} × {rep}",
   "titles.pace_half": "Halvmaratontempo: {reps} × {rep}",
   "titles.pace_marathon": "Maratontempo: {reps} × {rep}",
+  "titles.pace_race": "Loppfart: {reps} × {rep}",
   "titles.uphill_long": "Långa backar: {reps} × {rep}",
   "titles.steady": "Långpass: {reps} × {rep} i maratontempo",
   "titles.surges": "Långpass: {reps} fartökningar på {rep}",

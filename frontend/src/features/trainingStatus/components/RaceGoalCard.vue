@@ -23,6 +23,7 @@ import {
   GOAL_KINDS,
   NO_GOAL,
   ROAD_METRES,
+  ROAD_RANGE,
   currentGoal,
   goalBody,
   goalDraft,
@@ -86,7 +87,7 @@ const summary = computed(() => {
   const read = goal.value
   if (!read?.kind || !read.day) return null
   const line = t('trainingStatus.raceGoal.line', {
-    race: text.race(read.kind),
+    race: text.race(read.kind, read.distance_m),
     day: formatDay(read.day, locale.value, true),
   })
   if (read.kind !== 'trail' || read.distance_m == null) return line
@@ -99,10 +100,16 @@ const targetLine = computed(() => {
   return t('trainingStatus.raceGoal.targetLine', { time: formatRaceTime(seconds) })
 })
 
-// The race just saved on this page, and `readAt` when the save answered: until the plan is read again, `shown` is the
-// plan from before the save, maybe of the same race. Two reads in the same millisecond would hide the line, never
-// show the wrong one.
-const saved = ref<{ day: string; kind: GoalKind; readAt: number } | null>(null)
+// The race just saved on this page, as the server answered it (a road race within 3 % of a named distance comes back
+// as that race), and `readAt` when the save answered: until the plan is read again, `shown` is the plan from before
+// the save, maybe of the same race. Two reads in the same millisecond would hide the line, never show the wrong one.
+interface SavedRace {
+  day: string
+  kind: GoalKind
+  distance_m: number | null
+  readAt: number
+}
+const saved = ref<SavedRace | null>(null)
 
 const planLine = computed(() => {
   const race = saved.value
@@ -136,12 +143,11 @@ function send(fields: RaceGoalFields): void {
   const read = query.data.value
   if (!read) return
   saved.value = null
-  const { day, kind } = fields
   save.mutate(
     { goal: fields, version: rowVersion(read.version) },
     {
-      onSuccess: () => {
-        if (day && kind) saved.value = { day, kind, readAt: props.readAt }
+      onSuccess: ({ day, kind, distance_m }) => {
+        if (day && kind) saved.value = { day, kind, distance_m, readAt: props.readAt }
       },
     },
   )
@@ -162,6 +168,12 @@ function submit(): void {
   send(result.body)
 }
 
+// What was refused was refused for the kind it was sent as: kept, it would sit under a field it no longer fits.
+function changeKind(): void {
+  checked.value = {}
+  save.reset()
+}
+
 function cancel(): void {
   draft.value = goalDraft(goal.value)
   editing.value = false
@@ -169,25 +181,43 @@ function cancel(): void {
   save.reset()
 }
 
-function fieldError(field: GoalField): string | null {
+function fieldError(field: Exclude<GoalField, 'bounds'>): string | null {
   return errors.value[field] ? t(`trainingStatus.raceGoal.errors.${field}`) : null
 }
+
+// The server refuses the distance of a road race at another distance only outside its bounds.
+const distanceError = computed(() => {
+  const outside =
+    checked.value.bounds ||
+    (draft.value.kind === 'road' && !checked.value.distance && named.value?.distance)
+  if (!outside) return fieldError('distance')
+  return t('trainingStatus.raceGoal.errors.bounds', {
+    min: formatNumber(ROAD_RANGE.min / 1000),
+    max: formatNumber(ROAD_METRES.marathon / 1000, 1),
+  })
+})
 
 const road = computed(() => {
   const kind = draft.value.kind
   return kind && kind !== 'trail' ? kind : null
 })
 
-const predictedTarget = computed(() => {
+/** A named road race: a race at another distance has no official distance, and `predictions` has none for it. */
+const standard = computed(() => {
   const kind = road.value
+  return kind && kind !== 'road' ? kind : null
+})
+
+const predictedTarget = computed(() => {
+  const kind = standard.value
   if (!kind) return undefined
-  const seconds = props.predictions?.[kind].seconds
+  const seconds = props.predictions?.[kind]?.seconds
   if (seconds == null) return undefined
   return formatRaceTime(roundPredicted(seconds, kind))
 })
 
 const official = computed(() => {
-  const kind = road.value
+  const kind = standard.value
   if (!kind) return null
   const metres = ROAD_METRES[kind]
   return withUnit(formatKm(metres, metres % 1000 ? 1 : 0), 'km')
@@ -240,6 +270,7 @@ const official = computed(() => {
             id="training-status-race-kind"
             v-model="draft.kind"
             :aria-invalid="Boolean(fieldError('kind'))"
+            @update:model-value="changeKind"
           >
             <option value="" disabled>{{ t('trainingStatus.raceGoal.pick') }}</option>
             <option v-for="kind in GOAL_KINDS" :key="kind" :value="kind">
@@ -251,6 +282,25 @@ const official = computed(() => {
           </p>
           <p v-else-if="official" class="text-hint">
             {{ t('trainingStatus.raceGoal.official', { km: official }) }}
+          </p>
+        </div>
+        <div v-if="draft.kind === 'trail' || draft.kind === 'road'" class="flex flex-col gap-1.5">
+          <label for="training-status-race-km" class="text-caption font-medium text-foreground">
+            {{ t('trainingStatus.raceGoal.distance') }}
+          </label>
+          <div class="flex items-center gap-2">
+            <Input
+              id="training-status-race-km"
+              v-model="draft.km"
+              type="text"
+              inputmode="decimal"
+              class="w-28"
+              :aria-invalid="Boolean(distanceError)"
+            />
+            <span class="text-hint">km</span>
+          </div>
+          <p v-if="distanceError" class="text-field-error" aria-live="polite">
+            {{ distanceError }}
           </p>
         </div>
         <div v-if="road" class="flex flex-col gap-1.5">
@@ -284,49 +334,25 @@ const official = computed(() => {
             {{ t('trainingStatus.raceGoal.targetAuto') }}
           </p>
         </div>
-        <template v-if="draft.kind === 'trail'">
-          <div class="flex flex-col gap-1.5">
-            <label for="training-status-race-km" class="text-caption font-medium text-foreground">
-              {{ t('trainingStatus.raceGoal.distance') }}
-            </label>
-            <div class="flex items-center gap-2">
-              <Input
-                id="training-status-race-km"
-                v-model="draft.km"
-                type="text"
-                inputmode="decimal"
-                class="w-28"
-                :aria-invalid="Boolean(fieldError('distance'))"
-              />
-              <span class="text-hint">km</span>
-            </div>
-            <p v-if="fieldError('distance')" class="text-field-error" aria-live="polite">
-              {{ fieldError('distance') }}
-            </p>
+        <div v-if="draft.kind === 'trail'" class="flex flex-col gap-1.5">
+          <label for="training-status-race-ascent" class="text-caption font-medium text-foreground">
+            {{ t('trainingStatus.raceGoal.ascent') }}
+          </label>
+          <div class="flex items-center gap-2">
+            <Input
+              id="training-status-race-ascent"
+              v-model="draft.ascent"
+              type="text"
+              inputmode="numeric"
+              class="w-28"
+              :aria-invalid="Boolean(fieldError('ascent'))"
+            />
+            <span class="text-hint">m</span>
           </div>
-          <div class="flex flex-col gap-1.5">
-            <label
-              for="training-status-race-ascent"
-              class="text-caption font-medium text-foreground"
-            >
-              {{ t('trainingStatus.raceGoal.ascent') }}
-            </label>
-            <div class="flex items-center gap-2">
-              <Input
-                id="training-status-race-ascent"
-                v-model="draft.ascent"
-                type="text"
-                inputmode="numeric"
-                class="w-28"
-                :aria-invalid="Boolean(fieldError('ascent'))"
-              />
-              <span class="text-hint">m</span>
-            </div>
-            <p v-if="fieldError('ascent')" class="text-field-error" aria-live="polite">
-              {{ fieldError('ascent') }}
-            </p>
-          </div>
-        </template>
+          <p v-if="fieldError('ascent')" class="text-field-error" aria-live="polite">
+            {{ fieldError('ascent') }}
+          </p>
+        </div>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button type="submit" size="sm" :disabled="busy">

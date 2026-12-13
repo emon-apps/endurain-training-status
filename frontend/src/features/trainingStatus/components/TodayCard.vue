@@ -182,7 +182,7 @@ const weekKm = computed(() => {
       <ul class="flex flex-col gap-1">
         <li v-for="r in today.reasons" :key="r.code" class="flex gap-2">
           <span aria-hidden="true">·</span>
-          <span>{{ text.reason(r) }}</span>
+          <span>{{ text.reason(r, suggestion.goal) }}</span>
         </li>
       </ul>
     </MoreInfo>

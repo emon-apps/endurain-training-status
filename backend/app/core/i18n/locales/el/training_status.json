@@ -6,6 +6,7 @@
   "titles.pace_10k": "Ρυθμός 10 km: {reps} × {rep}",
   "titles.pace_half": "Ρυθμός ημιμαραθωνίου: {reps} × {rep}",
   "titles.pace_marathon": "Ρυθμός μαραθωνίου: {reps} × {rep}",
+  "titles.pace_race": "Ρυθμός αγώνα: {reps} × {rep}",
   "titles.uphill_long": "Μεγάλες ανηφόρες: {reps} × {rep}",
   "titles.steady": "Τρέξιμο διάρκειας: {reps} × {rep} με ρυθμό μαραθωνίου",
   "titles.surges": "Τρέξιμο διάρκειας: {reps} επιταχύνσεις των {rep}",

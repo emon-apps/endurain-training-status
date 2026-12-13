@@ -509,6 +509,7 @@
       "pace_10k": "Tempo 10 km: {reps} × {rep}",
       "pace_half": "Tempo halve marathon: {reps} × {rep}",
       "pace_marathon": "Marathontempo: {reps} × {rep}",
+      "pace_race": "Wedstrijdtempo: {reps} × {rep}",
       "uphill_long": "Lange heuvels: {reps} × {rep}",
       "steady": "Lange duurloop: {reps} × {rep} op marathontempo",
       "surges": "Lange duurloop: {reps} versnellingen van {rep}"
@@ -694,6 +695,7 @@
       "day": "Kies vandaag of een latere dag.",
       "kind": "Kies een afstand.",
       "distance": "Voer de lengte in km in.",
+      "bounds": "Van {min} tot {max} km.",
       "ascent": "Voer de hoogtemeters in, 0 als het vlak is.",
       "target": "Voer een tijd in, bijvoorbeeld 1:24:30, of laat het leeg.",
       "invalid": "De wedstrijd is niet opgeslagen: controleer de datum en de afstand.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Halve marathon",
       "marathon": "Marathon",
+      "road": "Andere afstand",
       "trail": "Trail"
     },
     "phases": {

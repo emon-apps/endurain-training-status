@@ -6,6 +6,7 @@
   "titles.pace_10k": "Темп 10 km: {reps} × {rep}",
   "titles.pace_half": "Темп напівмарафону: {reps} × {rep}",
   "titles.pace_marathon": "Марафонський темп: {reps} × {rep}",
+  "titles.pace_race": "Темп на змаганнях: {reps} × {rep}",
   "titles.uphill_long": "Довгі підйоми: {reps} × {rep}",
   "titles.steady": "Довгий біг: {reps} × {rep} у марафонському темпі",
   "titles.surges": "Довгий біг: прискорення, {reps} по {rep}",

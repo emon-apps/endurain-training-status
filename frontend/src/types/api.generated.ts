@@ -4353,8 +4353,9 @@ export interface paths {
          * Set Goal
          * @description Replace the race the athlete aims at, or remove it with every field null.
          *
-         *     A road race runs its official distance with a null climb; a trail gives its climb, 0 when flat. The day is today
-         *     or later.
+         *     A road race has a null climb and runs its official distance, or 3 km to a marathon for `road`; a `road` race
+         *     within 3 % of a standard distance is saved and answered as that race, at its official distance. A trail gives
+         *     its climb, 0 when flat. The day is today or later.
          */
         put: operations["set_goal"];
         post?: never;
@@ -8450,8 +8451,10 @@ export interface components {
          * Goal
          * @description The race to aim at, or every field null to remove the goal.
          *
-         *     A road race runs its official distance and has no climb; a trail needs its climb, 0 when flat. The day is today
-         *     or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s.
+         *     A road race has no climb and runs its official distance, or 3 km to a marathon for `road`; a `road` race within
+         *     3 % of a standard distance is saved as that race, at its official distance. A trail needs its climb, 0 when flat.
+         *     The day is today or later. Only a road race takes a target time, and one run at 1.5 to 7 m/s over the distance
+         *     given.
          */
         Goal: {
             /**
@@ -8466,14 +8469,14 @@ export interface components {
             day: string | null;
             /**
              * Distance M
-             * @description Distance of the race, in metres
+             * @description Distance of the race, in metres; 3 km to a marathon for a road race at another distance
              */
             distance_m: number | null;
             /**
              * Kind
-             * @description Kind of race
+             * @description Kind of race: a standard road distance, road for a road race at another distance, or trail
              */
-            kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            kind: ("5k" | "10k" | "half" | "marathon" | "road" | "trail") | null;
             /**
              * Target Seconds
              * @description Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail
@@ -8536,14 +8539,14 @@ export interface components {
             day: string | null;
             /**
              * Distance M
-             * @description Distance of the race, in metres
+             * @description Distance of the race, in metres; 3 km to a marathon for a road race at another distance
              */
             distance_m: number | null;
             /**
              * Kind
-             * @description Kind of race
+             * @description Kind of race: a standard road distance, road for a road race at another distance, or trail
              */
-            kind: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            kind: ("5k" | "10k" | "half" | "marathon" | "road" | "trail") | null;
             /**
              * Target Seconds
              * @description Time the athlete aims at, in seconds; null to follow the prediction, and always for a trail
@@ -15784,7 +15787,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "uphill_long" | "steady" | "surges";
+            type: "threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "pace_race" | "uphill_long" | "steady" | "surges";
             /** Warmup Seconds */
             warmup_seconds: number;
         };
@@ -15919,6 +15922,7 @@ export interface components {
          *
          *     Attributes:
          *         kind: Kind of race.
+         *         distance_m: Distance of the race, in metres; null in a suggestion kept before this field existed.
          *         day: Day of the race.
          *         days_left: Days from today to the race; negative once it is past.
          *         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
@@ -15930,7 +15934,7 @@ export interface components {
          *         target_seconds: Time the athlete aims at, in seconds; null when the plan follows the prediction, for a
          *             trail, and once the race is past.
          *         pace: Even pace of the race time shown, the planned time when one is entered, else today's prediction, in
-         *             whole seconds per kilometre over the official distance; null for a trail and once the race is past.
+         *             whole seconds per kilometre over the distance of the race; null for a trail and once the race is past.
          *         passages: Elapsed time at each mark of the course at that pace; empty for a trail and once the race is
          *             past.
          *         specific_weeks: Weeks of race-specific preparation the plan gives this race, before its taper.
@@ -15952,6 +15956,11 @@ export interface components {
              */
             days_left: number;
             /**
+             * Distance M
+             * @description Distance of the race, in metres; null in a suggestion kept before this field existed
+             */
+            distance_m?: number | null;
+            /**
              * Expected Seconds
              * @description Time predicted today for this distance, in seconds; null for a trail and once the race is past
              */
@@ -15965,7 +15974,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "5k" | "10k" | "half" | "marathon" | "trail";
+            kind: "5k" | "10k" | "half" | "marathon" | "road" | "trail";
             /**
              * Low Seconds
              * @description Faster end of its range, in seconds; null for a trail and once the race is past
@@ -15973,7 +15982,7 @@ export interface components {
             low_seconds: number | null;
             /**
              * Pace
-             * @description Even pace of the race time shown, the planned time when one is entered, else today's prediction, in whole seconds per kilometre over the official distance; null for a trail and once the race is past
+             * @description Even pace of the race time shown, the planned time when one is entered, else today's prediction, in whole seconds per kilometre over the distance of the race; null for a trail and once the race is past
              */
             pace?: number | null;
             /**
@@ -16155,7 +16164,7 @@ export interface components {
             /** Kept Pace S Km */
             kept_pace_s_km?: number | null;
             /** Kind */
-            kind?: ("5k" | "10k" | "half" | "marathon" | "trail") | null;
+            kind?: ("5k" | "10k" | "half" | "marathon" | "road" | "trail") | null;
             /** Phase */
             phase?: ("general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after") | null;
             /** Recent Km */

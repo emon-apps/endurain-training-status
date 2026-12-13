@@ -509,6 +509,7 @@
       "pace_10k": "10-km-Pace: {reps} × {rep}",
       "pace_half": "Halbmarathon-Pace: {reps} × {rep}",
       "pace_marathon": "Marathon-Pace: {reps} × {rep}",
+      "pace_race": "Renntempo: {reps} × {rep}",
       "uphill_long": "Lange Hügelläufe: {reps} × {rep}",
       "steady": "Langer Lauf: {reps} × {rep} in Marathon-Pace",
       "surges": "Langer Lauf: {reps} Steigerungen von {rep}"
@@ -694,6 +695,7 @@
       "day": "Wähle heute oder einen späteren Tag.",
       "kind": "Wähle eine Distanz.",
       "distance": "Gib die Länge in km ein.",
+      "bounds": "Von {min} bis {max} km.",
       "ascent": "Gib den Anstieg in Metern ein, 0 wenn flach.",
       "target": "Gib eine Zeit an, zum Beispiel 1:24:30, oder lass das Feld leer.",
       "invalid": "Der Wettkampf wurde nicht gespeichert: Prüfe Datum und Distanz.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Halbmarathon",
       "marathon": "Marathon",
+      "road": "Andere Distanz",
       "trail": "Trail"
     },
     "phases": {

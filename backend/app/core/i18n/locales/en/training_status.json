@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km pace: {reps} × {rep}",
   "titles.pace_half": "Half marathon pace: {reps} × {rep}",
   "titles.pace_marathon": "Marathon pace: {reps} × {rep}",
+  "titles.pace_race": "Race pace: {reps} × {rep}",
   "titles.uphill_long": "Long hills: {reps} × {rep}",
   "titles.steady": "Long run: {reps} × {rep} at marathon pace",
   "titles.surges": "Long run: {reps} surges of {rep}",

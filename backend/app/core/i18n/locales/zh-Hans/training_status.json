@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km 配速：{reps} × {rep}",
   "titles.pace_half": "半程马拉松配速：{reps} × {rep}",
   "titles.pace_marathon": "马拉松配速：{reps} × {rep}",
+  "titles.pace_race": "比赛配速：{reps} × {rep}",
   "titles.uphill_long": "长坡跑：{reps} × {rep}",
   "titles.steady": "长距离跑：{reps} × {rep} 马拉松配速",
   "titles.surges": "长距离跑：{reps} × {rep} 加速跑",

@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km tempas: {reps} × {rep}",
   "titles.pace_half": "Pusmaratonio tempas: {reps} × {rep}",
   "titles.pace_marathon": "Maratono tempas: {reps} × {rep}",
+  "titles.pace_race": "Varžybų tempas: {reps} × {rep}",
   "titles.uphill_long": "Ilgos įkalnės: {reps} × {rep}",
   "titles.steady": "Ilgas bėgimas: {reps} × {rep} maratono tempu",
   "titles.surges": "Ilgas bėgimas: pagreitėjimai {reps} × {rep}",

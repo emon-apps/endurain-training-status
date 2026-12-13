@@ -509,6 +509,7 @@
       "pace_10k": "10 km temposu: {reps} × {rep}",
       "pace_half": "Yarı maraton temposu: {reps} × {rep}",
       "pace_marathon": "Maraton temposu: {reps} × {rep}",
+      "pace_race": "Yarış temposu: {reps} × {rep}",
       "uphill_long": "Uzun yokuş: {reps} × {rep}",
       "steady": "Uzun koşu: {reps} × {rep} maraton temposunda",
       "surges": "Uzun koşu: {reps} × {rep} hızlanma"
@@ -694,6 +695,7 @@
       "day": "Bugünü veya daha sonraki bir günü seçin.",
       "kind": "Bir mesafe seçin.",
       "distance": "Uzunluğu km olarak girin.",
+      "bounds": "{min} ile {max} km arası.",
       "ascent": "Tırmanışı metre olarak girin, düzse 0.",
       "target": "Bir süre girin, örneğin 1:24:30, ya da boş bırakın.",
       "invalid": "Yarış kaydedilmedi: tarihi ve mesafeyi kontrol edin.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Yarı maraton",
       "marathon": "Maraton",
+      "road": "Diğer mesafe",
       "trail": "Patika"
     },
     "phases": {

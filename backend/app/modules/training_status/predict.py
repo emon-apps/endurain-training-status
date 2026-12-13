@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import pairwise
 
 import numpy as np
 
@@ -26,6 +27,9 @@ RACE_DISTANCES = {"5k": 5000.0, "10k": 10000.0, "half": 21097.5, "marathon": 421
 # Speeds, in m/s, outside which a race time given by the athlete is refused as one no runner runs.
 RACE_SPEED_RANGE = (1.5, 7.0)
 STANDARD_TOLERANCE = 0.03  # Emig and Peltonen 2020
+# Shortest road race an athlete may aim at: the first round distance no runner covers under `MIN_TEST_S`, the
+# duration the law holds from, at the top of `RACE_SPEED_RANGE`.
+ROAD_MIN_M = 3000.0
 
 SIGMA_RACE = 0.02  # Hopkins 2001: 1.2 to 4.2 % from one race to the next
 SIGMA_RACE_HILLY = 0.02  # judgement
@@ -228,6 +232,54 @@ def official_distance(distance_m: float) -> float:
         if abs(distance_m / standard - 1) < STANDARD_TOLERANCE:
             return standard
     return distance_m
+
+
+def race_profile(distance_m: float) -> str:
+    """The standard distance whose preparation a road race at another distance follows, the nearest in log distance.
+
+    Read on the distance alone, never on the level of the day: the preparation of a race cannot switch from one
+    morning to the next.
+    """
+    return min(RACE_DISTANCES, key=lambda name: abs(np.log(distance_m / RACE_DISTANCES[name])))
+
+
+def log_interpolated(distance_m: float, nodes: dict[str, tuple[float, float]]) -> tuple[float, float]:
+    """A pair given at standard distances, linear in log distance between the two around a distance.
+
+    Args:
+        distance_m: Metres.
+        nodes: The pair at each standard distance.
+
+    Returns:
+        The pair; the one of the nearest end outside the standard distances.
+    """
+    points = sorted((RACE_DISTANCES[name], value) for name, value in nodes.items())
+    if distance_m <= points[0][0]:
+        return points[0][1]
+    for (left, a), (right, b) in pairwise(points):
+        if distance_m <= right:
+            share = float(np.log(distance_m / left) / np.log(right / left))
+            return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
+    return points[-1][1]
+
+
+def road_race_lack(distance_m: float, half: tuple[float, float], estimate: "MarathonEstimate") -> tuple[float, float]:
+    """What the training lacks for a road race at another distance: (share of the time, how loosely it is known).
+
+    Judgement: interpolated between the standard distances around it, nothing up to 10 km, the half's lack, and
+    the marathon's preparation alone. Not `MarathonEstimate.experience`: that is the price of a first or second
+    marathon, not of a 30 km.
+
+    Args:
+        distance_m: Metres.
+        half: What `half_preparation` gives for the day.
+        estimate: The marathon of the day.
+
+    Returns:
+        The cost and its spread.
+    """
+    nodes = {"5k": (0.0, 0.0), "10k": (0.0, 0.0), "half": half, "marathon": (estimate.cost, estimate.unsure)}
+    return log_interpolated(distance_m, nodes)
 
 
 @dataclass
@@ -1019,7 +1071,31 @@ def race_prediction(
     Returns:
         The time and its range, in seconds.
     """
-    own = race_time(day_level.level, RACE_DISTANCES[name], history.gamma)
+    return race_prediction_over(day_level, RACE_DISTANCES[name], RANGE_FLOOR[name], history, cost, unsure)
+
+
+def race_prediction_over(
+    day_level: DayLevel,
+    distance_m: float,
+    floor: tuple[float, float],
+    history: LevelHistory,
+    cost: float = 0.0,
+    unsure: float = 0.0,
+) -> tuple[float, float, float]:
+    """(seconds, low, high) over a distance in metres, the body `race_prediction` gives a name's metres to.
+
+    Args:
+        day_level: Level of the day.
+        distance_m: Metres.
+        floor: Narrowest range, faster and slower side.
+        history: Endurance coefficient and its spread.
+        cost: Share of the time the training lacks for the distance.
+        unsure: How loosely that cost is known.
+
+    Returns:
+        The time and its range, in seconds.
+    """
+    own = race_time(day_level.level, distance_m, history.gamma)
     seconds = own * float(np.exp(cost))
     fast, slow = profile_extras(day_level, own, history)
     low, high = interval(
@@ -1027,10 +1103,36 @@ def race_prediction(
         day_level.sd,
         day_level.sd_slow,
         float(np.hypot(fast, unsure)),
-        RANGE_FLOOR[name],
+        floor,
         extra_slow=float(np.hypot(slow, unsure)),
     )
     return seconds, low, high
+
+
+def road_race(
+    day_level: DayLevel,
+    distance_m: float,
+    history: LevelHistory,
+    half: tuple[float, float],
+    estimate: "MarathonEstimate",
+) -> tuple[float, float, float]:
+    """(seconds, low, high) of a road race at another distance than the standard ones.
+
+    Its cost and its floor are interpolated between the standard distances around it (`road_race_lack`), the
+    5 km floor below 5 km. No bound from a race already run: that one exists by name only.
+
+    Args:
+        day_level: Level of the day.
+        distance_m: Metres.
+        history: Endurance coefficient and its spread.
+        half: What `half_preparation` gives for the day.
+        estimate: The marathon of the day.
+
+    Returns:
+        The time and its range, in seconds.
+    """
+    floor = log_interpolated(distance_m, RANGE_FLOOR)
+    return race_prediction_over(day_level, distance_m, floor, history, *road_race_lack(distance_m, half, estimate))
 
 
 @dataclass

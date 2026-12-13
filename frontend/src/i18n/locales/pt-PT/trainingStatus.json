@@ -509,6 +509,7 @@
       "pace_10k": "Ritmo de 10 km: {reps} × {rep}",
       "pace_half": "Ritmo de meia maratona: {reps} × {rep}",
       "pace_marathon": "Ritmo de maratona: {reps} × {rep}",
+      "pace_race": "Ritmo de prova: {reps} × {rep}",
       "uphill_long": "Subidas longas: {reps} × {rep}",
       "steady": "Corrida longa: {reps} × {rep} a ritmo de maratona",
       "surges": "Corrida longa: {reps} acelerações de {rep}"
@@ -694,6 +695,7 @@
       "day": "Escolhe hoje ou um dia posterior.",
       "kind": "Escolhe uma distância.",
       "distance": "Introduz o comprimento em km.",
+      "bounds": "De {min} a {max} km.",
       "ascent": "Introduz o desnível positivo em metros, 0 se for plano.",
       "target": "Introduz um tempo, por exemplo 1:24:30, ou deixa em branco.",
       "invalid": "A prova não foi guardada: verifica a data e a distância.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Meia maratona",
       "marathon": "Maratona",
+      "road": "Outra distância",
       "trail": "Trail"
     },
     "phases": {

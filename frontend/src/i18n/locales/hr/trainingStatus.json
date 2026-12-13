@@ -509,6 +509,7 @@
       "pace_10k": "Tempo za 10 km: {reps} × {rep}",
       "pace_half": "Polumaratonski tempo: {reps} × {rep}",
       "pace_marathon": "Maratonski tempo: {reps} × {rep}",
+      "pace_race": "Tempo utrke: {reps} × {rep}",
       "uphill_long": "Duge uzbrdice: {reps} × {rep}",
       "steady": "Dugo trčanje: {reps} × {rep} maratonskim tempom",
       "surges": "Dugo trčanje: ubrzanja, {reps} × {rep}"
@@ -694,6 +695,7 @@
       "day": "Odaberite današnji ili kasniji dan.",
       "kind": "Odaberite udaljenost.",
       "distance": "Unesite duljinu u km.",
+      "bounds": "Od {min} do {max} km.",
       "ascent": "Unesite uspon u metrima, 0 ako je ravno.",
       "target": "Unesite vrijeme, na primjer 1:24:30, ili ostavite prazno.",
       "invalid": "Utrka nije spremljena: provjerite datum i udaljenost.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Polumaraton",
       "marathon": "Maraton",
+      "road": "Druga udaljenost",
       "trail": "Trail"
     },
     "phases": {

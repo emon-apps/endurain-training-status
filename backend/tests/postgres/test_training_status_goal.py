@@ -122,3 +122,34 @@ def test_a_target_time_is_stored_read_back_and_cleared(pg_factory):
             if_match='"3"',
         )
     assert cleared == _EMPTY.model_copy(update={"version": 4})
+
+
+def _road(distance_m: float) -> ts_schema.Goal:
+    return ts_schema.Goal(
+        day=date.today() + timedelta(days=60), kind="road", distance_m=distance_m, ascent_m=None, target_seconds=4500
+    )
+
+
+def test_a_road_race_is_stored_read_back_and_refused_when_stale(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        saved = ts_service.set_goal(_USER, _road(15000.0), db, if_match='"0"')
+    assert saved == ts_schema.GoalRead(**_road(15000.0).model_dump(), version=1)
+    assert (saved.kind, saved.distance_m) == ("road", 15000.0)
+    with pg_factory() as db:
+        assert ts_service.read_goal(_USER, db) == saved
+
+    with pg_factory() as db, pytest.raises(core_exceptions.PreconditionFailedError):
+        ts_service.set_goal(_USER, _road(12500.0), db, if_match='"0"')
+    with pg_factory() as db:
+        assert ts_service.read_goal(_USER, db) == saved
+
+
+def test_a_road_race_within_3_percent_of_a_half_is_stored_as_the_half(pg_factory):
+    ensure_user(pg_factory, _USER)
+    with pg_factory() as db:
+        saved = ts_service.set_goal(_USER, _road(21000.0), db, if_match='"0"')
+
+    assert (saved.kind, saved.distance_m, saved.target_seconds) == ("half", 21097.5, 4500)
+    with pg_factory() as db:
+        assert ts_service.read_goal(_USER, db) == saved

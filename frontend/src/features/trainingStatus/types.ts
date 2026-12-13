@@ -326,6 +326,7 @@ export interface SuggestedSession {
     | 'pace_10k'
     | 'pace_half'
     | 'pace_marathon'
+    | 'pace_race'
     | 'uphill_long'
     | 'steady'
     | 'surges'

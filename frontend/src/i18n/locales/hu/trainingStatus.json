@@ -509,6 +509,7 @@
       "pace_10k": "10 km-es tempó: {reps} × {rep}",
       "pace_half": "Félmaratoni tempó: {reps} × {rep}",
       "pace_marathon": "Maratoni tempó: {reps} × {rep}",
+      "pace_race": "Versenytempó: {reps} × {rep}",
       "uphill_long": "Hosszú emelkedők: {reps} × {rep}",
       "steady": "Hosszú futás: {reps} × {rep} maratoni tempóban",
       "surges": "Hosszú futás: {reps} gyorsítás, egyenként {rep}"
@@ -694,6 +695,7 @@
       "day": "A mai vagy egy későbbi napot válassz.",
       "kind": "Válassz távot.",
       "distance": "Add meg a hosszt km-ben.",
+      "bounds": "{min} és {max} km között.",
       "ascent": "Add meg a szintemelkedést méterben, sík útvonalnál 0-t.",
       "target": "Adj meg egy időt, például 1:24:30, vagy hagyd üresen.",
       "invalid": "A verseny nincs mentve: ellenőrizd a dátumot és a távot.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Félmaraton",
       "marathon": "Maraton",
+      "road": "Más táv",
       "trail": "Terepfutás"
     },
     "phases": {

@@ -11,11 +11,17 @@ import type {
   SuggestionGoal,
 } from '@/features/trainingStatus/types'
 
-import i18n from '@/i18n'
+import i18n, { loadLocaleMessages } from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
+import { formatNumber, withUnit } from '@/features/trainingStatus/utils/format'
 import { queryKeys } from '@/services/queryKeys'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
-import { currentGoal, goalBody, serverGoalErrors } from '@/features/trainingStatus/utils/goal'
+import {
+  currentGoal,
+  goalBody,
+  goalDraft,
+  serverGoalErrors,
+} from '@/features/trainingStatus/utils/goal'
 import {
   useMoveSessionMutation,
   useTrainingStatusQuery,
@@ -623,6 +629,183 @@ describe('the planned time of the race', () => {
     vi.mocked(apiFetch).mockResolvedValue(READ)
     const auto = await raceCard()
     expect(auto.findAll('p').map((p) => p.text())).toEqual([lines[0]])
+  })
+})
+
+describe('a road race at another distance', () => {
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  const draft = { day: '2026-12-20', kind: 'road' as const, km: '15', ascent: '', target: '' }
+  const BOUNDS = 'From 3 to 42.2 km.'
+  const refusedDistance = () =>
+    new HttpError(
+      422,
+      'Unprocessable Content',
+      null,
+      'urn:endurain:error:validation-failed',
+      null,
+      [{ field: 'body.distance_m', message: 'Value error', type: 'value_error' }],
+    )
+  const FIFTEEN: RaceGoal = { ...READ, kind: 'road', distance_m: 15000 }
+
+  it('sends the kilometres typed, a comma or a point for the decimals, without climb', () => {
+    expect(goalBody(draft, TODAY)).toEqual({
+      body: {
+        day: '2026-12-20',
+        kind: 'road',
+        distance_m: 15000,
+        ascent_m: null,
+        target_seconds: null,
+      },
+    })
+    expect(goalBody({ ...draft, km: '12,5', ascent: '300' }, TODAY)).toMatchObject({
+      body: { distance_m: 12500, ascent_m: null },
+    })
+    expect(goalBody({ ...draft, km: '3' }, TODAY)).toMatchObject({ body: { distance_m: 3000 } })
+    expect(goalBody({ ...draft, km: '43.4' }, TODAY)).toMatchObject({ body: { distance_m: 43400 } })
+    expect(goalBody({ ...draft, target: '56:30' }, TODAY)).toMatchObject({
+      body: { distance_m: 15000, target_seconds: 3390 },
+    })
+  })
+
+  it('asks for the kilometres when empty, and for 3 km to the marathon outside them', () => {
+    expect(goalBody({ ...draft, km: '' }, TODAY)).toEqual({ errors: { distance: true } })
+    expect(goalBody({ ...draft, km: '0' }, TODAY)).toEqual({ errors: { distance: true } })
+    for (const km of ['2', '2,99', '43,5', '50'])
+      expect(goalBody({ ...draft, km }, TODAY)).toEqual({ errors: { bounds: true } })
+  })
+
+  it('fills the form with its kilometres in the interface language', () => {
+    i18n.global.locale.value = 'fr'
+    try {
+      expect(goalDraft({ ...FIFTEEN, distance_m: 12500, target_seconds: 3390 })).toEqual({
+        day: '2026-12-20',
+        kind: 'road',
+        km: formatNumber(12.5, 1),
+        ascent: '',
+        target: '56:30',
+      })
+      expect(formatNumber(12.5, 1)).toBe('12,5')
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  })
+
+  it('offers the kilometres and the planned time, not the climb nor an official distance', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    const option = wrapper.find('#training-status-race-kind option[value="road"]')
+    expect(option.text()).toBe('Other distance')
+
+    await wrapper.find('#training-status-race-kind').setValue('road')
+    expect(wrapper.find('#training-status-race-km').exists()).toBe(true)
+    expect(target(wrapper).exists()).toBe(true)
+    expect(target(wrapper).attributes('placeholder')).toBeUndefined()
+    expect(wrapper.find('#training-status-race-ascent').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Official distance')
+
+    await wrapper.find('#training-status-race-day').setValue('2026-12-20')
+    await wrapper.find('#training-status-race-km').setValue('12,5')
+    expect(await submitRace(wrapper)).toEqual([
+      { day: '2026-12-20', kind: 'road', distance_m: 12500, ascent_m: null, target_seconds: null },
+    ])
+  })
+
+  it('says the bounds under the kilometres, and sends nothing, for a distance out of them', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    await wrapper.find('#training-status-race-day').setValue('2026-12-20')
+    await wrapper.find('#training-status-race-kind').setValue('road')
+    await wrapper.find('#training-status-race-km').setValue('50')
+
+    expect(await submitRace(wrapper)).toEqual([])
+    expect(wrapper.find('.text-field-error').text()).toBe(BOUNDS)
+    expect(wrapper.find('#training-status-race-km').attributes('aria-invalid')).toBe('true')
+  })
+
+  it('puts the refusal of its distance under the kilometres, as the bounds', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      init?.method ? Promise.reject(refusedDistance()) : Promise.resolve(FIFTEEN),
+    )
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    await openChange(wrapper)
+    await submitRace(wrapper)
+
+    expect(wrapper.find('.text-field-error').text()).toBe(BOUNDS)
+    expect(wrapper.find('#training-status-race-km').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.text()).not.toContain(i18n.global.t('trainingStatus.raceGoal.errors.invalid'))
+  })
+
+  it('leaves no refusal of another distance under the length once the race is a trail', async () => {
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      init?.method ? Promise.reject(refusedDistance()) : Promise.resolve(FIFTEEN),
+    )
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    const km = () => wrapper.find('#training-status-race-km')
+    await openChange(wrapper)
+    await km().setValue('50')
+    await submitRace(wrapper)
+    expect(wrapper.find('.text-field-error').text()).toBe(BOUNDS)
+
+    await wrapper.find('#training-status-race-kind').setValue('trail')
+    expect(wrapper.find('.text-field-error').exists()).toBe(false)
+    expect(km().attributes('aria-invalid')).not.toBe('true')
+
+    await wrapper.find('#training-status-race-kind').setValue('road')
+    await km().setValue('15')
+    await submitRace(wrapper)
+    expect(wrapper.find('.text-field-error').text()).toBe(BOUNDS)
+
+    await wrapper.find('#training-status-race-kind').setValue('trail')
+    expect(wrapper.find('.text-field-error').exists()).toBe(false)
+    expect(km().attributes('aria-invalid')).not.toBe('true')
+  })
+
+  it('names it and its bounds in French as the French write them', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...FIFTEEN, distance_m: 12500 })
+    await loadLocaleMessages('fr')
+    i18n.global.locale.value = 'fr'
+    try {
+      const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+      expect(wrapper.find('p').text()).toMatch(new RegExp(`^${withUnit('12,5', 'km')} `))
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === i18n.global.t('trainingStatus.raceGoal.change'))!
+        .trigger('click')
+      await wrapper.find('#training-status-race-km').setValue('50')
+      expect(await submitRace(wrapper)).toEqual([])
+      expect(wrapper.find('.text-field-error').text()).toBe('De 3 à 42,2 km.')
+    } finally {
+      i18n.global.locale.value = 'en'
+    }
+  })
+
+  it('still asks a trail for its length when the server refuses it', async () => {
+    const trail: RaceGoal = { ...READ, kind: 'trail', distance_m: 30000, ascent_m: 900 }
+    vi.mocked(apiFetch).mockImplementation((_path, init) =>
+      init?.method ? Promise.reject(refusedDistance()) : Promise.resolve(trail),
+    )
+    const wrapper = await raceCard()
+    await openChange(wrapper)
+    await submitRace(wrapper)
+
+    expect(wrapper.find('.text-field-error').text()).toBe('Enter the length in km.')
+  })
+
+  it('reads a saved one by its kilometres, and opens it again with them, the prediction greyed in nothing', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...FIFTEEN, target_seconds: 3390 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    const lines = wrapper.findAll('p').map((p) => p.text())
+    expect(lines[0]).toBe(`${withUnit('15', 'km')} on Dec 20, 2026`)
+    expect(lines[1]).toBe('Planned time: 56:30')
+
+    await openChange(wrapper)
+    expect((wrapper.find('#training-status-race-km').element as HTMLInputElement).value).toBe('15')
+    expect((target(wrapper).element as HTMLInputElement).value).toBe('56:30')
+    expect(target(wrapper).attributes('placeholder')).toBeUndefined()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 })
 

@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km:n tahti: {reps} × {rep}",
   "titles.pace_half": "Puolimaratontahti: {reps} × {rep}",
   "titles.pace_marathon": "Maratontahti: {reps} × {rep}",
+  "titles.pace_race": "Kilpailutahti: {reps} × {rep}",
   "titles.uphill_long": "Pitkät mäkivedot: {reps} × {rep}",
   "titles.steady": "Pitkä lenkki: {reps} × {rep} maratontahdilla",
   "titles.surges": "Pitkä lenkki: kiihdytykset {reps} × {rep}",

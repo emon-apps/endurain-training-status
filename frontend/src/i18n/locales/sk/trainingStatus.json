@@ -509,6 +509,7 @@
       "pace_10k": "Tempo na 10 km: {reps} × {rep}",
       "pace_half": "Polmaratónske tempo: {reps} × {rep}",
       "pace_marathon": "Maratónske tempo: {reps} × {rep}",
+      "pace_race": "Pretekové tempo: {reps} × {rep}",
       "uphill_long": "Dlhé kopce: {reps} × {rep}",
       "steady": "Dlhý beh: {reps} × {rep} v maratónskom tempe",
       "surges": "Dlhý beh: {reps}-krát zrýchlenie na {rep}"
@@ -694,6 +695,7 @@
       "day": "Vyberte dnešok alebo neskorší deň.",
       "kind": "Vyberte vzdialenosť.",
       "distance": "Zadajte dĺžku v km.",
+      "bounds": "Od {min} do {max} km.",
       "ascent": "Zadajte stúpanie v metroch, 0 pre rovinu.",
       "target": "Zadajte čas, napríklad 1:24:30, alebo pole nechajte prázdne.",
       "invalid": "Preteky sa neuložili: skontrolujte dátum a vzdialenosť.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Polmaratón",
       "marathon": "Maratón",
+      "road": "Iná vzdialenosť",
       "trail": "Trail"
     },
     "phases": {

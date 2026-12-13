@@ -28,6 +28,8 @@ These values are open: a release can add one. Handle a value you do not know as 
 | `require_mfa` of the server settings | `off`, `administrators`, `everyone` | Treat the account as one that may be required to have MFA, and send the user to the web app to set it up. |
 | `access_type` of a user | `regular`, `admin` | Treat the user as a regular user and rely on the scopes of the token for what it may do. |
 | `security` of the mail settings | `starttls`, `ssl`, `none` | Show the value as it is and do not assume how the connection is secured. |
+| `kind` of a race aimed at (`GET` and `PUT /training_status/goal`, `suggestion.goal.kind`, and the `kind` of a `race` reason wherever a suggested day is returned) | `5k`, `10k`, `half`, `marathon`, `road`, `trail` | Name the race by its `distance_m` when the object carries one (`GET /training_status/goal`, `suggestion.goal`), otherwise by a generic name for a race, and do not treat it as any of the known kinds. |
+| `type` of a suggested session (the `session` of a suggested day, wherever one is returned: `GET /training_status`, `GET /training_status/weeks/{start_date}`, `GET /training_status/activities/{activity_id}`) | `threshold`, `vo2max`, `hills`, `pace_5k`, `pace_10k`, `pace_half`, `pace_marathon`, `pace_race`, `uphill_long`, `steady`, `surges` | Show the value as it is, and read `pace_slow` and `pace_fast` when they are given. |
 | The `X-Client-Type` header | `web`, `mobile` | Send one of the documented values. A value the server does not know is refused with `422`. |
 
 The `action` a step-up request body names is a request value, and a release can add an operation to it.

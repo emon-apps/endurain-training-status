@@ -239,7 +239,9 @@ class TrainingStatusGoal(Base):
         comment="User ID that the goal belongs",
     )
     day: Mapped[date_type | None] = mapped_column(nullable=True, comment="Day of the race")
-    kind: Mapped[str | None] = mapped_column(String(10), nullable=True, comment="5k, 10k, half, marathon or trail")
+    kind: Mapped[str | None] = mapped_column(
+        String(10), nullable=True, comment="5k, 10k, half, marathon, road or trail"
+    )
     distance_m: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Distance in meters")
     ascent_m: Mapped[float | None] = mapped_column(
         Float, nullable=True, comment="Positive climb of a trail in meters, null for a road race"

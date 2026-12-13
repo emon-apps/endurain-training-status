@@ -6,6 +6,7 @@
   "titles.pace_10k": "Ritm de 10 km: {reps} × {rep}",
   "titles.pace_half": "Ritm de semimaraton: {reps} × {rep}",
   "titles.pace_marathon": "Ritm de maraton: {reps} × {rep}",
+  "titles.pace_race": "Ritm de cursă: {reps} × {rep}",
   "titles.uphill_long": "Pante lungi: {reps} × {rep}",
   "titles.steady": "Alergare lungă: {reps} × {rep} în ritm de maraton",
   "titles.surges": "Alergare lungă: accelerări {reps} × {rep}",

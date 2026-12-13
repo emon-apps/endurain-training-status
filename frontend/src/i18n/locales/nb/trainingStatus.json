@@ -509,6 +509,7 @@
       "pace_10k": "10 km-tempo: {reps} × {rep}",
       "pace_half": "Halvmaratontempo: {reps} × {rep}",
       "pace_marathon": "Maratontempo: {reps} × {rep}",
+      "pace_race": "Løpsfart: {reps} × {rep}",
       "uphill_long": "Lange bakker: {reps} × {rep}",
       "steady": "Langtur: {reps} × {rep} i maratontempo",
       "surges": "Langtur: {reps} stigningsløp à {rep}"
@@ -694,6 +695,7 @@
       "day": "Velg i dag eller en senere dag.",
       "kind": "Velg en distanse.",
       "distance": "Oppgi lengden i km.",
+      "bounds": "Fra {min} til {max} km.",
       "ascent": "Oppgi stigningen i meter, 0 hvis det er flatt.",
       "target": "Oppgi en tid, for eksempel 1:24:30, eller la feltet stå tomt.",
       "invalid": "Løpet ble ikke lagret: sjekk datoen og distansen.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Halvmaraton",
       "marathon": "Maraton",
+      "road": "Annen distanse",
       "trail": "Terrengløp"
     },
     "phases": {

@@ -509,6 +509,7 @@
       "pace_10k": "10 km:n tahti: {reps} × {rep}",
       "pace_half": "Puolimaratontahti: {reps} × {rep}",
       "pace_marathon": "Maratontahti: {reps} × {rep}",
+      "pace_race": "Kilpailutahti: {reps} × {rep}",
       "uphill_long": "Pitkät mäkivedot: {reps} × {rep}",
       "steady": "Pitkä lenkki: {reps} × {rep} maratontahdilla",
       "surges": "Pitkä lenkki: kiihdytykset {reps} × {rep}"
@@ -694,6 +695,7 @@
       "day": "Valitse tämä päivä tai myöhempi.",
       "kind": "Valitse matka.",
       "distance": "Anna pituus (km).",
+      "bounds": "{min}–{max} km.",
       "ascent": "Anna nousu metreinä, 0 jos tasainen.",
       "target": "Anna aika, esimerkiksi 1:24:30, tai jätä tyhjäksi.",
       "invalid": "Kilpailua ei tallennettu: tarkista päivämäärä ja matka.",
@@ -705,6 +707,7 @@
       "10k": "10 km",
       "half": "Puolimaraton",
       "marathon": "Maraton",
+      "road": "Muu matka",
       "trail": "Polkujuoksu"
     },
     "phases": {

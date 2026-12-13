@@ -6,6 +6,7 @@
   "titles.pace_10k": "Tempo za 10 km: {reps} × {rep}",
   "titles.pace_half": "Polmaratonski tempo: {reps} × {rep}",
   "titles.pace_marathon": "Maratonski tempo: {reps} × {rep}",
+  "titles.pace_race": "Tekmovalni tempo: {reps} × {rep}",
   "titles.uphill_long": "Dolgi klanci: {reps} × {rep}",
   "titles.steady": "Dolgi tek: {reps} × {rep} v maratonskem tempu",
   "titles.surges": "Dolgi tek: pospeški, {reps} × {rep}",

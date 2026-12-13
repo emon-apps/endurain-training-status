@@ -6,6 +6,7 @@
   "titles.pace_10k": "Ritme de 10 km: {reps} × {rep}",
   "titles.pace_half": "Ritme de mitja marató: {reps} × {rep}",
   "titles.pace_marathon": "Ritme de marató: {reps} × {rep}",
+  "titles.pace_race": "Ritme de cursa: {reps} × {rep}",
   "titles.uphill_long": "Pujades llargues: {reps} × {rep}",
   "titles.steady": "Tirada llarga: {reps} × {rep} a ritme de marató",
   "titles.surges": "Tirada llarga: {reps} acceleracions ({rep})",

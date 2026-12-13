@@ -6,6 +6,7 @@
   "titles.pace_10k": "10 km tempo: {reps} × {rep}",
   "titles.pace_half": "Poolmaratoni tempo: {reps} × {rep}",
   "titles.pace_marathon": "Maratoni tempo: {reps} × {rep}",
+  "titles.pace_race": "Võistlustempo: {reps} × {rep}",
   "titles.uphill_long": "Pikad tõusud: {reps} × {rep}",
   "titles.steady": "Pikk jooks: {reps} × {rep} maratonitempos",
   "titles.surges": "Pikk jooks: {reps} kiirendust, igaüks {rep}",

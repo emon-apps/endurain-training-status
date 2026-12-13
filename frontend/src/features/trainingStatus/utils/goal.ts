@@ -18,7 +18,7 @@ import {
 } from '@/features/trainingStatus/utils/format'
 import { isProblem } from '@/services/problems'
 
-/** Official length of each road race, in metres: the server refuses any other for a road race. */
+/** Official length of each named road race, in metres: the server refuses any other for these four names. */
 export const ROAD_METRES: Record<RaceKey, number> = {
   '5k': 5000,
   '10k': 10000,
@@ -26,9 +26,12 @@ export const ROAD_METRES: Record<RaceKey, number> = {
   marathon: 42195,
 }
 
-export const GOAL_KINDS: GoalKind[] = ['5k', '10k', 'half', 'marathon', 'trail']
+/** What the server takes for a road race at another distance, in metres. */
+export const ROAD_RANGE = { min: 3000, max: ROAD_METRES.marathon * 1.03 }
 
-/** The race form as typed: a trail's kilometres and climb, and a road race's planned time, are text until sent. */
+export const GOAL_KINDS: GoalKind[] = ['5k', '10k', 'half', 'marathon', 'road', 'trail']
+
+/** The race form as typed: the kilometres, a trail's climb and a road race's planned time are text until sent. */
 export interface GoalDraft {
   day: string
   kind: GoalKind | ''
@@ -38,7 +41,8 @@ export interface GoalDraft {
   target: string
 }
 
-export type GoalField = 'day' | 'kind' | 'distance' | 'ascent' | 'target'
+/** `bounds`: kilometres typed outside `ROAD_RANGE`. */
+export type GoalField = 'day' | 'kind' | 'distance' | 'bounds' | 'ascent' | 'target'
 
 export type GoalErrors = Partial<Record<GoalField, true>>
 
@@ -68,13 +72,16 @@ export function currentGoal(
 /**
  * What the plan leaves the race `saved` before its day: only the taper, or part of the specific preparation. Nothing
  * when `shown` names another race, gives the whole preparation, is the race day, or comes from a body without the
- * weeks (an older server's, or a copy kept by an older app).
+ * weeks (an older server's, or a copy kept by an older app). Two races at another distance the same day are told
+ * apart by their distance, when `shown` gives it.
  */
 export function racePlanLine(
-  saved: { day: string; kind: GoalKind },
+  saved: { day: string; kind: GoalKind; distance_m?: number | null },
   shown: SuggestionGoal | null | undefined,
 ): { days: number } | { left: number; total: number } | null {
   if (!shown || shown.day !== saved.day || shown.kind !== saved.kind) return null
+  if (saved.kind === 'road' && shown.distance_m != null && shown.distance_m !== saved.distance_m)
+    return null
   const left: unknown = shown.specific_weeks_left
   const total: unknown = shown.specific_weeks
   if (typeof left !== 'number' || typeof total !== 'number') return null
@@ -91,10 +98,11 @@ export function trailKm(km: number): string {
 export function goalDraft(goal: RaceGoal | null): GoalDraft {
   if (!goal?.kind) return { day: '', kind: '', km: '', ascent: '', target: '' }
   const trail = goal.kind === 'trail'
+  const typed = trail || goal.kind === 'road'
   return {
     day: goal.day ?? '',
     kind: goal.kind,
-    km: trail && goal.distance_m != null ? draftKm(goal.distance_m / 1000) : '',
+    km: typed && goal.distance_m != null ? draftKm(goal.distance_m / 1000) : '',
     ascent: trail && goal.ascent_m != null ? String(goal.ascent_m) : '',
     // `!= null`: an older server sends no `target_seconds` at all
     target: !trail && goal.target_seconds != null ? formatRaceTime(goal.target_seconds) : '',
@@ -114,9 +122,9 @@ function number(text: string): number | null {
 }
 
 /**
- * The body the server takes, or the fields to fix first. A road race goes out at its official distance, without
- * climb, and with its planned time when one is typed; a trail needs its kilometres and its climb, 0 when flat, and
- * never has a planned time.
+ * The body the server takes, or the fields to fix first. A named road race goes out at its official distance, a road
+ * race at another distance at the kilometres typed within `ROAD_RANGE`; either without climb, and with its planned
+ * time when one is typed. A trail needs its kilometres and its climb, 0 when flat, and never has a planned time.
  */
 export function goalBody(
   draft: GoalDraft,
@@ -134,12 +142,17 @@ export function goalBody(
     ascent = number(draft.ascent)
     if (distance == null) errors.distance = true
     if (ascent == null || ascent < 0) errors.ascent = true
+  } else if (draft.kind === 'road') {
+    const km = number(draft.km)
+    if (km == null || km <= 0) errors.distance = true
+    else if (km * 1000 < ROAD_RANGE.min || km * 1000 >= ROAD_RANGE.max) errors.bounds = true
+    else distance = km * 1000
   } else if (draft.kind) {
     distance = ROAD_METRES[draft.kind]
-    if (draft.target.trim()) {
-      target = parseRaceTime(draft.target)
-      if (target == null || target <= 0) errors.target = true
-    }
+  }
+  if (draft.kind && draft.kind !== 'trail' && draft.target.trim()) {
+    target = parseRaceTime(draft.target)
+    if (target == null || target <= 0) errors.target = true
   }
   if (Object.keys(errors).length || !draft.kind) return { errors }
   return {
@@ -187,10 +200,12 @@ export function goalTimes(
 ): { time: string; low: string; high: string } | null {
   const { kind, expected_seconds: expected, low_seconds: low, high_seconds: high } = goal
   if (kind === 'trail' || expected == null || low == null || high == null) return null
+  const race = kind === 'road' ? goal.distance_m : kind
+  if (race == null) return null
   return {
-    time: formatPredicted(expected, kind),
-    low: formatPredicted(low, kind),
-    high: formatPredicted(high, kind),
+    time: formatPredicted(expected, race),
+    low: formatPredicted(low, race),
+    high: formatPredicted(high, race),
   }
 }
 
