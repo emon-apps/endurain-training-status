@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Noen svar for å tilpasse planen",
     "optional": "Valgfritt",
-    "heartRate": "Pulsen min",
-    "save": "Lagre",
-    "birthdateFuture": "Velg en dag i fortiden.",
-    "done": "Ferdig"
+    "openSettings": "Åpne innstillinger",
+    "dismiss": "Ikke vis igjen",
+    "birthdateFuture": "Velg en dag i fortiden."
   }
 }

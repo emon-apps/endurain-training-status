@@ -907,9 +907,8 @@
   "welcome": {
     "title": "回答几个问题，让计划更适合您",
     "optional": "可选",
-    "heartRate": "我的心率",
-    "save": "保存",
-    "birthdateFuture": "请选择过去的日期。",
-    "done": "完成"
+    "openSettings": "打开设置",
+    "dismiss": "不再显示",
+    "birthdateFuture": "请选择过去的日期。"
   }
 }

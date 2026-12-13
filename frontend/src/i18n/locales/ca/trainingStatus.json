@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Unes quantes respostes per ajustar el pla",
     "optional": "Opcional",
-    "heartRate": "La meva freqüència cardíaca",
-    "save": "Desa",
-    "birthdateFuture": "Tria un dia del passat.",
-    "done": "Fet"
+    "openSettings": "Obre la configuració",
+    "dismiss": "No ho tornis a mostrar",
+    "birthdateFuture": "Tria un dia del passat."
   }
 }

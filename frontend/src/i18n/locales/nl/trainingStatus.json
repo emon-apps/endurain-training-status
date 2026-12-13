@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Een paar antwoorden om het plan aan te passen",
     "optional": "Optioneel",
-    "heartRate": "Mijn hartslag",
-    "save": "Opslaan",
-    "birthdateFuture": "Kies een dag in het verleden.",
-    "done": "Klaar"
+    "openSettings": "Instellingen openen",
+    "dismiss": "Niet meer tonen",
+    "birthdateFuture": "Kies een dag in het verleden."
   }
 }

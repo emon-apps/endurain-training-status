@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Keli atsakymai planui pritaikyti",
     "optional": "Nebūtina",
-    "heartRate": "Mano pulsas",
-    "save": "Išsaugoti",
-    "birthdateFuture": "Pasirinkite praeities dieną.",
-    "done": "Atlikta"
+    "openSettings": "Atidaryti nustatymus",
+    "dismiss": "Daugiau nerodyti",
+    "birthdateFuture": "Pasirinkite praeities dieną."
   }
 }

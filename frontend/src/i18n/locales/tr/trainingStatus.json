@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Planı size uyarlamak için birkaç yanıt",
     "optional": "İsteğe bağlı",
-    "heartRate": "Kalp atış hızım",
-    "save": "Kaydet",
-    "birthdateFuture": "Geçmişte bir gün seçin.",
-    "done": "Tamam"
+    "openSettings": "Ayarları aç",
+    "dismiss": "Bir daha gösterme",
+    "birthdateFuture": "Geçmişte bir gün seçin."
   }
 }

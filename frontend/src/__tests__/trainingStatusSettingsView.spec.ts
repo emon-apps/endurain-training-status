@@ -28,6 +28,7 @@ const loading = {
   declaredLevel: ref(false),
   profile: ref(false),
 }
+const statusError = ref(false)
 const pendingQuery = (pending: Ref<boolean>) => ({ data: ref(undefined), isPending: pending })
 
 // Only the server seam is replaced: the page reads the status as fetched.
@@ -38,7 +39,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useTrainingStatusQuery: () => ({
     data: ref(status),
     isPending: loading.status,
-    isError: ref(false),
+    isError: statusError,
     refetch: vi.fn<() => void>(),
     dataUpdatedAt: ref(1),
   }),
@@ -99,6 +100,8 @@ afterEach(() => {
   wrapper = undefined
   window.history.replaceState(null, '')
   for (const pending of Object.values(loading)) pending.value = false
+  statusError.value = false
+  vi.useRealTimers()
   document.getElementById('easy-hr')?.remove()
   localStorage.clear()
 })
@@ -118,6 +121,11 @@ async function mountSettings(
     suggestion: suggestion ? { day: '2026-12-01', goal: GOAL } : null,
     ...(predicted && { predictions: { races: PREDICTIONS } }),
   } as unknown as TrainingStatus
+  return mountView(hash, status)
+}
+
+async function mountView(hash: string, read: TrainingStatus | undefined) {
+  status = read
   const router = moduleRouter()
   await router.push({ name: 'training-status-settings', hash })
   const pinia = createPinia()
@@ -140,22 +148,77 @@ async function mountSettings(
   return { router, w: wrapper }
 }
 
+const ALWAYS = [
+  'race-goal-card-stub',
+  'declared-level-card-stub',
+  'session-days-card-stub',
+  'max-heart-rate-card-stub',
+]
+const WITH_STATUS = ['easy-threshold-card-stub', 'intent-card-stub', 'strength-settings-card-stub']
+
+/** Where each card first shows in the page, -1 when absent. */
+const positions = (w: ReturnType<typeof mount>, cards: string[]) =>
+  cards.map((card) => w.html().indexOf(`<${card}`))
+
+const inOrder = (at: number[]) => [...at].sort((a, b) => a - b).join() === at.join()
+
+/** A status as served to an account with no activity analysed: no load, no suggestion. */
+const NOTHING_ANALYSED = { activities_pending: 0, activities_total: 0 } as unknown as TrainingStatus
+
 describe('the settings page', () => {
-  it('holds the seven setting cards: the race, the level, state of mind, days, max heart rate, first threshold, then strength', async () => {
+  it('holds the seven setting cards: the race, the level, days, max heart rate, first threshold, state of mind, then strength', async () => {
     const { w } = await mountSettings()
 
-    const html = w.html()
-    const at = [
-      'race-goal-card-stub',
-      'declared-level-card-stub',
-      'intent-card-stub',
-      'session-days-card-stub',
-      'max-heart-rate-card-stub',
-      'easy-threshold-card-stub',
-      'strength-settings-card-stub',
-    ].map((card) => html.indexOf(`<${card}`))
+    const at = positions(w, [...ALWAYS, ...WITH_STATUS])
     expect(at.every((i) => i > -1)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(inOrder(at)).toBe(true)
+  })
+
+  it('asks the four questions, in order, above the empty state, for an account with no activity', async () => {
+    const { w } = await mountView('', NOTHING_ANALYSED)
+
+    const at = positions(w, ALWAYS)
+    expect(at.every((i) => i > -1)).toBe(true)
+    expect(inOrder(at)).toBe(true)
+    const empty = w.html().indexOf(i18n.global.t('trainingStatus.empty.title'))
+    expect(empty).toBeGreaterThan(at[at.length - 1]!)
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
+  })
+
+  /** Whether the four questions show, in order, all before the first occurrence of `below`. */
+  function askedAbove(w: ReturnType<typeof mount>, below: string) {
+    const at = positions(w, ALWAYS)
+    const state = w.html().indexOf(below)
+    return at.every((i) => i > -1) && inOrder(at) && state > at[at.length - 1]!
+  }
+
+  it('asks the four questions, in order, above the analysis still running', async () => {
+    const analysing = { activities_pending: 3, activities_total: 5 } as unknown as TrainingStatus
+    const { w } = await mountView('', analysing)
+
+    expect(askedAbove(w, i18n.global.t('trainingStatus.analysing'))).toBe(true)
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
+  })
+
+  it('asks the four questions, in order, above the status loading, and above its error', async () => {
+    loading.status.value = true
+    const { w } = await mountView('', undefined)
+    expect(askedAbove(w, 'aria-busy="true"')).toBe(true)
+    wrapper!.unmount()
+
+    loading.status.value = false
+    statusError.value = true
+    const { w: failed } = await mountView('', undefined)
+    expect(askedAbove(failed, i18n.global.t('trainingStatus.error.title'))).toBe(true)
+  })
+
+  it("gives the race card today's date when there is no status", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 12, 9, 30))
+    const { w } = await mountView('', NOTHING_ANALYSED)
+
+    expect(w.findComponent(RaceGoalCard).props()).toMatchObject({ today: '2026-12-12' })
+    expect(w.findComponent(RaceGoalCard).props('shown')).toBeUndefined()
   })
 
   it('gives the first threshold card the balance, and leaves it out without one', async () => {
@@ -168,13 +231,14 @@ describe('the settings page', () => {
     expect(without.find('strength-settings-card-stub').exists()).toBe(true)
   })
 
-  it('gives the max heart rate card the athlete, and leaves it out without one', async () => {
+  it('gives the max heart rate card the athlete, and shows it without one', async () => {
     const { w } = await mountSettings()
     expect(w.find('max-heart-rate-card-stub').attributes('athlete')).toBeDefined()
     wrapper!.unmount()
 
     const { w: without } = await mountSettings('', BALANCE, true, true, null)
-    expect(without.find('max-heart-rate-card-stub').exists()).toBe(false)
+    expect(without.find('max-heart-rate-card-stub').exists()).toBe(true)
+    expect(without.find('max-heart-rate-card-stub').attributes('athlete')).toBeUndefined()
     expect(without.find('easy-threshold-card-stub').exists()).toBe(true)
   })
 
@@ -244,12 +308,14 @@ describe('putting the cards back in the default order', () => {
     expect(resetButton(w)).toHaveLength(0)
   })
 
-  it('offers it without a suggestion, when no setting card shows', async () => {
+  it('offers it without a suggestion, below the four questions and outside the cards', async () => {
     arrangeTwoScreens()
     const { w } = await mountSettings('', BALANCE, false)
 
-    expect(w.find('race-goal-card-stub').exists()).toBe(false)
+    expect(positions(w, ALWAYS).every((i) => i > -1)).toBe(true)
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
     expect(resetButton(w)).toHaveLength(1)
+    expect(w.get('section').element.lastElementChild).toBe(resetButton(w)[0]!.element)
   })
 })
 

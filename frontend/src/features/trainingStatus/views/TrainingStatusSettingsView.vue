@@ -22,6 +22,7 @@ import {
 } from '@/features/trainingStatus/composables/useTrainingStatus'
 import { useCardOrderStore } from '@/features/trainingStatus/stores/cardOrder'
 import { useProfileQuery } from '@/features/profile/composables/useProfile'
+import { todayIsoDate } from '@/utils/datetime'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -66,19 +67,21 @@ onBeforeUnmount(() => stopWaiting())
 
 <template>
   <StatusGate :title="t('trainingStatus.settings.title')" sub-page>
+    <template #always>
+      <RaceGoalCard
+        :today="status.data.value?.suggestion?.day ?? todayIsoDate()"
+        :shown="status.data.value?.suggestion?.goal"
+        :read-at="status.dataUpdatedAt.value"
+        :predictions="status.data.value?.predictions?.races"
+      />
+      <DeclaredLevelCard />
+      <SessionDaysCard />
+      <MaxHeartRateCard :athlete="status.data.value?.athlete" />
+    </template>
     <template #default="{ data }">
       <template v-if="data.suggestion">
-        <RaceGoalCard
-          :today="data.suggestion.day"
-          :shown="data.suggestion.goal"
-          :read-at="status.dataUpdatedAt.value"
-          :predictions="data.predictions?.races"
-        />
-        <DeclaredLevelCard />
-        <IntentCard />
-        <SessionDaysCard />
-        <MaxHeartRateCard v-if="data.athlete" :athlete="data.athlete" />
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />
+        <IntentCard />
         <StrengthSettingsCard />
       </template>
       <Button

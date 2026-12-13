@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Nekaj odgovorov za prilagoditev načrta",
     "optional": "Neobvezno",
-    "heartRate": "Moj srčni utrip",
-    "save": "Shrani",
-    "birthdateFuture": "Izberi dan v preteklosti.",
-    "done": "Končano"
+    "openSettings": "Odpri nastavitve",
+    "dismiss": "Ne prikaži več",
+    "birthdateFuture": "Izberi dan v preteklosti."
   }
 }

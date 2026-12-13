@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Dažas atbildes, lai pielāgotu plānu",
     "optional": "Pēc izvēles",
-    "heartRate": "Mana sirdsdarbība",
-    "save": "Saglabāt",
-    "birthdateFuture": "Izvēlieties dienu pagātnē.",
-    "done": "Gatavs"
+    "openSettings": "Atvērt iestatījumus",
+    "dismiss": "Vairs nerādīt",
+    "birthdateFuture": "Izvēlieties dienu pagātnē."
   }
 }

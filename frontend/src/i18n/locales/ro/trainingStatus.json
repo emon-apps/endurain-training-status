@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Câteva răspunsuri pentru a potrivi planul",
     "optional": "Opțional",
-    "heartRate": "Pulsul meu",
-    "save": "Salvează",
-    "birthdateFuture": "Alege o zi din trecut.",
-    "done": "Gata"
+    "openSettings": "Deschide setările",
+    "dismiss": "Nu mai afișa",
+    "birthdateFuture": "Alege o zi din trecut."
   }
 }

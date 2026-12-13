@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Ein paar Antworten, um den Plan anzupassen",
     "optional": "Optional",
-    "heartRate": "Meine Herzfrequenz",
-    "save": "Speichern",
-    "birthdateFuture": "Wähle einen Tag in der Vergangenheit.",
-    "done": "Fertig"
+    "openSettings": "Einstellungen öffnen",
+    "dismiss": "Nicht mehr anzeigen",
+    "birthdateFuture": "Wähle einen Tag in der Vergangenheit."
   }
 }

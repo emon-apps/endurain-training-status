@@ -36,6 +36,8 @@ const pending = computed(() => data.value?.activities_pending ?? 0)
     </header>
 
     <WelcomeQuestions v-if="welcome" />
+    <!-- shown in every state of the status, which stays readable below it -->
+    <slot name="always" />
 
     <Card v-if="pending > 0" padding="sm" class="flex items-center gap-2 text-hint">
       <Loader class="size-4 shrink-0 animate-spin" aria-hidden="true" />

@@ -31,7 +31,7 @@ One verdict on where your training stands always comes first; a session for the 
 
 The home page shows the same verdict and the session of the day, and leads here.
 
-The first time, the page offers four optional settings above it, until you press **Done**: your level, your race, your running week and your maximum heart rate are found in [Settings](#settings) once a first activity is analysed, your birth date in your account profile, where the maximum heart rate can be set too.
+The first time, an optional invitation above it leads to the settings that fit the plan. **Open settings** opens [Settings](#settings) and leaves the invitation in place; **Don't show again** removes it for good and changes nothing else. It also leaves once a level is saved in **Settings**. Your race, your level, your running week and your maximum heart rate are in **Settings** before any activity.
 
 ### The verdict
 
@@ -121,15 +121,15 @@ What is done and what is planned until Sunday.
 
 ### Settings
 
-**Settings** opens from **My week**, from the first threshold line of the **Intensity · 4 weeks** card on **Load**, and from the maximum heart rate warning on **Today**.
+**Settings** opens from **My week**, from the invitation and the maximum heart rate warning on **Today**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
+
+Your race, your level, your running week and your maximum heart rate are there from the day the account is opened, before any activity. The first threshold, the state of mind and strength training wait for a first activity analysed: nothing is computed before it.
 
 **Put the cards back in the default order** does so on the five pages, and shows only once cards were moved.
 
 **Your race.** The weeks before it lead up to it: sessions at race pace, then less running in the last days. Without a race, or once it is behind you, the plan follows your usual cycle. A race set when those weeks have already begun gets what is left of them: the card says so once, when you save it. Its line in [My week](#my-week) opens these weeks, phase by phase. The sessions at race pace grow from the last one you ran: a race set late begins with the first and goes as far as its weeks allow. You can enter the time you plan for a road race. Left empty, it follows today's prediction. Entered, it sets the race pace of the race-pace sessions, at most 3 % faster than the race pace today's prediction gives; a session held back says so. From the Monday of race week, the race day shows the pace of its race time: the time you entered, otherwise today's prediction. It is the same from the first kilometre to the last, with the split times at that pace. An even pace is how the best races from 10 km to the marathon are run; no slower start is applied. The pace is that of the official course. A watch rarely measures the official distance to the metre, in a race most often a little more; the split times at the kilometre markers do not depend on it. A trail race has no planned time, no pace and no split times.
 
 **Your level.** A recent race, 5 km to marathon, with its time and date, and your VMA with the date of the test, each optional. They place your level, and with it the paces of your sessions and the predicted times, while no race nor all-out effort has, and weigh less once one has; see [Which runs count](#which-runs-count). **Clear** removes them.
-
-**State of mind.** How fast your usual week of running rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
 **My running week: running days a week.** *Automatic* plans the days you usually run. Set to 1 to 7, the week keeps that many running days, strength training aside.
 
@@ -141,9 +141,11 @@ What is done and what is planned until Sunday.
 
 **My running week: session days.** The day you have a track or a hill. The session goes there when it can.
 
-**Maximum heart rate.** The value the calculation takes, and where it comes from: **Entered by you**, **From your age** or **Default value**. **Save** enters a whole number from 30 to 250 bpm. **Clear my value** removes the value entered: the calculation goes back to 208 − 0.7 × your age, or 185 bpm without a birth date. When a chest strap recorded more than 2 bpm above the value taken, the card shows the reading and **Use *N* bpm**, which enters it.
+**Maximum heart rate.** The value the calculation takes, and where it comes from: **Entered by you**, **From your age** or **Default value**. The card also holds your birth date. **Save** enters a whole number from 30 to 250 bpm, and the birth date. **Clear my value** removes the value entered: the calculation goes back to 208 − 0.7 × your age, or 185 bpm without a birth date. When a chest strap recorded more than 2 bpm above the value taken, the card shows the reading and **Use *N* bpm**, which enters it.
 
-It is the maximum heart rate of your account profile, so it also sets the [heart-rate zones](activities.md#heart-rate-zones) of your activities. Without a value entered, the zones take 220 minus your age, not the formula above.
+They are the birth date and the maximum heart rate of your account profile; the birth date is cleared only there. The maximum heart rate also sets the [heart-rate zones](activities.md#heart-rate-zones) of your activities. Without a value entered, the zones take 220 minus your age, not the formula above.
+
+**State of mind.** How fast your usual week of running rises: **Maintenance** does not raise it, **Normal** raises it by 5 % at most and **Performance** by 10 % at most, when your last two weeks held up. Only the length of the easy runs follows it, also in the days before a taper begins. It is a coach's rule of thumb: no study says how fast to raise the load.
 
 **My strength training.** Up to two sessions a week, A and B, on the days you pick or on the best fit, with the equipment you have. With nothing ticked, body weight alone.
 

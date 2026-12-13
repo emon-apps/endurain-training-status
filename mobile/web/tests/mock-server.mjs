@@ -111,6 +111,8 @@ let raceAt = 'stored'
 // ahead are the engine's own, as the server sends them without a level, not the mock's.
 let levelKnown = true
 const UNKNOWN_FIXTURE = FIXTURE.replace(/\.json$/, '-unknown.json')
+// /__mock/no-activity?on=1 serves the status of an account with no activity, as the server builds it: no `load`.
+let noActivity = false
 const heavier = (figures) => (heavy ? { ...figures, km: figures.km * 3, load: figures.load * 4 } : figures)
 const WORKOUT_JOB = '0b7a0c1e-0000-4000-8000-0000000000f1'
 const REFRESH_JOB = '0b7a0c1e-0000-4000-8000-0000000000f2'
@@ -739,6 +741,16 @@ function weekRoute(start) {
 }
 
 function trainingStatus() {
+  if (noActivity) {
+    return {
+      generated_at: new Date().toISOString(),
+      activities_total: 0,
+      activities_pending: 0,
+      analysing: false,
+      engine_version: fixtureStatus?.engine_version ?? 1,
+      status: { code: 'insufficient_data', reasons: ['no_activity'], confidence: 'low', caution: false, tone: 'ok' },
+    }
+  }
   if (FIXTURE && existsSync(FIXTURE)) {
     const status = JSON.parse(readFileSync(levelKnown ? FIXTURE : UNKNOWN_FIXTURE, 'utf8'))
     status.generated_at = new Date().toISOString()
@@ -1034,6 +1046,11 @@ function handle(req, res) {
   if (url.pathname === '/__mock/level') {
     levelKnown = url.searchParams.get('known') !== '0'
     res.end(String(levelKnown))
+    return
+  }
+  if (url.pathname === '/__mock/no-activity') {
+    noActivity = url.searchParams.get('on') === '1'
+    res.end(String(noActivity))
     return
   }
   if (url.pathname === '/__mock/heavy') {

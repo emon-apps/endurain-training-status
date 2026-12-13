@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Några svar för att anpassa planen",
     "optional": "Valfritt",
-    "heartRate": "Min puls",
-    "save": "Spara",
-    "birthdateFuture": "Välj en dag i det förflutna.",
-    "done": "Klar"
+    "openSettings": "Öppna inställningar",
+    "dismiss": "Visa inte igen",
+    "birthdateFuture": "Välj en dag i det förflutna."
   }
 }

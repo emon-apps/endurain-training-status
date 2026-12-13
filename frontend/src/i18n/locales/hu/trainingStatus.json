@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Néhány válasz a terv igazításához",
     "optional": "Nem kötelező",
-    "heartRate": "A pulzusom",
-    "save": "Mentés",
-    "birthdateFuture": "Válassz egy múltbeli napot.",
-    "done": "Kész"
+    "openSettings": "Beállítások megnyitása",
+    "dismiss": "Ne jelenjen meg többé",
+    "birthdateFuture": "Válassz egy múltbeli napot."
   }
 }

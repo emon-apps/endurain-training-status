@@ -2,10 +2,12 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { ProfileEditInput } from '@/features/profile/types'
 import type { Athlete } from '@/features/trainingStatus/types'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { inputFieldClass } from '@/components/ui/input/fieldClasses'
 import {
   useProfileQuery,
@@ -19,33 +21,47 @@ import {
 } from '@/features/trainingStatus/utils/maxHeartRate'
 import { cn } from '@/lib/utils'
 import { isStaleWrite } from '@/services/ifMatch'
+import { todayIsoDate } from '@/utils/datetime'
 import { toNumberOrNull } from '@/utils/number'
 
-const props = defineProps<{ athlete: Athlete }>()
+// Without an athlete only the profile is read and written: no source to name, no reading to offer.
+const props = defineProps<{ athlete?: Athlete }>()
 const { t } = useI18n()
 const query = useProfileQuery()
 const save = useUpdateProfileMutation()
 const field = useTemplateRef<HTMLInputElement>('field')
+const today = todayIsoDate()
 
 const entered = computed(() => query.data.value?.maxHeartRate ?? null)
+const born = computed(() => query.data.value?.birthdate ?? null)
+const birthdate = ref('')
 const value = ref<number | string>('')
 const invalid = ref<string | null>(null)
+const birthdateInvalid = ref<string | null>(null)
 watch(
   () => query.data.value,
   (read) => {
+    birthdate.value = read?.birthdate ?? ''
     value.value = read?.maxHeartRate ?? ''
     invalid.value = null
+    birthdateInvalid.value = null
   },
   { immediate: true },
 )
 const busy = computed(() => !query.data.value || query.isFetching.value || save.isPending.value)
 
+// The status follows a birth date write some seconds late: age without a date, or the default
+// with one, is a status still behind the profile read.
 const taken = computed(() => {
-  if (!query.data.value) return null
-  return maxHeartRateTaken(props.athlete, entered.value)
+  if (!query.data.value || !props.athlete) return null
+  const shown = maxHeartRateTaken(props.athlete, entered.value)
+  if (shown?.source === 'age' && born.value === null) return null
+  if (shown?.source === 'default' && born.value !== null) return null
+  return shown
 })
 const offer = computed(() => {
-  const observed = query.data.value ? maxHeartRateOffer(props.athlete, entered.value) : null
+  const observed =
+    taken.value && props.athlete ? maxHeartRateOffer(props.athlete, entered.value) : null
   return observed === null ? null : Math.round(observed)
 })
 const line = computed(() => {
@@ -68,22 +84,48 @@ function send(maxHeartRate: number | null): void {
 }
 
 function submit(): void {
+  const read = query.data.value
+  if (!read) return
   invalid.value = maxHeartRateError(
     value.value,
     field.value,
     t('settings.users.form.maxHeartRateInvalid'),
   )
+  birthdateInvalid.value =
+    birthdate.value > today ? t('trainingStatus.welcome.birthdateFuture') : null
   const hr = toNumberOrNull(value.value)
-  if (invalid.value === null && hr !== null) send(hr)
+  const input: Partial<ProfileEditInput> = {}
+  // An emptied date is left out: clearing it is the profile's to do, not this card's.
+  if (birthdate.value && birthdate.value !== read.birthdate) input.birthdate = birthdate.value
+  if (hr !== null) input.maxHeartRate = hr
+  // The `watch` refires only on a new read: an emptied field would otherwise stay empty.
+  if (!birthdate.value) birthdate.value = read.birthdate ?? ''
+  if (invalid.value || birthdateInvalid.value || !Object.keys(input).length) return
+  save.mutate({ input, version: read.version })
 }
 </script>
 
 <template>
   <Card :id="MAX_HEART_RATE_ANCHOR" class="scroll-mt-safe-nav">
     <form class="flex flex-col gap-1.5" novalidate @submit.prevent="submit">
-      <h3 class="text-item-title">
-        <label for="training-status-max-hr">{{ t('trainingStatus.maxHeartRate.title') }}</label>
-      </h3>
+      <h3 class="text-item-title">{{ t('trainingStatus.maxHeartRate.title') }}</h3>
+      <label for="training-status-birthdate" class="text-caption text-foreground">
+        {{ t('settings.users.form.birthdate') }}
+      </label>
+      <Input
+        id="training-status-birthdate"
+        v-model="birthdate"
+        type="date"
+        :max="today"
+        class="w-44"
+        :aria-invalid="Boolean(birthdateInvalid)"
+      />
+      <p v-if="birthdateInvalid" class="text-field-error" aria-live="polite">
+        {{ birthdateInvalid }}
+      </p>
+      <label for="training-status-max-hr" class="text-caption text-foreground">
+        {{ t('settings.users.form.maxHeartRate') }}
+      </label>
       <div class="flex flex-wrap items-center gap-2">
         <input
           id="training-status-max-hr"

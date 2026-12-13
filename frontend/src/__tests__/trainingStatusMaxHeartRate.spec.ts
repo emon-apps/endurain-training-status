@@ -8,6 +8,8 @@ import type { Athlete } from '@/features/trainingStatus/types'
 
 import i18n from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
+import { queryKeys } from '@/services/queryKeys'
+import { todayIsoDate } from '@/utils/datetime'
 import MaxHeartRateCard from '@/features/trainingStatus/components/MaxHeartRateCard.vue'
 import {
   MAX_HEART_RATE_ANCHOR,
@@ -94,12 +96,18 @@ function patches() {
 
 const t = (key: string, named: Record<string, unknown> = {}) => i18n.global.t(key, named)
 
-async function card(shown: Athlete) {
+async function card(
+  shown?: Athlete,
+  errorHandler?: () => void,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   routeApi()
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = mount(MaxHeartRateCard, {
-    props: { athlete: shown },
-    global: { plugins: [i18n, [VueQueryPlugin, { queryClient }]] as never },
+    props: shown ? { athlete: shown } : {},
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient }]] as never,
+      ...(errorHandler && { config: { errorHandler } }),
+    },
   })
   await flushPromises()
   return wrapper
@@ -107,6 +115,8 @@ async function card(shown: Athlete) {
 
 const field = (wrapper: ReturnType<typeof mount>) =>
   wrapper.find<HTMLInputElement>('#training-status-max-hr')
+const birthdate = (wrapper: ReturnType<typeof mount>) =>
+  wrapper.find<HTMLInputElement>('#training-status-birthdate')
 const button = (wrapper: ReturnType<typeof mount>, key: string) =>
   wrapper.findAll('button').find((b) => b.text() === t(key))
 
@@ -165,7 +175,7 @@ describe('the max heart rate card', () => {
     expect(wrapper.attributes('id')).toBe(MAX_HEART_RATE_ANCHOR)
     expect(wrapper.find('h3').text()).toBe(t('trainingStatus.maxHeartRate.title'))
     expect(wrapper.find('label[for="training-status-max-hr"]').text()).toBe(
-      t('trainingStatus.maxHeartRate.title'),
+      t('settings.users.form.maxHeartRate'),
     )
   })
 
@@ -178,6 +188,7 @@ describe('the max heart rate card', () => {
   })
 
   it('says the value from age, rounded, as the field hint when nothing is entered', async () => {
+    server.profiles = [{ ...PROFILE, birthdate: '1984-03-02' }]
     const wrapper = await card(athlete('age', 178.4))
 
     expect(wrapper.text()).toContain(t('trainingStatus.maxHeartRate.age', { hr: 178 }))
@@ -324,6 +335,7 @@ describe('the max heart rate card', () => {
   })
 
   it('offers the chest strap reading, rounded, as a line and a button', async () => {
+    server.profiles = [{ ...PROFILE, birthdate: '1984-03-02' }]
     const wrapper = await card(exceeded('age', 178, 195.6))
 
     expect(wrapper.text()).toContain('196 bpm recorded with a chest strap.')
@@ -340,6 +352,7 @@ describe('the max heart rate card', () => {
   })
 
   it('writes nothing on its own, even with a reading to offer', async () => {
+    server.profiles = [{ ...PROFILE, birthdate: '1984-03-02' }]
     await card(exceeded('age', 178, 195.6))
 
     expect(patches()).toEqual([])
@@ -356,8 +369,8 @@ describe('the max heart rate card', () => {
     ['a value entered', 186, exceeded('profile', 186, 195.6)],
   ])('adopts the reading, rounded, then offers it no more (%s)', async (_case, entered, shown) => {
     server.profiles = [
-      { ...PROFILE, max_heart_rate: entered },
-      { ...PROFILE, version: 5, max_heart_rate: 196 },
+      { ...PROFILE, birthdate: '1984-03-02', max_heart_rate: entered },
+      { ...PROFILE, version: 5, birthdate: '1984-03-02', max_heart_rate: 196 },
     ]
     const wrapper = await card(shown)
 
@@ -379,5 +392,253 @@ describe('the max heart rate card', () => {
     expect(field(wrapper).element.value).toBe('196')
     expect(wrapper.text()).not.toContain('recorded with a chest strap')
     expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('Use 196 bpm')
+  })
+
+  describe('without a status', () => {
+    it('holds the value entered, says nothing of a status and offers no reading', async () => {
+      server.profiles = [{ ...PROFILE, max_heart_rate: 186 }]
+      const wrapper = await card()
+
+      expect(field(wrapper).element.value).toBe('186')
+      expect(field(wrapper).attributes('placeholder') ?? '').toBe('')
+      expect(wrapper.text()).not.toContain(t('trainingStatus.maxHeartRate.entered', { hr: 186 }))
+      expect(wrapper.findAll('p.text-hint')).toHaveLength(0)
+      expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
+        t('trainingStatus.maxHeartRate.save'),
+        t('trainingStatus.maxHeartRate.clear'),
+      ])
+    })
+
+    it('mounts for a new account with nothing entered, says nothing and offers no clearing', async () => {
+      const errors = vi.fn<() => void>()
+      const wrapper = await card(undefined, errors)
+
+      expect(errors).not.toHaveBeenCalled()
+      expect(field(wrapper).element.value).toBe('')
+      expect(field(wrapper).attributes('placeholder') ?? '').toBe('')
+      expect(wrapper.findAll('p.text-hint')).toHaveLength(0)
+      expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
+        t('trainingStatus.maxHeartRate.save'),
+      ])
+
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(errors).not.toHaveBeenCalled()
+      expect(patches()).toEqual([
+        [
+          '/profile',
+          {
+            method: 'PATCH',
+            headers: { 'If-Match': '"4"' },
+            body: JSON.stringify({ max_heart_rate: 190 }),
+          },
+        ],
+      ])
+    })
+
+    it('saves and clears the value, at the version read', async () => {
+      server.profiles = [{ ...PROFILE, max_heart_rate: 186 }]
+      const wrapper = await card()
+
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      await button(wrapper, 'trainingStatus.maxHeartRate.clear')!.trigger('click')
+      await flushPromises()
+
+      const patch = (maxHeartRate: number | null) => [
+        '/profile',
+        {
+          method: 'PATCH',
+          headers: { 'If-Match': '"4"' },
+          body: JSON.stringify({ max_heart_rate: maxHeartRate }),
+        },
+      ]
+      expect(patches()).toEqual([patch(190), patch(null)])
+    })
+  })
+
+  describe('the birth date', () => {
+    const BORN = { ...PROFILE, birthdate: '1984-03-02' }
+    const patch = (body: object, version = 4) => [
+      '/profile',
+      { method: 'PATCH', headers: { 'If-Match': `"${version}"` }, body: JSON.stringify(body) },
+    ]
+
+    it('comes before the max heart rate, labelled, bounded to today, with the date held', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('age', 178))
+
+      expect(birthdate(wrapper).attributes('type')).toBe('date')
+      expect(birthdate(wrapper).attributes('max')).toBe(todayIsoDate())
+      expect(wrapper.find('label[for="training-status-birthdate"]').text()).toBe(
+        t('settings.users.form.birthdate'),
+      )
+      expect(birthdate(wrapper).element.value).toBe('1984-03-02')
+      const html = wrapper.html()
+      expect(html.indexOf('id="training-status-birthdate"')).toBeLessThan(
+        html.indexOf('id="training-status-max-hr"'),
+      )
+    })
+
+    it('sends the date alone when the max heart rate field is empty, at the version read', async () => {
+      const wrapper = await card(athlete('default', 185))
+
+      await birthdate(wrapper).setValue('1984-03-02')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ birthdate: '1984-03-02' })])
+    })
+
+    it('sends the date and the max heart rate of the field together', async () => {
+      server.profiles = [{ ...PROFILE, max_heart_rate: 186 }]
+      const wrapper = await card(athlete('profile', 186))
+
+      await birthdate(wrapper).setValue('1984-03-02')
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ birthdate: '1984-03-02', max_heart_rate: 190 })])
+    })
+
+    it('leaves out a date that has not changed', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('age', 178))
+
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ max_heart_rate: 190 })])
+    })
+
+    it('sends nothing for a date that has not changed and an empty max heart rate', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('age', 178))
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([])
+    })
+
+    it('sends nothing and says why for a date to come, even with a max heart rate', async () => {
+      const wrapper = await card(athlete('default', 185))
+
+      await birthdate(wrapper).setValue('2999-01-01')
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([])
+      expect(wrapper.text()).toContain(t('trainingStatus.welcome.birthdateFuture'))
+      expect(birthdate(wrapper).element.value).toBe('2999-01-01')
+    })
+
+    it('never sends a cleared date, and shows the date held again (nothing sent)', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('age', 178))
+
+      await birthdate(wrapper).setValue('')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toEqual([])
+      expect(birthdate(wrapper).element.value).toBe('1984-03-02')
+    })
+
+    it('never sends a cleared date, and shows the date held again (max heart rate sent)', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('age', 178))
+
+      await birthdate(wrapper).setValue('')
+      await field(wrapper).setValue('190')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ max_heart_rate: 190 })])
+      expect(birthdate(wrapper).element.value).toBe('1984-03-02')
+    })
+
+    it('says a write was refused as stale and shows the date read again', async () => {
+      server.profileWrite = 412
+      server.profiles = [PROFILE, { ...PROFILE, version: 5, birthdate: '1990-05-06' }]
+      const wrapper = await card(athlete('default', 185))
+
+      await birthdate(wrapper).setValue('1984-03-02')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ birthdate: '1984-03-02' })])
+      expect(wrapper.text()).toContain(t('app.staleError'))
+      expect(birthdate(wrapper).element.value).toBe('1990-05-06')
+    })
+
+    it('reads the status again once a date is saved', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
+      const wrapper = await card(athlete('default', 185), undefined, queryClient)
+
+      await birthdate(wrapper).setValue('1984-03-02')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(patches()).toHaveLength(1)
+      expect(invalidateQueries).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: queryKeys.trainingStatus.status() }),
+      )
+    })
+
+    it('says no default value while the status has not followed a date just given', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(athlete('default', 185))
+
+      expect(wrapper.text()).not.toContain(t('trainingStatus.maxHeartRate.default', { hr: 185 }))
+      expect(wrapper.text()).not.toContain('185')
+      expect(field(wrapper).attributes('placeholder') ?? '').toBe('')
+    })
+
+    it('offers no reading while the status has not followed a date just given', async () => {
+      server.profiles = [BORN]
+      const wrapper = await card(exceeded('default', 185, 195.6))
+
+      expect(wrapper.text()).not.toContain('recorded with a chest strap')
+      expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('Use 196 bpm')
+    })
+
+    it('says no value from age for a profile without a date', async () => {
+      const wrapper = await card(athlete('age', 178))
+
+      expect(wrapper.text()).not.toContain(t('trainingStatus.maxHeartRate.age', { hr: 178 }))
+      expect(wrapper.text()).not.toContain('178')
+      expect(field(wrapper).attributes('placeholder') ?? '').toBe('')
+    })
+
+    it('says the default value for a profile without a date', async () => {
+      const wrapper = await card(athlete('default', 185))
+
+      expect(wrapper.text()).toContain(t('trainingStatus.maxHeartRate.default', { hr: 185 }))
+      expect(field(wrapper).attributes('placeholder')).toBe('185')
+    })
+
+    it('still sends only the max heart rate to clear or adopt, whatever the date field holds', async () => {
+      server.profiles = [{ ...BORN, max_heart_rate: 186 }]
+      const wrapper = await card(exceeded('profile', 186, 195.6))
+
+      await birthdate(wrapper).setValue('1990-05-06')
+      await button(wrapper, 'trainingStatus.maxHeartRate.clear')!.trigger('click')
+      await flushPromises()
+      const adopt = wrapper.findAll('button').find((b) => b.text() === 'Use 196 bpm')!
+      await adopt.trigger('click')
+      await flushPromises()
+
+      expect(patches()).toEqual([patch({ max_heart_rate: null }), patch({ max_heart_rate: 196 })])
+    })
   })
 })

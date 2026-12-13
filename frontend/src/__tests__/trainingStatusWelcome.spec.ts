@@ -9,8 +9,6 @@ import type { DeclaredLevel } from '@/features/trainingStatus/types'
 import i18n from '@/i18n'
 import { HttpError, apiFetch } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
-import HeartRateCard from '@/features/trainingStatus/components/HeartRateCard.vue'
-import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WelcomeQuestions from '@/features/trainingStatus/components/WelcomeQuestions.vue'
 import TrainingStatusOverviewView from '@/features/trainingStatus/views/TrainingStatusOverviewView.vue'
@@ -29,33 +27,12 @@ vi.mock('@/features/auth/stores/auth', () => ({ useAuthStore: () => ({}) }))
 const LEVEL = '/training_status/declared-level'
 const TODAY = '2026-12-08'
 const NONE = { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null }
-const race = (seconds: number) => ({ seconds, low: seconds - 60, high: seconds + 60, pace: 240 })
-const PREDICTIONS = { '5k': race(1200), '10k': race(2500), half: race(5520), marathon: race(11600) }
-const PROFILE = {
-  id: '0b7a0c1e-0000-4000-8000-000000000001',
-  version: 4,
-  name: 'Runner',
-  username: 'runner',
-  email: 'runner@example.org',
-  birthdate: null as string | null,
-  max_heart_rate: null as number | null,
-  gender: 'male',
-  units: 'metric',
-  currency: 'euro',
-  preferred_language: 'en',
-  first_day_of_week: 'monday',
-  access_type: 'regular',
-  has_local_password: true,
-  mfa_enabled: false,
-}
 
 interface Server {
   /** The declared level each GET answers, in turn; the last one repeats. */
   levels: DeclaredLevel[]
   /** The answer to a PUT of the level: the stored level at its next version, or a refusal. */
   levelWrite: 'ok' | 'offline' | 412
-  profiles: (typeof PROFILE)[]
-  profileWrite: 'ok' | 412
   /** The status, without `load`: an account with nothing analysed yet. */
   status: object
   /** A write, as `method path`, whose next send waits for `release()`. */
@@ -71,7 +48,6 @@ function level(version: number, fields = NONE): DeclaredLevel {
 
 function routeApi() {
   let levelReads = 0
-  let profileReads = 0
   vi.mocked(apiFetch).mockImplementation((path, init) => {
     const method = init?.method ?? 'GET'
     if (server.held === `${method} ${path}`) {
@@ -97,15 +73,6 @@ function routeApi() {
       server.levels = [saved]
       levelReads = 0
       return Promise.resolve(saved)
-    }
-    if (path === '/profile' && method === 'GET') {
-      const read = server.profiles[Math.min(profileReads, server.profiles.length - 1)]!
-      profileReads += 1
-      return Promise.resolve(read)
-    }
-    if (path === '/profile' && method === 'PATCH') {
-      if (server.profileWrite === 412) return Promise.reject(new HttpError(412, 'Precondition'))
-      return Promise.resolve(undefined)
     }
     if (path === '/training_status') return Promise.resolve(server.status)
     if (path === '/training_status/goal') {
@@ -145,7 +112,7 @@ function global(queryClient = new QueryClient()) {
   }
 }
 
-async function panel(queryClient?: QueryClient) {
+async function invitation(queryClient?: QueryClient) {
   routeApi()
   const wrapper = mount(WelcomeQuestions, { global: global(queryClient) })
   await flushPromises()
@@ -154,16 +121,17 @@ async function panel(queryClient?: QueryClient) {
 
 const shown = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-test="welcome"]').exists()
 
-function doneButton(wrapper: ReturnType<typeof mount>) {
-  return wrapper.findAll('button').find((b) => b.text() === t('trainingStatus.welcome.done'))!
+function dismissButton(wrapper: ReturnType<typeof mount>) {
+  return wrapper.findAll('button').find((b) => b.text() === t('trainingStatus.welcome.dismiss'))!
 }
 
-async function saveLevelInCard(wrapper: ReturnType<typeof mount>) {
-  await wrapper.find('#training-status-level-vma').setValue('16.5')
-  await wrapper.find('#training-status-level-vma-day').setValue('2026-11-01')
-  await wrapper.find('#level form').trigger('submit')
-  await flushPromises()
-}
+const settingsLink = (wrapper: ReturnType<typeof mount>) =>
+  wrapper
+    .findAllComponents(RouterLinkStub)
+    .find((l) => l.text() === t('trainingStatus.welcome.openSettings'))
+
+const writes = () =>
+  vi.mocked(apiFetch).mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')
 
 beforeEach(() => {
   vi.mocked(apiFetch).mockReset()
@@ -172,8 +140,6 @@ beforeEach(() => {
   server = {
     levels: [level(0)],
     levelWrite: 'ok',
-    profiles: [PROFILE],
-    profileWrite: 'ok',
     status: { activities_pending: 0, activities_total: 0 },
   }
 })
@@ -181,51 +147,33 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('the questions of a first visit', () => {
-  it('asks its four questions while the level was never saved', async () => {
-    const wrapper = await panel()
+describe('the invitation of a first visit', () => {
+  it('invites to the settings while the level was never saved, and asks no question itself', async () => {
+    const wrapper = await invitation()
 
     expect(shown(wrapper)).toBe(true)
-    const headings = wrapper.findAll('h3').map((h) => h.text())
-    expect(headings).toEqual(
-      expect.arrayContaining([
-        t('trainingStatus.declaredLevel.title'),
-        t('trainingStatus.raceGoal.title'),
-        t('trainingStatus.sessionDays.title'),
-        t('trainingStatus.welcome.heartRate'),
-      ]),
-    )
     expect(wrapper.text()).toContain(t('trainingStatus.welcome.title'))
     expect(wrapper.text()).toContain(t('trainingStatus.welcome.optional'))
+    expect(settingsLink(wrapper)?.props('to')).toEqual({ name: 'training-status-settings' })
+    expect(dismissButton(wrapper)).toBeDefined()
+    expect(wrapper.findAll('button')).toHaveLength(1)
+    expect(wrapper.findAll('input, form, select, textarea')).toHaveLength(0)
+    const headings = wrapper.findAll('h3, h4').map((h) => h.text())
+    expect(headings).toEqual([t('trainingStatus.welcome.title')])
   })
 
-  it("gives the race card today's predictions, and none when the status carries none", async () => {
-    server.status = {
-      activities_pending: 0,
-      activities_total: 0,
-      predictions: { races: PREDICTIONS },
-    }
-    const wrapper = await panel()
-    expect(wrapper.findComponent(RaceGoalCard).props('predictions')).toEqual(PREDICTIONS)
-    wrapper.unmount()
-
-    server.status = { activities_pending: 0, activities_total: 0 }
-    const without = await panel()
-    expect(without.findComponent(RaceGoalCard).props('predictions')).toBeUndefined()
-  })
-
-  it('asks nothing once the level was saved, even empty', async () => {
+  it('shows nothing once the level was saved, even empty', async () => {
     server.levels = [level(1)]
-    const wrapper = await panel()
+    const wrapper = await invitation()
 
     expect(shown(wrapper)).toBe(false)
     expect(wrapper.text()).not.toContain(t('trainingStatus.welcome.title'))
   })
 
-  it('asks once a read again finds the level never saved, after a first read that had it', async () => {
+  it('shows once a read again finds the level never saved, after a first read that had it', async () => {
     server.levels = [level(1), level(0)]
     const queryClient = new QueryClient()
-    const wrapper = await panel(queryClient)
+    const wrapper = await invitation(queryClient)
     expect(shown(wrapper)).toBe(false)
 
     await queryClient.invalidateQueries({ queryKey: queryKeys.trainingStatus.declaredLevel() })
@@ -234,9 +182,9 @@ describe('the questions of a first visit', () => {
     expect(shown(wrapper)).toBe(true)
   })
 
-  it('hides once a read again finds the level saved elsewhere, after a first read that had it never saved', async () => {
+  it('leaves once a read again finds the level saved elsewhere, the settings included', async () => {
     const queryClient = new QueryClient()
-    const wrapper = await panel(queryClient)
+    const wrapper = await invitation(queryClient)
     expect(shown(wrapper)).toBe(true)
 
     server.levels = [level(1)]
@@ -246,10 +194,20 @@ describe('the questions of a first visit', () => {
     expect(shown(wrapper)).toBe(false)
   })
 
-  it('"Done" saves the empty level at version 0, then asks no more', async () => {
-    const wrapper = await panel()
+  it('"Open settings" writes nothing and stays', async () => {
+    const wrapper = await invitation()
 
-    await doneButton(wrapper).trigger('click')
+    await settingsLink(wrapper)!.trigger('click')
+    await flushPromises()
+
+    expect(writes()).toEqual([])
+    expect(shown(wrapper)).toBe(true)
+  })
+
+  it('"Don\'t show again" saves the empty level at version 0, then shows no more', async () => {
+    const wrapper = await invitation()
+
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(calls('PUT', LEVEL)).toEqual([
@@ -258,79 +216,35 @@ describe('the questions of a first visit', () => {
     expect(shown(wrapper)).toBe(false)
   })
 
-  it('"Done" never writes the profile', async () => {
-    const wrapper = await panel()
+  it('"Don\'t show again" writes nothing but the level', async () => {
+    const wrapper = await invitation()
 
-    await doneButton(wrapper).trigger('click')
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
 
-    expect(calls('PATCH', '/profile')).toEqual([])
+    expect(writes().map(([path, init]) => `${init?.method} ${path}`)).toEqual([`PUT ${LEVEL}`])
   })
 
-  it('keeps the other questions once the level is saved in its card, and "Done" then sends nothing', async () => {
-    const wrapper = await panel()
+  it('"Don\'t show again" is inactive while its write is on its way', async () => {
+    const wrapper = await invitation()
+    server.held = `PUT ${LEVEL}`
 
-    await wrapper.find('#training-status-level-vma').setValue('16.5')
-    await wrapper.find('#training-status-level-vma-day').setValue('2026-11-01')
-    await wrapper.find('#level form').trigger('submit')
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
-    expect(calls('PUT', LEVEL)).toHaveLength(1)
-    expect(server.levels[server.levels.length - 1]!.version).toBe(1)
-    expect(shown(wrapper)).toBe(true)
-
-    await doneButton(wrapper).trigger('click')
+    expect(dismissButton(wrapper).attributes('disabled')).toBeDefined()
+    await dismissButton(wrapper).trigger('click')
+    release()
     await flushPromises()
 
     expect(calls('PUT', LEVEL)).toHaveLength(1)
     expect(shown(wrapper)).toBe(false)
   })
 
-  it('keeps the other questions once the level saved in its card has left the mutation cache', async () => {
-    const queryClient = new QueryClient()
-    const wrapper = await panel(queryClient)
-
-    await saveLevelInCard(wrapper)
-    expect(server.levels[server.levels.length - 1]!.version).toBe(1)
-    queryClient.getMutationCache().clear()
-    await flushPromises()
-
-    expect(shown(wrapper)).toBe(true)
-  })
-
-  it('asks nothing at a saved level for a level saved in its card before the panel was shown', async () => {
-    const queryClient = new QueryClient()
-    const first = await panel(queryClient)
-    await saveLevelInCard(first)
-    first.unmount()
-
-    vi.setSystemTime(new Date(`${TODAY}T12:00:01`))
-    const second = mount(WelcomeQuestions, { global: global(queryClient) })
-    await flushPromises()
-
-    expect(shown(second)).toBe(false)
-  })
-
-  it('"Done" waits while a level saved in its card is on its way, then sends nothing', async () => {
-    const wrapper = await panel()
-    server.held = `PUT ${LEVEL}`
-
-    await saveLevelInCard(wrapper)
-    expect(calls('PUT', LEVEL)).toHaveLength(1)
-    expect(doneButton(wrapper).attributes('disabled')).toBeDefined()
-    await doneButton(wrapper).trigger('click')
-    release()
-    await flushPromises()
-
-    expect(calls('PUT', LEVEL)).toHaveLength(1)
-    expect(server.levels[server.levels.length - 1]!.vma_kmh).toBe(16.5)
-    expect(shown(wrapper)).toBe(true)
-  })
-
-  it('stays with a message when "Done" cannot be saved', async () => {
+  it('stays with a message when "Don\'t show again" cannot be saved', async () => {
     server.levelWrite = 'offline'
-    const wrapper = await panel()
+    const wrapper = await invitation()
 
-    await doneButton(wrapper).trigger('click')
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(calls('PUT', LEVEL)).toHaveLength(1)
@@ -340,179 +254,29 @@ describe('the questions of a first visit', () => {
     )
   })
 
-  it('closes on a 412 to "Done" once the read again finds the level saved elsewhere', async () => {
+  it('leaves on a 412 to "Don\'t show again" once the read again finds the level saved elsewhere', async () => {
     server.levelWrite = 412
-    const wrapper = await panel()
+    const wrapper = await invitation()
     server.levels = [level(2)]
 
-    await doneButton(wrapper).trigger('click')
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
 
     expect(shown(wrapper)).toBe(false)
   })
-})
 
-describe('the heart rate question', () => {
-  async function card(queryClient = new QueryClient()) {
-    routeApi()
-    const wrapper = mount(HeartRateCard, { global: global(queryClient) })
-    await flushPromises()
-    return wrapper
-  }
+  it('stays on a 412 to "Don\'t show again" while the read again still finds version 0', async () => {
+    server.levelWrite = 412
+    const wrapper = await invitation()
 
-  const birthdate = (wrapper: ReturnType<typeof mount>) =>
-    wrapper.find<HTMLInputElement>('#training-status-welcome-birthdate')
-  const maxHr = (wrapper: ReturnType<typeof mount>) =>
-    wrapper.find<HTMLInputElement>('#training-status-welcome-max-hr')
-
-  it('shows the birth date and max heart rate the profile holds', async () => {
-    server.profiles = [{ ...PROFILE, birthdate: '1984-03-02', max_heart_rate: 186 }]
-    const wrapper = await card()
-
-    expect(wrapper.find('h3').text()).toBe(t('trainingStatus.welcome.heartRate'))
-    expect(birthdate(wrapper).element.value).toBe('1984-03-02')
-    expect(maxHr(wrapper).element.value).toBe('186')
-  })
-
-  it('sends only the birth date when it alone is filled, at the version read', async () => {
-    const wrapper = await card()
-
-    await birthdate(wrapper).setValue('1984-03-02')
-    await wrapper.find('form').trigger('submit')
+    await dismissButton(wrapper).trigger('click')
     await flushPromises()
 
-    expect(calls('PATCH', '/profile')).toEqual([
-      [
-        '/profile',
-        {
-          method: 'PATCH',
-          headers: { 'If-Match': '"4"' },
-          body: JSON.stringify({ birthdate: '1984-03-02' }),
-        },
-      ],
-    ])
-  })
-
-  it('sends nothing and says why for a max heart rate out of bounds', async () => {
-    const wrapper = await card()
-
-    await maxHr(wrapper).setValue('300')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toEqual([])
-    expect(wrapper.text()).toContain(t('settings.users.form.maxHeartRateInvalid'))
-  })
-
-  it('sends only the max heart rate when the birth date held is cleared', async () => {
-    server.profiles = [{ ...PROFILE, birthdate: '1984-03-02', max_heart_rate: 186 }]
-    const wrapper = await card()
-
-    await birthdate(wrapper).setValue('')
-    await maxHr(wrapper).setValue('190')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toEqual([
-      [
-        '/profile',
-        {
-          method: 'PATCH',
-          headers: { 'If-Match': '"4"' },
-          body: JSON.stringify({ max_heart_rate: 190 }),
-        },
-      ],
-    ])
-  })
-
-  it('sends nothing and says why for a max heart rate that is not a whole number', async () => {
-    const wrapper = await card()
-
-    await maxHr(wrapper).setValue('180.5')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toEqual([])
-    expect(wrapper.text()).toContain(t('settings.users.form.maxHeartRateInvalid'))
-  })
-
-  it('sends nothing and says why for a max heart rate that cannot be read', async () => {
-    const wrapper = await card()
-    const field = maxHr(wrapper)
-    expect(field.attributes('type')).toBe('number')
-    // jsdom never flags `badInput`; a browser does, and shows the number field empty.
-    Object.defineProperty(field.element, 'validity', { value: { badInput: true } })
-
-    await birthdate(wrapper).setValue('1984-03-02')
-    await field.setValue('')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toEqual([])
-    expect(wrapper.text()).toContain(t('settings.users.form.maxHeartRateInvalid'))
-  })
-
-  it('sends nothing and says why for a birth date to come', async () => {
-    const wrapper = await card()
-
-    await birthdate(wrapper).setValue('2026-12-09')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toEqual([])
-    expect(wrapper.text()).toContain(t('trainingStatus.welcome.birthdateFuture'))
-  })
-
-  it('shows the value the server holds after a 412', async () => {
-    server.profileWrite = 412
-    server.profiles = [PROFILE, { ...PROFILE, version: 5, max_heart_rate: 192 }]
-    const wrapper = await card()
-
-    await maxHr(wrapper).setValue('180')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toHaveLength(1)
-    expect(maxHr(wrapper).element.value).toBe('192')
-  })
-
-  it('reads the status again once saved', async () => {
-    const queryClient = new QueryClient()
-    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
-    const wrapper = await card(queryClient)
-
-    await maxHr(wrapper).setValue('186')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toHaveLength(1)
-    expect(invalidateQueries).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: queryKeys.trainingStatus.status() }),
-    )
-  })
-
-  it('reads the status again once saved, even with the card gone before the answer', async () => {
-    const queryClient = new QueryClient()
-    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries')
-    const wrapper = await card(queryClient)
-    server.held = 'PATCH /profile'
-
-    await maxHr(wrapper).setValue('186')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    wrapper.unmount()
-    release()
-    await flushPromises()
-
-    expect(calls('PATCH', '/profile')).toHaveLength(1)
-    expect(invalidateQueries).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: queryKeys.trainingStatus.status() }),
-    )
+    expect(shown(wrapper)).toBe(true)
   })
 })
 
-describe('where the questions are asked', () => {
+describe('where the invitation is shown', () => {
   async function gate(welcome?: boolean) {
     routeApi()
     const wrapper = mount(StatusGate, {
@@ -523,7 +287,7 @@ describe('where the questions are asked', () => {
     return wrapper
   }
 
-  it('asks above the empty page of an account with nothing analysed', async () => {
+  it('shows above the empty page of an account with nothing analysed', async () => {
     const wrapper = await gate(true)
 
     expect(shown(wrapper)).toBe(true)
@@ -534,14 +298,14 @@ describe('where the questions are asked', () => {
     )
   })
 
-  it('asks nothing on a page that does not ask for it', async () => {
+  it('shows nothing on a page that does not ask for it', async () => {
     const wrapper = await gate()
 
     expect(shown(wrapper)).toBe(false)
     expect(calls('GET', LEVEL)).toEqual([])
   })
 
-  it('asks on Today', async () => {
+  it('shows on Today', async () => {
     routeApi()
     const wrapper = mount(TrainingStatusOverviewView, { global: global() })
     await flushPromises()

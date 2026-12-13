@@ -907,9 +907,8 @@
   "welcome": {
     "title": "Pár odpovědí pro přizpůsobení plánu",
     "optional": "Volitelné",
-    "heartRate": "Moje tepová frekvence",
-    "save": "Uložit",
-    "birthdateFuture": "Vyberte den v minulosti.",
-    "done": "Hotovo"
+    "openSettings": "Otevřít nastavení",
+    "dismiss": "Už nezobrazovat",
+    "birthdateFuture": "Vyberte den v minulosti."
   }
 }
