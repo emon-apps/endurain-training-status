@@ -523,7 +523,7 @@ def test_steps_are_numbered_in_order_through_the_calves_done_in_the_rests():
     ("value", "equipment", "heavy", "calves", "sets"),
     [
         (0, (), "LUNGE", "SINGLE_LEG_STANDING_CALF_RAISE", 2),
-        (6, ("dumbbells",), "DUMBBELL_SPLIT_SQUAT", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE", 3),
+        (6, ("dumbbells",), "DUMBBELL_BULGARIAN_SPLIT_SQUAT", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE", 3),
     ],
 )
 def test_the_watch_plays_every_set_of_the_calves_when_they_have_as_many_as_the_heavy_exercise(

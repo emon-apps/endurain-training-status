@@ -843,6 +843,7 @@
       "walking_lunge": "Kõnniväljaaste",
       "deadlift": "Jõutõmme",
       "single_leg_deadlift": "Ühe jala jõutõmme",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Ühe jala vaagnatõste",
       "single_leg_calf_raise": "Ühe jala sääretõste",
       "runners_lunge_to_balance": "Jooksja väljaaste tasakaaluga",
@@ -852,7 +853,8 @@
       "dead_bug": "Surnud mardikas",
       "hanging_knee_raise": "Põlvetõste rippes",
       "swiss_ball_rollout": "Võimlemispalli veeretus",
-      "quadruped_leg_lift": "Jalatõste neljakäpukil"
+      "quadruped_leg_lift": "Jalatõste neljakäpukil",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Kiiguta puusast, rind ees.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Pikad sammud, rind ees.",
       "deadlift": "Selg sirge, raskus jalgade lähedal.",
       "single_leg_deadlift": "Selg sirge, puusad ühel kõrgusel.",
+      "kettlebell_swing": "Selg sirge, hoog tuleb puusadest, käed lõdvad.",
       "single_leg_hip_raise": "Puusad ühel kõrgusel, lükka kannaga.",
       "single_leg_calf_raise": "Täisulatus, alla aeglaselt.",
       "runners_lunge_to_balance": "Tõsta põlv üles ja hoia tasakaalu.",
@@ -879,7 +882,8 @@
       "dead_bug": "Alaselg surutud vastu põrandat.",
       "hanging_knee_raise": "Põlved rinnale, ilma hoota.",
       "swiss_ball_rollout": "Selg sirge, veereta kontrollitult välja.",
-      "quadruped_leg_lift": "Selg sirge, puusad paigal."
+      "quadruped_leg_lift": "Selg sirge, puusad paigal.",
+      "mountain_climber": "Käed õlgade all, põlved kordamööda rinnale."
     },
     "page": {
       "title": "Jõutreening",

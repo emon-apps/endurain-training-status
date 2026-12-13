@@ -843,6 +843,7 @@
       "walking_lunge": "Iskoraci u hodu",
       "deadlift": "Mrtvo dizanje",
       "single_leg_deadlift": "Mrtvo dizanje na jednoj nozi",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Podizanje kukova na jednoj nozi",
       "single_leg_calf_raise": "Podizanje na prste na jednoj nozi",
       "runners_lunge_to_balance": "Trkački iskorak u ravnotežu",
@@ -852,7 +853,8 @@
       "dead_bug": "Mrtva buba",
       "hanging_knee_raise": "Podizanje kolena u visu",
       "swiss_ball_rollout": "Otkotrljavanje na pilates lopti",
-      "quadruped_leg_lift": "Podizanje noge u položaju na sve četiri"
+      "quadruped_leg_lift": "Podizanje noge u položaju na sve četiri",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Zamah iz kuka, grudi gore.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Dugi koraci, grudi gore.",
       "deadlift": "Ravna leđa, teret blizu nogu.",
       "single_leg_deadlift": "Ravna leđa, kukovi u ravni.",
+      "kettlebell_swing": "Ravna leđa, zamah dolazi iz kukova, ruke opuštene.",
       "single_leg_hip_raise": "Kukovi u ravni, odgurujte se petom.",
       "single_leg_calf_raise": "Pun opseg pokreta, polako nadole.",
       "runners_lunge_to_balance": "Podignite koleno i zadržite ravnotežu.",
@@ -879,7 +882,8 @@
       "dead_bug": "Donji deo leđa pritisnut uz pod.",
       "hanging_knee_raise": "Kolena ka grudima, bez njihanja.",
       "swiss_ball_rollout": "Ravna leđa, otkotrljajte kontrolisano.",
-      "quadruped_leg_lift": "Ravna leđa, kukovi mirni."
+      "quadruped_leg_lift": "Ravna leđa, kukovi mirni.",
+      "mountain_climber": "Ruke ispod ramena, kolena naizmenično ka grudima."
     },
     "page": {
       "title": "Trening snage",

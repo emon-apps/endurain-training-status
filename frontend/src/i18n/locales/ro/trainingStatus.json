@@ -843,6 +843,7 @@
       "walking_lunge": "Fandări din mers",
       "deadlift": "Îndreptări",
       "single_leg_deadlift": "Îndreptare pe un picior",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Ridicare de bazin pe un picior",
       "single_leg_calf_raise": "Ridicare pe vârf pe un picior",
       "runners_lunge_to_balance": "Fandare de alergător cu echilibru",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Ridicări de genunchi din atârnat",
       "swiss_ball_rollout": "Rulare pe minge de gimnastică",
-      "quadruped_leg_lift": "Ridicare de picior din patrupedie"
+      "quadruped_leg_lift": "Ridicare de picior din patrupedie",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balansează din șold, pieptul sus.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Pași lungi, pieptul sus.",
       "deadlift": "Spatele drept, greutatea aproape de picioare.",
       "single_leg_deadlift": "Spatele drept, bazinul orizontal.",
+      "kettlebell_swing": "Spatele drept, impulsul vine din șolduri, brațele relaxate.",
       "single_leg_hip_raise": "Bazinul orizontal, împinge prin călcâi.",
       "single_leg_calf_raise": "Amplitudine completă, încet la coborâre.",
       "runners_lunge_to_balance": "Ridică genunchiul și menține echilibrul.",
@@ -879,7 +882,8 @@
       "dead_bug": "Partea de jos a spatelui lipită de podea.",
       "hanging_knee_raise": "Genunchii la piept, fără balans.",
       "swiss_ball_rollout": "Spatele drept, rulează controlat.",
-      "quadruped_leg_lift": "Spatele drept, bazinul nemișcat."
+      "quadruped_leg_lift": "Spatele drept, bazinul nemișcat.",
+      "mountain_climber": "Palmele sub umeri, genunchii la piept pe rând."
     },
     "page": {
       "title": "Ședință de forță",

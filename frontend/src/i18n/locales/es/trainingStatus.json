@@ -843,6 +843,7 @@
       "walking_lunge": "Zancada caminando",
       "deadlift": "Peso muerto",
       "single_leg_deadlift": "Peso muerto a una pierna",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Puente de glúteos a una pierna",
       "single_leg_calf_raise": "Elevación de gemelos a una pierna",
       "runners_lunge_to_balance": "Zancada del corredor con equilibrio",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Elevación de rodillas colgado",
       "swiss_ball_rollout": "Rodamiento con fitball",
-      "quadruped_leg_lift": "Elevación de pierna a cuatro patas"
+      "quadruped_leg_lift": "Elevación de pierna a cuatro patas",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balancea desde la cadera, pecho arriba.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Pasos largos, pecho arriba.",
       "deadlift": "Espalda recta, la carga pegada a las piernas.",
       "single_leg_deadlift": "Espalda recta, cadera nivelada.",
+      "kettlebell_swing": "Espalda recta, el impulso sale de la cadera, brazos sueltos.",
       "single_leg_hip_raise": "Cadera nivelada, empuja con el talón.",
       "single_leg_calf_raise": "Recorrido completo, baja despacio.",
       "runners_lunge_to_balance": "Sube la rodilla y mantén el equilibrio.",
@@ -879,7 +882,8 @@
       "dead_bug": "Zona lumbar pegada al suelo.",
       "hanging_knee_raise": "Rodillas al pecho, sin balancearte.",
       "swiss_ball_rollout": "Espalda recta, rueda hacia delante con control.",
-      "quadruped_leg_lift": "Espalda recta, cadera quieta."
+      "quadruped_leg_lift": "Espalda recta, cadera quieta.",
+      "mountain_climber": "Manos bajo los hombros, rodillas al pecho una tras otra."
     },
     "page": {
       "title": "Sesión de fuerza",

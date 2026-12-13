@@ -843,6 +843,7 @@
       "walking_lunge": "Gående utfall",
       "deadlift": "Marklyft",
       "single_leg_deadlift": "Marklyft på ett ben",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Höftlyft på ett ben",
       "single_leg_calf_raise": "Tåhävning på ett ben",
       "runners_lunge_to_balance": "Löparutfall med balans",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Hängande knälyft",
       "swiss_ball_rollout": "Rollout med pilatesboll",
-      "quadruped_leg_lift": "Benlyft på alla fyra"
+      "quadruped_leg_lift": "Benlyft på alla fyra",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Sving från höften, bröstet upp.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Långa kliv, bröstet upp.",
       "deadlift": "Rak rygg, vikten nära benen.",
       "single_leg_deadlift": "Rak rygg, höfterna i nivå.",
+      "kettlebell_swing": "Rak rygg, kraften kommer från höften, armarna avslappnade.",
       "single_leg_hip_raise": "Höfterna i nivå, tryck genom hälen.",
       "single_leg_calf_raise": "Fullt rörelseomfång, långsamt på vägen ned.",
       "runners_lunge_to_balance": "Driv knät uppåt och håll balansen.",
@@ -879,7 +882,8 @@
       "dead_bug": "Ländryggen tryckt mot golvet.",
       "hanging_knee_raise": "Knäna mot bröstet, ingen gungning.",
       "swiss_ball_rollout": "Rak rygg, rulla ut kontrollerat.",
-      "quadruped_leg_lift": "Rak rygg, höfterna stilla."
+      "quadruped_leg_lift": "Rak rygg, höfterna stilla.",
+      "mountain_climber": "Händerna under axlarna, knäna mot bröstet växelvis."
     },
     "page": {
       "title": "Styrkepass",

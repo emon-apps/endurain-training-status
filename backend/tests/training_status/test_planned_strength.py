@@ -96,6 +96,16 @@ def test_each_note_says_the_reps_then_the_reserve_then_the_hold_in_the_runner_s_
     assert by_pair(en, "SINGLE_LEG_STANDING_CALF_RAISE").note == "≈ 15 reps · hold 3 s at the top"
 
 
+def test_the_kettlebell_swing_says_its_reps_alone():
+    today = suggestion(session("b", equipment=("kettlebell",)))
+
+    plan = ts_planned_strength_utils.planned_strength(today, "b", TODAY, ["kettlebell"], "fr")
+
+    assert plan is not None
+    swing = by_pair(plan, "KETTLEBELL_SWING")
+    assert (swing.category, swing.per_side, swing.note) == ("HIP_RAISE", False, "≈ 15 répétitions")
+
+
 def test_a_session_planned_with_reps_alone_still_says_per_side():
     old = session("a", equipment=("barbell",))
     for b in old["blocks"]:
@@ -161,6 +171,21 @@ def test_a_plank_is_held_for_a_time_and_counts_no_reps():
     )
 
 
+def test_the_mountain_climber_is_done_for_a_time_with_no_note():
+    plan = ts_planned_strength_utils.planned_strength(suggestion(session("b")), "b", TODAY, [], "fr")
+
+    assert plan is not None
+    climber = by_pair(plan, "MOUNTAIN_CLIMBER")
+    assert (climber.category, climber.sets, climber.reps, climber.seconds, climber.per_side, climber.note) == (
+        "PLANK",
+        1,
+        None,
+        30,
+        False,
+        None,
+    )
+
+
 def test_every_exercise_but_the_first_gives_time_to_set_it_up():
     plan = ts_planned_strength_utils.planned_strength(suggestion(session("a")), "a", TODAY, [], "fr")
 
@@ -177,7 +202,7 @@ def test_the_heavy_exercise_carries_the_calves_done_in_its_rests_with_what_is_le
 
     assert plan is not None
     (heavy,) = [e for e in plan.exercises if e.during_rest is not None]
-    assert (heavy.exercise_name, heavy.sets, heavy.rest_seconds) == ("DUMBBELL_SPLIT_SQUAT", 4, 150)
+    assert (heavy.exercise_name, heavy.sets, heavy.rest_seconds) == ("DUMBBELL_BULGARIAN_SPLIT_SQUAT", 4, 150)
     assert heavy.during_rest == ts_contracts.PlannedExercise(
         category="CALF_RAISE",
         exercise_name="SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE",

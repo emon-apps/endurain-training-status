@@ -843,6 +843,7 @@
       "walking_lunge": "Zancadas camiñando",
       "deadlift": "Peso morto",
       "single_leg_deadlift": "Peso morto a unha perna",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Ponte de glúteos a unha perna",
       "single_leg_calf_raise": "Elevación de talóns a unha perna",
       "runners_lunge_to_balance": "Zancada do corredor con equilibrio",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Elevación de xeonllos colgado",
       "swiss_ball_rollout": "Rodamento co balón de ximnasia",
-      "quadruped_leg_lift": "Elevación de perna a catro patas"
+      "quadruped_leg_lift": "Elevación de perna a catro patas",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balancea a perna desde a anca, peito erguido.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Pasos longos, peito erguido.",
       "deadlift": "Costas rectas, carga preto das pernas.",
       "single_leg_deadlift": "Costas rectas, pelve nivelada.",
+      "kettlebell_swing": "Costas rectas, o impulso vén da cadeira, brazos soltos.",
       "single_leg_hip_raise": "Pelve nivelada, empurra co talón.",
       "single_leg_calf_raise": "Percorrido completo, lento ao baixar.",
       "runners_lunge_to_balance": "Sube o xeonllo e mantén o equilibrio.",
@@ -879,7 +882,8 @@
       "dead_bug": "Zona lumbar pegada ao chan.",
       "hanging_knee_raise": "Xeonllos ao peito, sen balancearse.",
       "swiss_ball_rollout": "Costas rectas, roda con control.",
-      "quadruped_leg_lift": "Costas rectas, pelve quieta."
+      "quadruped_leg_lift": "Costas rectas, pelve quieta.",
+      "mountain_climber": "Mans baixo os ombros, xeonllos ao peito un tras outro."
     },
     "page": {
       "title": "Sesión de forza",

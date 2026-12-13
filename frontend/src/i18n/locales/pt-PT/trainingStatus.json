@@ -843,6 +843,7 @@
       "walking_lunge": "Afundo a andar",
       "deadlift": "Peso morto",
       "single_leg_deadlift": "Peso morto a uma perna",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Elevação da anca a uma perna",
       "single_leg_calf_raise": "Elevação de gémeos a uma perna",
       "runners_lunge_to_balance": "Afundo de corredor com equilíbrio",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Elevação de joelhos em suspensão",
       "swiss_ball_rollout": "Rollout com bola de ginástica",
-      "quadruped_leg_lift": "Elevação de perna em quatro apoios"
+      "quadruped_leg_lift": "Elevação de perna em quatro apoios",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balança a partir da anca, peito erguido.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Passos longos, peito erguido.",
       "deadlift": "Costas direitas, carga junto às pernas.",
       "single_leg_deadlift": "Costas direitas, anca nivelada.",
+      "kettlebell_swing": "Costas direitas, o impulso vem da anca, braços soltos.",
       "single_leg_hip_raise": "Anca nivelada, empurra com o calcanhar.",
       "single_leg_calf_raise": "Amplitude completa, devagar na descida.",
       "runners_lunge_to_balance": "Sobe o joelho e mantém o equilíbrio.",
@@ -879,7 +882,8 @@
       "dead_bug": "Zona lombar colada ao chão.",
       "hanging_knee_raise": "Joelhos ao peito, sem balançar.",
       "swiss_ball_rollout": "Costas direitas, rola com controlo.",
-      "quadruped_leg_lift": "Costas direitas, anca imóvel."
+      "quadruped_leg_lift": "Costas direitas, anca imóvel.",
+      "mountain_climber": "Mãos por baixo dos ombros, joelhos ao peito um de cada vez."
     },
     "page": {
       "title": "Sessão de força",

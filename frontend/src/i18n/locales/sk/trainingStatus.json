@@ -843,6 +843,7 @@
       "walking_lunge": "Výpady v chôdzi",
       "deadlift": "Mŕtvy ťah",
       "single_leg_deadlift": "Mŕtvy ťah na jednej nohe",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Zdvíhanie panvy na jednej nohe",
       "single_leg_calf_raise": "Výpony na jednej nohe",
       "runners_lunge_to_balance": "Bežecký výpad do rovnováhy",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Príťahy kolien vo vise",
       "swiss_ball_rollout": "Rollout na gymnastickej lopte",
-      "quadruped_leg_lift": "Zdvíhanie nohy na všetkých štyroch"
+      "quadruped_leg_lift": "Zdvíhanie nohy na všetkých štyroch",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Švih z bedra, hrudník hore.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Dlhé kroky, hrudník hore.",
       "deadlift": "Rovný chrbát, záťaž blízko nôh.",
       "single_leg_deadlift": "Rovný chrbát, panva vodorovne.",
+      "kettlebell_swing": "Rovný chrbát, švih ide z bokov, ruky uvoľnené.",
       "single_leg_hip_raise": "Panva vodorovne, tlačte cez pätu.",
       "single_leg_calf_raise": "Plný rozsah, dole pomaly.",
       "runners_lunge_to_balance": "Koleno vytiahnite hore a udržte rovnováhu.",
@@ -879,7 +882,8 @@
       "dead_bug": "Driek pritlačený k podlahe.",
       "hanging_knee_raise": "Kolená k hrudníku, bez hojdania.",
       "swiss_ball_rollout": "Rovný chrbát, rolujte pod kontrolou.",
-      "quadruped_leg_lift": "Rovný chrbát, panva v pokoji."
+      "quadruped_leg_lift": "Rovný chrbát, panva v pokoji.",
+      "mountain_climber": "Ruky pod ramenami, kolená striedavo k hrudníku."
     },
     "page": {
       "title": "Posilňovací tréning",

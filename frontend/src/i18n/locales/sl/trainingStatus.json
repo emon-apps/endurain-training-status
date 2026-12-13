@@ -843,6 +843,7 @@
       "walking_lunge": "Izpadni koraki v hoji",
       "deadlift": "Mrtvi dvig",
       "single_leg_deadlift": "Mrtvi dvig na eni nogi",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Dvig bokov na eni nogi",
       "single_leg_calf_raise": "Dvig na prste na eni nogi",
       "runners_lunge_to_balance": "Tekaški izpadni korak v ravnotežje",
@@ -852,7 +853,8 @@
       "dead_bug": "Mrtvi hrošč",
       "hanging_knee_raise": "Dvig kolen v visenju",
       "swiss_ball_rollout": "Odvaljanje z gimnastično žogo",
-      "quadruped_leg_lift": "Dvig noge v opori na vseh štirih"
+      "quadruped_leg_lift": "Dvig noge v opori na vseh štirih",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Zamah iz kolka, prsni koš pokonci.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Dolgi koraki, prsni koš pokonci.",
       "deadlift": "Raven hrbet, breme blizu nog.",
       "single_leg_deadlift": "Raven hrbet, boki v ravnini.",
+      "kettlebell_swing": "Raven hrbet, zamah pride iz bokov, roke sproščene.",
       "single_leg_hip_raise": "Boki v ravnini, odriv s peto.",
       "single_leg_calf_raise": "Poln obseg giba, počasi navzdol.",
       "runners_lunge_to_balance": "Dvigni koleno in zadrži ravnotežje.",
@@ -879,7 +882,8 @@
       "dead_bug": "Spodnji del hrbta pritisnjen ob tla.",
       "hanging_knee_raise": "Kolena k prsim, brez zibanja.",
       "swiss_ball_rollout": "Raven hrbet, nadzorovano odvaljaj.",
-      "quadruped_leg_lift": "Raven hrbet, boki mirni."
+      "quadruped_leg_lift": "Raven hrbet, boki mirni.",
+      "mountain_climber": "Roke pod rameni, kolena izmenično k prsim."
     },
     "page": {
       "title": "Vadba za moč",

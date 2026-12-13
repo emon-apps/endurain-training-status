@@ -12,8 +12,8 @@ from typing import Any
 
 from .status import Activity
 
-# Judgement: under the shortest session planned, 515 s (8 min 35 s), with half a minute to spare; that one is
-# session B at level 14 in a lighter week, with a kettlebell or dumbbells and a gym ball.
+# Judgement: under the shortest session planned, 510 s (8 min 30 s), with half a minute to spare; that one is
+# session B at level 14 in a lighter week, with dumbbells carrying the load and no gym ball.
 STRENGTH_MINUTES = 8.0
 WEEK_SESSIONS = 2  # judgement: the dose of the trials in runners
 STRENGTH_TOP = 14  # judgement: seven weeks of two sessions to reach the last step of the table
@@ -34,7 +34,7 @@ EQUIPMENT = (  # definition: the codes the athlete picks from, validated on 2026
 HEAVY = ("barbell", "heavy_dumbbells")  # judgement: two 25 kg dumbbells reach the load of a heavy lunge
 # Convention: the first piece declared in this order carries the load; a kettlebell is never heavy.
 ONE_LEG_LOAD = ("heavy_dumbbells", "barbell", "dumbbells", "kettlebell")
-DEADLIFT_LOAD = ("barbell", "heavy_dumbbells", "dumbbells", "kettlebell")
+HIP_LOAD = ("barbell", "heavy_dumbbells", "kettlebell", "dumbbells")
 CALF_LOAD = ("heavy_dumbbells", "dumbbells", "kettlebell")
 
 # Judgement, from the trials of heavy training in runners: (from level, main sets and reps, reserve, rest
@@ -47,6 +47,12 @@ DOSES = (
     (14, (4, 5), 2, 150, (3, 6), 50),
 )
 LIGHT_MAIN = ((3, 10), 2, 90)  # judgement: six reps two short of failure mean nothing at a light load
+# Judgement: (from level, sets and reps) of the kettlebell swing and its rest, at most half the volume of the
+# heaviest of these trials where it is the main exercise (12 sets of 30 s; they run 8 to 12 sets of 20 to 30 s with
+# 10 to 60 s of rest: Lake & Lauder 2012, Holmstrup 2016, Jay 2011) so that a session lasts 20 minutes at most. A
+# ballistic set keeps no reserve.
+SWING_DOSES = ((0, (3, 10)), (2, (4, 15)), (6, (6, 15)))
+SWING_REST_S = 30
 BODYWEIGHT_CALF = (2, 15)  # judgement
 REST_AFTER_CALF_S = 30  # judgement: never less between the calves done in a rest and the next heavy set
 CALF_HOLD_S = 3  # judgement: the tendon answers to a load held at the top
@@ -56,6 +62,7 @@ LIGHT_SHARE = 0.6  # judgement: a lighter week cuts the volume, not the load
 MIN_SETS = 2  # judgement
 # Convention of the tempo of a set.
 REP_S = 4
+SWING_REP_S = 2  # convention: 30 swings a minute
 CALF_REP_S = 5
 CONTACT_S = 2
 WORK_ROUND_S = 5  # convention: the work of a set is timed to the next 5 s above its reps at their tempo
@@ -87,10 +94,8 @@ GARMIN = {
     ("jump_lunge", "bodyweight"): ("PLYO", "ALTERNATING_JUMP_LUNGE"),
     ("bulgarian_split_squat", "dumbbells"): ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
     ("bulgarian_split_squat", "heavy_dumbbells"): ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
-    ("split_squat", "dumbbells"): ("SQUAT", "DUMBBELL_SPLIT_SQUAT"),
-    ("split_squat", "heavy_dumbbells"): ("SQUAT", "DUMBBELL_SPLIT_SQUAT"),
+    ("bulgarian_split_squat", "kettlebell"): ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
     ("split_squat", "barbell"): ("LUNGE", "BARBELL_SPLIT_SQUAT"),
-    ("split_squat", "kettlebell"): ("LUNGE", "WEIGHTED_LUNGE"),
     ("split_squat", "bodyweight"): ("LUNGE", "LUNGE"),
     ("step_up", "dumbbells"): ("SQUAT", "DUMBBELL_STEP_UP"),
     ("step_up", "heavy_dumbbells"): ("SQUAT", "DUMBBELL_STEP_UP"),
@@ -105,11 +110,11 @@ GARMIN = {
     ("deadlift", "barbell"): ("DEADLIFT", "BARBELL_DEADLIFT"),
     ("deadlift", "dumbbells"): ("DEADLIFT", "DUMBBELL_DEADLIFT"),
     ("deadlift", "heavy_dumbbells"): ("DEADLIFT", "DUMBBELL_DEADLIFT"),
-    ("deadlift", "kettlebell"): ("DEADLIFT", "KETTLEBELL_DEADLIFT"),
     ("single_leg_deadlift", "dumbbells"): ("DEADLIFT", "SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL"),
     ("single_leg_deadlift", "heavy_dumbbells"): ("DEADLIFT", "SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL"),
     ("single_leg_deadlift", "kettlebell"): ("DEADLIFT", "SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL"),
     ("single_leg_deadlift", "barbell"): ("DEADLIFT", "SINGLE_LEG_BARBELL_DEADLIFT"),
+    ("kettlebell_swing", "kettlebell"): ("HIP_RAISE", "KETTLEBELL_SWING"),
     ("single_leg_hip_raise", "bodyweight"): ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE"),
     ("single_leg_calf_raise", "dumbbells"): ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
     ("single_leg_calf_raise", "heavy_dumbbells"): ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
@@ -120,9 +125,10 @@ GARMIN = {
     ("side_plank", "bodyweight"): ("PLANK", "SIDE_PLANK"),
     ("side_plank_feet_on_bench", "bodyweight"): ("PLANK", "SIDE_PLANK_WITH_FEET_ON_BENCH"),
     ("dead_bug", "bodyweight"): ("HIP_STABILITY", "DEAD_BUG"),
-    ("hanging_knee_raise", "bodyweight"): ("LEG_RAISE", "HANGING_KNEE_RAISE"),
+    ("hanging_knee_raise", "bodyweight"): ("LEG_RAISE", "HANGING_LEG_RAISE"),
     ("swiss_ball_rollout", "bodyweight"): ("CORE", "SWISS_BALL_ROLLOUT"),
     ("quadruped_leg_lift", "bodyweight"): ("HIP_STABILITY", "QUADRUPED_WITH_LEG_LIFT"),
+    ("mountain_climber", "bodyweight"): ("PLANK", "MOUNTAIN_CLIMBER"),
 }
 GARMIN_ON_BENCH = {"single_leg_hip_raise": ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH")}  # definition
 
@@ -231,19 +237,24 @@ def fewer(sets: int, light: bool) -> int:
 
 def content(slot: str, value: int, equipment: Collection[str], block: str, light: bool) -> dict[str, Any]:
     """What one session holds at a level: its blocks, how long it lasts, its stage and whether it is heavy."""
+    reserve: int | None
     _, main_dose, reserve, main_rest, calf_dose, contacts = next(row for row in reversed(DOSES) if row[0] <= value)
     heavy_stage = value >= LEAD_IN_SESSIONS
     bench = "bench" in equipment
 
     one_leg = source(equipment, ONE_LEG_LOAD)
     if slot == "a":
-        dumbbell = one_leg in ("dumbbells", "heavy_dumbbells")
-        main = ("bulgarian_split_squat" if dumbbell and bench else "split_squat", one_leg)
+        main = ("split_squat" if one_leg in ("barbell", "bodyweight") else "bulgarian_split_squat", one_leg)
     else:
-        pull = source(equipment, DEADLIFT_LOAD)
-        main = ("deadlift", pull) if pull != "bodyweight" else ("single_leg_hip_raise", pull)
+        hip = source(equipment, HIP_LOAD)
+        hip_code = {"kettlebell": "kettlebell_swing", "bodyweight": "single_leg_hip_raise"}.get(hip, "deadlift")
+        main = (hip_code, hip)
     is_heavy = main[1] in HEAVY
-    if heavy_stage and not is_heavy:
+    tempo = REP_S
+    if main[0] == "kettlebell_swing":
+        main_dose = next(row for row in reversed(SWING_DOSES) if row[0] <= value)[1]
+        reserve, main_rest, tempo = None, SWING_REST_S, SWING_REP_S
+    elif heavy_stage and not is_heavy:
         main_dose, reserve, main_rest = LIGHT_MAIN
 
     calf_load = source(equipment, CALF_LOAD)
@@ -290,7 +301,8 @@ def content(slot: str, value: int, equipment: Collection[str], block: str, light
             main[1],
             main_sets,
             reps=main_dose[1],
-            per_side=main[0] != "deadlift",
+            tempo=tempo,
+            per_side=main[0] not in ("deadlift", "kettlebell_swing"),
             reserve=reserve,
             rest=main_rest,
             during_rest=calf,
@@ -308,7 +320,7 @@ def content(slot: str, value: int, equipment: Collection[str], block: str, light
         trunk = (
             exercise("swiss_ball_rollout", "bodyweight", 1, reps=8)
             if "gym_ball" in equipment
-            else exercise("quadruped_leg_lift", "bodyweight", 1, reps=8, per_side=True)
+            else exercise("mountain_climber", "bodyweight", 1, seconds=30)
         )
     core = [exercise(plank, "bodyweight", 1, seconds=30, per_side=True), trunk]
 

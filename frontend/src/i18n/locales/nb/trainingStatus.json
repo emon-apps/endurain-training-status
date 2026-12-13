@@ -843,6 +843,7 @@
       "walking_lunge": "Gående utfall",
       "deadlift": "Markløft",
       "single_leg_deadlift": "Markløft på ett bein",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Hoftehev på ett bein",
       "single_leg_calf_raise": "Tåhev på ett bein",
       "runners_lunge_to_balance": "Løperutfall med balanse",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Hengende kneløft",
       "swiss_ball_rollout": "Rollout på treningsball",
-      "quadruped_leg_lift": "Beinløft på alle fire"
+      "quadruped_leg_lift": "Beinløft på alle fire",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Sving fra hofta, brystet løftet.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Lange steg, brystet løftet.",
       "deadlift": "Rett rygg, vekten nær beina.",
       "single_leg_deadlift": "Rett rygg, hoftene i vater.",
+      "kettlebell_swing": "Rett rygg, kraften kommer fra hofta, armene avslappet.",
       "single_leg_hip_raise": "Hoftene i vater, press gjennom hælen.",
       "single_leg_calf_raise": "Fullt bevegelsesutslag, sakte på vei ned.",
       "runners_lunge_to_balance": "Driv kneet opp og hold balansen.",
@@ -879,7 +882,8 @@
       "dead_bug": "Korsryggen presset mot gulvet.",
       "hanging_knee_raise": "Knærne mot brystet, uten å svinge.",
       "swiss_ball_rollout": "Rett rygg, rull ut kontrollert.",
-      "quadruped_leg_lift": "Rett rygg, hoftene i ro."
+      "quadruped_leg_lift": "Rett rygg, hoftene i ro.",
+      "mountain_climber": "Hendene under skuldrene, knærne mot brystet vekselvis."
     },
     "page": {
       "title": "Styrkeøkt",

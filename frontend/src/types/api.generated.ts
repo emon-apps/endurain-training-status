@@ -15462,7 +15462,8 @@ export interface components {
          *         reps: Repetitions of a set; null for an exercise held for a time.
          *         seconds: Duration of the work of a set, on one side.
          *         is_per_side: The set is done on each side, or each leg, in turn.
-         *         reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
+         *         reserve: Repetitions left before failure at the end of a set of the strength block; null when the set keeps
+         *             none.
          *         hold_seconds: Seconds held at the top of each repetition; null when not held.
          *         rest_seconds: Rest after each set.
          *         during_rest: The exercise done in the first rests of this one; null for none.
@@ -15473,7 +15474,7 @@ export interface components {
              * @description The exercise, one of the Garmin Connect catalogue
              * @enum {string}
              */
-            code: "leg_swings" | "air_squat" | "hip_raise" | "lateral_band_walk" | "jump_rope" | "jump_squat" | "lateral_leap_and_hop" | "jump_lunge" | "bulgarian_split_squat" | "split_squat" | "step_up" | "reverse_lunge" | "walking_lunge" | "deadlift" | "single_leg_deadlift" | "single_leg_hip_raise" | "single_leg_calf_raise" | "runners_lunge_to_balance" | "t_rotation_balance" | "side_plank" | "side_plank_feet_on_bench" | "dead_bug" | "hanging_knee_raise" | "swiss_ball_rollout" | "quadruped_leg_lift";
+            code: "leg_swings" | "air_squat" | "hip_raise" | "lateral_band_walk" | "jump_rope" | "jump_squat" | "lateral_leap_and_hop" | "jump_lunge" | "bulgarian_split_squat" | "split_squat" | "step_up" | "reverse_lunge" | "walking_lunge" | "deadlift" | "single_leg_deadlift" | "kettlebell_swing" | "single_leg_hip_raise" | "single_leg_calf_raise" | "runners_lunge_to_balance" | "t_rotation_balance" | "side_plank" | "side_plank_feet_on_bench" | "dead_bug" | "hanging_knee_raise" | "swiss_ball_rollout" | "quadruped_leg_lift" | "mountain_climber";
             /** @description The exercise done in the first rests of this one, set up after each of its sets and followed by its own rest instead, never more sets than this one; null for none */
             during_rest: components["schemas"]["StrengthExercise"] | null;
             /**
@@ -15499,7 +15500,7 @@ export interface components {
             reps: number | null;
             /**
              * Reserve
-             * @description Repetitions left before failure at the end of a set of the strength block; null elsewhere
+             * @description Repetitions left before failure at the end of a set of the strength block; null when the set keeps none
              */
             reserve: number | null;
             /**

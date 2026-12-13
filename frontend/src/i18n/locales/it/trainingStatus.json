@@ -843,6 +843,7 @@
       "walking_lunge": "Affondi in camminata",
       "deadlift": "Stacco",
       "single_leg_deadlift": "Stacco su una gamba",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Ponte glutei su una gamba",
       "single_leg_calf_raise": "Calf raise su una gamba",
       "runners_lunge_to_balance": "Affondo del corridore in equilibrio",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Ginocchia al petto alla sbarra",
       "swiss_ball_rollout": "Rollout sulla fitball",
-      "quadruped_leg_lift": "Estensione della gamba a quattro zampe"
+      "quadruped_leg_lift": "Estensione della gamba a quattro zampe",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Slancia dall'anca, petto in fuori.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Passi lunghi, petto in fuori.",
       "deadlift": "Schiena piatta, carico vicino alle gambe.",
       "single_leg_deadlift": "Schiena piatta, bacino in bolla.",
+      "kettlebell_swing": "Schiena piatta, la spinta parte dai fianchi, braccia rilassate.",
       "single_leg_hip_raise": "Bacino in bolla, spingi con il tallone.",
       "single_leg_calf_raise": "Movimento completo, lento in discesa.",
       "runners_lunge_to_balance": "Porta il ginocchio in alto e tieni l'equilibrio.",
@@ -879,7 +882,8 @@
       "dead_bug": "Zona lombare premuta a terra.",
       "hanging_knee_raise": "Ginocchia al petto, senza oscillare.",
       "swiss_ball_rollout": "Schiena piatta, rotola in avanti con controllo.",
-      "quadruped_leg_lift": "Schiena piatta, bacino fermo."
+      "quadruped_leg_lift": "Schiena piatta, bacino fermo.",
+      "mountain_climber": "Mani sotto le spalle, ginocchia al petto una dopo l'altra."
     },
     "page": {
       "title": "Seduta di forza",

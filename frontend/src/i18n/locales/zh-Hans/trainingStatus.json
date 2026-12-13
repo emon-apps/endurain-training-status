@@ -843,6 +843,7 @@
       "walking_lunge": "行进弓步",
       "deadlift": "硬拉",
       "single_leg_deadlift": "单腿硬拉",
+      "kettlebell_swing": "摆荡",
       "single_leg_hip_raise": "单腿臀桥",
       "single_leg_calf_raise": "单腿提踵",
       "runners_lunge_to_balance": "跑者弓步接单腿平衡",
@@ -852,7 +853,8 @@
       "dead_bug": "死虫式",
       "hanging_knee_raise": "悬垂举膝",
       "swiss_ball_rollout": "健身球前滚",
-      "quadruped_leg_lift": "跪姿抬腿"
+      "quadruped_leg_lift": "跪姿抬腿",
+      "mountain_climber": "登山跑"
     },
     "cues": {
       "leg_swings": "从髋部摆动，挺胸。",
@@ -870,6 +872,7 @@
       "walking_lunge": "大步走，挺胸。",
       "deadlift": "背部平直，负重贴近双腿。",
       "single_leg_deadlift": "背部平直，髋部保持水平。",
+      "kettlebell_swing": "背部平直，发力来自髋部，手臂放松。",
       "single_leg_hip_raise": "髋部保持水平，用脚跟发力。",
       "single_leg_calf_raise": "全幅度，下放要慢。",
       "runners_lunge_to_balance": "把膝盖向上提起，保持平衡。",
@@ -879,7 +882,8 @@
       "dead_bug": "下背部贴紧地面。",
       "hanging_knee_raise": "膝盖抬向胸部，身体不要摆动。",
       "swiss_ball_rollout": "背部平直，有控制地向前滚出。",
-      "quadruped_leg_lift": "背部平直，髋部不动。"
+      "quadruped_leg_lift": "背部平直，髋部不动。",
+      "mountain_climber": "双手位于肩膀正下方，膝盖交替抬向胸部。"
     },
     "page": {
       "title": "力量训练",

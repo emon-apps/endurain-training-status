@@ -843,6 +843,7 @@
       "walking_lunge": "Kävelevä askelkyykky",
       "deadlift": "Maastaveto",
       "single_leg_deadlift": "Yhden jalan maastaveto",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Yhden jalan lantionnosto",
       "single_leg_calf_raise": "Yhden jalan pohjenousu",
       "runners_lunge_to_balance": "Juoksijan askelkyykky tasapainoon",
@@ -852,7 +853,8 @@
       "dead_bug": "Kuollut ötökkä",
       "hanging_knee_raise": "Polvennosto riippuen",
       "swiss_ball_rollout": "Rullaus jumppapallolla",
-      "quadruped_leg_lift": "Jalan nosto nelinkontin"
+      "quadruped_leg_lift": "Jalan nosto nelinkontin",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Heilauta lonkasta, rinta ylhäällä.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Pitkät askeleet, rinta ylhäällä.",
       "deadlift": "Selkä suorana, paino lähellä jalkoja.",
       "single_leg_deadlift": "Selkä suorana, lantio suorassa.",
+      "kettlebell_swing": "Selkä suorana, voima lähtee lantiosta, kädet rentoina.",
       "single_leg_hip_raise": "Lantio suorassa, työnnä kantapäällä.",
       "single_leg_calf_raise": "Koko liikerata, hitaasti alas.",
       "runners_lunge_to_balance": "Nosta polvi ylös ja pidä tasapaino.",
@@ -879,7 +882,8 @@
       "dead_bug": "Alaselkä painettuna lattiaan.",
       "hanging_knee_raise": "Polvet rintaan, ei heilumista.",
       "swiss_ball_rollout": "Selkä suorana, rullaa hallitusti eteen.",
-      "quadruped_leg_lift": "Selkä suorana, lantio paikallaan."
+      "quadruped_leg_lift": "Selkä suorana, lantio paikallaan.",
+      "mountain_climber": "Kädet olkapäiden alla, polvet vuorotellen rintaan."
     },
     "page": {
       "title": "Voimatreeni",

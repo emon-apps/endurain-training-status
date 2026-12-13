@@ -28,6 +28,7 @@ const EXERCISES = {
   walking_lunge: true,
   deadlift: true,
   single_leg_deadlift: true,
+  kettlebell_swing: true,
   single_leg_hip_raise: true,
   single_leg_calf_raise: true,
   runners_lunge_to_balance: true,
@@ -38,6 +39,7 @@ const EXERCISES = {
   hanging_knee_raise: true,
   swiss_ball_rollout: true,
   quadruped_leg_lift: true,
+  mountain_climber: true,
 } satisfies Record<StrengthExercise['code'], true>
 
 const BLOCKS = {

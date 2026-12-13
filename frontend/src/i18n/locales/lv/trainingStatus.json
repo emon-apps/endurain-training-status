@@ -843,6 +843,7 @@
       "walking_lunge": "Izklupieni ejot",
       "deadlift": "Vilkme",
       "single_leg_deadlift": "Vilkme uz vienas kājas",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Gurnu pacelšana uz vienas kājas",
       "single_leg_calf_raise": "Pacelšanās uz pirkstgaliem uz vienas kājas",
       "runners_lunge_to_balance": "Skrējēja izklupiens ar līdzsvaru",
@@ -852,7 +853,8 @@
       "dead_bug": "Beigtā vabole",
       "hanging_knee_raise": "Ceļu pacelšana karājoties",
       "swiss_ball_rollout": "Fitbola izripināšana",
-      "quadruped_leg_lift": "Kājas pacelšana četrrāpus"
+      "quadruped_leg_lift": "Kājas pacelšana četrrāpus",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Vēziens no gurna, krūtis augšā.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Gari soļi, krūtis augšā.",
       "deadlift": "Mugura taisna, svars tuvu kājām.",
       "single_leg_deadlift": "Mugura taisna, gurni vienā līmenī.",
+      "kettlebell_swing": "Mugura taisna, spēks nāk no gurniem, rokas atslābinātas.",
       "single_leg_hip_raise": "Gurni vienā līmenī, spiediet caur papēdi.",
       "single_leg_calf_raise": "Pilna amplitūda, lejup lēni.",
       "runners_lunge_to_balance": "Paceliet ceļu augšā un noturiet līdzsvaru.",
@@ -879,7 +882,8 @@
       "dead_bug": "Muguras lejasdaļa piespiesta grīdai.",
       "hanging_knee_raise": "Ceļi pie krūtīm, bez šūpošanās.",
       "swiss_ball_rollout": "Mugura taisna, izripiniet kontrolēti.",
-      "quadruped_leg_lift": "Mugura taisna, gurni nekustīgi."
+      "quadruped_leg_lift": "Mugura taisna, gurni nekustīgi.",
+      "mountain_climber": "Rokas zem pleciem, ceļi pārmaiņus pie krūtīm."
     },
     "page": {
       "title": "Spēka treniņš",

@@ -843,6 +843,7 @@
       "walking_lunge": "Wandelende lunge",
       "deadlift": "Deadlift",
       "single_leg_deadlift": "Deadlift op één been",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Heupheffen op één been",
       "single_leg_calf_raise": "Kuitheffen op één been",
       "runners_lunge_to_balance": "Hardloperslunge met balans",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Knieheffen in hang",
       "swiss_ball_rollout": "Rollout met fitnessbal",
-      "quadruped_leg_lift": "Beenheffen in viervoetersstand"
+      "quadruped_leg_lift": "Beenheffen in viervoetersstand",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Zwaai vanuit de heup, borst omhoog.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Lange stappen, borst omhoog.",
       "deadlift": "Rug recht, gewicht dicht bij de benen.",
       "single_leg_deadlift": "Rug recht, heupen horizontaal.",
+      "kettlebell_swing": "Rug recht, de kracht komt uit de heupen, armen ontspannen.",
       "single_leg_hip_raise": "Heupen horizontaal, duw door de hiel.",
       "single_leg_calf_raise": "Volledige beweging, langzaam naar beneden.",
       "runners_lunge_to_balance": "Breng de knie omhoog en houd je evenwicht.",
@@ -879,7 +882,8 @@
       "dead_bug": "Onderrug tegen de vloer gedrukt.",
       "hanging_knee_raise": "Knieën naar de borst, zonder te zwaaien.",
       "swiss_ball_rollout": "Rug recht, gecontroleerd uitrollen.",
-      "quadruped_leg_lift": "Rug recht, heupen stil."
+      "quadruped_leg_lift": "Rug recht, heupen stil.",
+      "mountain_climber": "Handen onder de schouders, knieën om beurten naar de borst."
     },
     "page": {
       "title": "Krachttraining",

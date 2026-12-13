@@ -843,6 +843,7 @@
       "walking_lunge": "Ausfallschritt im Gehen",
       "deadlift": "Kreuzheben",
       "single_leg_deadlift": "Einbeiniges Kreuzheben",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Einbeiniges Beckenheben",
       "single_leg_calf_raise": "Einbeiniges Wadenheben",
       "runners_lunge_to_balance": "Läufer-Ausfallschritt mit Balance",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead Bug",
       "hanging_knee_raise": "Knieheben im Hang",
       "swiss_ball_rollout": "Rollout mit Gymnastikball",
-      "quadruped_leg_lift": "Beinheben im Vierfüßlerstand"
+      "quadruped_leg_lift": "Beinheben im Vierfüßlerstand",
+      "mountain_climber": "Mountain Climber"
     },
     "cues": {
       "leg_swings": "Aus der Hüfte schwingen, Brust aufrecht.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Lange Schritte, Brust aufrecht.",
       "deadlift": "Rücken gerade, Gewicht nah an den Beinen.",
       "single_leg_deadlift": "Rücken gerade, Hüfte waagerecht.",
+      "kettlebell_swing": "Rücken gerade, der Schwung kommt aus der Hüfte, Arme locker.",
       "single_leg_hip_raise": "Hüfte waagerecht, über die Ferse drücken.",
       "single_leg_calf_raise": "Voller Bewegungsumfang, langsam absenken.",
       "runners_lunge_to_balance": "Knie hochziehen und das Gleichgewicht halten.",
@@ -879,7 +882,8 @@
       "dead_bug": "Unteren Rücken auf den Boden drücken.",
       "hanging_knee_raise": "Knie zur Brust, ohne Schwung.",
       "swiss_ball_rollout": "Rücken gerade, kontrolliert ausrollen.",
-      "quadruped_leg_lift": "Rücken gerade, Hüfte ruhig."
+      "quadruped_leg_lift": "Rücken gerade, Hüfte ruhig.",
+      "mountain_climber": "Hände unter den Schultern, Knie abwechselnd zur Brust."
     },
     "page": {
       "title": "Krafteinheit",

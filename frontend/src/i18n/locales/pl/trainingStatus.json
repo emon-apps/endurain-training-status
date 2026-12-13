@@ -843,6 +843,7 @@
       "walking_lunge": "Wykroki w marszu",
       "deadlift": "Martwy ciąg",
       "single_leg_deadlift": "Martwy ciąg na jednej nodze",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Unoszenie bioder na jednej nodze",
       "single_leg_calf_raise": "Wspięcia na palce na jednej nodze",
       "runners_lunge_to_balance": "Wykrok biegacza do równowagi",
@@ -852,7 +853,8 @@
       "dead_bug": "Martwy robak",
       "hanging_knee_raise": "Unoszenie kolan w zwisie",
       "swiss_ball_rollout": "Rollout na piłce gimnastycznej",
-      "quadruped_leg_lift": "Unoszenie nogi w klęku podpartym"
+      "quadruped_leg_lift": "Unoszenie nogi w klęku podpartym",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Wymach z biodra, klatka uniesiona.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Długie kroki, klatka uniesiona.",
       "deadlift": "Plecy proste, ciężar blisko nóg.",
       "single_leg_deadlift": "Plecy proste, biodra w poziomie.",
+      "kettlebell_swing": "Plecy proste, siła idzie z bioder, ręce luźne.",
       "single_leg_hip_raise": "Biodra w poziomie, odpychaj się piętą.",
       "single_leg_calf_raise": "Pełny zakres ruchu, powoli w dół.",
       "runners_lunge_to_balance": "Wypchnij kolano w górę i utrzymaj równowagę.",
@@ -879,7 +882,8 @@
       "dead_bug": "Dolna część pleców dociśnięta do podłogi.",
       "hanging_knee_raise": "Kolana do klatki, bez bujania.",
       "swiss_ball_rollout": "Plecy proste, wytaczaj piłkę pod kontrolą.",
-      "quadruped_leg_lift": "Plecy proste, biodra nieruchomo."
+      "quadruped_leg_lift": "Plecy proste, biodra nieruchomo.",
+      "mountain_climber": "Dłonie pod barkami, kolana na zmianę do klatki."
     },
     "page": {
       "title": "Trening siłowy",

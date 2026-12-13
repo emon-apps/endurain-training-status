@@ -1807,6 +1807,7 @@ StrengthExerciseCode = Literal[
     "walking_lunge",
     "deadlift",
     "single_leg_deadlift",
+    "kettlebell_swing",
     "single_leg_hip_raise",
     "single_leg_calf_raise",
     "runners_lunge_to_balance",
@@ -1817,6 +1818,7 @@ StrengthExerciseCode = Literal[
     "hanging_knee_raise",
     "swiss_ball_rollout",
     "quadruped_leg_lift",
+    "mountain_climber",
 ]
 StrengthLoad = Literal["bodyweight", "bands", "dumbbells", "heavy_dumbbells", "kettlebell", "barbell"]
 
@@ -1831,7 +1833,8 @@ class StrengthExercise(BaseModel):
         reps: Repetitions of a set; null for an exercise held for a time.
         seconds: Duration of the work of a set, on one side.
         is_per_side: The set is done on each side, or each leg, in turn.
-        reserve: Repetitions left before failure at the end of a set of the strength block; null elsewhere.
+        reserve: Repetitions left before failure at the end of a set of the strength block; null when the set keeps
+            none.
         hold_seconds: Seconds held at the top of each repetition; null when not held.
         rest_seconds: Rest after each set.
         during_rest: The exercise done in the first rests of this one; null for none.
@@ -1844,7 +1847,8 @@ class StrengthExercise(BaseModel):
     seconds: int | None = Field(description="Duration of the work of a set, on one side, in seconds")
     is_per_side: bool = Field(description="The set is done on each side, or each leg, in turn")
     reserve: int | None = Field(
-        description="Repetitions left before failure at the end of a set of the strength block; null elsewhere"
+        description="Repetitions left before failure at the end of a set of the strength block; "
+        "null when the set keeps none"
     )
     hold_seconds: int | None = Field(description="Seconds held at the top of each repetition; null when not held")
     rest_seconds: int = Field(description="Rest after each set, in seconds")

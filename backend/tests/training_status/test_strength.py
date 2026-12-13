@@ -2,13 +2,14 @@
 
 from collections.abc import Iterator
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, get_args
 
+import pytest
 from garminconnect.exercises import EXERCISES
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from modules.training_status import service, strength, suggest
+from modules.training_status import schema, service, strength, suggest
 
 from . import histories
 from .helpers import activity
@@ -202,13 +203,25 @@ def lifted(slot: str, equipment: list[str]) -> list[tuple[str, str]]:
 
 def test_the_load_comes_from_the_first_piece_in_the_written_order():
     for equipment in (["barbell", "heavy_dumbbells", "kettlebell"], ["kettlebell", "heavy_dumbbells", "barbell"]):
-        assert lifted("a", equipment) == [("split_squat", "heavy_dumbbells")]
+        assert lifted("a", equipment) == [("bulgarian_split_squat", "heavy_dumbbells")]
         assert lifted("b", equipment) == [("deadlift", "barbell")]
+    assert lifted("a", ["kettlebell"]) == [("bulgarian_split_squat", "kettlebell")]
+    assert lifted("a", ["kettlebell", "dumbbells"]) == [("bulgarian_split_squat", "dumbbells")]
     assert lifted("a", ["kettlebell", "dumbbells", "bench"]) == [("bulgarian_split_squat", "dumbbells")]
+    assert lifted("a", ["dumbbells"]) == [("bulgarian_split_squat", "dumbbells")]
+    assert lifted("a", ["barbell", "kettlebell"]) == [("split_squat", "barbell")]
     assert lifted("a", ["barbell", "bench"]) == [("split_squat", "barbell")]
-    assert lifted("b", ["kettlebell", "bench"]) == [("deadlift", "kettlebell")]
     assert lifted("a", []) == [("split_squat", "bodyweight")]
-    assert lifted("b", []) == [("single_leg_hip_raise", "bodyweight")]
+    for equipment, main in (
+        (["kettlebell"], ("kettlebell_swing", "kettlebell")),
+        (["kettlebell", "bench"], ("kettlebell_swing", "kettlebell")),
+        (["kettlebell", "dumbbells"], ("kettlebell_swing", "kettlebell")),
+        (["kettlebell", "barbell"], ("deadlift", "barbell")),
+        (["kettlebell", "heavy_dumbbells"], ("deadlift", "heavy_dumbbells")),
+        (["dumbbells"], ("deadlift", "dumbbells")),
+        ([], ("single_leg_hip_raise", "bodyweight")),
+    ):
+        assert lifted("b", equipment) == [main], equipment
     calves = ((["kettlebell", "dumbbells", "barbell"], "dumbbells"), (["barbell", "kettlebell"], "kettlebell"))
     for equipment, load in calves:
         (main,) = exercises(strength.content("a", 8, equipment, "threshold", False), "strength")
@@ -228,11 +241,93 @@ def test_every_garmin_pair_is_in_the_catalogue():
     assert set(strength.GARMIN_ON_BENCH.values()) - catalogue == set()
     missing = {
         (e["code"], e["load"])
-        for equipment, session in combinations((False,))
+        for equipment, session in combinations()
         for e in every_exercise(session)
         if strength.garmin_pair(e, equipment) not in catalogue
     }
     assert missing == set()
+
+
+# The pair each exercise a session can send and the French label Garmin Connect gives it, read on 2026-12-12 in
+# its public translations (`exercise_types_fr.properties`). It is the label of Garmin Connect, close to the one the
+# watch shows without being the same. Keyed by what picks the pair: the code, the load and, for
+# `single_leg_hip_raise` alone, whether a bench is declared. Not covered: the exact text of the watch; the other
+# languages; the exercises no session sends.
+GARMIN_LABELS = {
+    ("jump_rope", "bodyweight", False): (("CARDIO", "JUMP_ROPE"), "Corde à sauter"),
+    ("jump_squat", "bodyweight", False): (("PLYO", "BODY_WEIGHT_JUMP_SQUAT"), "Squat sauté"),
+    ("lateral_leap_and_hop", "bodyweight", False): (("PLYO", "LATERAL_LEAP_AND_HOP"), "Saut latéral à cloche-pied"),
+    ("jump_lunge", "bodyweight", False): (("PLYO", "ALTERNATING_JUMP_LUNGE"), "Fente sautée alternée"),
+    ("bulgarian_split_squat", "dumbbells", False): (
+        ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
+        "Squat en fente bulgare avec haltères",
+    ),
+    ("bulgarian_split_squat", "heavy_dumbbells", False): (
+        ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
+        "Squat en fente bulgare avec haltères",
+    ),
+    ("bulgarian_split_squat", "kettlebell", False): (
+        ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
+        "Squat en fente bulgare avec haltères",
+    ),
+    ("split_squat", "barbell", False): (("LUNGE", "BARBELL_SPLIT_SQUAT"), "Squat en fente avec barre à disques"),
+    ("split_squat", "bodyweight", False): (("LUNGE", "LUNGE"), "Fente"),
+    ("deadlift", "barbell", False): (("DEADLIFT", "BARBELL_DEADLIFT"), "Soulevé de terre avec barre"),
+    ("deadlift", "heavy_dumbbells", False): (("DEADLIFT", "DUMBBELL_DEADLIFT"), "Soulevé de terre"),
+    ("deadlift", "dumbbells", False): (("DEADLIFT", "DUMBBELL_DEADLIFT"), "Soulevé de terre"),
+    ("kettlebell_swing", "kettlebell", False): (("HIP_RAISE", "KETTLEBELL_SWING"), "Kettlebell Swing"),
+    ("single_leg_hip_raise", "bodyweight", False): (
+        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE"),
+        "Extension de hanche sur une jambe",
+    ),
+    ("single_leg_hip_raise", "bodyweight", True): (
+        ("HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH"),
+        "Extension de hanche sur une jambe avec pied sur banc",
+    ),
+    ("single_leg_calf_raise", "bodyweight", False): (
+        ("CALF_RAISE", "SINGLE_LEG_STANDING_CALF_RAISE"),
+        "Extension des mollets sur une jambe",
+    ),
+    ("single_leg_calf_raise", "dumbbells", False): (
+        ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
+        "Lever de mollet debout sur une jambe avec haltère",
+    ),
+    ("single_leg_calf_raise", "heavy_dumbbells", False): (
+        ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
+        "Lever de mollet debout sur une jambe avec haltère",
+    ),
+    ("single_leg_calf_raise", "kettlebell", False): (
+        ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
+        "Lever de mollet debout sur une jambe avec haltère",
+    ),
+    ("side_plank", "bodyweight", False): (("PLANK", "SIDE_PLANK"), "Planche latérale"),
+    ("side_plank_feet_on_bench", "bodyweight", False): (
+        ("PLANK", "SIDE_PLANK_WITH_FEET_ON_BENCH"),
+        "Planche latérale avec pieds sur le banc",
+    ),
+    ("dead_bug", "bodyweight", False): (("HIP_STABILITY", "DEAD_BUG"), "Dead Bug"),
+    ("hanging_knee_raise", "bodyweight", False): (("LEG_RAISE", "HANGING_LEG_RAISE"), "Relevé de jambes en suspension"),
+    ("swiss_ball_rollout", "bodyweight", False): (("CORE", "SWISS_BALL_ROLLOUT"), "Roulé avec ballon d'exercice"),
+    ("mountain_climber", "bodyweight", False): (("PLANK", "MOUNTAIN_CLIMBER"), "Position grimpeur"),
+}
+
+
+def test_every_pair_a_session_sends_has_had_its_garmin_label_read():
+    wrong: dict[tuple[str, str, bool], tuple[str, str]] = {}
+    for equipment, session in combinations():
+        for e in every_exercise(session):
+            key = (e["code"], e["load"], e["code"] == "single_leg_hip_raise" and "bench" in equipment)
+            sent = strength.garmin_pair(e, equipment)
+            read = GARMIN_LABELS.get(key)
+            if read is None or read[0] != sent:
+                wrong[key] = sent
+    assert wrong == {}, f"read the Garmin label of the pair these exercises send before sending it: {wrong}"
+
+
+def test_a_code_no_session_gives_any_more_still_resolves_so_a_kept_session_reads_back():
+    assert "quadruped_leg_lift" in get_args(schema.StrengthExerciseCode)
+    item = strength.exercise("quadruped_leg_lift", "bodyweight", 1, reps=8)
+    assert strength.garmin_pair(item, []) == ("HIP_STABILITY", "QUADRUPED_WITH_LEG_LIFT")
 
 
 def test_the_hip_raise_on_a_bench_is_the_catalogue_exercise_with_the_foot_on_it():
@@ -278,6 +373,32 @@ def test_without_a_heavy_load_the_heavy_stage_lifts_more_reps_and_jumps_the_same
         assert got["main"] == (3, 10, 2, 90)
         assert got["contacts"] == 50
     assert dose(4, ["dumbbells"])["main"] == (3, 8, 3, 120), "the lead-in keeps its dose"
+
+
+@pytest.mark.parametrize("equipment", [["kettlebell"], ["kettlebell", "dumbbells"]])
+def test_the_kettlebell_swing_has_its_own_dose_with_no_reserve_and_the_calves_in_its_rests(equipment):
+    def swing(value: int, light: bool = False) -> dict[str, Any]:
+        (main,) = exercises(strength.content("b", value, equipment, "threshold", light), "strength")
+        assert main["code"] == "kettlebell_swing"
+        return main
+
+    for value, sets, reps, seconds in (
+        (0, 3, 10, 20),
+        (1, 3, 10, 20),
+        (2, 4, 15, 30),
+        (5, 4, 15, 30),
+        (6, 6, 15, 30),
+        (14, 6, 15, 30),
+    ):
+        main = swing(value)
+        assert (main["sets"], main["reps"], main["seconds"]) == (sets, reps, seconds), value
+        assert (main["rest_seconds"], main["reserve"], main["is_per_side"]) == (30, None, False), value
+        calf = main["during_rest"]
+        assert calf["code"] == "single_leg_calf_raise", value
+        assert calf["sets"] <= main["sets"], value
+        assert calf["rest_seconds"] == strength.REST_AFTER_CALF_S, value
+    for value, sets in ((0, 2), (2, 3), (6, 5), (14, 5)):
+        assert swing(value, light=True)["sets"] == sets, value
 
 
 def test_a_calf_raise_without_a_load_is_two_sets_of_fifteen_at_every_level():
@@ -390,20 +511,35 @@ def test_a_normal_week_jumps_30_to_50_contacts_in_sets_of_ten_with_30_s_of_rest(
 
 
 def test_the_session_ends_on_one_set_of_side_plank_then_one_set_of_the_trunk_exercise():
-    trunks = {"hanging_knee_raise", "dead_bug", "swiss_ball_rollout", "quadruped_leg_lift"}
-    for equipment, session in combinations():
-        assert session["blocks"][-1]["kind"] == "core"
-        plank, trunk = exercises(session, "core")
-        assert plank["code"] in ("side_plank", "side_plank_feet_on_bench"), equipment
-        assert (plank["sets"], plank["seconds"], plank["is_per_side"]) == (1, 30, True), equipment
-        assert (trunk["code"] in trunks, trunk["sets"], trunk["reps"]) == (True, 1, 8), equipment
+    for equipment in ALL_EQUIPMENT:
+        trunk_a = ("hanging_knee_raise", 1, 8, False) if "pull_up_bar" in equipment else ("dead_bug", 1, 8, True)
+        if "gym_ball" in equipment:
+            trunk_b = ("swiss_ball_rollout", 1, 8, False)
+        else:
+            trunk_b = ("mountain_climber", 1, None, False)
+        expected = {
+            "a": ("side_plank", trunk_a),
+            "b": ("side_plank_feet_on_bench" if "bench" in equipment else "side_plank", trunk_b),
+        }
+        for slot in strength.SLOTS:
+            for value in range(strength.STRENGTH_TOP + 1):
+                for block in BLOCKS:
+                    for light in (False, True):
+                        session = strength.content(slot, value, equipment, block, light)
+                        assert session["blocks"][-1]["kind"] == "core"
+                        plank, trunk = exercises(session, "core")
+                        got = (plank["code"], (trunk["code"], trunk["sets"], trunk["reps"], trunk["is_per_side"]))
+                        assert got == expected[slot], (slot, block, equipment)
+                        assert (plank["sets"], plank["seconds"], plank["is_per_side"]) == (1, 30, True), equipment
+                        if trunk["code"] == "mountain_climber":
+                            assert trunk["seconds"] == 30, equipment
 
 
 def test_every_exercise_has_a_duration_and_reps_unless_it_is_held():
     untimed = {e["code"] for _, session in combinations() for e in every_exercise(session) if e["seconds"] is None}
     held = {e["code"] for _, session in combinations() for e in every_exercise(session) if e["reps"] is None}
     assert untimed == set()
-    assert held <= {"side_plank", "side_plank_feet_on_bench", "jump_rope"}
+    assert held <= {"side_plank", "side_plank_feet_on_bench", "mountain_climber", "jump_rope"}
 
 
 def test_every_exercise_of_the_week_has_a_duration():

@@ -843,6 +843,7 @@
       "walking_lunge": "Kitöréses járás",
       "deadlift": "Felhúzás",
       "single_leg_deadlift": "Egylábas felhúzás",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Egylábas csípőemelés",
       "single_leg_calf_raise": "Egylábas lábujjhegyre emelés",
       "runners_lunge_to_balance": "Futókitörés egyensúlyozással",
@@ -852,7 +853,8 @@
       "dead_bug": "Döglött bogár",
       "hanging_knee_raise": "Függő térdemelés",
       "swiss_ball_rollout": "Kigurulás fitballal",
-      "quadruped_leg_lift": "Lábemelés négykézláb"
+      "quadruped_leg_lift": "Lábemelés négykézláb",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Csípőből lendíts, mellkas fent.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Hosszú lépések, mellkas fent.",
       "deadlift": "Egyenes hát, a súly közel a lábhoz.",
       "single_leg_deadlift": "Egyenes hát, csípő egy szintben.",
+      "kettlebell_swing": "Egyenes hát, a lendület a csípőből jön, laza kar.",
       "single_leg_hip_raise": "Csípő egy szintben, a sarkadon át tolj.",
       "single_leg_calf_raise": "Teljes mozgástartomány, lefelé lassan.",
       "runners_lunge_to_balance": "Húzd fel a térdet, és tartsd az egyensúlyt.",
@@ -879,7 +882,8 @@
       "dead_bug": "A derekad a padlóhoz nyomva.",
       "hanging_knee_raise": "Térd a mellkashoz, lengés nélkül.",
       "swiss_ball_rollout": "Egyenes hát, kontrolláltan gurulj ki.",
-      "quadruped_leg_lift": "Egyenes hát, csípő mozdulatlan."
+      "quadruped_leg_lift": "Egyenes hát, csípő mozdulatlan.",
+      "mountain_climber": "Kéz a váll alatt, térd felváltva a mellkashoz."
     },
     "page": {
       "title": "Erőnléti edzés",

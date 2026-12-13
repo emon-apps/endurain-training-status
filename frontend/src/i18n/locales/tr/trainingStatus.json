@@ -843,6 +843,7 @@
       "walking_lunge": "Yürüyerek hamle",
       "deadlift": "Deadlift",
       "single_leg_deadlift": "Tek bacak deadlift",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Tek bacak kalça köprüsü",
       "single_leg_calf_raise": "Tek bacak baldır kaldırma",
       "runners_lunge_to_balance": "Koşucu hamlesi ve denge",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Asılı diz çekme",
       "swiss_ball_rollout": "Pilates topuyla yuvarlama",
-      "quadruped_leg_lift": "Dört ayak üstünde bacak kaldırma"
+      "quadruped_leg_lift": "Dört ayak üstünde bacak kaldırma",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Kalçadan sallayın, göğüs dik.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Uzun adımlar, göğüs dik.",
       "deadlift": "Sırt düz, yük bacaklara yakın.",
       "single_leg_deadlift": "Sırt düz, kalça düz hizada.",
+      "kettlebell_swing": "Sırt düz, itiş kalçadan gelir, kollar gevşek.",
       "single_leg_hip_raise": "Kalça düz hizada, topuktan itin.",
       "single_leg_calf_raise": "Tam hareket açıklığı, inişte yavaş.",
       "runners_lunge_to_balance": "Dizi yukarı sürün ve dengede kalın.",
@@ -879,7 +882,8 @@
       "dead_bug": "Bel yere bastırılmış.",
       "hanging_knee_raise": "Dizler göğse, sallanmadan.",
       "swiss_ball_rollout": "Sırt düz, kontrollü yuvarlayın.",
-      "quadruped_leg_lift": "Sırt düz, kalça sabit."
+      "quadruped_leg_lift": "Sırt düz, kalça sabit.",
+      "mountain_climber": "Eller omuzların altında, dizler sırayla göğse."
     },
     "page": {
       "title": "Kuvvet antrenmanı",

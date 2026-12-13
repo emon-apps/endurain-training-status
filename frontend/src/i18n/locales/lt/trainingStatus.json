@@ -843,6 +843,7 @@
       "walking_lunge": "Įtūpsčiai einant",
       "deadlift": "Mirties trauka",
       "single_leg_deadlift": "Mirties trauka ant vienos kojos",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Klubų kėlimas ant vienos kojos",
       "single_leg_calf_raise": "Pasistiebimas ant vienos kojos",
       "runners_lunge_to_balance": "Bėgiko įtūpstis su pusiausvyra",
@@ -852,7 +853,8 @@
       "dead_bug": "Negyvas vabalas",
       "hanging_knee_raise": "Kelių kėlimas kabant",
       "swiss_ball_rollout": "Riedėjimas su gimnastikos kamuoliu",
-      "quadruped_leg_lift": "Kojos kėlimas keturpėsčia"
+      "quadruped_leg_lift": "Kojos kėlimas keturpėsčia",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Mojuokite nuo klubo, krūtinė iškelta.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Ilgi žingsniai, krūtinė iškelta.",
       "deadlift": "Nugara tiesi, svoris arti kojų.",
       "single_leg_deadlift": "Nugara tiesi, klubai lygiai.",
+      "kettlebell_swing": "Nugara tiesi, postūmis eina iš klubų, rankos atpalaiduotos.",
       "single_leg_hip_raise": "Klubai lygiai, stumkitės kulnu.",
       "single_leg_calf_raise": "Visa amplitudė, žemyn lėtai.",
       "runners_lunge_to_balance": "Iškelkite kelį ir išlaikykite pusiausvyrą.",
@@ -879,7 +882,8 @@
       "dead_bug": "Juosmuo prispaustas prie grindų.",
       "hanging_knee_raise": "Keliai prie krūtinės, nesisupkite.",
       "swiss_ball_rollout": "Nugara tiesi, riedėkite kontroliuodami.",
-      "quadruped_leg_lift": "Nugara tiesi, klubai nejuda."
+      "quadruped_leg_lift": "Nugara tiesi, klubai nejuda.",
+      "mountain_climber": "Rankos po pečiais, keliai pakaitomis prie krūtinės."
     },
     "page": {
       "title": "Jėgos treniruotė",

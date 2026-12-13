@@ -843,6 +843,7 @@
       "walking_lunge": "Walking lunge",
       "deadlift": "Deadlift",
       "single_leg_deadlift": "Single-leg deadlift",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Single-leg hip raise",
       "single_leg_calf_raise": "Single-leg calf raise",
       "runners_lunge_to_balance": "Runner's lunge to balance",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Hanging knee raise",
       "swiss_ball_rollout": "Gym ball rollout",
-      "quadruped_leg_lift": "Quadruped leg lift"
+      "quadruped_leg_lift": "Quadruped leg lift",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Swing from the hip, chest up.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Long steps, chest up.",
       "deadlift": "Back flat, load close to the legs.",
       "single_leg_deadlift": "Back flat, hips level.",
+      "kettlebell_swing": "Back flat, the drive comes from the hips, arms loose.",
       "single_leg_hip_raise": "Hips level, push through the heel.",
       "single_leg_calf_raise": "Full range, slow on the way down.",
       "runners_lunge_to_balance": "Drive the knee up and hold the balance.",
@@ -879,7 +882,8 @@
       "dead_bug": "Lower back pressed to the floor.",
       "hanging_knee_raise": "Knees to the chest, no swinging.",
       "swiss_ball_rollout": "Back flat, roll out under control.",
-      "quadruped_leg_lift": "Back flat, hips still."
+      "quadruped_leg_lift": "Back flat, hips still.",
+      "mountain_climber": "Hands under the shoulders, knees to the chest one after the other."
     },
     "page": {
       "title": "Strength session",

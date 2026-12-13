@@ -843,6 +843,7 @@
       "walking_lunge": "Fente marchée",
       "deadlift": "Soulevé de terre",
       "single_leg_deadlift": "Soulevé de terre sur une jambe",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Pont fessier sur une jambe",
       "single_leg_calf_raise": "Mollets sur une jambe",
       "runners_lunge_to_balance": "Fente du coureur en équilibre",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Relevé de genoux suspendu",
       "swiss_ball_rollout": "Roulé sur ballon",
-      "quadruped_leg_lift": "Extension de jambe à quatre pattes"
+      "quadruped_leg_lift": "Extension de jambe à quatre pattes",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balancez depuis la hanche, buste droit.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Grands pas, buste droit.",
       "deadlift": "Dos plat, la charge près des jambes.",
       "single_leg_deadlift": "Dos plat, bassin horizontal.",
+      "kettlebell_swing": "Dos plat, l'élan vient des hanches, bras relâchés.",
       "single_leg_hip_raise": "Bassin horizontal, poussez dans le talon.",
       "single_leg_calf_raise": "Amplitude complète, descente lente.",
       "runners_lunge_to_balance": "Montez le genou et tenez l'équilibre.",
@@ -879,7 +882,8 @@
       "dead_bug": "Bas du dos plaqué au sol.",
       "hanging_knee_raise": "Genoux vers la poitrine, sans balancer.",
       "swiss_ball_rollout": "Dos plat, roulez sans perdre le contrôle.",
-      "quadruped_leg_lift": "Dos plat, bassin immobile."
+      "quadruped_leg_lift": "Dos plat, bassin immobile.",
+      "mountain_climber": "Mains sous les épaules, genoux vers la poitrine l'un après l'autre."
     },
     "page": {
       "title": "Séance de renfo",

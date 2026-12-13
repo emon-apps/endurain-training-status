@@ -843,6 +843,7 @@
       "walking_lunge": "Gambades caminant",
       "deadlift": "Pes mort",
       "single_leg_deadlift": "Pes mort a una cama",
+      "kettlebell_swing": "Swing",
       "single_leg_hip_raise": "Pont de glutis a una cama",
       "single_leg_calf_raise": "Elevació de talons a una cama",
       "runners_lunge_to_balance": "Gambada del corredor amb equilibri",
@@ -852,7 +853,8 @@
       "dead_bug": "Dead bug",
       "hanging_knee_raise": "Elevació de genolls en suspensió",
       "swiss_ball_rollout": "Rodament amb pilota de gimnàs",
-      "quadruped_leg_lift": "Elevació de cama a quatre grapes"
+      "quadruped_leg_lift": "Elevació de cama a quatre grapes",
+      "mountain_climber": "Mountain climber"
     },
     "cues": {
       "leg_swings": "Balanceja des del maluc, pit amunt.",
@@ -870,6 +872,7 @@
       "walking_lunge": "Passes llargues, pit amunt.",
       "deadlift": "Esquena recta, càrrega a prop de les cames.",
       "single_leg_deadlift": "Esquena recta, malucs anivellats.",
+      "kettlebell_swing": "Esquena recta, l'impuls ve dels malucs, braços relaxats.",
       "single_leg_hip_raise": "Malucs anivellats, empeny amb el taló.",
       "single_leg_calf_raise": "Recorregut complet, baixada lenta.",
       "runners_lunge_to_balance": "Puja el genoll i mantén l'equilibri.",
@@ -879,7 +882,8 @@
       "dead_bug": "Zona lumbar enganxada a terra.",
       "hanging_knee_raise": "Genolls al pit, sense balancejar-te.",
       "swiss_ball_rollout": "Esquena recta, roda endavant amb control.",
-      "quadruped_leg_lift": "Esquena recta, malucs quiets."
+      "quadruped_leg_lift": "Esquena recta, malucs quiets.",
+      "mountain_climber": "Mans sota les espatlles, genolls al pit un després de l'altre."
     },
     "page": {
       "title": "Sessió de força",
