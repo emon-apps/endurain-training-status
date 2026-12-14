@@ -111,6 +111,11 @@ describe('the level the athlete gives', () => {
     })
   })
 
+  it('opens a keyboard that has the colon of a time, not the bare number pad', async () => {
+    const wrapper = await card(EMPTY)
+    expect(wrapper.find('#training-status-level-race-time').attributes('inputmode')).toBeUndefined()
+  })
+
   it('sends the five fields typed, at the ETag it read', async () => {
     const wrapper = await card(EMPTY)
 

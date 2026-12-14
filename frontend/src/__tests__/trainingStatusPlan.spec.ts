@@ -481,6 +481,13 @@ describe('the planned time of the race', () => {
     expect(target(wrapper).exists()).toBe(false)
   })
 
+  it('opens a keyboard that has the colon of a time, not the bare number pad', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
+    const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)
+    await wrapper.find('#training-status-race-kind').setValue('10k')
+    expect(target(wrapper).attributes('inputmode')).toBeUndefined()
+  })
+
   it('greys in the prediction of the distance chosen, rounded as it is shown, and says it is automatic', async () => {
     vi.mocked(apiFetch).mockResolvedValue({ ...NO_RACE, version: 0 })
     const wrapper = await raceCard(new QueryClient(), TODAY, null, PREDICTIONS)

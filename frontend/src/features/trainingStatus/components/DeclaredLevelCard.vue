@@ -169,7 +169,6 @@ function fieldError(field: LevelField): string | null {
             id="training-status-level-race-time"
             v-model="draft.time"
             type="text"
-            inputmode="numeric"
             :placeholder="t('trainingStatus.declaredLevel.timeHint')"
             :aria-invalid="Boolean(fieldError('time'))"
           />

@@ -323,7 +323,6 @@ const official = computed(() => {
               id="training-status-race-target"
               v-model="draft.target"
               type="text"
-              inputmode="numeric"
               class="w-28 tabular-nums"
               :placeholder="predictedTarget"
               :aria-invalid="Boolean(fieldError('target'))"
