@@ -688,6 +688,12 @@
     "from": "fra {day}",
     "lightWeeks": "Lettere uker: {days}",
     "openWeeks": "Ukene fram til løpet: {line}",
+    "openPast": "Se ukene til dette løpet",
+    "specificSession": "Spesifikk økt",
+    "facts": {
+      "weekly": "Snitt per uke",
+      "sessions": "Løpte spesifikke økter"
+    },
     "taperOnly": "Løp om {n} dag: bare nedtrapping. | Løp om {n} dager: bare nedtrapping.",
     "specificLeft": "Spesifikk forberedelse: {left} av {total} uke igjen. | Spesifikk forberedelse: {left} av {total} uker igjen.",
     "predicted": "Forventet tid på dagen: {time} (mellom {low} og {high})",

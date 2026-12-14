@@ -688,6 +688,12 @@
     "from": "a partir de {day}",
     "lightWeeks": "Semanas mais leves: {days}",
     "openWeeks": "As semanas até à prova: {line}",
+    "openPast": "Ver as semanas desta prova",
+    "specificSession": "Sessão específica",
+    "facts": {
+      "weekly": "Média por semana",
+      "sessions": "Sessões específicas corridas"
+    },
     "taperOnly": "Prova daqui a {n} dia: só afinação. | Prova daqui a {n} dias: só afinação.",
     "specificLeft": "Preparação específica: falta {left} semana de {total}. | Preparação específica: faltam {left} semanas de {total}.",
     "predicted": "Tempo previsto no dia: {time} (entre {low} e {high})",

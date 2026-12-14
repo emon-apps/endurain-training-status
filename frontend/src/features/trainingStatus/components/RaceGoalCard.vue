@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
 import type {
   GoalKind,
@@ -27,6 +28,7 @@ import {
   currentGoal,
   goalBody,
   goalDraft,
+  opensPastRace,
   racePlanLine,
   serverGoalErrors,
   trailKm,
@@ -65,6 +67,7 @@ const past = computed(() => {
   const read = query.data.value
   return read?.day && read.kind && !goal.value ? read.day : null
 })
+const pastWeeks = computed(() => opensPastRace(query.data.value, props.today, props.shown))
 
 const draft = ref<GoalDraft>(goalDraft(null))
 const editing = ref(false)
@@ -246,6 +249,14 @@ const official = computed(() => {
       <p v-if="past" class="text-body">
         {{ t('trainingStatus.raceGoal.past', { day: formatDay(past, locale, true) }) }}
       </p>
+      <RouterLink
+        v-if="pastWeeks"
+        :to="{ name: 'training-status-race' }"
+        data-test="past-race-weeks"
+        class="flex min-h-11 items-center self-start text-body text-foreground underline underline-offset-4"
+      >
+        {{ t('trainingStatus.raceGoal.openPast') }}
+      </RouterLink>
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="flex flex-col gap-1.5">
           <label for="training-status-race-day" class="text-caption font-medium text-foreground">

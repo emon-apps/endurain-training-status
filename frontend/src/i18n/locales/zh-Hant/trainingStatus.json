@@ -688,6 +688,12 @@
     "from": "{day} 起",
     "lightWeeks": "減量週：{days}",
     "openWeeks": "距比賽的各週：{line}",
+    "openPast": "查看本次比賽的各週",
+    "specificSession": "專項課",
+    "facts": {
+      "weekly": "每週平均",
+      "sessions": "已跑的專項課"
+    },
     "taperOnly": "{n} 天後比賽：只做賽前減量。",
     "specificLeft": "專項準備：還剩 {left} 週，共 {total} 週。",
     "predicted": "比賽當天的預測成績：{time}（{low} 至 {high} 之間）",

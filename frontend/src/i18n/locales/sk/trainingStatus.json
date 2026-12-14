@@ -688,6 +688,12 @@
     "from": "od {day}",
     "lightWeeks": "Odľahčené týždne: {days}",
     "openWeeks": "Týždne do pretekov: {line}",
+    "openPast": "Zobraziť týždne týchto pretekov",
+    "specificSession": "Špecifický tréning",
+    "facts": {
+      "weekly": "Priemer za týždeň",
+      "sessions": "Odbehnuté špecifické tréningy"
+    },
     "taperOnly": "Preteky o {n} deň: už len ladenie formy. | Preteky o {n} dni: už len ladenie formy. | Preteky o {n} dní: už len ladenie formy.",
     "specificLeft": "Špecifická príprava: zostáva {left} týždeň z {total}. | Špecifická príprava: zostávajú {left} týždne z {total}. | Špecifická príprava: zostáva {left} týždňov z {total}.",
     "predicted": "Predpokladaný čas v deň pretekov: {time} (medzi {low} a {high})",

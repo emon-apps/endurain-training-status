@@ -580,7 +580,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
             stored.day, stored.distance_m, stored.kind, stored.ascent_m or 0.0, target_seconds=stored.target_seconds
         )
     monday = suggest.monday(today)
-    first = today - timedelta(days=suggest.RECORDED_GOAL_DAYS) if goal is not None else monday
+    first = suggest.first_recorded_goal_day(goal.day, today) if goal is not None else monday
     recorded = ts_crud.get_suggested_days(user_id, first, today - timedelta(days=1), db)
     recorded_roles = {
         day: role

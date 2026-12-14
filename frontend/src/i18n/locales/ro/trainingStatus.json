@@ -688,6 +688,12 @@
     "from": "de la {day}",
     "lightWeeks": "Săptămâni mai ușoare: {days}",
     "openWeeks": "Săptămânile până la cursă: {line}",
+    "openPast": "Vezi săptămânile acestei curse",
+    "specificSession": "Ședință specifică",
+    "facts": {
+      "weekly": "Medie pe săptămână",
+      "sessions": "Ședințe specifice alergate"
+    },
     "taperOnly": "Cursa e peste {n} zi: doar descărcare. | Cursa e peste {n} zile: doar descărcare. | Cursa e peste {n} de zile: doar descărcare.",
     "specificLeft": "Pregătire specifică: a mai rămas {left} săptămână din {total}. | Pregătire specifică: au mai rămas {left} săptămâni din {total}. | Pregătire specifică: au mai rămas {left} de săptămâni din {total}.",
     "predicted": "Timp prezis în ziua cursei: {time} (între {low} și {high})",

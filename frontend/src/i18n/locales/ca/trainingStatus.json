@@ -688,6 +688,12 @@
     "from": "des del {day}",
     "lightWeeks": "Setmanes més lleugeres: {days}",
     "openWeeks": "Les setmanes fins a la cursa: {line}",
+    "openPast": "Veure les setmanes d'aquesta cursa",
+    "specificSession": "Sessió específica",
+    "facts": {
+      "weekly": "Mitjana per setmana",
+      "sessions": "Sessions específiques fetes"
+    },
     "taperOnly": "Cursa d'aquí a {n} dia: només posada a punt. | Cursa d'aquí a {n} dies: només posada a punt.",
     "specificLeft": "Preparació específica: queda {left} setmana sobre {total}. | Preparació específica: queden {left} setmanes sobre {total}.",
     "predicted": "Temps previst el dia de la cursa: {time} (entre {low} i {high})",

@@ -688,6 +688,12 @@
     "from": "alkaen {day}",
     "lightWeeks": "Kevyemmät viikot: {days}",
     "openWeeks": "Viikot kilpailuun: {line}",
+    "openPast": "Katso tämän kilpailun viikot",
+    "specificSession": "Erityisharjoitus",
+    "facts": {
+      "weekly": "Keskimäärin viikossa",
+      "sessions": "Juostut erityisharjoitukset"
+    },
     "taperOnly": "Kilpailuun {n} päivä: vain kevennys. | Kilpailuun {n} päivää: vain kevennys.",
     "specificLeft": "Erityisvalmistautuminen: {left}/{total} viikko jäljellä. | Erityisvalmistautuminen: {left}/{total} viikkoa jäljellä.",
     "predicted": "Ennustettu aika kilpailupäivänä: {time} (välillä {low}–{high})",

@@ -636,21 +636,32 @@ def preferred_as(c: Countdown, spec: Reps | Kept) -> str:
     return PREFERRED_AS[SPECIFIC_SESSIONS[c.road][0].type if spec.type == "pace_race" else spec.type]
 
 
-def steps_done(view: View, c: Countdown, start: date) -> int:
-    """Weeks before `start` holding a main specific session of today's table, run for most of its proposed time.
+def main_weeks_run(view: View, c: Countdown, before: date) -> set[date]:
+    """Mondays of the weeks holding a main specific session of today's table, run for most of its proposed time.
 
     Not `Day.hard`: a session at marathon pace run in full is not always read as one.
+
+    Args:
+        view: The days run and the goal main sessions proposed on them.
+        c: The countdown whose table and first specific day the sessions are read against.
+        before: First day no longer read.
+
+    Returns:
+        The Monday of each week holding such a session from the first specific day to the day before `before`.
     """
     kind = main_table(c)[0].type
-    return len(
-        {
-            monday(d)
-            for d, (type_, seconds) in view.recorded_goal_mains.items()
-            if type_ == kind
-            and c.first_specific <= d < start
-            and view.get(d).all_minutes * 60 >= MAIN_DONE_SHARE * seconds
-        }
-    )
+    return {
+        monday(d)
+        for d, (type_, seconds) in view.recorded_goal_mains.items()
+        if type_ == kind
+        and c.first_specific <= d < before
+        and view.get(d).all_minutes * 60 >= MAIN_DONE_SHARE * seconds
+    }
+
+
+def steps_done(view: View, c: Countdown, start: date) -> int:
+    """Weeks before `start` holding a main specific session of today's table, run for most of its proposed time."""
+    return len(main_weeks_run(view, c, start))
 
 
 def race_load(c: Countdown) -> float:
@@ -1997,6 +2008,21 @@ def recorded_goal_main(day: dict[str, Any]) -> tuple[str, float] | None:
     return session["type"], float(session["seconds"])
 
 
+def first_recorded_goal_day(race: date, today: date) -> date:
+    """First day whose recorded suggestions a race goal reads.
+
+    Counted from the race once it is past, so the specific weeks stay readable for as long as the plan keeps the race.
+
+    Args:
+        race: The day of the race.
+        today: The day the suggestions are read on.
+
+    Returns:
+        `RECORDED_GOAL_DAYS` before the earlier of today and the race.
+    """
+    return min(today, race) - timedelta(days=RECORDED_GOAL_DAYS)
+
+
 def build(
     comp: StatusComputation,
     activities: list[Activity],
@@ -2194,9 +2220,8 @@ def goal_of(view: View, mode: str) -> dict[str, Any] | None:
     range, the time the athlete aims at, and the even pace and splits of the time shown over that distance, the one
     aimed at when given, until the race day itself: once it is past, a time predicted would move as the race is
     uploaded. A trail carries none: read off the road distance its sessions follow, its time was 7 to 10.5 % off.
-    The weeks run from this one to the race week, each with the phase `plan` reads on its Monday and whether it is
-    the light one of the cycle; this week's is light when `mode`, what `plan` gave this morning, is; none are left
-    once the race day is past.
+    The weeks run from the preparation's first or this one to the race week, as `goal_weeks` gives them, and are
+    kept once the race day is past; `preparation`, from `preparation_of`, says what the preparation has been.
 
     Args:
         view: This morning.
@@ -2230,17 +2255,8 @@ def goal_of(view: View, mode: str) -> dict[str, Any] | None:
         }
         pace, passages = race_splits(c.goal.kind, race["seconds"], c.goal.target_seconds, c.goal.distance_m)
     left = {"general": c.specific_weeks, "lead": c.specific_weeks, "specific": c.specific_weeks - c.index}
-    weeks: list[dict[str, Any]] = []
-    # On the date, not the phase: every Monday after the race reads as recovery or after, never as the race week.
-    if view.day <= c.goal.day:
-        weeks.append({"start_date": start.isoformat(), "phase": c.phase, "is_light": mode == "light"})
-        w = start + timedelta(weeks=1)
-        while w <= monday(c.goal.day):
-            later = countdown(replace(view, day=w), w)
-            if later is None:
-                raise ValueError("a goal read this morning is read on every Monday up to its race")
-            weeks.append({"start_date": w.isoformat(), "phase": later.phase, "is_light": light_block_week(w, later)})
-            w += timedelta(weeks=1)
+    first = preparation_start(view, c)
+    weeks = goal_weeks(view, c, first, mode)
     return {
         "kind": c.goal.kind,
         "distance_m": c.goal.distance_m,
@@ -2254,4 +2270,130 @@ def goal_of(view: View, mode: str) -> dict[str, Any] | None:
         "passages": passages,
         "taper_start_date": c.first_taper_day.isoformat(),
         "weeks": weeks,
+        "preparation": preparation_of(view, c, first, weeks),
+    }
+
+
+def preparation_start(view: View, c: Countdown) -> date:
+    """First Monday of the preparation, the first whose phase is no longer general: a road marathon's first lead one.
+
+    Raises:
+        ValueError: A Monday before the race without a countdown, which a goal read this morning rules out.
+    """
+    lead = c.first_specific - timedelta(weeks=MARATHON_LONG_LEAD_WEEKS)
+    read = countdown(replace(view, day=lead), lead)
+    if read is None:
+        raise ValueError("a goal read this morning is read on every Monday up to its race")
+    return lead if read.phase == "lead" else c.first_specific
+
+
+def ran_between(view: View, c: Countdown, first: date, last: date) -> list[Day]:
+    """The days from `first` to `last` already run: today's from `ran_today`, and never the race day or after it."""
+    end = min(last, view.day, c.goal.day - timedelta(days=1))
+    out: list[Day] = []
+    d = first
+    while d <= end:
+        if d < view.day:
+            out.append(view.get(d))
+        elif view.ran_today is not None and view.ran_today.day == d:
+            out.append(view.ran_today)
+        d += timedelta(days=1)
+    return out
+
+
+def week_done(view: View, c: Countdown, start: date, main_run: set[date]) -> dict[str, Any]:
+    """What was run in the week of a Monday, up to today and before the race.
+
+    The kilometres add up each day's as `done_day` rounds it, the sum the week's page shows.
+
+    Args:
+        view: This morning.
+        c: The countdown of this morning.
+        start: Monday of the week.
+        main_run: Mondays of the weeks whose main specific session was run.
+
+    Returns:
+        Its `run_km`, `longest_run_km` and `is_main_session_run`.
+    """
+    days = ran_between(view, c, start, start + timedelta(days=6))
+    return {
+        "run_km": round(sum(done_day(d)["km"] for d in days), 1),
+        "longest_run_km": round(max((d.longest_km for d in days), default=0.0), 1),
+        "is_main_session_run": start in main_run,
+    }
+
+
+def goal_weeks(view: View, c: Countdown, first: date, mode: str) -> list[dict[str, Any]]:
+    """The weeks from the preparation's first or this one, the earlier, to the race week, as the page shows them.
+
+    Each carries the phase `plan` reads on its Monday, read as on that Monday even once it is past, whether it is
+    the light one of the cycle, and `done`, what was run in it, from the preparation's first week to this one;
+    None before and ahead. A week behind is never light: its kilometres say what it was; nor is any once the race
+    day is past, the race week included. Today's main session counts from tomorrow, as for the plan: the sessions
+    proposed are read up to yesterday.
+
+    Args:
+        view: This morning.
+        c: The countdown of this morning.
+        first: Monday the preparation starts on.
+        mode: The mode of the week `plan` gave this morning.
+
+    Returns:
+        Each week's `start_date`, `phase`, `is_light` and `done`.
+
+    Raises:
+        ValueError: A Monday before the race without a countdown, which a goal read this morning rules out.
+    """
+    this = monday(view.day)
+    main_run = main_weeks_run(view, c, min(view.day, c.goal.day))
+    weeks: list[dict[str, Any]] = []
+    w = min(first, this)
+    while w <= monday(c.goal.day):
+        read = countdown(replace(view, day=w), w)
+        if read is None:
+            raise ValueError("a goal read this morning is read on every Monday up to its race")
+        if w < this or view.day > c.goal.day:
+            is_light = False
+        elif w == this:
+            is_light = mode == "light"
+        else:
+            is_light = light_block_week(w, read)
+        done = week_done(view, c, w, main_run) if first <= w <= this else None
+        weeks.append({"start_date": w.isoformat(), "phase": read.phase, "is_light": is_light, "done": done})
+        w += timedelta(weeks=1)
+    return weeks
+
+
+def preparation_of(view: View, c: Countdown, first: date, weeks: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """What the preparation has been so far; None before its first day.
+
+    The longest run is the first that long; none while nothing was run. The weekly kilometres average the weeks
+    ended before this one and before the race week, out of the weeks mostly spent in a pause; None without one.
+
+    Args:
+        view: This morning.
+        c: The countdown of this morning.
+        first: Monday the preparation starts on.
+        weeks: What `goal_weeks` gave.
+
+    Returns:
+        Its `start_date`, `longest_run_km` and `longest_run_date`, `weekly_run_km` and `main_sessions_run`.
+    """
+    if view.day < first:
+        return None
+    longest = max(ran_between(view, c, first, c.goal.day), key=lambda d: d.longest_km, default=None)
+    if longest is not None and longest.longest_km == 0:
+        longest = None
+    done = {date.fromisoformat(w["start_date"]): w["done"] for w in weeks if w["done"] is not None}
+    ended = [
+        x["run_km"]
+        for w, x in done.items()
+        if w < monday(view.day) and w != monday(c.goal.day) and not mostly_paused(w, view.paused)
+    ]
+    return {
+        "start_date": first.isoformat(),
+        "longest_run_km": None if longest is None else round(longest.longest_km, 1),
+        "longest_run_date": None if longest is None else longest.day.isoformat(),
+        "weekly_run_km": round(statistics.mean(ended), 1) if ended else None,
+        "main_sessions_run": sum(1 for x in done.values() if x["is_main_session_run"]),
     }

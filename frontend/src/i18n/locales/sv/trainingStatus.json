@@ -688,6 +688,12 @@
     "from": "från {day}",
     "lightWeeks": "Lättare veckor: {days}",
     "openWeeks": "Veckorna fram till tävlingen: {line}",
+    "openPast": "Se veckorna till den här tävlingen",
+    "specificSession": "Specifikt pass",
+    "facts": {
+      "weekly": "Snitt per vecka",
+      "sessions": "Löpta specifika pass"
+    },
     "taperOnly": "Lopp om {n} dag: bara nedtrappning. | Lopp om {n} dagar: bara nedtrappning.",
     "specificLeft": "Specifik förberedelse: {left} av {total} vecka kvar. | Specifik förberedelse: {left} av {total} veckor kvar.",
     "predicted": "Beräknad tid på tävlingsdagen: {time} (mellan {low} och {high})",

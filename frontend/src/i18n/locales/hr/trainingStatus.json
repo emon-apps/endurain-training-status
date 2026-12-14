@@ -688,6 +688,12 @@
     "from": "od {day}",
     "lightWeeks": "Lakši tjedni: {days}",
     "openWeeks": "Tjedni do utrke: {line}",
+    "openPast": "Pogledajte tjedne ove utrke",
+    "specificSession": "Specifični trening",
+    "facts": {
+      "weekly": "Prosjek po tjednu",
+      "sessions": "Odrađeni specifični treninzi"
+    },
     "taperOnly": "Utrka za {n} dan: samo rasterećenje. | Utrka za {n} dana: samo rasterećenje. | Utrka za {n} dana: samo rasterećenje.",
     "specificLeft": "Specifična priprema: još {left} tjedan od {total}. | Specifična priprema: još {left} tjedna od {total}. | Specifična priprema: još {left} tjedana od {total}.",
     "predicted": "Predviđeno vrijeme na dan utrke: {time} (između {low} i {high})",

@@ -688,6 +688,12 @@
     "from": "from {day}",
     "lightWeeks": "Lighter weeks: {days}",
     "openWeeks": "The weeks to the race: {line}",
+    "openPast": "See the weeks of this race",
+    "specificSession": "Specific session",
+    "facts": {
+      "weekly": "Average per week",
+      "sessions": "Specific sessions run"
+    },
     "taperOnly": "Race in {n} day: taper only. | Race in {n} days: taper only.",
     "specificLeft": "Specific preparation: {left} of {total} week left. | Specific preparation: {left} of {total} weeks left.",
     "predicted": "Predicted time on the day: {time} (between {low} and {high})",

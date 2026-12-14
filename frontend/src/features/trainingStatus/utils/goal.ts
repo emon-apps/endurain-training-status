@@ -1,5 +1,7 @@
 import type {
   GoalKind,
+  GoalWeek,
+  GoalWeekDone,
   GoalWeekPhase,
   RaceGoal,
   RaceGoalFields,
@@ -238,22 +240,25 @@ export function opensRaceDay(day: SuggestedDay, goal: SuggestionGoal | null | un
   return day.kind === 'race' && !day.is_done && goal?.pace != null
 }
 
-/** A phase on the way to the race; `day` is null when it starts this week. */
+/** A phase of the race's weeks; `day` is null when it is the first and starts this week. */
 export interface RacePhaseLine {
   phase: GoalWeekPhase
   weeks: number
   day: string | null
 }
 
-/**
- * The phases of `goal.weeks` in order. Neither the taper's first day nor the race day need be a Monday.
- */
-export function racePhaseLines(goal: SuggestionGoal): RacePhaseLine[] {
+/** The phases of `goal.weeks` in order, `monday` opening this week. The taper's first day and race day need no Monday. */
+export function racePhaseLines(goal: SuggestionGoal, monday: string): RacePhaseLine[] {
   const lines: RacePhaseLine[] = []
   ;(goal.weeks ?? []).forEach((week, i) => {
     const line = lines[lines.length - 1]
     if (line?.phase === week.phase) line.weeks += 1
-    else lines.push({ phase: week.phase, weeks: 1, day: i === 0 ? null : week.start_date })
+    else
+      lines.push({
+        phase: week.phase,
+        weeks: 1,
+        day: i === 0 && week.start_date === monday ? null : week.start_date,
+      })
   })
   for (const line of lines) {
     if (line.phase === 'taper' && line.day && goal.taper_start_date)
@@ -266,4 +271,24 @@ export function racePhaseLines(goal: SuggestionGoal): RacePhaseLine[] {
 /** The Mondays of the light weeks of the cycle on the way to the race. */
 export function lightMondays(goal: SuggestionGoal): string[] {
   return (goal.weeks ?? []).filter((week) => week.is_light).map((week) => week.start_date)
+}
+
+/** The weeks of the preparation run so far, the latest first. */
+export function preparationWeeks(goal: SuggestionGoal): (GoalWeek & { done: GoalWeekDone })[] {
+  return (goal.weeks ?? [])
+    .flatMap(({ done, ...week }) => (done ? [{ ...week, done }] : []))
+    .reverse()
+}
+
+/**
+ * Whether the race card leads to the weeks of the stored race once it is behind: only while the plan still serves
+ * them. A race still aimed at is reached from the race line of My week.
+ */
+export function opensPastRace(
+  read: RaceGoal | undefined,
+  today: string,
+  shown: SuggestionGoal | null | undefined,
+): boolean {
+  if (!read?.day || !read.kind || currentGoal(read, today, shown)) return false
+  return !!shown?.weeks?.length
 }

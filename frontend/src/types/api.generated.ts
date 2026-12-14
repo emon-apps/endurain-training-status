@@ -8636,6 +8636,47 @@ export interface components {
             seconds: number;
         };
         /**
+         * GoalPreparation
+         * @description What the race preparation has been so far, from its first Monday to today and before the race day.
+         *
+         *     Attributes:
+         *         start_date: Monday the preparation starts on.
+         *         longest_run_km: Longest run of the preparation, in kilometres; null while nothing was run.
+         *         longest_run_date: Day of the first run that long; null while nothing was run.
+         *         weekly_run_km: Kilometres run per week, averaged over the weeks of the preparation ended before this one and
+         *             before the race week, leaving out those with three days or more in a declared pause; null without one.
+         *         main_sessions_run: Weeks of the preparation in which a main specific session the plan proposed was run for at
+         *             least 80 % of its time; today's session counts from tomorrow.
+         */
+        GoalPreparation: {
+            /**
+             * Longest Run Date
+             * @description Day of the first run that long; null while nothing was run
+             */
+            longest_run_date: string | null;
+            /**
+             * Longest Run Km
+             * @description Longest run of the preparation, in kilometres; null while nothing was run
+             */
+            longest_run_km: number | null;
+            /**
+             * Main Sessions Run
+             * @description Weeks of the preparation in which a main specific session the plan proposed was run for at least 80 % of its time; today's session counts from tomorrow
+             */
+            main_sessions_run: number;
+            /**
+             * Start Date
+             * Format: date
+             * @description Monday the preparation starts on
+             */
+            start_date: string;
+            /**
+             * Weekly Run Km
+             * @description Kilometres run per week, averaged over the weeks of the preparation ended before this one and before the race week, leaving out those with three days or more in a declared pause; null without one
+             */
+            weekly_run_km: number | null;
+        };
+        /**
          * GoalRead
          * @description The goal race as stored, with its version.
          *
@@ -8691,18 +8732,23 @@ export interface components {
         GoalType: "calories" | "activities" | "distance" | "elevation" | "duration";
         /**
          * GoalWeek
-         * @description A week on the way to the race, as the plan will read it on its Monday.
+         * @description A week on the way to the race, as the plan reads it on its Monday.
          *
          *     Attributes:
          *         start_date: Monday of the week.
          *         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
          *             weeks, the taper or the race week.
-         *         is_light: Whether the week is the light one of the cycle.
+         *         is_light: Whether the week is the light one of the cycle; never a week behind, nor any once the race day
+         *             is past.
+         *         done: What was run in the week, from the first week of the preparation to this one; null before and ahead,
+         *             and in a suggestion kept before this field existed.
          */
         GoalWeek: {
+            /** @description What was run in the week, from the first week of the preparation to this one; null before and ahead, and in a suggestion kept before this field existed */
+            done?: components["schemas"]["GoalWeekDone"] | null;
             /**
              * Is Light
-             * @description Whether the week is the light one of the cycle
+             * @description Whether the week is the light one of the cycle; never a week behind, nor any once the race day is past
              */
             is_light: boolean;
             /**
@@ -8717,6 +8763,33 @@ export interface components {
              * @description Monday of the week
              */
             start_date: string;
+        };
+        /**
+         * GoalWeekDone
+         * @description What was run in a week of the preparation, up to today and before the race day.
+         *
+         *     Attributes:
+         *         run_km: Kilometres run in the week.
+         *         longest_run_km: Longest run of the week, in kilometres; 0 without a run.
+         *         is_main_session_run: Whether a main specific session the plan proposed in the week was run for at least 80 % of
+         *             its time; today's session counts from tomorrow.
+         */
+        GoalWeekDone: {
+            /**
+             * Is Main Session Run
+             * @description Whether a main specific session the plan proposed in the week was run for at least 80 % of its time; today's session counts from tomorrow
+             */
+            is_main_session_run: boolean;
+            /**
+             * Longest Run Km
+             * @description Longest run of the week, in kilometres; 0 without a run
+             */
+            longest_run_km: number;
+            /**
+             * Run Km
+             * @description Kilometres run in the week
+             */
+            run_km: number;
         };
         /**
          * HRVStatus
@@ -16059,8 +16132,10 @@ export interface components {
          *         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
          *             taper on.
          *         taper_start_date: First day of the taper, any weekday; null in a suggestion kept before this field existed.
-         *         weeks: Each week from this one to the race week, in order; empty once the race day is past, and in a
-         *             suggestion kept before this field existed.
+         *         weeks: Each week from the first of the preparation or this one, the earlier, to the race week, in order;
+         *             kept as long as the plan keeps the race; empty in a suggestion kept before this field existed.
+         *         preparation: What the preparation has been so far; null before its first day, and in a suggestion kept
+         *             before this field existed.
          */
         SuggestionGoal: {
             /**
@@ -16113,6 +16188,8 @@ export interface components {
              * @enum {string}
              */
             phase: "general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after";
+            /** @description What the preparation has been so far; null before its first day, and in a suggestion kept before this field existed */
+            preparation?: components["schemas"]["GoalPreparation"] | null;
             /**
              * Specific Weeks
              * @description Weeks of race-specific preparation the plan gives this race, before its taper
@@ -16135,7 +16212,7 @@ export interface components {
             target_seconds: number | null;
             /**
              * Weeks
-             * @description Each week from this one to the race week, in order; empty once the race day is past, and in a suggestion kept before this field existed
+             * @description Each week from the first of the preparation or this one, the earlier, to the race week, in order; kept as long as the plan keeps the race; empty in a suggestion kept before this field existed
              */
             weeks?: components["schemas"]["GoalWeek"][];
         };

@@ -688,6 +688,12 @@
     "from": "alates {day}",
     "lightWeeks": "Kergemad nädalad: {days}",
     "openWeeks": "Nädalad võistluseni: {line}",
+    "openPast": "Vaata selle võistluse nädalaid",
+    "specificSession": "Eritreening",
+    "facts": {
+      "weekly": "Keskmiselt nädalas",
+      "sessions": "Joostud eritreeningud"
+    },
     "taperOnly": "Võistluseni {n} päev: ainult koormuse vähendamine. | Võistluseni {n} päeva: ainult koormuse vähendamine.",
     "specificLeft": "Eriettevalmistus: jäänud {left} nädal {total}-st. | Eriettevalmistus: jäänud {left} nädalat {total}-st.",
     "predicted": "Prognoositud aeg võistluspäeval: {time} ({low} kuni {high})",

@@ -688,6 +688,12 @@
     "from": "nuo {day}",
     "lightWeeks": "Lengvesnės savaitės: {days}",
     "openWeeks": "Savaitės iki varžybų: {line}",
+    "openPast": "Žiūrėti šių varžybų savaites",
+    "specificSession": "Specialioji treniruotė",
+    "facts": {
+      "weekly": "Vidutiniškai per savaitę",
+      "sessions": "Nubėgtos specialiosios treniruotės"
+    },
     "taperOnly": "Varžybos po {n} dienos: tik krūvio mažinimas. | Varžybos po {n} dienų: tik krūvio mažinimas. | Varžybos po {n} dienų: tik krūvio mažinimas.",
     "specificLeft": "Specialusis pasiruošimas: liko {left} savaitė iš {total}. | Specialusis pasiruošimas: liko {left} savaitės iš {total}. | Specialusis pasiruošimas: liko {left} savaičių iš {total}.",
     "predicted": "Prognozuojamas laikas tą dieną: {time} (nuo {low} iki {high})",

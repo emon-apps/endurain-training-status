@@ -688,6 +688,12 @@
     "from": "ab {day}",
     "lightWeeks": "Entlastungswochen: {days}",
     "openWeeks": "Die Wochen bis zum Wettkampf: {line}",
+    "openPast": "Die Wochen dieses Wettkampfs ansehen",
+    "specificSession": "Spezifische Einheit",
+    "facts": {
+      "weekly": "Durchschnitt pro Woche",
+      "sessions": "Gelaufene spezifische Einheiten"
+    },
     "taperOnly": "Wettkampf in {n} Tag: nur noch Tapering. | Wettkampf in {n} Tagen: nur noch Tapering.",
     "specificLeft": "Spezifische Vorbereitung: noch {left} Woche von {total}. | Spezifische Vorbereitung: noch {left} Wochen von {total}.",
     "predicted": "Prognostizierte Zeit am Wettkampftag: {time} (zwischen {low} und {high})",

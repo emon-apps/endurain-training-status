@@ -534,22 +534,37 @@ def test_a_goal_main_session_recorded_in_a_taper_is_no_step(pg_factory, scene, c
     assert (main["type"], main["reps"], main["rep_seconds"]) == (first.type, first.reps, first.seconds)
 
 
-def test_the_suggestions_before_this_week_are_read_only_with_a_goal(pg_factory, scene, clock):
+@pytest.fixture
+def firsts() -> Iterator[list[date]]:
+    """The first day of each read of the recorded suggestions."""
     read = ts_crud.get_suggested_days
-    firsts: list[date] = []
+    seen: list[date] = []
 
     def spy(user_id: uuid.UUID, first: date, last: date, db: Any) -> dict[date, dict[str, Any]]:
-        firsts.append(first)
+        seen.append(first)
         return read(user_id, first, last, db)
 
     with patch.object(ts_crud, "get_suggested_days", spy):
-        _status(pg_factory)
-        ts_service.invalidate(_USER)
-        monday, _ = _marathon_in_its_third_specific_week(pg_factory, clock)
-        _status(pg_factory)
+        yield seen
+
+
+def test_the_suggestions_before_this_week_are_read_only_with_a_goal(pg_factory, scene, clock, firsts):
+    _status(pg_factory)
+    ts_service.invalidate(_USER)
+    monday, _ = _marathon_in_its_third_specific_week(pg_factory, clock)
+    _status(pg_factory)
 
     assert firsts[0] == monday
     assert firsts[1] == monday - timedelta(days=suggest.RECORDED_GOAL_DAYS)
+
+
+def test_after_the_race_the_suggestions_are_read_from_the_race(pg_factory, scene, clock, firsts):
+    monday, _ = _marathon_in_its_third_specific_week(pg_factory, clock)
+    race = monday + timedelta(weeks=6, days=20)
+    clock((race + timedelta(days=40) - date.today()).days)
+    _status(pg_factory)
+
+    assert firsts == [race - timedelta(days=suggest.RECORDED_GOAL_DAYS)]
 
 
 def test_the_pass_records_each_athlete_with_activities(pg_factory, scene):

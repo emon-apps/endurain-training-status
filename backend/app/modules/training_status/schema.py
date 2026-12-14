@@ -1388,14 +1388,35 @@ class GoalPassage(BaseModel):
     seconds: int = Field(description="Elapsed time at the mark, in seconds")
 
 
+class GoalWeekDone(BaseModel):
+    """What was run in a week of the preparation, up to today and before the race day.
+
+    Attributes:
+        run_km: Kilometres run in the week.
+        longest_run_km: Longest run of the week, in kilometres; 0 without a run.
+        is_main_session_run: Whether a main specific session the plan proposed in the week was run for at least 80 % of
+            its time; today's session counts from tomorrow.
+    """
+
+    run_km: float = Field(description="Kilometres run in the week")
+    longest_run_km: float = Field(description="Longest run of the week, in kilometres; 0 without a run")
+    is_main_session_run: bool = Field(
+        description="Whether a main specific session the plan proposed in the week was run for at least 80 % of its "
+        "time; today's session counts from tomorrow"
+    )
+
+
 class GoalWeek(BaseModel):
-    """A week on the way to the race, as the plan will read it on its Monday.
+    """A week on the way to the race, as the plan reads it on its Monday.
 
     Attributes:
         start_date: Monday of the week.
         phase: Phase of the week: general training, the marathon's lengthening of the long run, the specific
             weeks, the taper or the race week.
-        is_light: Whether the week is the light one of the cycle.
+        is_light: Whether the week is the light one of the cycle; never a week behind, nor any once the race day
+            is past.
+        done: What was run in the week, from the first week of the preparation to this one; null before and ahead,
+            and in a suggestion kept before this field existed.
     """
 
     start_date: datetime_date = Field(description="Monday of the week")
@@ -1403,7 +1424,47 @@ class GoalWeek(BaseModel):
         description="Phase of the week: general training, the marathon's lengthening of the long run, the specific "
         "weeks, the taper or the race week"
     )
-    is_light: bool = Field(description="Whether the week is the light one of the cycle")
+    is_light: bool = Field(
+        description="Whether the week is the light one of the cycle; never a week behind, nor any once the race day "
+        "is past"
+    )
+    # Default: the suggestion rows kept before this field existed do not carry it.
+    done: GoalWeekDone | None = Field(
+        default=None,
+        description="What was run in the week, from the first week of the preparation to this one; null before and "
+        "ahead, and in a suggestion kept before this field existed",
+    )
+
+
+class GoalPreparation(BaseModel):
+    """What the race preparation has been so far, from its first Monday to today and before the race day.
+
+    Attributes:
+        start_date: Monday the preparation starts on.
+        longest_run_km: Longest run of the preparation, in kilometres; null while nothing was run.
+        longest_run_date: Day of the first run that long; null while nothing was run.
+        weekly_run_km: Kilometres run per week, averaged over the weeks of the preparation ended before this one and
+            before the race week, leaving out those with three days or more in a declared pause; null without one.
+        main_sessions_run: Weeks of the preparation in which a main specific session the plan proposed was run for at
+            least 80 % of its time; today's session counts from tomorrow.
+    """
+
+    start_date: datetime_date = Field(description="Monday the preparation starts on")
+    longest_run_km: float | None = Field(
+        description="Longest run of the preparation, in kilometres; null while nothing was run"
+    )
+    longest_run_date: datetime_date | None = Field(
+        description="Day of the first run that long; null while nothing was run"
+    )
+    weekly_run_km: float | None = Field(
+        description="Kilometres run per week, averaged over the weeks of the preparation ended before this one and "
+        "before the race week, leaving out those with three days or more in a "
+        "declared pause; null without one"
+    )
+    main_sessions_run: int = Field(
+        description="Weeks of the preparation in which a main specific session the plan proposed was run for at least "
+        "80 % of its time; today's session counts from tomorrow"
+    )
 
 
 class SuggestionGoal(BaseModel):
@@ -1430,8 +1491,10 @@ class SuggestionGoal(BaseModel):
         specific_weeks_left: Specific weeks still ahead of the taper, the current week counted; 0 from the
             taper on.
         taper_start_date: First day of the taper, any weekday; null in a suggestion kept before this field existed.
-        weeks: Each week from this one to the race week, in order; empty once the race day is past, and in a
-            suggestion kept before this field existed.
+        weeks: Each week from the first of the preparation or this one, the earlier, to the race week, in order;
+            kept as long as the plan keeps the race; empty in a suggestion kept before this field existed.
+        preparation: What the preparation has been so far; null before its first day, and in a suggestion kept
+            before this field existed.
     """
 
     kind: GoalKind
@@ -1479,8 +1542,13 @@ class SuggestionGoal(BaseModel):
     )
     weeks: list[GoalWeek] = Field(
         default_factory=list,
-        description="Each week from this one to the race week, in order; empty once the race day is past, and in a "
-        "suggestion kept before this field existed",
+        description="Each week from the first of the preparation or this one, the earlier, to the race week, in "
+        "order; kept as long as the plan keeps the race; empty in a suggestion kept before this field existed",
+    )
+    preparation: GoalPreparation | None = Field(
+        default=None,
+        description="What the preparation has been so far; null before its first day, and in a suggestion kept "
+        "before this field existed",
     )
 
 

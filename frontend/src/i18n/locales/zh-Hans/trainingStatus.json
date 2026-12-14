@@ -688,6 +688,12 @@
     "from": "{day} 起",
     "lightWeeks": "减量周：{days}",
     "openWeeks": "距比赛的各周：{line}",
+    "openPast": "查看本次比赛的各周",
+    "specificSession": "专项课",
+    "facts": {
+      "weekly": "每周平均",
+      "sessions": "已跑的专项课"
+    },
     "taperOnly": "{n} 天后比赛：只做赛前减量。",
     "specificLeft": "专项准备：还剩 {left} 周，共 {total} 周。",
     "predicted": "比赛当天的预测成绩：{time}（{low} 至 {high} 之间）",

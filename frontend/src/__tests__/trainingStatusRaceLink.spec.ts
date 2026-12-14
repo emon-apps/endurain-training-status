@@ -102,9 +102,9 @@ const PAST: PastWeek = {
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: ['race', 'week', 'session', 'settings'].map((name) => ({
-    path: `/${name}`,
-    name: `training-status-${name}`,
+  routes: ['race', 'week', 'session', 'settings', 'block/:start'].map((path) => ({
+    path: `/${path}`,
+    name: `training-status-${path.split('/')[0]}`,
     component: { render: () => null },
   })),
 })
@@ -141,6 +141,16 @@ describe('the race line of My week', () => {
     expect(link.text()).toContain('10 km')
     expect(link.attributes('aria-label')).toContain(link.text().trim())
     expect(link.text()).not.toContain('Predicted')
+  })
+
+  it('still opens the weeks in the easy days after the race, and no longer once the cycle is back', () => {
+    const run = { ...GOAL, day: '2026-12-13', days_left: -1, phase: 'recovery' } as SuggestionGoal
+    expect(raceLinks(body(suggestion(run)))).toHaveLength(1)
+
+    wrapper?.unmount()
+    const back = body(suggestion({ ...run, days_left: -15, phase: 'after' }))
+    expect(raceLinks(back)).toHaveLength(0)
+    expect(back.find('svg.text-goal').exists()).toBe(false)
   })
 
   it('stays words once there is no week to the race', () => {

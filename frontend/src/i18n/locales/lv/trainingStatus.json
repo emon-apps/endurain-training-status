@@ -688,6 +688,12 @@
     "from": "no {day}",
     "lightWeeks": "Vieglākas nedēļas: {days}",
     "openWeeks": "Nedēļas līdz sacensībām: {line}",
+    "openPast": "Skatīt šo sacensību nedēļas",
+    "specificSession": "Specifiskais treniņš",
+    "facts": {
+      "weekly": "Vidēji nedēļā",
+      "sessions": "Noskrietie specifiskie treniņi"
+    },
     "taperOnly": "Sacensības pēc {n} dienām: tikai slodzes samazināšana. | Sacensības pēc {n} dienas: tikai slodzes samazināšana. | Sacensības pēc {n} dienām: tikai slodzes samazināšana.",
     "specificLeft": "Specifiskā sagatavošana: atlikušas {left} nedēļas no {total}. | Specifiskā sagatavošana: atlikusi {left} nedēļa no {total}. | Specifiskā sagatavošana: atlikušas {left} nedēļas no {total}.",
     "predicted": "Prognozētais laiks sacensību dienā: {time} (no {low} līdz {high})",

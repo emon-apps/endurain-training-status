@@ -688,6 +688,12 @@
     "from": "vanaf {day}",
     "lightWeeks": "Lichtere weken: {days}",
     "openWeeks": "De weken tot de wedstrijd: {line}",
+    "openPast": "Bekijk de weken van deze wedstrijd",
+    "specificSession": "Specifieke training",
+    "facts": {
+      "weekly": "Gemiddeld per week",
+      "sessions": "Gelopen specifieke trainingen"
+    },
     "taperOnly": "Wedstrijd over {n} dag: alleen nog afbouwen. | Wedstrijd over {n} dagen: alleen nog afbouwen.",
     "specificLeft": "Specifieke voorbereiding: nog {left} week van {total}. | Specifieke voorbereiding: nog {left} weken van {total}.",
     "predicted": "Voorspelde tijd op de dag zelf: {time} (tussen {low} en {high})",

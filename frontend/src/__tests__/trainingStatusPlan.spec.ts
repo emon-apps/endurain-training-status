@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { defineComponent, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type {
   RaceGoal,
@@ -20,6 +21,7 @@ import {
   currentGoal,
   goalBody,
   goalDraft,
+  opensPastRace,
   serverGoalErrors,
 } from '@/features/trainingStatus/utils/goal'
 import {
@@ -875,5 +877,72 @@ describe('a race as long as the plan aims at it', () => {
     const wrapper = await raceCard(queryClient)
 
     expect(wrapper.text()).toContain(i18n.global.t('trainingStatus.raceGoal.errors.read'))
+  })
+})
+
+describe('the way back to the weeks of a race behind', () => {
+  const WEEKS = [
+    { start_date: '2026-12-07', phase: 'specific', is_light: false, done: null },
+    { start_date: '2026-12-14', phase: 'race', is_light: false, done: null },
+  ] as SuggestionGoal['weeks']
+  const served = (day: string, phase: SuggestionGoal['phase']) => ({
+    ...shownOn(day, phase),
+    weeks: WEEKS,
+  })
+
+  beforeEach(() => {
+    vi.mocked(apiFetch).mockReset()
+  })
+
+  it('is open only once the race is behind and while the plan serves its weeks', () => {
+    expect(opensPastRace(READ, '2027-01-05', served('2027-01-05', 'after'))).toBe(true)
+    expect(opensPastRace(READ, '2027-01-05', { ...served('2027-01-05', 'after'), weeks: [] })).toBe(
+      false,
+    )
+    expect(opensPastRace(READ, '2027-01-05', shownOn('2027-01-05', 'after'))).toBe(false)
+    expect(opensPastRace(READ, '2026-12-22', served('2026-12-22', 'recovery'))).toBe(false)
+    expect(opensPastRace(READ, TODAY, served(TODAY, 'general'))).toBe(false)
+    expect(opensPastRace(undefined, '2027-01-05', served('2027-01-05', 'after'))).toBe(false)
+  })
+
+  async function card(today: string, shown: SuggestionGoal) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ['race', 'settings'].map((name) => ({
+        path: `/${name}`,
+        name: `training-status-${name}`,
+        component: { render: () => null },
+      })),
+    })
+    const wrapper = mount(RaceGoalCard, {
+      props: { today, shown, readAt: 0 },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    await flushPromises()
+    return wrapper
+  }
+  const link = (w: Awaited<ReturnType<typeof card>>) => w.find('[data-test="past-race-weeks"]')
+
+  it('leads from the race behind to its weeks, under the words that say it is behind', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(READ)
+    const w = await card('2027-01-05', served('2027-01-05', 'after'))
+    expect(w.text()).toContain('back to your usual cycle')
+    expect(link(w).attributes('href')).toBe('/race')
+    expect(link(w).text()).toBe(i18n.global.t('trainingStatus.raceGoal.openPast'))
+
+    const gone = await card('2027-03-01', shownOn('2027-03-01', 'after'))
+    expect(gone.text()).toContain('back to your usual cycle')
+    expect(link(gone).exists()).toBe(false)
+  })
+
+  it('has no such link for a race to come, even while it is being changed', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(READ)
+    const w = await card(TODAY, served(TODAY, 'specific'))
+    await w
+      .findAll('button')
+      .find((b) => b.text() === i18n.global.t('trainingStatus.raceGoal.change'))!
+      .trigger('click')
+    expect(w.find('form').exists()).toBe(true)
+    expect(link(w).exists()).toBe(false)
   })
 })

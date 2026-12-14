@@ -17,6 +17,9 @@ from .test_suggest import LOW_HRV, QUIET, outings
 READ_ON = date(2026, 12, 14)  # a Monday
 
 
+NOTHING_RUN = {"run_km": 0.0, "longest_run_km": 0.0, "is_main_session_run": False}
+
+
 def mondays(first: date, last: date) -> list[str]:
     return [(first + timedelta(weeks=k)).isoformat() for k in range((last - first).days // 7 + 1)]
 
@@ -51,7 +54,7 @@ def test_a_marathon_s_weeks_from_this_one_to_the_race():
         "race": ["2027-04-19"],
     }
     assert light(g) == ["2026-12-21", "2027-01-18", "2027-02-15", "2027-03-15"]
-    assert all(set(w) == {"start_date", "phase", "is_light"} for w in g["weeks"])
+    assert all(set(w) == {"start_date", "phase", "is_light", "done"} and w["done"] is None for w in g["weeks"])
 
 
 def test_a_half_s_weeks_from_this_one_to_the_race():
@@ -70,10 +73,10 @@ def test_a_half_s_weeks_from_this_one_to_the_race():
 def test_a_10k_three_weeks_ahead():
     g = shown("10k", date(2027, 1, 3))
     assert g["taper_start_date"] == "2026-12-26"
-    assert g["weeks"] == [
-        {"start_date": "2026-12-14", "phase": "specific", "is_light": False},
-        {"start_date": "2026-12-21", "phase": "taper", "is_light": False},
-        {"start_date": "2026-12-28", "phase": "race", "is_light": False},
+    assert [w for w in g["weeks"] if w["start_date"] >= READ_ON.isoformat()] == [
+        {"start_date": "2026-12-14", "phase": "specific", "is_light": False, "done": NOTHING_RUN},
+        {"start_date": "2026-12-21", "phase": "taper", "is_light": False, "done": None},
+        {"start_date": "2026-12-28", "phase": "race", "is_light": False, "done": None},
     ]
 
 
@@ -152,7 +155,7 @@ def test_a_week_a_sign_on_monday_lightens_is_light_on_the_goal_too():
     activities, parts = regular(today)
     out = built(today, activities, parts, {today: LOW_HRV}, goal("half", date(2027, 3, 7)))
     assert out["week"]["mode"] == "light"
-    assert out["goal"]["weeks"][0] == {"start_date": "2026-12-14", "phase": "general", "is_light": True}
+    assert out["goal"]["weeks"][0] == {"start_date": "2026-12-14", "phase": "general", "is_light": True, "done": None}
     quiet = built(today, activities, parts, {}, goal("half", date(2027, 3, 7)))
     assert quiet["week"]["mode"] == "normal"
     assert quiet["goal"]["weeks"][0]["is_light"] is False
@@ -182,16 +185,22 @@ def test_a_fourth_week_a_return_holds_back_on_a_plan_without_build():
 @pytest.mark.parametrize("today", [date(2026, 12, 28), date(2027, 1, 2), date(2027, 1, 3)])
 def test_a_race_this_week_is_one_race_week(today):
     g = shown("10k", date(2027, 1, 3), today)
-    assert g["weeks"] == [{"start_date": "2026-12-28", "phase": "race", "is_light": False}]
+    assert phases(g) == {
+        "specific": mondays(date(2026, 11, 9), READ_ON),
+        "taper": ["2026-12-21"],
+        "race": ["2026-12-28"],
+    }
+    assert g["weeks"][-1] == {"start_date": "2026-12-28", "phase": "race", "is_light": False, "done": NOTHING_RUN}
 
 
-def test_the_day_after_the_race_no_week_is_left_and_the_rest_is_as_before():
+def test_after_the_race_its_preparation_is_left_and_the_rest_is_as_before():
     race = date(2027, 1, 3)
     after = shown("10k", race, race + timedelta(days=1))
-    assert after["weeks"] == []
+    assert [w["start_date"] for w in after["weeks"]] == mondays(date(2026, 11, 9), date(2026, 12, 28))
+    assert all(w["done"] == NOTHING_RUN and w["is_light"] is False for w in after["weeks"])
     assert after["taper_start_date"] == "2026-12-26"
     assert (after["phase"], after["days_left"], after["expected_seconds"]) == ("recovery", -1, None)
-    assert shown("10k", race, race + timedelta(days=8))["weeks"] == []
+    assert shown("10k", race, race + timedelta(days=8))["weeks"] == after["weeks"]
 
 
 def test_a_goal_kept_before_its_weeks_existed_reads_back_without_them():

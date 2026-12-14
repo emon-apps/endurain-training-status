@@ -688,6 +688,12 @@
     "from": "dal {day}",
     "lightWeeks": "Settimane di scarico: {days}",
     "openWeeks": "Le settimane fino alla gara: {line}",
+    "openPast": "Vedi le settimane di questa gara",
+    "specificSession": "Seduta specifica",
+    "facts": {
+      "weekly": "Media a settimana",
+      "sessions": "Sedute specifiche corse"
+    },
     "taperOnly": "Gara tra {n} giorno: solo rifinitura. | Gara tra {n} giorni: solo rifinitura.",
     "specificLeft": "Preparazione specifica: resta {left} settimana su {total}. | Preparazione specifica: restano {left} settimane su {total}.",
     "predicted": "Tempo previsto il giorno della gara: {time} (tra {low} e {high})",

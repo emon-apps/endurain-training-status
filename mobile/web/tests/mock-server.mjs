@@ -105,7 +105,7 @@ let workoutJobHeld = false
 let ahead = 'weeks'
 // /__mock/heavy?on=1 triples the kilometres and quadruples the load of every week: the widest figures a week shows.
 let heavy = false
-// Where the race served is, as /__mock/race?at= sets it: the stored day, or a far or past one that leaves it stored.
+// Where the race served is, as /__mock/race?at= sets it: the stored day, a far or past one that leaves it stored, or none.
 let raceAt = 'stored'
 // /__mock/level?known=0 serves the status gen_status.py built for the same athlete with no level: its goal and weeks
 // ahead are the engine's own, as the server sends them without a level, not the mock's.
@@ -373,32 +373,79 @@ const RACE_MARKS_KM = {
   marathon: [5, 10, 15, 20, ROAD_METRES.half / 1000, 25, 30, 35, 40],
 }
 
-// The weeks from this one to the race's, phased back from the race: its week, one of taper, up to eight specific,
-// up to six lengthening the long run, the rest general, every fourth before the specific ones light. Not the server's
-// plan: a layout the page can be checked against, which keeps a race 45 days ahead in its specific weeks.
-function raceWeeks(today, day) {
+// The weeks of the race, phased back from it: one of taper, up to eight specific, for a marathon up to six of `lead`,
+// every fourth before the specific ones light. Not the server's plan: a layout the page can be checked against, which
+// keeps a race 45 days ahead in its specific weeks. The preparation's weeks up to this one carry what was run.
+function raceWeeks(today, day, kind) {
   const mondayOf = (d) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7))
-  const first = mondayOf(today)
-  const count = Math.round((Date.parse(mondayOf(day)) - Date.parse(first)) / (7 * 86_400_000)) + 1
+  const current = mondayOf(today)
+  const raceMonday = mondayOf(day)
+  const lead = kind === 'marathon' ? 15 : 9
+  const preparation = addDays(raceMonday, -7 * lead)
+  const first = preparation < current ? preparation : current
+  const count = Math.round((Date.parse(raceMonday) - Date.parse(first)) / (7 * 86_400_000)) + 1
+  const until = day < today ? day : today
   return Array.from({ length: count }, (_, i) => {
+    const start = addDays(first, 7 * i)
     const before = count - 1 - i
-    const phase = before === 0 ? 'race' : before === 1 ? 'taper' : before <= 9 ? 'specific' : before <= 15 ? 'lead' : 'general'
-    return { start_date: addDays(first, 7 * i), phase, is_light: before > 9 && before % 4 === 0 }
+    const phase = before === 0 ? 'race' : before === 1 ? 'taper' : before <= 9 ? 'specific' : before <= lead ? 'lead' : 'general'
+    // never a week behind, nor any once the race is past
+    const light = day >= today && start >= current && before > 9 && before % 4 === 0
+    const ran = start >= preparation && start <= current
+    return { start_date: start, phase, is_light: light, done: ran ? weekDone(ranDays(current, start, until), current, start, phase) : null }
   })
 }
 
-// The stored race as the suggestion names it, counted from the status's own day, in the phase of its first week; a
-// past one is back to the cycle. /__mock/race?at=far serves its day 350 days ahead, at=past 3 days behind.
+// A week's days run before `until`, as the week route serves them: a row of the race's page agrees with its week.
+const ranDays = (current, start, until) =>
+  pastWeek(current, start).days.filter((day) => day.date < until && day.done.km > 0)
+const tenth = (km) => Math.round(km * 10) / 10
+
+// The week two back did not keep its plan: no main session was proposed in it.
+function weekDone(days, current, start, phase) {
+  const back = Math.round((Date.parse(current) - Date.parse(start)) / (7 * 86_400_000))
+  return {
+    run_km: tenth(days.reduce((total, day) => total + day.done.km, 0)),
+    longest_run_km: tenth(Math.max(0, ...days.map((day) => day.done.km))),
+    is_main_session_run: phase === 'specific' && back !== 2 && days.some((day) => day.done.hard),
+  }
+}
+
+// The server's `GoalPreparation` from the same days; the mean leaves out this week and the race week.
+function preparationOf(weeks, today, day, current) {
+  const ran = weeks.filter((week) => week.done)
+  if (!ran.length) return null
+  const until = day < today ? day : today
+  const raceMonday = weeks.at(-1).start_date
+  let longest = null
+  for (const week of ran) {
+    for (const d of ranDays(current, week.start_date, until)) {
+      if (longest === null || tenth(d.done.km) > longest.km) longest = { km: tenth(d.done.km), date: d.date }
+    }
+  }
+  const finished = ran.filter((week) => week.start_date < current && week.start_date < raceMonday)
+  return {
+    start_date: ran[0].start_date,
+    longest_run_km: longest?.km ?? null,
+    longest_run_date: longest?.date ?? null,
+    weekly_run_km: finished.length ? tenth(finished.reduce((total, week) => total + week.done.run_km, 0) / finished.length) : null,
+    main_sessions_run: ran.filter((week) => week.done.is_main_session_run).length,
+  }
+}
+
+// The stored race as the suggestion names it, counted from the status's own day, in the phase of this week. At
+// /__mock/race?at=far 350 days ahead, at=past 3 days behind with its weeks kept, at=gone no race.
 function suggestionGoal(today) {
   const { kind } = versioned.goal
-  if (!versioned.goal.day || !kind) return null
+  if (!versioned.goal.day || !kind || raceAt === 'gone') return null
   const day = raceAt === 'far' ? addDays(today, 350) : raceAt === 'past' ? addDays(today, -3) : versioned.goal.day
   const daysLeft = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000)
-  const weeks = daysLeft >= 0 ? raceWeeks(today, day) : []
-  const phase = weeks.length ? weeks[0].phase : 'after'
-  // from ten days out, but not before the taper week nor today
+  const weeks = raceWeeks(today, day, kind)
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7))
+  const phase = daysLeft >= 0 ? weeks.find((week) => week.start_date === monday).phase : 'after'
+  // from ten days out, but not before the taper week nor, while the race is to come, today
   const taperWeek = weeks.find((week) => week.phase === 'taper') ?? weeks.at(-1)
-  const taperStart = taperWeek ? [addDays(day, -10), taperWeek.start_date, today].sort().at(-1) : null
+  const taperStart = [addDays(day, -10), taperWeek.start_date, ...(daysLeft >= 0 ? [today] : [])].sort().at(-1)
   // no time for a trail, nor once the race is past
   const expected = kind !== 'trail' && phase !== 'after' ? PREDICTED_SECONDS[kind] : null
   const target = expected === null ? null : versioned.goal.target_seconds
@@ -417,6 +464,7 @@ function suggestionGoal(today) {
     passages: pace === null ? [] : RACE_MARKS_KM[kind].map((km) => ({ km, seconds: Math.round(pace * km) })),
     taper_start_date: taperStart,
     weeks,
+    preparation: preparationOf(weeks, today, day, monday),
   }
 }
 
@@ -954,7 +1002,9 @@ function api(method, path, body, headers) {
   if (route === 'GET /training_status/settings') return json(versioned.settings)
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {
-    const answer = method === 'GET' ? json(versioned.goal) : versionedWrite('goal', headers, body, goalRefused)
+    // a race run three days ago is read back with that day, which a write could not set
+    const read = raceAt === 'past' ? { ...versioned.goal, day: addDays(fixtureStatus?.suggestion?.day, -3) } : versioned.goal
+    const answer = method === 'GET' ? json(read) : versionedWrite('goal', headers, body, goalRefused)
     return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
   }
   if (route === 'GET /training_status/declared-level' || route === 'PUT /training_status/declared-level') {

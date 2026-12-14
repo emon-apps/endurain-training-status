@@ -86,7 +86,7 @@ const blockLink = computed(() => {
   return { name: 'training-status-block', params: { start } }
 })
 const goalLine = computed(() => (current.value ? text.goalLine(props.suggestion.goal) : null))
-// Once the race is run its weeks are gone, and the line no longer opens them.
+// The line lasts through the easy days after the race; a body kept before the weeks existed has none to open.
 const opensRace = computed(() => !!goalLine.value && !!props.suggestion.goal?.weeks?.length)
 const predicted = computed(() => (current.value ? text.predicted(props.suggestion.goal) : null))
 const past = computed(() => props.week.kind === 'past')

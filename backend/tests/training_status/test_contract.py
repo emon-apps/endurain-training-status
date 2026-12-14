@@ -295,13 +295,19 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
     taper_start = date.fromisoformat(shown_goal.pop("taper_start_date"))
     assert (goal.day - taper_start).days in suggest.TAPER_DAYS.values()
     weeks = shown_goal.pop("weeks")
+    preparation = shown_goal.pop("preparation")
+    this = suggest.monday(day)
+    assert (preparation is None) is (phase == "general")
+    first = this if preparation is None else min(this, date.fromisoformat(preparation["start_date"]))
+    starts = [date.fromisoformat(w["start_date"]) for w in weeks]
+    assert starts == [first + timedelta(weeks=k) for k in range(len(weeks))]
+    assert (starts[-1], weeks[-1]["phase"]) == (suggest.monday(goal.day), "race")
     if days_ahead < 0:
-        assert weeks == []
+        assert this not in starts
+        assert not any(w["is_light"] for w in weeks)
     else:
-        starts = [suggest.monday(day) + timedelta(weeks=k) for k in range(len(weeks))]
-        assert [w["start_date"] for w in weeks] == [d.isoformat() for d in starts]
-        assert starts[-1] == suggest.monday(goal.day)
-        assert (weeks[0]["phase"], weeks[-1]["phase"]) == (phase, "race")
+        assert weeks[starts.index(this)]["phase"] == phase
+    assert [w["done"] is not None for w in weeks] == [preparation is not None and s <= this for s in starts]
     assert shown_goal == {
         "kind": kind,
         "distance_m": metres,
@@ -321,7 +327,7 @@ def test_a_race_goal(kind, days_ahead, phase, specific_weeks, specific_weeks_lef
         assert [d["kind"] for d in out["suggestion"]["days"]][-1] == "race"
 
 
-def test_a_midweek_race_read_the_next_day_has_no_week_left():
+def test_a_midweek_race_read_the_next_day_keeps_its_weeks_with_what_was_run():
     day = date(2026, 5, 29)
     goal = suggest.Goal(date(2026, 5, 28), 21097.5, "half", 0.0, target_seconds=5400)
     assert (goal.day.weekday(), day.weekday()) == (3, 4)
@@ -330,6 +336,14 @@ def test_a_midweek_race_read_the_next_day_has_no_week_left():
     shown_goal = sent(schema.TrainingStatus, {**HEAD, **body})["suggestion"]["goal"]
     taper_start = date.fromisoformat(shown_goal.pop("taper_start_date"))
     assert (goal.day - taper_start).days in suggest.TAPER_DAYS.values()
+    weeks = shown_goal.pop("weeks")
+    preparation = shown_goal.pop("preparation")
+    assert (weeks[0]["start_date"], weeks[-1]["start_date"]) == (preparation["start_date"], "2026-05-25")
+    assert weeks[-1]["phase"] == "race"
+    assert not any(w["is_light"] for w in weeks)
+    assert all(set(w["done"]) == {"run_km", "longest_run_km", "is_main_session_run"} for w in weeks)
+    assert preparation["longest_run_km"] > 0 and preparation["longest_run_date"] < goal.day.isoformat()
+    assert preparation["weekly_run_km"] > 0
     assert shown_goal == {
         "kind": "half",
         "distance_m": 21097.5,
@@ -344,7 +358,6 @@ def test_a_midweek_race_read_the_next_day_has_no_week_left():
         "passages": [],
         "specific_weeks": 8,
         "specific_weeks_left": 0,
-        "weeks": [],
     }
 
 
@@ -354,12 +367,15 @@ def test_a_race_on_a_monday_ends_the_weeks_with_its_own():
     assert (goal.day.weekday(), day.weekday()) == (0, 2)
     activities = histories.until(histories.constant(race_days_ago=100), day)
     body, _, _ = service.compute_status(activities, histories.health(day), 190.0, "profile", "male", day, goal=goal)
-    weeks = sent(schema.TrainingStatus, {**HEAD, **body})["suggestion"]["goal"]["weeks"]
+    shown_goal = sent(schema.TrainingStatus, {**HEAD, **body})["suggestion"]["goal"]
+    weeks = shown_goal["weeks"]
     starts = [date.fromisoformat(w["start_date"]) for w in weeks]
-    assert starts[0] == date(2026, 5, 25)
+    assert starts[0] == date(2026, 5, 4)
     assert all((b - a).days == 7 for a, b in pairwise(starts))
     assert (weeks[-1]["start_date"], weeks[-1]["phase"]) == ("2026-06-29", "race")
     assert [w["phase"] for w in weeks[:-1]].count("race") == 0
+    assert [w["done"] is not None for w in weeks] == [s <= date(2026, 5, 25) for s in starts]
+    assert shown_goal["preparation"]["start_date"] == "2026-05-04"
 
 
 def test_a_road_race_at_another_distance_is_planned_and_the_predictions_keep_their_four_distances():
@@ -419,6 +435,51 @@ def test_paces_kept_before_the_endurance_range_still_read():
     kept = {"threshold": 250.0, "vo2max_slow": 214.0, "vo2max_fast": 205.0, "easy": 330.0}
     paces = schema.SuggestionPaces.model_validate(kept)
     assert (paces.endurance_slow, paces.endurance_fast) == (None, None)
+
+
+GOAL_KEPT_BEFORE_THE_PREPARATION_FACTS = {
+    "kind": "10k",
+    "distance_m": 10000.0,
+    "day": "2026-06-29",
+    "days_left": 33,
+    "phase": "specific",
+    "expected_seconds": 2500.0,
+    "low_seconds": 2450.0,
+    "high_seconds": 2560.0,
+    "target_seconds": None,
+    "pace": 250,
+    "passages": [],
+    "specific_weeks": 6,
+    "specific_weeks_left": 4,
+    "taper_start_date": "2026-06-22",
+    "weeks": [{"start_date": "2026-05-25", "phase": "specific", "is_light": False}],
+}
+
+
+def test_a_goal_kept_before_the_preparation_facts_still_reads():
+    goal = schema.SuggestionGoal.model_validate(GOAL_KEPT_BEFORE_THE_PREPARATION_FACTS)
+    assert goal.preparation is None
+    assert goal.weeks[0].done is None
+
+
+def test_a_preparation_without_a_run_nor_an_ended_week_is_sent():
+    preparation = {
+        "start_date": "2026-05-25",
+        "longest_run_km": None,
+        "longest_run_date": None,
+        "weekly_run_km": None,
+        "main_sessions_run": 0,
+    }
+    week = {"start_date": "2026-05-25", "phase": "specific", "is_light": False}
+    done = {"run_km": 0.0, "longest_run_km": 0.0, "is_main_session_run": False}
+    goal = {
+        **GOAL_KEPT_BEFORE_THE_PREPARATION_FACTS,
+        "weeks": [{**week, "done": done}, {**week, "start_date": "2026-06-01", "done": None}],
+        "preparation": preparation,
+    }
+    out = sent(schema.SuggestionGoal, goal)
+    assert out["preparation"] == preparation
+    assert [w["done"] for w in out["weeks"]] == [done, None]
 
 
 def test_a_field_missing_from_the_schema_is_noticed():

@@ -688,6 +688,12 @@
     "from": "desde o {day}",
     "lightWeeks": "Semanas máis lixeiras: {days}",
     "openWeeks": "As semanas ata a competición: {line}",
+    "openPast": "Ver as semanas desta competición",
+    "specificSession": "Sesión específica",
+    "facts": {
+      "weekly": "Media por semana",
+      "sessions": "Sesións específicas corridas"
+    },
     "taperOnly": "Carreira en {n} día: só posta a punto. | Carreira en {n} días: só posta a punto.",
     "specificLeft": "Preparación específica: queda {left} semana de {total}. | Preparación específica: quedan {left} semanas de {total}.",
     "predicted": "Tempo previsto o día da competición: {time} (entre {low} e {high})",

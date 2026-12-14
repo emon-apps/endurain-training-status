@@ -688,6 +688,12 @@
     "from": "à partir du {day}",
     "lightWeeks": "Semaines allégées : {days}",
     "openWeeks": "Les semaines jusqu'à la course : {line}",
+    "openPast": "Voir les semaines de cette course",
+    "specificSession": "Séance spécifique",
+    "facts": {
+      "weekly": "Moyenne par semaine",
+      "sessions": "Séances spécifiques courues"
+    },
     "taperOnly": "Course dans {n} jour : affûtage seul. | Course dans {n} jours : affûtage seul.",
     "specificLeft": "Préparation spécifique : il reste {left} semaine sur {total}. | Préparation spécifique : il reste {left} semaines sur {total}.",
     "predicted": "Chrono prédit le jour J : {time} (entre {low} et {high})",

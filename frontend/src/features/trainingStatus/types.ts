@@ -254,8 +254,9 @@ export type BlockType = 'threshold' | 'vo2max' | 'hills'
 export type GoalKind = Schemas['SuggestionGoal']['kind']
 /** Where the week stands on the way to the race. */
 export type GoalPhase = Schemas['SuggestionGoal']['phase']
-/** A week from this one to the race's, as the plan will read it on its Monday. */
+/** A week of the race, from the first of its preparation or this one to the race week. */
 export type GoalWeek = Schemas['GoalWeek']
+export type GoalWeekDone = Schemas['GoalWeekDone']
 export type GoalWeekPhase = GoalWeek['phase']
 
 /** Why a day is what it is; only the fields its code needs are sent. */

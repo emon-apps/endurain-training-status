@@ -688,6 +688,12 @@
     "from": "kezdés: {day}",
     "lightWeeks": "Könnyebb hetek: {days}",
     "openWeeks": "A hetek a versenyig: {line}",
+    "openPast": "A verseny heteinek megtekintése",
+    "specificSession": "Speciális edzés",
+    "facts": {
+      "weekly": "Heti átlag",
+      "sessions": "Lefutott speciális edzések"
+    },
     "taperOnly": "Verseny {n} nap múlva: már csak ráhangolódás. | Verseny {n} nap múlva: már csak ráhangolódás.",
     "specificLeft": "Speciális felkészülés: még {left} hét van hátra ({total} hétből). | Speciális felkészülés: még {left} hét van hátra ({total} hétből).",
     "predicted": "Becsült idő a versenynapon: {time} ({low} és {high} között)",
