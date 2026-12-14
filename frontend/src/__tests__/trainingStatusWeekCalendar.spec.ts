@@ -170,6 +170,7 @@ function suggestion(
           start: OUTLINED,
           block: 'vo2max',
           block_week: 2,
+          target: null,
           days: plannedWeek(OUTLINED).map(({ day, kind, optional }) => ({ day, kind, optional })),
         },
       ],

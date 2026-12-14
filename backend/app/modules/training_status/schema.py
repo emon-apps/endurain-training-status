@@ -1304,18 +1304,23 @@ class SuggestionOutlineDay(BaseModel):
 
 
 class SuggestionOutlineWeek(BaseModel):
-    """A later week by its shape only: its figures, and a sign that lightens it on its Monday, cannot be foreseen.
+    """A later week by its shape and its target load only.
+
+    Replayed on real data, the weeks after the next kept their kinds of day but not their detailed figures; the
+    target is what the plan aims at, not a forecast of what will be run.
 
     Attributes:
         start: Monday of the week.
         block: Training block of the week.
         block_week: Week of the block, from 1.
+        target: Target load of the week, if every day until then is run as proposed.
         days: The kind of each day of the week.
     """
 
     start: datetime_date
     block: TrainingBlock | None
     block_week: int | None
+    target: float | None = Field(description="Target load of the week, if every day until then is run as proposed")
     days: list[SuggestionOutlineDay]
 
 
@@ -1324,12 +1329,13 @@ class SuggestionAhead(BaseModel):
 
     Attributes:
         next: The week after this one, in full; null during a pause.
-        outline: The three weeks after it, by their shape only; empty during a pause.
+        outline: The three weeks after it, by their shape and target load only; empty during a pause.
     """
 
     next: SuggestionNextWeek | None = Field(default=None, description="The week after this one; null during a pause")
     outline: list[SuggestionOutlineWeek] = Field(
-        default_factory=list, description="The three weeks after it, by their shape only; empty during a pause"
+        default_factory=list,
+        description="The three weeks after it, by their shape and target load only; empty during a pause",
     )
 
 

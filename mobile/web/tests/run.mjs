@@ -867,7 +867,7 @@ try {
   })
 
   // Past weeks are read here first, after the check above that needs a week page never opened.
-  await check('week: "next" shows the next week and its forecast, then a week sketched without a figure', async () => {
+  await check('week: "next" shows the next week and its forecast, then a week sketched with its load target to the ten', async () => {
     if (!thisMonday) throw new Error('the fixture has no week')
     await page.goto(`${BASE}/index.html#/training-status/week`)
     await tapWeekArrow('next')
@@ -878,12 +878,23 @@ try {
     await shot('19a-week-next')
     await tapWeekArrow('next')
     await weekShown(weekOf(2), 'two taps on "next"')
-    await weekPager().getByText('Sortie longue').first().waitFor({ timeout: 6000 })
-    const sketched = await weekPager().innerText()
-    if (!sketched.includes("C'est une prévision")) throw new Error('the sketched week does not say it is a forecast')
-    const figure = sketched.match(/\bkm\b|≈|\d\s?min\b|objectif/)
-    if (figure) throw new Error(`the sketched week shows a figure: "${figure[0]}"`)
-    await shot('19b-week-outline')
+    // The mock aims at 226.4 then 243.7: one rounds up and one down. The space after ≈ is a no-break one.
+    for (const [n, wanted] of [[2, '≈\u00a0230'], [3, '≈\u00a0240']]) {
+      if (n === 3) {
+        await tapWeekArrow('next')
+        await weekShown(weekOf(3), 'three taps on "next"')
+      }
+      await weekPager().getByText('Sortie longue').first().waitFor({ timeout: 6000 })
+      const sketched = await weekPager().innerText()
+      const flat = sketched.replace(/\s+/g, ' ').slice(0, 300)
+      if (!sketched.includes("C'est une prévision")) throw new Error(`week +${n} does not say it is a forecast`)
+      if (!sketched.includes(wanted) || !sketched.includes('objectif de charge de course')) {
+        throw new Error(`week +${n} shows no "${wanted}" with its label "objectif de charge de course": "${flat}"`)
+      }
+      const figure = sketched.match(/\bkm\b|\d\s?min\b/)
+      if (figure) throw new Error(`week +${n} shows a figure: "${figure[0]}"`)
+      if (n === 2) await shot('19b-week-outline')
+    }
   })
 
   await check('week: "previous" shows last week with what was planned, then a week whose plan was not kept', async () => {

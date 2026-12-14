@@ -40,7 +40,11 @@ import {
   weekLoad,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
-import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
+import {
+  formatFarTarget,
+  formatMinutes,
+  formatNumber,
+} from '@/features/trainingStatus/utils/format'
 import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
 import { strengthKind, weekWatch } from '@/features/trainingStatus/utils/watch'
 import { addDays } from '@/features/trainingStatus/utils/weeks'
@@ -73,6 +77,11 @@ const current = computed(() => props.week.kind === 'current')
 const figured = computed(() => (props.week.kind === 'outline' ? null : props.week))
 const totals = computed(() => (figured.value ? weekTotals(figured.value) : null))
 const target = computed(() => figured.value?.figures?.target ?? null)
+const farTarget = computed(() =>
+  props.week.kind === 'outline' && props.week.target != null
+    ? formatFarTarget(props.week.target)
+    : null,
+)
 const mode = computed(() => figured.value?.figures?.mode)
 // The goal's phase and countdown are today's: no week but this one is placed by them.
 const block = computed(() =>
@@ -388,6 +397,18 @@ function rowOf(d: WeekDay) {
             {{ t('trainingStatus.week.legend.race') }}
           </li>
         </ul>
+      </Card>
+      <Card
+        v-else-if="farTarget"
+        data-card-key="figures"
+        :class="['flex flex-col gap-0.5', LIFTED_LOOK]"
+      >
+        <span
+          class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
+        >
+          {{ farTarget }}
+        </span>
+        <span class="text-body">{{ t('trainingStatus.week.loadTargetHint') }}</span>
       </Card>
     </template>
 

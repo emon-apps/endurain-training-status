@@ -366,7 +366,8 @@ def test_a_ride_recorded_today_leaves_todays_run_as_proposed():
 
 
 OUTLINE_DAY = {"day", "kind", "optional"}
-OUTLINE_WEEK = {"start", "block", "block_week", "days"}
+OUTLINE_WEEK = {"start", "block", "block_week", "target", "days"}
+NEXT_WEEK_ONLY = {"target_why", "mode", "projected", "projected_km", "long_km", "minutes", "km", "load"}
 
 
 def page(ran_minutes: float | None = None, paused: frozenset[date] = frozenset(), **more: Any) -> dict:
@@ -379,7 +380,7 @@ def page(ran_minutes: float | None = None, paused: frozenset[date] = frozenset()
     return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused, **more)
 
 
-def test_only_the_week_after_this_one_carries_figures():
+def test_only_the_week_after_this_one_carries_figures_and_the_later_ones_their_target_alone():
     out = page()
     assert "ahead" in out
     shown = out["ahead"]
@@ -392,12 +393,15 @@ def test_only_the_week_after_this_one_carries_figures():
     assert len(shown["outline"]) == ahead.AHEAD_WEEKS - 1
     for w in shown["outline"]:
         assert set(w) == OUTLINE_WEEK
+        assert not set(w) & NEXT_WEEK_ONLY
+        assert isinstance(w["target"], float), w
         assert len(w["days"]) == 7
         assert all(set(d) == OUTLINE_DAY for d in w["days"]), w["days"]
     sent = ts_schema.Suggestion.model_validate(out).model_dump(mode="json")["ahead"]
     assert sent["next"]["week"]["target"] == pytest.approx(week["target"])
-    for w in sent["outline"]:
+    for w, given in zip(sent["outline"], shown["outline"], strict=True):
         assert set(w) == OUTLINE_WEEK
+        assert w["target"] == pytest.approx(given["target"])
         assert all(set(d) == OUTLINE_DAY for d in w["days"]), w["days"]
     assert set(ts_schema.SuggestionOutlineWeek.model_fields) == OUTLINE_WEEK
     assert set(ts_schema.SuggestionOutlineDay.model_fields) == OUTLINE_DAY
@@ -412,9 +416,12 @@ def test_the_page_gives_the_first_week_projected_in_full_and_the_others_by_their
     assert shown["next"]["week"]["target"] == figures["target"]
     assert shown["next"]["week"]["long_km"] == figures["long_km"]
     assert shown["next"]["days"] == [suggest.describe(s) for s in first.values()]
+    # Ranks that share a target could not tell each week's own target from the first one's.
+    assert len({info["target"] for _, info in weeks[1:]}) > 1, [info["target"] for _, info in weeks]
     assert [w["start"] for w in shown["outline"]] == [(MONDAY + timedelta(weeks=k)).isoformat() for k in (2, 3, 4)]
     for w, (days, info) in zip(shown["outline"], weeks[1:], strict=True):
         assert (w["block"], w["block_week"]) == (info["block"], info["block_week"])
+        assert w["target"] == info["target"]
         assert w["days"] == [{"day": d.isoformat(), "kind": s.kind, "optional": s.optional} for d, s in days.items()]
     out = page()["ahead"]
     assert out["next"]["week"]["start"] == (MONDAY + timedelta(weeks=1)).isoformat()

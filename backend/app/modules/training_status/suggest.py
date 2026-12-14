@@ -1967,11 +1967,10 @@ def describe(s: Suggestion, ran: Day | None = None, goal: Goal | None = None) ->
 
 
 def weeks_ahead(weeks: list[tuple[dict[date, Suggestion], dict[str, Any]]]) -> dict[str, Any]:
-    """The weeks after this one as the page receives them: the first in full, the others by their shape only.
+    """The weeks after this one as the page receives them: the first in full, the others by their shape and target.
 
-    Replayed on real data, the weeks after the first kept their kinds of day but not their figures, and a sign
-    that lightens a far week on its Monday cannot be foreseen: no load, distance, duration, session or light mark
-    leaves.
+    Replayed on real data, the weeks after the first kept their kinds of day but not their detailed figures: of
+    their figures only the target load leaves, as what the plan aims at, not as what will be run.
     """
     if not weeks:
         return {"next": None, "outline": []}
@@ -1987,6 +1986,7 @@ def weeks_ahead(weeks: list[tuple[dict[date, Suggestion], dict[str, Any]]]) -> d
                 "start": info["start"].isoformat(),
                 "block": info.get("block"),
                 "block_week": info.get("block_week"),
+                "target": info.get("target"),
                 "days": [{"day": s.day.isoformat(), "kind": s.kind, "optional": s.optional} for s in days.values()],
             }
             for days, info in later

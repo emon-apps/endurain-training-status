@@ -16124,14 +16124,14 @@ export interface components {
          *
          *     Attributes:
          *         next: The week after this one, in full; null during a pause.
-         *         outline: The three weeks after it, by their shape only; empty during a pause.
+         *         outline: The three weeks after it, by their shape and target load only; empty during a pause.
          */
         SuggestionAhead: {
             /** @description The week after this one; null during a pause */
             next?: components["schemas"]["SuggestionNextWeek"] | null;
             /**
              * Outline
-             * @description The three weeks after it, by their shape only; empty during a pause
+             * @description The three weeks after it, by their shape and target load only; empty during a pause
              */
             outline?: components["schemas"]["SuggestionOutlineWeek"][];
         };
@@ -16346,12 +16346,16 @@ export interface components {
         };
         /**
          * SuggestionOutlineWeek
-         * @description A later week by its shape only: its figures, and a sign that lightens it on its Monday, cannot be foreseen.
+         * @description A later week by its shape and its target load only.
+         *
+         *     Replayed on real data, the weeks after the next kept their kinds of day but not their detailed figures; the
+         *     target is what the plan aims at, not a forecast of what will be run.
          *
          *     Attributes:
          *         start: Monday of the week.
          *         block: Training block of the week.
          *         block_week: Week of the block, from 1.
+         *         target: Target load of the week, if every day until then is run as proposed.
          *         days: The kind of each day of the week.
          */
         SuggestionOutlineWeek: {
@@ -16366,6 +16370,11 @@ export interface components {
              * Format: date
              */
             start: string;
+            /**
+             * Target
+             * @description Target load of the week, if every day until then is run as proposed
+             */
+            target: number | null;
         };
         /**
          * SuggestionPaces

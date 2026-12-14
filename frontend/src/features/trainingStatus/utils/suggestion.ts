@@ -125,12 +125,14 @@ export interface FiguredWeek {
   review?: PastWeekReview | null
 }
 
-/** A later week by the kind of its days and its block alone: its figures are too uncertain to give. */
+/** A later week by its kind of days, its block and the plan's target; its run is too uncertain. */
 export interface OutlinedWeek {
   kind: 'outline'
   start: string
   days: WeekDay[]
   block: Pick<SuggestionWeek, 'block' | 'block_week'>
+  /** Null during a pause, and from a status cached before the server sent it. */
+  target: number | null
 }
 
 export type WeekModel = FiguredWeek | OutlinedWeek
@@ -194,6 +196,7 @@ export function weekAhead(suggestion: Suggestion, start: string): WeekModel | nu
     start,
     days: outline.days.map((shape) => ({ day: shape.day, today: false, shape })),
     block: { block: outline.block, block_week: outline.block_week },
+    target: outline.target ?? null,
   }
 }
 
@@ -266,11 +269,11 @@ export const LOAD_LINE: Record<FiguredWeek['kind'], string> = {
   next: 'trainingStatus.week.loadLineAhead',
 }
 
-/** A finished week the block holds wins over a suggestion cached from before it ended. */
+/** A finished week beats a suggestion cached before it ended; one after the next needs a target. */
 export function blockWeeks(
   block: Pick<Block, 'start_date' | 'weeks'>,
   suggestion: Suggestion | null | undefined,
-): (FiguredWeek | null)[] {
+): (WeekModel | null)[] {
   return [0, 1, 2, 3].map((n) => {
     const start = addDays(block.start_date, 7 * n)
     const past = block.weeks.find((w) => w.start_date === start)
@@ -278,7 +281,7 @@ export function blockWeeks(
     if (!suggestion) return null
     if (suggestion.week.start === start) return weekFromSuggestion(suggestion)
     const ahead = weekAhead(suggestion, start)
-    return ahead?.kind === 'next' ? ahead : null
+    return ahead?.kind === 'outline' && ahead.target == null ? null : ahead
   })
 }
 
@@ -290,7 +293,7 @@ export interface BlockTotals {
 }
 
 /** A planned sum needs every finished week's figure; each week adds up rounded, as it is shown. */
-export function blockTotals(weeks: (FiguredWeek | null)[]): BlockTotals | null {
+export function blockTotals(weeks: (WeekModel | null)[]): BlockTotals | null {
   const finished = weeks.filter((w): w is FiguredWeek => w?.kind === 'past')
   if (finished.length === 0) return null
   const loads = finished.map(weekLoad)
@@ -310,7 +313,7 @@ export type BlockLine =
 
 // A day is matched, not a run; a hard ride, a long run or a race day is no session, as in the review,
 // and a long run moved to another day is not recognised.
-export function blockLines(sessions: BlockSession[], weeks: (FiguredWeek | null)[]): BlockLine[] {
+export function blockLines(sessions: BlockSession[], weeks: (WeekModel | null)[]): BlockLine[] {
   const read = new Set(sessions.map((s) => s.date))
   const counted = weeks
     .flatMap((w) => (w?.kind === 'past' || w?.kind === 'current' ? w.days : []))

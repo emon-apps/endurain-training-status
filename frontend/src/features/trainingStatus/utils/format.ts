@@ -33,6 +33,14 @@ export function formatNumber(value: number, digits = 0): string {
   }).format(value)
 }
 
+/**
+ * The target of a week after the next, to the ten: it holds only if every day until then is run as
+ * proposed, and My week and the block page must write the same figure.
+ */
+export function formatFarTarget(target: number): string {
+  return `≈${NBSP}${formatNumber(Math.round(target / 10) * 10)}`
+}
+
 export function formatPaceKm(secondsPerKm: number): string {
   return withUnit(formatPace(secondsPerKm), '/km')
 }

@@ -23,6 +23,7 @@ import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStatusWeekView.vue'
 import {
   type FiguredWeek,
+  type OutlinedWeek,
   type WeekModel,
   weekAhead,
   weekDays,
@@ -173,6 +174,7 @@ function suggestion(): Suggestion {
           start: OUTLINED,
           block: 'vo2max',
           block_week: 2,
+          target: null,
           days: plannedWeek(OUTLINED).map(({ day, kind, optional }) => ({ day, kind, optional })),
         },
       ],
@@ -710,6 +712,85 @@ describe('a later week, by its shape alone', () => {
     expect(w.findAll('[data-test="day-label"]')).toHaveLength(0)
     const text = w.text().replace(badge, '')
     expect(text).not.toMatch(/\d/)
+  })
+})
+
+/** The later week aiming at `target`; `undefined` drops the key, as a status cached before it. */
+function aiming(target: number | null | undefined): Suggestion {
+  const s = suggestion()
+  const outline = s.ahead!.outline![0]!
+  if (target === undefined) delete (outline as Partial<typeof outline>).target
+  else outline.target = target
+  return s
+}
+
+/** The text of a later week with its dates, its days of the month and its block's week left out. */
+function undated(w: ReturnType<typeof mount>): string {
+  for (const el of w.findAll('nav, [data-test="day-label"]')) el.element.remove()
+  const badge = t('today.week.block', { block: t('today.week.blocks.vo2max'), week: 2 })
+  return w.text().replace(badge, '')
+}
+
+describe('a later week with the target of the plan', () => {
+  it('carries the target the server gives, and none from a status cached before it', () => {
+    expect((weekAhead(aiming(226.4), OUTLINED) as OutlinedWeek).target).toBe(226.4)
+    expect((weekAhead(aiming(null), OUTLINED) as OutlinedWeek).target).toBeNull()
+    expect((weekAhead(aiming(undefined), OUTLINED) as OutlinedWeek).target).toBeNull()
+  })
+
+  it.each<[number, string]>([
+    [226.4, '230'],
+    [224.9, '220'],
+  ])('writes a target of %s to the ten, as a target', async (target, shown) => {
+    const w = await mountWeek(OUTLINED, aiming(target))
+
+    const value = w.find('.text-display')
+    expect(value.text()).toBe(`≈\u00a0${shown}`)
+    expect(value.element.nextElementSibling?.textContent?.trim()).toBe(t('week.loadTargetHint'))
+    expect(w.text()).toContain(t('week.forecast'))
+    expect(w.text()).not.toContain(t('week.loadAhead'))
+  })
+
+  it('adds the target and nothing else: no km, no load bar, no chart, no light week', async () => {
+    const w = await mountWeek(OUTLINED, aiming(226.4))
+
+    expect(w.findAll('[role="tab"]')).toHaveLength(0)
+    expect(w.findComponent(WeekChart).exists()).toBe(false)
+    expect(w.find('[data-card-key="load"]').exists()).toBe(false)
+    expect(w.text()).not.toContain(t('week.loadTitle'))
+    expect(w.text()).not.toContain(t('week.modes.light'))
+    expect(w.text()).not.toMatch(/\bkm\b/)
+    const rows = dayRows(w)
+    expect(rows).toHaveLength(7)
+    expect(rows[1]!.text()).toContain(t('today.titles.quality'))
+    expect(undated(w).replace('≈\u00a0230', '')).not.toMatch(/\d/)
+  })
+
+  it.each<[string, null | undefined]>([
+    ['without the key, from a status cached before it', undefined],
+    ['set to none', null],
+  ])('shows the shape alone with a target %s', async (_, target) => {
+    const w = await mountWeek(OUTLINED, aiming(target))
+
+    expect(w.find('.text-display').exists()).toBe(false)
+    expect(w.find('[data-card-key="figures"]').exists()).toBe(false)
+    expect(w.text()).toContain(t('week.forecast'))
+    expect(dayRows(w)).toHaveLength(7)
+    const text = undated(w)
+    expect(text).not.toContain('≈')
+    expect(text).not.toContain('NaN')
+    expect(text).not.toMatch(/\d/)
+  })
+
+  it('leaves the head of the next week as it was', async () => {
+    const w = await mountWeek(NEXT, aiming(226.4))
+
+    await showLoad(w)
+    expect(heading(w)).toEqual({
+      value: `≈\u00a0${formatNumber(610)}`,
+      hint: t('week.loadAheadHint', { target: formatNumber(650) }),
+      chart: t('week.chartLoadAhead'),
+    })
   })
 })
 

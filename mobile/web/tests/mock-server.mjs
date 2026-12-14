@@ -730,7 +730,9 @@ function planOf(start) {
   return kinds.map((plan, index) => heavier(plan(addDays(start, index))))
 }
 
-// The server's `SuggestionAhead`: the next week in full, the three after it by the kind of their days alone.
+// The server's `SuggestionAhead`: the next week in full, the three after it by the kind of their days and their target.
+// The targets round to the ten one up, one down, then up: neither a floor nor a ceiling writes all three.
+const OUTLINE_TARGETS = { 2: 226.4, 3: 243.7, 4: 268.9 }
 function aheadOf(week) {
   if (ahead === 'pause') return { next: null, outline: [] }
   const start = addDays(week.start, 7)
@@ -757,6 +759,7 @@ function aheadOf(week) {
         start: monday,
         block: 'threshold',
         block_week: n,
+        target: OUTLINE_TARGETS[n],
         days: planOf(monday).map(({ day, kind, optional }) => ({ day, kind, optional })),
       }
     }),

@@ -320,7 +320,13 @@ describe('the block badge', () => {
     const label = { text: name(3), href: null, badge: true, chevron: false }
     expect(badge(next)).toEqual(label)
     wrapper!.unmount()
-    const outline: WeekModel = { kind: 'outline', start: '2026-12-14', days: [], block }
+    const outline: WeekModel = {
+      kind: 'outline',
+      start: '2026-12-14',
+      days: [],
+      block,
+      target: null,
+    }
     expect(badge(outline)).toEqual(label)
   })
 

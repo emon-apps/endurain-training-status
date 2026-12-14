@@ -26,7 +26,7 @@ import {
   formatSeconds,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
-import { weekFromPast } from '@/features/trainingStatus/utils/suggestion'
+import { weekAhead, weekFromPast } from '@/features/trainingStatus/utils/suggestion'
 
 // Only the network seam is replaced; the real `HttpError` stays so `instanceof` checks hold.
 vi.mock('@/services/http', async (importOriginal) => ({
@@ -143,6 +143,29 @@ function lean(start: string): Suggestion {
     done_today: null,
     moves: [],
   } as unknown as Suggestion
+}
+
+/** This week the block's first, the next its second, the third aiming at `target`, or with no key. */
+function farWeeks(target: number | null | undefined): Suggestion {
+  const s = suggestion()
+  s.week.start = FIRST
+  s.week.done_days = [done(FIRST, 70, 9)]
+  s.ahead!.next!.week.start = SECOND
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => ({
+    day: addDay(THIRD, i),
+    kind: i === 1 ? ('quality' as const) : ('easy' as const),
+    optional: false,
+  }))
+  const far = {
+    start: THIRD,
+    block: 'threshold' as const,
+    block_week: 3,
+    target: target ?? null,
+    days,
+  }
+  if (target === undefined) delete (far as Partial<typeof far>).target
+  s.ahead!.outline = [far]
+  return s
 }
 
 function withSuggestion(s: Suggestion | null) {
@@ -490,7 +513,7 @@ describe('the page of a block', () => {
     s.week.start = FIRST
     s.week.done_days = [done(FIRST, 70, 9)]
     s.ahead!.next!.week.start = SECOND
-    s.ahead!.outline = [{ start: THIRD, block: 'threshold', block_week: 3, days: [] }]
+    s.ahead!.outline = [{ start: THIRD, block: 'threshold', block_week: 3, target: null, days: [] }]
     withSuggestion(s)
     const { w } = await mountBlock(block({ weeks: [] }))
     const [, , third, fourth] = columns(w)
@@ -506,6 +529,75 @@ describe('the page of a block', () => {
       })
     }
     expect(third!.label).toBe(formatDay(THIRD, locale()))
+  })
+
+  it('draws a far week by its target alone, to the ten as My week, and opens it', async () => {
+    const s = farWeeks(226.4)
+    withSuggestion(s)
+    const { w, router } = await mountBlock(block({ weeks: [] }))
+    const [, , third, fourth] = columns(w)
+    expect(third).toEqual({
+      href: `/week?week=${THIRD}`,
+      name: t('block.columnAhead', { period: weekOf(THIRD), target: '≈\u00a0230' }),
+      figure: '≈\u00a0230',
+      label: formatDay(THIRD, locale()),
+      done: false,
+      planned: false,
+      target: true,
+    })
+    expect(fourth!.href).toBeNull()
+    wrapper!.unmount()
+
+    wrapper = mount(WeekBody, {
+      props: { week: weekAhead(s, THIRD)!, suggestion: s },
+      global: { plugins: [i18n, router] },
+    })
+    expect(wrapper.find('.text-display').text()).toBe(third!.figure)
+  })
+
+  it('sets the target of a far week on the common scale, its line at the target', async () => {
+    // 1040 tops 520, the target of the next week: the line sits at the top, the figure above it.
+    withSuggestion(farWeeks(1040))
+    const { w } = await mountBlock(block({ weeks: [] }))
+    const style = (n: number, part: string) => {
+      const el = w.findAll('[data-test="block-column"]')[n]!.find(`[data-test="${part}"]`)
+      return (el.element as HTMLElement).style
+    }
+    expect(style(2, 'target').bottom).toBe('80%')
+    expect(style(2, 'figure').bottom).toBe('80%')
+    expect(style(1, 'target').bottom).toBe('40%')
+  })
+
+  it('leaves a far week with no target, or none known yet, empty', async () => {
+    for (const target of [null, undefined]) {
+      withSuggestion(farWeeks(target))
+      const { w } = await mountBlock(block({ weeks: [] }))
+      expect(columns(w)[2]).toMatchObject({ href: null, name: null, figure: '', target: false })
+      wrapper!.unmount()
+    }
+  })
+
+  it('leaves the target of a far week out of the sum and of the sessions', async () => {
+    const shown = async (target: number | null) => {
+      const s = farWeeks(target)
+      s.week.start = SECOND
+      s.week.done_days = [{ ...done(SECOND, 70, 9), hard: true, activity_id: 'monday' }]
+      s.ahead!.next!.week.start = THIRD
+      const days = s.ahead!.outline![0]!.days
+      s.ahead!.outline = [{ start: FOURTH, block: 'threshold', block_week: 4, target, days }]
+      withSuggestion(s)
+      const { w } = await mountBlock(block({ weeks: [WEEK_ONE] }))
+      const seen = { total: total(w), lines: lines(w), far: columns(w)[3]!.figure }
+      wrapper!.unmount()
+      return seen
+    }
+    const without = await shown(null)
+    const aimed = await shown(226.4)
+    expect(aimed.far).toBe('≈\u00a0230')
+    expect(aimed.total).toBe(`${loadFor(379, 400)} · ${kmFor(47.4, 52)}`)
+    expect(aimed.total).toBe(without.total)
+    expect(aimed.lines).toEqual(without.lines)
+    expect(aimed.lines.map((l) => l.href)).toContain('/activity/monday')
   })
 
   it('reads nothing from the suggestion for a block gone by', async () => {

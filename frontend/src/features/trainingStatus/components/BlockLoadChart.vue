@@ -3,18 +3,26 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
-import { type FiguredWeek, LOAD_LINE, weekLoad } from '@/features/trainingStatus/utils/suggestion'
-import { formatDay, formatNumber } from '@/features/trainingStatus/utils/format'
+import { type WeekModel, LOAD_LINE, weekLoad } from '@/features/trainingStatus/utils/suggestion'
+import { formatDay, formatFarTarget, formatNumber } from '@/features/trainingStatus/utils/format'
 import { addDays } from '@/features/trainingStatus/utils/weeks'
 
 // `weeks`: the four of the block, null where nothing is drawn.
-const props = defineProps<{ start: string; weeks: (FiguredWeek | null)[]; label: string }>()
+const props = defineProps<{ start: string; weeks: (WeekModel | null)[]; label: string }>()
 
 const { t, locale } = useI18n()
 
-const loads = computed(() => props.weeks.map((w) => (w ? weekLoad(w) : null)))
+// A week after the next has no load of its own, only the plan's target, drawn as a line.
+const loads = computed(() =>
+  props.weeks.map((w) => (w && w.kind !== 'outline' ? weekLoad(w) : null)),
+)
+const aims = computed(() => props.weeks.map((w) => (w?.kind === 'outline' ? w.target : null)))
 const top = computed(() =>
-  Math.max(...loads.value.flatMap((l) => (l ? [l.done, l.projected, l.target ?? 0] : [])), 1),
+  Math.max(
+    ...loads.value.flatMap((l) => (l ? [l.done, l.projected, l.target ?? 0] : [])),
+    ...aims.value.map((aim) => aim ?? 0),
+    1,
+  ),
 )
 
 const share = (value: number) => `${(value / top.value) * 80}%`
@@ -26,14 +34,28 @@ const columns = computed(() =>
     const monday = addDays(props.start, 7 * n)
     const label = formatDay(monday, locale.value)
     const load = loads.value[n]
-    if (!week || !load) {
-      const empty = { name: '', figure: '', figureAt: null, done: null, rest: null, target: null }
-      return { monday, label, week: null, ...empty }
-    }
     const period = t('trainingStatus.week.range', {
       start: formatDay(monday, locale.value),
       end: formatDay(addDays(monday, 6), locale.value),
     })
+    if (week?.kind === 'outline' && week.target != null) {
+      const figure = formatFarTarget(week.target)
+      return {
+        monday,
+        label,
+        week,
+        name: t('trainingStatus.block.columnAhead', { period, target: figure }),
+        figure,
+        figureAt: share(week.target),
+        done: null,
+        rest: null,
+        target: share(week.target),
+      }
+    }
+    if (!week || week.kind === 'outline' || !load) {
+      const empty = { name: '', figure: '', figureAt: null, done: null, rest: null, target: null }
+      return { monday, label, week: null, ...empty }
+    }
     const line = t(LOAD_LINE[week.kind], {
       done: formatNumber(load.done),
       projected: formatNumber(load.projected),
