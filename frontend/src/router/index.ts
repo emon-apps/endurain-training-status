@@ -224,6 +224,11 @@ const router = createRouter({
           component: () => import('@/features/trainingStatus/views/TrainingStatusActivityView.vue'),
         },
         {
+          path: 'block/:start',
+          name: 'training-status-block',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusBlockView.vue'),
+        },
+        {
           path: 'data',
           name: 'training-status-data',
           component: () => import('@/features/trainingStatus/views/TrainingStatusDataView.vue'),

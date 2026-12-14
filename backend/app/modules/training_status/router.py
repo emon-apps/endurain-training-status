@@ -89,6 +89,25 @@ def download_week_calendar(
 
 
 @router.get(
+    "/blocks/{start_date}",
+    response_model=ts_schema.Block,
+    response_model_exclude_unset=True,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_block(
+    start_date: ts_schema.WeekStart,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.Block:
+    """A block of four weeks, from its first Monday: its finished weeks, and each session run in it in one line.
+
+    A day other than a Monday is 422; a Monday that does not open a block, a block to come and a past block without
+    any suggestion kept are 404.
+    """
+    return ts_service.read_block(token_user_id, start_date, db)
+
+
+@router.get(
     "/fatigue/{day}",
     response_model=ts_schema.FatigueRatingRead,
     dependencies=[Security(auth_dependencies.check_scopes, scopes=["health:read"])],

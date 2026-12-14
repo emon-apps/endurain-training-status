@@ -591,6 +591,13 @@
       "saved": "Die Datei enthält die Woche, wie sie heute aussieht. Ändert sich der Plan, bleiben die Termine, die du schon in deinen Kalender übernommen hast, wie sie sind."
     }
   },
+  "block": {
+    "title": "Block {block}",
+    "sessions": "Gelaufene Einheiten",
+    "empty": "In diesem Block noch nichts gelaufen.",
+    "offline": "Dieser Block wurde noch nicht geladen. Versuche es noch einmal, wenn das Netz wieder da ist.",
+    "error": "Block nicht verfügbar"
+  },
   "session": {
     "title": "Einheit",
     "subtitle": "Die Einheit, Abschnitt für Abschnitt.",

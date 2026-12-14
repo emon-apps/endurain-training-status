@@ -13,7 +13,12 @@ import type {
 } from '@/features/trainingStatus/types'
 
 import { goalTarget, goalTimes, trailKm } from '@/features/trainingStatus/utils/goal'
-import { carriesEndurance, endurancePaces } from '@/features/trainingStatus/utils/suggestion'
+import {
+  carriesEndurance,
+  endurancePaces,
+  type FiguredWeek,
+  weekTotals,
+} from '@/features/trainingStatus/utils/suggestion'
 import {
   formatDay,
   formatMinutes,
@@ -191,16 +196,36 @@ export function useSuggestionText() {
   // The race's own sessions run in these phases, instead of the cycle's blocks.
   const RACE_WEEKS: GoalPhase[] = ['specific', 'taper', 'race', 'recovery']
 
+  /** Whether the race, and not the cycle's block, sets this week's sessions. */
+  function raceSets(goal: SuggestionGoal | null | undefined): goal is SuggestionGoal {
+    return goal != null && RACE_WEEKS.includes(goal.phase)
+  }
+
   function block(
     w: Pick<SuggestionWeek, 'block' | 'block_week'>,
     goal?: SuggestionGoal | null,
   ): string | null {
-    if (goal && RACE_WEEKS.includes(goal.phase)) return capital(phase(goal))
+    if (raceSets(goal)) return capital(phase(goal))
     if (!w.block || !w.block_week) return null
     return t('trainingStatus.today.week.block', {
       block: t(`trainingStatus.today.week.blocks.${w.block}`),
       week: w.block_week,
     })
+  }
+
+  /** A finished week's run figures beside its Monday's plan; null without a review. */
+  function reviewFigures(week: FiguredWeek) {
+    const r = week.review
+    if (r == null) return null
+    return {
+      // The head's figure, summed from days the server rounds: the review's raw sum can round apart from
+      // it on the same screen.
+      km: { done: kmFigure(weekTotals(week).doneKm), planned: kmFigure(r.km.planned) },
+      sessions: { done: formatNumber(r.sessions.done), planned: formatNumber(r.sessions.planned) },
+      longest: r.longest_km
+        ? { done: km(r.longest_km.done), planned: km(r.longest_km.planned) }
+        : null,
+    }
   }
 
   function targetWhy(w: SuggestionWeek): string | null {
@@ -254,6 +279,8 @@ export function useSuggestionText() {
     goalLine,
     predicted,
     block,
+    raceSets,
+    reviewFigures,
     targetWhy,
     intentWhy,
     done,

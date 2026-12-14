@@ -591,6 +591,13 @@
       "saved": "Tiedostossa on viikko sellaisena kuin se on tänään. Jos suunnitelma muuttuu, kalenteriisi jo lisätyt tapahtumat eivät muutu."
     }
   },
+  "block": {
+    "title": "Jakso: {block}",
+    "sessions": "Juostut harjoitukset",
+    "empty": "Tällä jaksolla ei ole vielä juostu mitään.",
+    "offline": "Tätä jaksoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
+    "error": "Jakso ei saatavilla"
+  },
   "session": {
     "title": "Harjoitus",
     "subtitle": "Harjoitus vaihe vaiheelta.",

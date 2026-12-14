@@ -177,6 +177,8 @@ LONG_DONE_SHARE = 0.85  # judgement: a long run cut a little short is still the 
 MAIN_DONE_SHARE = 0.8  # judgement: a main goal session run for most of its proposed time moves its table on
 # Reaches a marathon's first specific day from its race day: eight weeks before the Monday of a 19-day taper.
 RECORDED_GOAL_DAYS = 84
+# Definition: the phases of a race goal whose weeks take `goal_sessions` instead of the block's sessions.
+GOAL_PHASES = ("specific", "taper", "race")
 
 
 @dataclass(frozen=True)
@@ -1342,7 +1344,7 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         return {d: Suggestion(d, "pause", reasons=[{"code": "paused"}]) for d in days}, info
 
     c = countdown(view, start)
-    goal_week = c is not None and c.phase in ("specific", "taper", "race")
+    goal_week = c is not None and c.phase in GOAL_PHASES
     taper = c is not None and c.phase in ("taper", "race")
     race_day = c.goal.day if c is not None and c.goal.day in days else None
     target, target_why = week_target(view, start, c)

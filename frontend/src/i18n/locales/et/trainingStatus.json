@@ -591,6 +591,13 @@
       "saved": "Fail sisaldab nädalat sellisena, nagu see on täna. Kui plaan muutub, ei muutu sündmused, mille oled juba oma kalendrisse lisanud."
     }
   },
+  "block": {
+    "title": "Plokk: {block}",
+    "sessions": "Joostud treeningud",
+    "empty": "Selles plokis pole veel midagi joostud.",
+    "offline": "Seda plokki pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
+    "error": "Plokk pole saadaval"
+  },
   "session": {
     "title": "Treening",
     "subtitle": "Treening etappide kaupa.",

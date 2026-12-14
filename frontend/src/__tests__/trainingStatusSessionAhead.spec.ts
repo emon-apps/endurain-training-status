@@ -158,6 +158,11 @@ function makeRouter() {
         name: 'training-status-strength',
         component: { render: () => null },
       },
+      {
+        path: '/block/:start',
+        name: 'training-status-block',
+        component: { render: () => null },
+      },
     ],
   })
 }

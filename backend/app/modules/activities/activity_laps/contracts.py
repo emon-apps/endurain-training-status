@@ -24,6 +24,7 @@ class ActivityLapRef:
         total_distance: Distance, in metres.
         intensity: Step the device gave it, if any.
         max_heart_rate: Highest heart rate, in beats per minute, if recorded.
+        total_ascent: Height climbed, in metres, if recorded.
     """
 
     id: uuid.UUID
@@ -33,3 +34,4 @@ class ActivityLapRef:
     total_distance: Decimal | None
     intensity: str | None
     max_heart_rate: int | None
+    total_ascent: int | None

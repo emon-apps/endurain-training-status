@@ -623,6 +623,9 @@ export type FatigueRating = Schemas['FatigueRatingRead']
 export type SuggestionGoal = Schemas['SuggestionGoal']
 export type PastWeek = Schemas['PastWeek']
 export type PastWeekReview = Schemas['PastWeekReview']
+/** Four weeks from the Monday that opens them: the finished weeks, and each session run in them in one line. */
+export type Block = Schemas['Block']
+export type BlockSession = Schemas['BlockSession']
 /** The kind of a day of a later week, which carries no figure. */
 export type OutlineDay = Schemas['SuggestionOutlineDay']
 /** The race the athlete aims at as stored, with its version: every field null at version 0 without one. */

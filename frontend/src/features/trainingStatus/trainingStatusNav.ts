@@ -28,6 +28,7 @@ const FALLBACK_TAB: Record<string, string> = {
   'training-status-strength': 'training-status-week',
   'training-status-settings': 'training-status-week',
   'training-status-activity': 'training-status-load',
+  'training-status-block': 'training-status-week',
   'training-status-data': 'training-status-fitness',
 }
 

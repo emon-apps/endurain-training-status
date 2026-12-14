@@ -740,6 +740,32 @@ function weekRoute(start) {
   return { status: 200, value: pastWeek(current, start) }
 }
 
+// One session on each Tuesday, the quality day of `planOf`, of the first three weeks of the block: repetitions alike,
+// repetitions unlike, then hills, which the server gives no distance.
+const BLOCK_SESSIONS = [
+  { repetitions: 6, shortest_seconds: 180, longest_seconds: 180, work_seconds: 1080, work_metres: 5140, max_bpm: 178 },
+  { repetitions: 5, shortest_seconds: 175, longest_seconds: 192, work_seconds: 920, work_metres: 4300, max_bpm: 181 },
+  { repetitions: 10, shortest_seconds: 38, longest_seconds: 45, work_seconds: 420, work_metres: null, max_bpm: 184 },
+]
+
+// The block every past week's badge opens (`block_week: 5 - back`): its weeks as the week route reads them. Every other
+// Monday is a 404, the Monday of this week included, where the server answers the block in progress: no check opens
+// that block online, and the offline check of a block never opened reads it.
+function blockRoute(start) {
+  const current = trainingStatus().suggestion?.week?.start
+  const monday = new Date(`${start}T00:00:00Z`)
+  if (Number.isNaN(monday.getTime()) || monday.getUTCDay() !== 1) {
+    return { status: 422, value: { type: 'urn:endurain:error:validation', title: 'validation', status: 422, detail: 'A block starts on a Monday', errors: [] } }
+  }
+  if (!current || start !== addDays(current, -7 * PAST_WEEKS)) return problem(404, 'not-found', 'No such block')
+  const weeks = Array.from({ length: PAST_WEEKS }, (_, i) => pastWeek(current, addDays(start, 7 * i)))
+  const sessions = BLOCK_SESSIONS.map((session, i) => {
+    const date = addDays(start, 7 * i + 1)
+    return { activity_id: runOf({ day: date, km: 1 }), date, ...session }
+  })
+  return { status: 200, value: { start_date: start, end_date: addDays(start, 27), block: 'vo2max', weeks, sessions } }
+}
+
 function trainingStatus() {
   if (noActivity) {
     return {
@@ -924,6 +950,7 @@ function api(method, path, body, headers) {
   }
   if (path.split('?')[0].startsWith('/training_status/fatigue')) return problem(404, 'not-found', 'Not Found')
   if ((m = route.match(/^GET \/training_status\/weeks\/([^/]+)$/))) return weekRoute(m[1])
+  if ((m = route.match(/^GET \/training_status\/blocks\/([^/]+)$/))) return blockRoute(m[1])
   if (route === 'GET /training_status/settings') return json(versioned.settings)
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {

@@ -34,6 +34,7 @@ PARTS = {
 CALCULATION = (
     "ahead.py",
     "analysis.py",
+    "block.py",
     "efforts.py",
     "held.py",
     "hrspeed.py",

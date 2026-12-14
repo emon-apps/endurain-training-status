@@ -591,6 +591,13 @@
       "saved": "Il file contiene la settimana così com'è oggi. Se il piano cambia, gli eventi già aggiunti al tuo calendario non cambiano."
     }
   },
+  "block": {
+    "title": "Blocco {block}",
+    "sessions": "Sedute corse",
+    "empty": "Ancora nulla di corso in questo blocco.",
+    "offline": "Questo blocco non è ancora stato caricato. Riprova quando torna la rete.",
+    "error": "Blocco non disponibile"
+  },
   "session": {
     "title": "Seduta",
     "subtitle": "La seduta, fase per fase.",

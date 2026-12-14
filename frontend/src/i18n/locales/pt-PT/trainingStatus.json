@@ -591,6 +591,13 @@
       "saved": "O ficheiro contém a semana tal como está hoje. Se o plano mudar, os eventos que já adicionaste ao teu calendário não mudam."
     }
   },
+  "block": {
+    "title": "Bloco {block}",
+    "sessions": "Sessões corridas",
+    "empty": "Ainda nada corrido neste bloco.",
+    "offline": "Este bloco ainda não foi carregado. Tenta novamente quando a rede voltar.",
+    "error": "Bloco indisponível"
+  },
   "session": {
     "title": "Sessão",
     "subtitle": "A sessão, fase a fase.",

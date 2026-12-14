@@ -108,6 +108,7 @@ def _lap(start: datetime, intensity: str | None, seconds: float, metres: float, 
         total_distance=Decimal(str(metres)),
         intensity=intensity,
         max_heart_rate=bpm,
+        total_ascent=None,
     )
 
 

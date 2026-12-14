@@ -4286,6 +4286,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status/blocks/{start_date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Block
+         * @description A block of four weeks, from its first Monday: its finished weeks, and each session run in it in one line.
+         *
+         *     A day other than a Monday is 422; a Monday that does not open a block, a block to come and a past block without
+         *     any suggestion kept are 404.
+         */
+        get: operations["read_block"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training_status/declared-level": {
         parameters: {
             query?: never;
@@ -6849,6 +6872,101 @@ export interface components {
             share_low: number | null;
             /** Value */
             value: number;
+        };
+        /**
+         * Block
+         * @description Four weeks of the calendar, from the Monday that opens them.
+         *
+         *     Attributes:
+         *         start_date: First Monday of the block.
+         *         end_date: Last Sunday of the block.
+         *         block: What the block works on; null when a week of it readied a race.
+         *         weeks: Its finished weeks in order, each as a past week reads, none before the week of the first activity.
+         *         sessions: The runs of the block until today that give repetitions, by day then by start.
+         */
+        Block: {
+            /**
+             * Block
+             * @description What the block works on; null when a week of it readied a race
+             */
+            block: ("threshold" | "vo2max" | "hills") | null;
+            /**
+             * End Date
+             * Format: date
+             * @description Last Sunday of the block
+             */
+            end_date: string;
+            /**
+             * Sessions
+             * @description The runs of the block until today that give repetitions, by day then by start
+             */
+            sessions: components["schemas"]["BlockSession"][];
+            /**
+             * Start Date
+             * Format: date
+             * @description First Monday of the block
+             */
+            start_date: string;
+            /**
+             * Weeks
+             * @description Its finished weeks in order, each as a past week reads, none before the week of the first activity
+             */
+            weeks: components["schemas"]["PastWeek"][];
+        };
+        /**
+         * BlockSession
+         * @description A session of a block in one line, read on the laps the watch labelled.
+         *
+         *     Attributes:
+         *         activity_id: The run.
+         *         date: Its local day.
+         *         repetitions: Repetitions run, cut short ones included.
+         *         shortest_seconds: Duration of the shortest repetition, in seconds.
+         *         longest_seconds: Duration of the longest repetition, in seconds.
+         *         work_seconds: Duration of all the repetitions, in seconds.
+         *         work_metres: Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track;
+         *             null for hills.
+         *         max_bpm: Highest heart rate of the repetitions, in beats per minute; null when none was recorded.
+         */
+        BlockSession: {
+            /** Activity Id */
+            activity_id: string | number;
+            /**
+             * Date
+             * Format: date
+             * @description Its local day
+             */
+            date: string;
+            /**
+             * Longest Seconds
+             * @description Duration of the longest repetition, in seconds
+             */
+            longest_seconds: number;
+            /**
+             * Max Bpm
+             * @description Highest heart rate of the repetitions, in beats per minute; null when none was recorded
+             */
+            max_bpm: number | null;
+            /**
+             * Repetitions
+             * @description Repetitions run, cut short ones included
+             */
+            repetitions: number;
+            /**
+             * Shortest Seconds
+             * @description Duration of the shortest repetition, in seconds
+             */
+            shortest_seconds: number;
+            /**
+             * Work Metres
+             * @description Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track; null for hills
+             */
+            work_metres: number | null;
+            /**
+             * Work Seconds
+             * @description Duration of all the repetitions, in seconds
+             */
+            work_seconds: number;
         };
         /** Body_backchannel_logout */
         Body_backchannel_logout: {
@@ -41398,6 +41516,101 @@ export interface operations {
             };
             /** @description The `If-Match` header is missing. */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                start_date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Block"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

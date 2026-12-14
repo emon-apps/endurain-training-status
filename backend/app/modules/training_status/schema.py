@@ -2110,6 +2110,62 @@ class PastWeek(BaseModel):
     )
 
 
+class BlockSession(BaseModel):
+    """A session of a block in one line, read on the laps the watch labelled.
+
+    Attributes:
+        activity_id: The run.
+        date: Its local day.
+        repetitions: Repetitions run, cut short ones included.
+        shortest_seconds: Duration of the shortest repetition, in seconds.
+        longest_seconds: Duration of the longest repetition, in seconds.
+        work_seconds: Duration of all the repetitions, in seconds.
+        work_metres: Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track;
+            null for hills.
+        max_bpm: Highest heart rate of the repetitions, in beats per minute; null when none was recorded.
+    """
+
+    activity_id: uuid.UUID | int
+    date: datetime_date = Field(description="Its local day")
+    repetitions: int = Field(description="Repetitions run, cut short ones included")
+    shortest_seconds: float = Field(description="Duration of the shortest repetition, in seconds")
+    longest_seconds: float = Field(description="Duration of the longest repetition, in seconds")
+    work_seconds: float = Field(description="Duration of all the repetitions, in seconds")
+    work_metres: float | None = Field(
+        description=(
+            "Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track; null for"
+            " hills"
+        )
+    )
+    max_bpm: int | None = Field(
+        description="Highest heart rate of the repetitions, in beats per minute; null when none was recorded"
+    )
+
+
+class Block(BaseModel):
+    """Four weeks of the calendar, from the Monday that opens them.
+
+    Attributes:
+        start_date: First Monday of the block.
+        end_date: Last Sunday of the block.
+        block: What the block works on; null when a week of it readied a race.
+        weeks: Its finished weeks in order, each as a past week reads, none before the week of the first activity.
+        sessions: The runs of the block until today that give repetitions, by day then by start.
+    """
+
+    start_date: datetime_date = Field(description="First Monday of the block")
+    end_date: datetime_date = Field(description="Last Sunday of the block")
+    block: TrainingBlock | None = Field(description="What the block works on; null when a week of it readied a race")
+    weeks: list[PastWeek] = Field(
+        description=(
+            "Its finished weeks in order, each as a past week reads, none before the week of the first activity"
+        )
+    )
+    sessions: list[BlockSession] = Field(
+        description="The runs of the block until today that give repetitions, by day then by start"
+    )
+
+
 class Pause(BaseModel):
     """A break from running declared by the athlete. It ends by hand or on the eve of the next run.
 

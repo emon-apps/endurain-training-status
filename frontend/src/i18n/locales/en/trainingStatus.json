@@ -591,6 +591,13 @@
       "saved": "The file holds the week as it stands today. If the plan changes, the events already added to your calendar do not."
     }
   },
+  "block": {
+    "title": "{block} block",
+    "sessions": "Sessions run",
+    "empty": "Nothing run in this block yet.",
+    "offline": "This block has not been loaded yet. Try again once the network is back.",
+    "error": "Block unavailable"
+  },
   "session": {
     "title": "Session",
     "subtitle": "The session, phase by phase.",

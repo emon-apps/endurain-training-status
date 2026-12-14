@@ -591,6 +591,13 @@
       "saved": "Het bestand bevat de week zoals die er vandaag uitziet. Als het plan verandert, veranderen de afspraken die je al aan je agenda hebt toegevoegd niet."
     }
   },
+  "block": {
+    "title": "Blok {block}",
+    "sessions": "Gelopen trainingen",
+    "empty": "Nog niets gelopen in dit blok.",
+    "offline": "Dit blok is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
+    "error": "Blok niet beschikbaar"
+  },
   "session": {
     "title": "Training",
     "subtitle": "De training, fase per fase.",

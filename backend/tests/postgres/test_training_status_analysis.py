@@ -18,7 +18,7 @@ from unittest.mock import patch
 import fitdecode
 import pytest
 import sqlalchemy.exc as sa_exc
-from sqlalchemy import event, select
+from sqlalchemy import select
 
 import core.exceptions as core_exceptions
 import modules.activities.activity.contracts as activity_contracts
@@ -31,7 +31,7 @@ import modules.training_status.models as ts_models
 import modules.training_status.service as ts_service
 import modules.users.users.models as users_models
 from modules.training_status import analysis, suggest, track
-from tests._helpers.db import ensure_user
+from tests._helpers.db import ensure_user, recorded_statements
 from tests.activities.activity_track.synthetic import STANDARD, session
 
 _USER = uuid.UUID(int=31)
@@ -733,33 +733,12 @@ def test_an_error_outside_the_data_errors_leaves_the_refresh(pg_factory):
         _refresh_two_users(pg_factory, status_error=sa_exc.IntegrityError("INSERT", {}, Exception("duplicate key")))
 
 
-def _statements(pg_factory) -> contextlib.AbstractContextManager[list[str]]:
-    """Collect every statement the test database runs, until the block ends."""
-
-    @contextlib.contextmanager
-    def listening():
-        statements: list[str] = []
-        with pg_factory() as db:
-            engine = db.get_bind()
-
-        def record(conn, cursor, statement, *rest) -> None:
-            statements.append(statement)
-
-        event.listen(engine, "before_cursor_execute", record)
-        try:
-            yield statements
-        finally:
-            event.remove(engine, "before_cursor_execute", record)
-
-    return listening()
-
-
 def _pending_statements(pg_factory, user_id: uuid.UUID, count: int) -> int:
     ensure_user(pg_factory, user_id)
     ids = [_activity(pg_factory, user_id, _start(days)) for days in range(count)]
     for activity_id in ids[::2]:
         _analysis(pg_factory, user_id, activity_id)
-    with pg_factory() as db, _statements(pg_factory) as statements:
+    with pg_factory() as db, recorded_statements(pg_factory) as statements:
         pending = ts_service.pending_ids(user_id, db)
     assert pending == ids[1::2]
     return len(statements)
@@ -778,7 +757,7 @@ def _analysis_statements(pg_factory, count: int) -> int:
         start = _start(days, hour=6)
         _streams(pg_factory, _activity(pg_factory, _USER, start), start)
     with (
-        _statements(pg_factory) as statements,
+        recorded_statements(pg_factory) as statements,
         patch.object(ts_service, "SessionLocal", pg_factory),
         patch.object(ts_service, "fit_index", dict),
     ):

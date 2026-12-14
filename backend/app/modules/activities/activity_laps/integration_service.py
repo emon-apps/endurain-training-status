@@ -124,3 +124,21 @@ def list_laps_for_derivation(activity_id: uuid.UUID, db: Session) -> list[activi
         The laps by start time then id, empty when the activity has none.
     """
     return activity_laps_crud.get_activity_lap_refs(activity_id, db)
+
+
+def list_laps_for_activities_derivation(
+    activity_ids: list[uuid.UUID], db: Session
+) -> dict[uuid.UUID, list[activity_laps_contracts.ActivityLapRef]]:
+    """Return every unmasked lap of several activities for an internal derived artifact, each in recorded order.
+
+    No access check and no masking: the caller passes ids taken from its own read filtered by ``user_id``, and
+    derives an artifact for that owner rather than serving a viewer.
+
+    Args:
+        activity_ids: IDs of the activities, already scoped to their owner by the caller.
+        db: Database session.
+
+    Returns:
+        The laps of each requested activity by start time then id, an empty list for one without laps.
+    """
+    return activity_laps_crud.get_activities_lap_refs(activity_ids, db)

@@ -195,6 +195,7 @@ def analysed(activities: list[status.Activity], run: status.Activity, **options)
         total_distance=Decimal(2400),
         intensity=None,
         max_heart_rate=None,
+        total_ascent=None,
     )
     row = MagicMock(day=run.day, sport="running", details={"lap_speeds": {str(lap.id): 4.0}})
     with (

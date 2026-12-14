@@ -591,6 +591,13 @@
       "saved": "Failā ir nedēļa tāda, kāda tā ir šodien. Ja plāns mainās, jūsu kalendāram jau pievienotie notikumi nemainās."
     }
   },
+  "block": {
+    "title": "Bloks: {block}",
+    "sessions": "Noskrietie treniņi",
+    "empty": "Šajā blokā vēl nekas nav noskriets.",
+    "offline": "Šis bloks vēl nav ielādēts. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
+    "error": "Bloks nav pieejams"
+  },
   "session": {
     "title": "Treniņš",
     "subtitle": "Treniņš pa posmiem.",

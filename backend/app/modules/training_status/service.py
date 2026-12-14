@@ -38,7 +38,19 @@ import modules.training_status.schema as ts_schema
 import modules.users.users.integration_service as users_integration
 import modules.users.users.schema as users_schema
 from core.database import SessionLocal
-from modules.training_status import analysis, efforts, held, laps, load, past_week, predict, status, suggest, track
+from modules.training_status import (
+    analysis,
+    block,
+    efforts,
+    held,
+    laps,
+    load,
+    past_week,
+    predict,
+    status,
+    suggest,
+    track,
+)
 
 # Endurain activity type to (sport, sub sport)
 logger = core_logger.get_logger(__name__)
@@ -1832,11 +1844,38 @@ def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Pa
     first = suggest.monday(min((a.day for a in activities), default=date.today()))
     if not first <= start < suggest.monday(date.today()):
         raise core_exceptions.NotFoundError("Week not found")
+    kept = ts_crud.get_suggestions(user_id, start, start + timedelta(days=6), db)
+    paused = _paused_days(ts_crud.get_pauses(user_id, db), activities, date.today())
+    return past_week_of(start, first, context, kept, paused)
+
+
+def past_week_of(
+    start: date,
+    first: date,
+    context: dict[str, Any],
+    kept: dict[date, dict[str, Any]],
+    paused: frozenset[date],
+) -> ts_schema.PastWeek:
+    """Return a finished week, from what was already read.
+
+    Args:
+        start: Monday of the week.
+        first: Monday of the week of the athlete's first activity.
+        context: What the status was built from.
+        kept: The suggestions kept, by day, over the week at least.
+        paused: Days of the declared pauses.
+
+    Returns:
+        The week.
+
+    Raises:
+        ValidationError: A suggestion kept that week no longer reads as the schema says.
+    """
+    activities = context.get("activities", [])
     end = start + timedelta(days=7)
     # The same reading of a day as the week in progress, so that a session counts alike in both.
     done = suggest.gather(activities, context["summaries"], end, days=7)
     ran = [done.get(day) or suggest.Day(day) for day in (start + timedelta(days=i) for i in range(7))]
-    kept = ts_crud.get_suggestions(user_id, start, end - timedelta(days=1), db)
     days = []
     week = None
     for d in ran:
@@ -1862,7 +1901,6 @@ def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Pa
                 planned=planned,
             )
         )
-    paused = _paused_days(ts_crud.get_pauses(user_id, db), activities, date.today())
     review = past_week.review(kept.get(start), ran, paused)
     return ts_schema.PastWeek(
         start_date=start,
@@ -1871,6 +1909,114 @@ def read_past_week(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Pa
         week=week,
         review=None if review is None else ts_schema.PastWeekReview.model_validate(review),
     )
+
+
+def read_block(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Block:
+    """Return a block of four weeks: its finished weeks, and each session run in it until today in one line.
+
+    Args:
+        user_id: The athlete.
+        start: First Monday of the block.
+        db: Database session.
+
+    Returns:
+        The block.
+
+    Raises:
+        NotFoundError: The Monday does not open a block, the block starts after today, or a past block kept no
+            suggestion.
+        ValidationError: A suggestion kept in a finished week no longer reads as the schema says.
+    """
+    get_status(user_id, db)
+    context = _context.get(user_id, {})
+    activities = context.get("activities", [])
+    today = date.today()
+    first, last = block.bounds(start)
+    if not block.opens(start) or start > today:
+        raise core_exceptions.NotFoundError("Block not found")
+    kept = ts_crud.get_suggestions(user_id, first, last, db)
+    if not kept and last < today:
+        raise core_exceptions.NotFoundError("Block not found")
+    paused = _paused_days(ts_crud.get_pauses(user_id, db), activities, today)
+    first_week = suggest.monday(min((a.day for a in activities), default=today))
+    this_week = suggest.monday(today)
+    mondays = [start + timedelta(weeks=i) for i in range(suggest.BLOCK_WEEKS)]
+    weeks = [
+        past_week_of(monday, first_week, context, kept, paused)
+        for monday in mondays
+        if first_week <= monday < this_week
+    ]
+    runs = [a for a in activities if a.sport == "running" and start <= a.day <= min(last, today)]
+    return ts_schema.Block.model_validate(
+        {
+            "start_date": first,
+            "end_date": last,
+            "block": block.name(start, kept.values()),
+            "weeks": weeks,
+            "sessions": _block_sessions(user_id, runs, db),
+        }
+    )
+
+
+def _block_sessions(user_id: uuid.UUID, runs: list[status.Activity], db: Session) -> list[dict[str, Any]]:
+    """Return the runs of a block read in one line, those with repetitions only, by day then by start.
+
+    Args:
+        user_id: The athlete.
+        runs: Its runs, from the status built for them.
+        db: Database session.
+
+    Returns:
+        The lines, as `block_session` gives them.
+    """
+    grouped = activity_laps_integration.list_laps_for_activities_derivation([a.activity_id for a in runs], db)
+    found = []
+    for run in runs:
+        rows = grouped[run.activity_id]
+        measures = [_watch(lap) for lap in rows]
+        reading = _held(rows, measures)
+        if reading is None:
+            continue
+        correction = activity_track_integration.get_correction(run.activity_id, db)
+        if correction is not None:
+            # The live lock, as the analysis page reads it: the lock kept by the last analysis may be behind.
+            activity = activity_integration.get_owned_activity_for_analysis(run.activity_id, user_id, db)
+            loaded = None if activity is None else load_track(activity, fit_index(), db)
+            if loaded is not None:
+                measures = [(metres, seconds) for _, _, metres, seconds in lap_spans(loaded, correction, rows)]
+                reading = _held(rows, measures)
+        if reading is None:
+            continue
+        climbs = [
+            block.Climb(lap.intensity, metres, lap.total_ascent)
+            for lap, (metres, _) in zip(rows, measures, strict=True)
+        ]
+        line = block.line(reading, block.uphill(climbs))
+        found.append((run.day, rows[0].start_time, block_session(run.activity_id, run.day, line)))
+    return [session for _, _, session in sorted(found, key=lambda item: item[:2])]
+
+
+def block_session(activity_id: Any, day: date, line: block.Line) -> dict[str, Any]:
+    """Return a session of a block as the block page sends it.
+
+    Args:
+        activity_id: The run.
+        day: Its local day.
+        line: The session in one line.
+
+    Returns:
+        The session.
+    """
+    return {
+        "activity_id": activity_id,
+        "date": day,
+        "repetitions": line.repetitions,
+        "shortest_seconds": line.shortest,
+        "longest_seconds": line.longest,
+        "work_seconds": line.seconds,
+        "work_metres": line.metres,
+        "max_bpm": line.max_bpm,
+    }
 
 
 def activity_detail(user_id: uuid.UUID, activity_id: uuid.UUID, db: Session) -> dict[str, Any] | None:
@@ -1928,12 +2074,7 @@ def held_session(
         return None
     rows = activity_laps_integration.list_laps_for_derivation(activity.id, db)
     spans = lap_spans(loaded, activity_track_integration.get_correction(activity.id, db), rows)
-    reading = held.read(
-        [
-            held.Lap(lap.intensity, seconds, metres, lap.max_heart_rate)
-            for lap, (_, _, metres, seconds) in zip(rows, spans, strict=True)
-        ]
-    )
+    reading = _held(rows, [(metres, seconds) for _, _, metres, seconds in spans])
     if reading is None or not held.beside(planned.session, reading):
         return None
     return held_block(planned, reading)
@@ -2000,15 +2141,31 @@ def lap_spans(
     out = []
     for lap in rows:
         start = int((lap.start_time.astimezone(UTC) - origin).total_seconds())
-        seconds = float(lap.total_timer_time or lap.total_elapsed_time or 0)
+        distance, seconds = _watch(lap)
         end = start + int(float(lap.total_elapsed_time or seconds))
-        distance = float(lap.total_distance or 0)
         if correction is not None and track_overlaps(correction, origin, start, end):
             covered = loaded.dist[max(start, 0) : min(end, loaded.n)]
             covered = covered[~np.isnan(covered)]
             distance = float(covered[-1] - covered[0]) if len(covered) > 1 else distance
         out.append((start, end, distance, seconds))
     return out
+
+
+def _watch(lap: activity_laps_contracts.ActivityLapRef) -> tuple[float, float]:
+    """Metres and timed seconds of a lap, as the watch recorded them."""
+    return float(lap.total_distance or 0), float(lap.total_timer_time or lap.total_elapsed_time or 0)
+
+
+def _held(
+    rows: Sequence[activity_laps_contracts.ActivityLapRef], measures: Sequence[tuple[float, float]]
+) -> held.Held | None:
+    """What was held on the laps of a run, each lap at the metres and seconds given for it."""
+    return held.read(
+        [
+            held.Lap(lap.intensity, seconds, metres, lap.max_heart_rate)
+            for lap, (metres, seconds) in zip(rows, measures, strict=True)
+        ]
+    )
 
 
 def track_overlaps(

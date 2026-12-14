@@ -1,9 +1,10 @@
+import contextlib
 import os
 import re
 import sqlite3
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -232,6 +233,22 @@ def create_postgres_session_factory() -> sessionmaker[Session]:
 def dispose_postgres_factory(factory: sessionmaker[Session]) -> None:
     """Release the connections of a factory from :func:`create_postgres_session_factory`."""
     factory.kw["bind"].dispose()
+
+
+@contextlib.contextmanager
+def recorded_statements(factory: sessionmaker[Session]) -> Iterator[list[str]]:
+    """Collect every statement the database of a factory runs, until the block ends."""
+    statements: list[str] = []
+    engine = factory.kw["bind"]
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield statements
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
 
 
 def ensure_user(factory: sessionmaker[Session], user_id: uuid.UUID) -> None:

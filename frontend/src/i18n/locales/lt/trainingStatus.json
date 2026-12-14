@@ -591,6 +591,13 @@
       "saved": "Faile yra savaitė tokia, kokia ji yra šiandien. Jei planas pasikeis, jau į jūsų kalendorių įtraukti įvykiai nepasikeis."
     }
   },
+  "block": {
+    "title": "Blokas: {block}",
+    "sessions": "Nubėgtos treniruotės",
+    "empty": "Šiame bloke dar nieko nenubėgta.",
+    "offline": "Šis blokas dar neįkeltas. Bandykite dar kartą, kai atsiras ryšys.",
+    "error": "Blokas nepasiekiamas"
+  },
   "session": {
     "title": "Treniruotė",
     "subtitle": "Treniruotė, etapas po etapo.",

@@ -1,6 +1,7 @@
 import type {
   ActivityDetail,
   ActivitySummary,
+  Block,
   DeclaredLevel,
   DeclaredLevelFields,
   EffortFlagResult,
@@ -37,6 +38,10 @@ export async function fetchTrainingStatus(signal?: AbortSignal): Promise<Trainin
 
 export function fetchPastWeek(start: string, signal?: AbortSignal): Promise<PastWeek> {
   return apiFetch<PastWeek>(`/training_status/weeks/${start}`, { signal })
+}
+
+export function fetchBlock(start: string, signal?: AbortSignal): Promise<Block> {
+  return apiFetch<Block>(`/training_status/blocks/${start}`, { signal })
 }
 
 export function fetchFatigueRating(day: string, signal?: AbortSignal): Promise<FatigueRating> {

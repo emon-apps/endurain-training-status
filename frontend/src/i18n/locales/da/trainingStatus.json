@@ -591,6 +591,13 @@
       "saved": "Filen indeholder ugen, som den ser ud i dag. Hvis planen ændres, ændres de begivenheder, du allerede har tilføjet til din kalender, ikke."
     }
   },
+  "block": {
+    "title": "Blok: {block}",
+    "sessions": "Løbne træninger",
+    "empty": "Intet løbet i denne blok endnu.",
+    "offline": "Denne blok er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
+    "error": "Blokken er ikke tilgængelig"
+  },
   "session": {
     "title": "Pas",
     "subtitle": "Passet, fase for fase.",

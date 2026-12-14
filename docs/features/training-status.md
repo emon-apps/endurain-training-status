@@ -118,6 +118,7 @@ What is done and what is planned until Sunday.
 | Put the week in a calendar | On the website, not in the app: on the current week, **Add to my calendar** downloads a calendar file with one all-day event per run or strength session left to do from today to Sunday. A day already run, an optional day, a rest, pause or race day and a strength session done are left out. Each event bears the name of its session, with its figures in the description. The file holds the week as it stands today: if the plan changes, the events already added to your calendar do not. The button shows only while a session is left. |
 | See other weeks | The arrows. A past week shows what was run and the plan it had. A coming week is a forecast: it assumes the sessions until then are run, and changes with them and with your recovery. |
 | See the weeks to your race | With a race set and not yet run, tap its line on the current week. From this week to race week, one bar per week, coloured by phase: the light weeks of the cycle and the taper weeks are lower, this week and race week are marked. Below, each phase in order with its number of weeks and its first day, the first day of the taper and race day, then the Mondays of the light weeks under **Lighter weeks**. It holds no load, distance or duration. A week not marked light can still be made lighter, in the morning, by your nights, sleep and HRV (see [Recovery](#recovery)). For a trail race, the phases follow your level of the day and can move. It opens offline too. |
+| See the block | The badge of the block, on this week or a past one and outside the weeks that ready a race, opens its four weeks. Each finished week shows what was run beside what its Monday planned: sessions, kilometres and longest run. Below, each run with repetitions on a watch that marks its steps (laps labelled) is one line: how many repetitions and how long, their mean pace and their highest heart rate. Hills have no pace; on a run laid on a track, the pace is the lane's. A run with the lap button or without laps has no line. The page compares no run with another. A line opens the run's analysis. |
 
 ### Settings
 
@@ -265,7 +266,7 @@ Races, and runs done almost all-out. Until one of them does, a race time or a VM
 
 To change what counts:
 
-- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions**, a day already run in **Today** or **My week**, or the run's own activity page. An all-out test must be marked to count.
+- **Mark as a race** is on the **Analysis** page of any run, opened from **Data**, **Load**, **Predictions**, a block's page, a day already run in **Today** or **My week**, or the run's own activity page. An all-out test must be marked to count.
 - **Add a race**, on **Predictions**, finds an older race by its name or date.
 - **Leave it out** sets aside a training session that sets your level (listed first) when it was badly measured: treadmill, GPS fault. It can be counted again later.
 

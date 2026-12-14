@@ -1226,6 +1226,135 @@ try {
     }
   })
 
+  // ---- the page of a block, opened from the badge of a past week ---------------------------
+  // The simulator's past weeks all belong to the block of `weekOf(-4)`; the third of them kept no Monday line.
+  const BLOCK_START = thisMonday && weekOf(-4)
+  const blockTable = (name) => page.locator(`main table[data-test="block-${name}"]`)
+  const mainLine = async () => (await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
+
+  async function blockPageFits(label, hrHeader) {
+    await page.setViewportSize({ width: 360, height: 760 })
+    await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
+    // a goto to the URL already shown changes nothing: the tables measured are those drawn at this width
+    await page.reload()
+    for (const name of ['weeks', 'sessions']) {
+      await blockTable(name).waitFor({ timeout: 10_000 }).catch(async () => {
+        await pageRendered(label)
+        throw new Error(`${label}: no table of the ${name}; the page shows: ${await mainLine()}`)
+      })
+    }
+    await page.evaluate(() => document.fonts.ready)
+    const rowsOf = (name) =>
+      blockTable(name)
+        .locator('tbody tr')
+        .evaluateAll((all) => all.map((row) => [...row.children].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())))
+    const weeks = await rowsOf('weeks')
+    const sessions = await rowsOf('sessions')
+    if (weeks.length !== 4) throw new Error(`${label}: ${weeks.length} weeks in the block, not 4`)
+    if (sessions.length !== 3) throw new Error(`${label}: ${sessions.length} sessions in the block, not 3`)
+    if (weeks[2].slice(1).some((cell) => cell !== '–')) throw new Error(`${label}: the week without its Monday line reads "${weeks[2].join(' | ')}"`)
+    const bare = weeks.find((row, i) => i !== 2 && row.slice(1).some((cell) => !/\d/.test(cell)))
+    if (bare) throw new Error(`${label}: a reviewed week has no figure: "${bare.join(' | ')}"`)
+    const lengths = sessions.map((row) => (row[1].match(/\d+ (min|s)\b/g) ?? []).length).join(', ')
+    if (lengths !== '1, 2, 2') throw new Error(`${label}: lengths per session [${lengths}]: ${sessions.map((row) => row[1]).join(' | ')}`)
+    if (!sessions.slice(0, 2).every((row) => /^\d+:\d\d$/.test(row[2]))) throw new Error(`${label}: a session on the flat has no pace`)
+    if (sessions[2][2] !== '') throw new Error(`${label}: the hills show a pace, "${sessions[2][2]}"`)
+
+    // the card hides what passes its edge: `noSideScroll` cannot see a table wider than its card
+    const tables = await page.locator('main table[data-test^="block-"]').evaluateAll((all) =>
+      all.map((el) => {
+        const card = el.parentElement.getBoundingClientRect()
+        const cut = [...el.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth)
+        return { name: el.dataset.test, table: Math.round(el.getBoundingClientRect().right), card: Math.round(card.right), cut: cut.map((cell) => cell.textContent.trim()) }
+      }),
+    )
+    const faults = []
+    for (const fit of tables) {
+      if (fit.table > fit.card) faults.push(`${fit.name} ends at ${fit.table}px, past its card at ${fit.card}px`)
+      if (fit.cut.length) faults.push(`cut in their cell of ${fit.name}: ${fit.cut.join(', ')}`)
+    }
+    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
+    const hr = blockTable('sessions').locator('thead th').last()
+    const shown = await hr.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+      const box = el.getBoundingClientRect()
+      return { text: el.textContent.trim(), left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width), screen: window.innerWidth }
+    })
+    if (shown.text !== hrHeader) throw new Error(`${label}: the last column of the sessions is "${shown.text}", not "${hrHeader}"`)
+    if (shown.width === 0 || shown.left < 0 || shown.right > shown.screen) {
+      throw new Error(`${label}: "${hrHeader}" is not on screen: ${JSON.stringify(shown)}`)
+    }
+    await noSideScroll(label)
+    await shot(`22-block-${label.replace(/\W+/g, '-')}`)
+  }
+
+  await check('block page: at 360 px in French, inside the screen and its cards, no cell cut, "FC max" shown', async () => {
+    try {
+      await blockPageFits('fr 360', 'FC max')
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+  })
+
+  await check('block page: the badge of a past week opens its block, and back returns to that week', async () => {
+    const week = weekOf(-1)
+    await page.goto(`${BASE}/index.html#/training-status/week?week=${week}`)
+    await weekShown(week, 'last week')
+    const badge = page.locator(shownOnly('main a[href*="#/training-status/block/"]'))
+    await badge.first().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error('the badge of last week opens no block')
+    })
+    if ((await badge.count()) !== 1) throw new Error(`last week shows ${await badge.count()} links to a block, not 1`)
+    const wanted = `#/training-status/block/${BLOCK_START}`
+    const href = await badge.getAttribute('href')
+    if (!href.endsWith(wanted)) throw new Error(`the badge of last week links to ${href}, not ${wanted}`)
+    await badge.tap()
+    await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 }).catch(() => {
+      throw new Error(`the tap on the badge stayed on ${page.url()}`)
+    })
+    await blockTable('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
+      await pageRendered('the block opened from its badge')
+      throw new Error(`the block opened from its badge shows no session; it shows: ${await mainLine()}`)
+    })
+    await page.getByRole('button', { name: 'Retour', exact: true }).first().tap()
+    await page.waitForURL((url) => url.hash.startsWith('#/training-status/week'), { timeout: 8000 }).catch(() => {
+      throw new Error(`back from the block leads to ${page.url()}`)
+    })
+    await weekShown(week, 'back from the block')
+  })
+
+  await check('block page: offline, a block already opened shows, one never opened says so without an error', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
+    await blockTable('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
+      throw new Error(`the block shows no session online; it shows: ${await mainLine()}`)
+    })
+    const errorsBefore = consoleErrors.length
+    await setMode('refuse')
+    try {
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await blockTable('sessions').waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the block already opened, offline')
+        throw new Error(`the block already opened shows no session offline; it shows: ${await mainLine()}`)
+      })
+      const rows = await blockTable('sessions').locator('tbody tr').count()
+      if (rows !== 3) throw new Error(`the block already opened shows ${rows} sessions offline, not 3`)
+      await page.goto(`${BASE}/index.html#/training-status/block/${thisMonday}`)
+      await text("Ce bloc n'a pas encore été chargé.").waitFor({ timeout: 8000 }).catch(async () => {
+        await pageRendered('the block never opened, offline')
+        throw new Error(`the block never opened does not say so; it shows: ${await mainLine()}`)
+      })
+      await pageRendered('the block never opened, offline')
+      // the server out of reach is logged as an error by the app itself, at every read offline
+      const errors = consoleErrors.slice(errorsBefore).filter((error) => !/OfflineError/.test(error))
+      if (errors.length) throw new Error(`page errors: ${errors.join(' / ').slice(0, 300)}`)
+    } finally {
+      await setMode('ok')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
   // ---- a Sunday long run as today's plan, with or without blocks ------------------------
   const setTodayRun = (kind) => fetch(`${BASE}/__mock/today-run?kind=${kind}`).then((r) => r.text())
   const spaced = (value) => value.replace(/\s+/g, ' ').trim()
@@ -5788,6 +5917,20 @@ try {
       await tabsFit(['Hoje', 'Semana', 'Carga', 'Previsões', 'Forma'], 'tabs 360 pt-PT')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-pt-PT.png` })
     })
+  })
+
+  await check('block page: at 360 px in German, inside the screen and its cards, no cell cut, its heart rate column shown', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    try {
+      await inLanguage('de', `#/training-status/block/${BLOCK_START}`, async () => {
+        await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
+          throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+        })
+        await blockPageFits('de 360', 'Max. HF')
+      })
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
   })
 
   // ---- the daily reminder, plugin faked; last of the file, as its fake stays on every later load ----

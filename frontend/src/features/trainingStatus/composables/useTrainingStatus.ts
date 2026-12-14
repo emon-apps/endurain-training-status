@@ -25,6 +25,7 @@ import {
   fetchSettings,
   fetchStrengthSettings,
   fetchActivityDetail,
+  fetchBlock,
   fetchPastWeek,
   fetchTrainingStatus,
   saveDeclaredLevel,
@@ -79,6 +80,16 @@ export function usePastWeekQuery(start: MaybeRefOrGetter<string | null>) {
     queryKey: computed(() => queryKeys.trainingStatus.pastWeek(toValue(start))),
     queryFn: ({ queryKey, signal }) => fetchPastWeek(String(queryKey[3]), signal),
     enabled: () => isAuthenticated.value && toValue(start) !== null,
+  })
+}
+
+/** The four weeks a block runs from `start`, its first Monday. */
+export function useBlockQuery(start: MaybeRefOrGetter<string>) {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: computed(() => queryKeys.trainingStatus.block(toValue(start))),
+    queryFn: ({ queryKey, signal }) => fetchBlock(String(queryKey[3]), signal),
+    enabled: isAuthenticated,
   })
 }
 

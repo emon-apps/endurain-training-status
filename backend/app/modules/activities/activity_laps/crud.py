@@ -2,8 +2,9 @@
 
 import uuid
 from collections.abc import Mapping, Sequence
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session
 
 import modules.activities.activity_laps.contracts as activity_laps_contracts
@@ -46,6 +47,40 @@ def get_activity_laps(
     return [activity_laps_serializers.to_read_schema(lap) for lap in activity_laps]
 
 
+_LAP = activity_laps_models.ActivityLaps
+_LAP_REF_COLUMNS = (
+    _LAP.id,
+    _LAP.start_time,
+    _LAP.total_elapsed_time,
+    _LAP.total_timer_time,
+    _LAP.total_distance,
+    _LAP.intensity,
+    _LAP.max_heart_rate,
+    _LAP.total_ascent,
+)
+
+
+def _to_lap_ref(row: Row[*tuple[Any, ...]]) -> activity_laps_contracts.ActivityLapRef:
+    """Build a lap ref from a row selected with ``_LAP_REF_COLUMNS``.
+
+    Args:
+        row: The selected row.
+
+    Returns:
+        The lap ref.
+    """
+    return activity_laps_contracts.ActivityLapRef(
+        id=row.id,
+        start_time=row.start_time,
+        total_elapsed_time=row.total_elapsed_time,
+        total_timer_time=row.total_timer_time,
+        total_distance=row.total_distance,
+        intensity=row.intensity,
+        max_heart_rate=row.max_heart_rate,
+        total_ascent=row.total_ascent,
+    )
+
+
 def get_activity_lap_refs(activity_id: uuid.UUID, db: Session) -> list[activity_laps_contracts.ActivityLapRef]:
     """Retrieve every lap of an activity, unpaged, in recorded order.
 
@@ -59,32 +94,40 @@ def get_activity_lap_refs(activity_id: uuid.UUID, db: Session) -> list[activity_
     Returns:
         The laps, empty when the activity has none.
     """
-    lap = activity_laps_models.ActivityLaps
     rows = db.execute(
-        select(
-            lap.id,
-            lap.start_time,
-            lap.total_elapsed_time,
-            lap.total_timer_time,
-            lap.total_distance,
-            lap.intensity,
-            lap.max_heart_rate,
-        )
-        .where(lap.activity_id == activity_id)
-        .order_by(lap.start_time, lap.id)
+        select(*_LAP_REF_COLUMNS).where(_LAP.activity_id == activity_id).order_by(_LAP.start_time, _LAP.id)
     )
-    return [
-        activity_laps_contracts.ActivityLapRef(
-            id=row.id,
-            start_time=row.start_time,
-            total_elapsed_time=row.total_elapsed_time,
-            total_timer_time=row.total_timer_time,
-            total_distance=row.total_distance,
-            intensity=row.intensity,
-            max_heart_rate=row.max_heart_rate,
-        )
-        for row in rows
-    ]
+    return [_to_lap_ref(row) for row in rows]
+
+
+def get_activities_lap_refs(
+    activity_ids: list[uuid.UUID], db: Session
+) -> dict[uuid.UUID, list[activity_laps_contracts.ActivityLapRef]]:
+    """Retrieve every lap of several activities, unpaged, each in recorded order, in one statement.
+
+    Performs no access check and no masking: the caller has already resolved the
+    activities for their owner.
+
+    Args:
+        activity_ids: The activity IDs.
+        db: Database session.
+
+    Returns:
+        The laps of each requested activity, an empty list for one without laps.
+    """
+    refs: dict[uuid.UUID, list[activity_laps_contracts.ActivityLapRef]] = {
+        activity_id: [] for activity_id in activity_ids
+    }
+    if not activity_ids:
+        return refs
+    rows = db.execute(
+        select(_LAP.activity_id, *_LAP_REF_COLUMNS)
+        .where(_LAP.activity_id.in_(activity_ids))
+        .order_by(_LAP.start_time, _LAP.id)
+    )
+    for row in rows:
+        refs[row.activity_id].append(_to_lap_ref(row))
+    return refs
 
 
 def count_activity_laps(activity_id: uuid.UUID, db: Session) -> int:

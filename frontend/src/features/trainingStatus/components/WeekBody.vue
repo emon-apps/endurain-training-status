@@ -41,6 +41,7 @@ import {
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
 import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
 import { strengthKind, weekWatch } from '@/features/trainingStatus/utils/watch'
+import { addDays } from '@/features/trainingStatus/utils/weeks'
 
 // `sends`: the sessions sent to the watch, once read; this week's rows alone show them.
 const props = defineProps<{ week: WeekModel; suggestion: Suggestion; sends?: SentWorkout[] }>()
@@ -75,40 +76,32 @@ const mode = computed(() => figured.value?.figures?.mode)
 const block = computed(() =>
   text.block(props.week.block, current.value ? props.suggestion.goal : null),
 )
+const forecast = computed(() => props.week.kind === 'next' || props.week.kind === 'outline')
+// A week ahead holds only a forecast, and in a race phase the badge names the phase: no link.
+const blockLink = computed(() => {
+  const { block: name, block_week: n } = props.week.block
+  if (!name || !n || forecast.value) return null
+  if (current.value && text.raceSets(props.suggestion.goal)) return null
+  const start = addDays(props.week.start, -7 * (n - 1))
+  return { name: 'training-status-block', params: { start } }
+})
 const goalLine = computed(() => (current.value ? text.goalLine(props.suggestion.goal) : null))
 // Once the race is run its weeks are gone, and the line no longer opens them.
 const opensRace = computed(() => !!goalLine.value && !!props.suggestion.goal?.weeks?.length)
 const predicted = computed(() => (current.value ? text.predicted(props.suggestion.goal) : null))
-const forecast = computed(() => props.week.kind === 'next' || props.week.kind === 'outline')
 const past = computed(() => props.week.kind === 'past')
 const notKept = computed(() => past.value && !props.week.days.some((d) => d.planned))
 
 // The screen states what was run beside what Monday planned and grades nothing: the athlete
 // decides for their own body.
 const review = computed(() => {
-  const r = figured.value?.review
-  if (r == null || !totals.value) return null
+  const r = figured.value && text.reviewFigures(figured.value)
+  if (!r) return null
   const rows = [
-    {
-      label: t('trainingStatus.week.review.km'),
-      // The head's figure, summed from days the server rounds: the review's raw sum can round
-      // apart from it on the same screen.
-      done: text.kmFigure(totals.value.doneKm),
-      planned: text.kmFigure(r.km.planned),
-    },
-    {
-      label: t('trainingStatus.week.review.sessions'),
-      done: formatNumber(r.sessions.done),
-      planned: formatNumber(r.sessions.planned),
-    },
+    { label: t('trainingStatus.week.review.km'), ...r.km },
+    { label: t('trainingStatus.week.review.sessions'), ...r.sessions },
   ]
-  if (r.longest_km != null) {
-    rows.push({
-      label: t('trainingStatus.week.review.longest'),
-      done: text.km(r.longest_km.done),
-      planned: text.km(r.longest_km.planned),
-    })
-  }
+  if (r.longest) rows.push({ label: t('trainingStatus.week.review.longest'), ...r.longest })
   return rows
 })
 
@@ -315,7 +308,17 @@ function rowOf(d: WeekDay) {
   <p v-if="forecast" class="text-body">{{ t('trainingStatus.week.forecast') }}</p>
 
   <div class="flex flex-wrap items-center gap-2 empty:hidden">
-    <Badge v-if="block" variant="secondary">{{ block }}</Badge>
+    <RouterLink
+      v-if="block && blockLink"
+      :to="blockLink"
+      class="inline-flex min-h-11 items-center rounded focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+    >
+      <Badge variant="secondary" class="gap-1 hover:bg-secondary/80">
+        {{ block }}
+        <ChevronRight class="size-3.5" aria-hidden="true" />
+      </Badge>
+    </RouterLink>
+    <Badge v-else-if="block" variant="secondary">{{ block }}</Badge>
     <Badge v-if="mode && mode !== 'normal'" variant="outline">
       {{ t(`trainingStatus.week.modes.${mode}`) }}
     </Badge>

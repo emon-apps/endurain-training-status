@@ -591,6 +591,13 @@
       "saved": "Dosya, haftayı bugünkü hâliyle içerir. Plan değişirse takviminize önceden eklenmiş etkinlikler değişmez."
     }
   },
+  "block": {
+    "title": "{block} bloğu",
+    "sessions": "Koşulan antrenmanlar",
+    "empty": "Bu blokta henüz koşulan bir şey yok.",
+    "offline": "Bu blok henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
+    "error": "Blok kullanılamıyor"
+  },
   "session": {
     "title": "Antrenman",
     "subtitle": "Antrenman, aşama aşama.",

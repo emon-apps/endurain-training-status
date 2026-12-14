@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from modules.training_status import analysis, held, load, schema, service, status, strength, suggest
+from modules.training_status.block import Line
 
 from . import frozen, histories
 from .helpers import activity, track
@@ -156,6 +157,30 @@ def test_activity_detail_with_the_session_held():
     assert out["session"]["repetitions"][0]["max_bpm"] == 172
     assert out["session"]["recoveries"][0] == {"seconds": 90.0, "metres": 200.0}
     assert sent(schema.ActivityDetail, {**detail, "session": None})["session"] is None
+
+
+def test_a_block_with_its_sessions():
+    flat = Line(repetitions=6, shortest=118.4, longest=121.0, seconds=720.5, metres=3456.2, max_bpm=176)
+    hills = Line(repetitions=8, shortest=40.0, longest=41.5, seconds=322.0, metres=None, max_bpm=None)
+    sessions = [
+        service.block_session(9101, date(2026, 4, 22), flat),
+        service.block_session(9102, date(2026, 4, 29), hills),
+    ]
+
+    out = sent(
+        schema.Block,
+        {
+            "start_date": date(2026, 4, 20),
+            "end_date": date(2026, 5, 17),
+            "block": None,
+            "weeks": [],
+            "sessions": sessions,
+        },
+    )
+
+    assert out["sessions"][0]["work_metres"] == 3456.2 and out["sessions"][0]["max_bpm"] == 176
+    assert out["sessions"][1]["work_metres"] is None and out["sessions"][1]["max_bpm"] is None
+    assert sent(schema.Block, {**out, "block": "hills"})["block"] == "hills"
 
 
 def test_small_answers():

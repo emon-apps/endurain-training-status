@@ -591,6 +591,13 @@
       "saved": "Datoteka vsebuje teden, kakršen je danes. Če se načrt spremeni, se dogodki, ki so že v tvojem koledarju, ne spremenijo."
     }
   },
+  "block": {
+    "title": "Blok {block}",
+    "sessions": "Opravljeni treningi",
+    "empty": "V tem bloku še ni nič opravljenega.",
+    "offline": "Ta blok še ni naložen. Poskusi znova, ko bo omrežje spet na voljo.",
+    "error": "Blok ni na voljo"
+  },
   "session": {
     "title": "Trening",
     "subtitle": "Trening, faza za fazo.",

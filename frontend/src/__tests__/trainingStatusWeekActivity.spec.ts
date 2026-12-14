@@ -108,6 +108,11 @@ const router = createRouter({
       name: 'training-status-activity',
       component: { render: () => null },
     },
+    {
+      path: '/block/:start',
+      name: 'training-status-block',
+      component: { render: () => null },
+    },
   ],
 })
 
@@ -178,5 +183,99 @@ describe('a day run', () => {
 
     expect([current[MONDAY], current[TUESDAY], before['2026-11-23']]).toEqual([[], [], []])
     expect(wrapper!.text()).toContain(i18n.global.t('trainingStatus.week.doneEasy'))
+  })
+})
+
+describe('the block badge', () => {
+  /** The badge's text, and where it leads: null when it is no link. */
+  function badge(week: WeekModel, s: Suggestion = suggestion()) {
+    wrapper = mount(WeekBody, {
+      props: { week, suggestion: s },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    const found = wrapper.find('[data-slot="badge"]')
+    return { text: found.text(), href: found.element.closest('a')?.getAttribute('href') ?? null }
+  }
+
+  function thisWeek(blockWeek: number | null, fields: Partial<Suggestion> = {}): Suggestion {
+    return suggestion({
+      week: { start: MONDAY, done_days: [], block: 'threshold', block_week: blockWeek },
+      ...fields,
+    })
+  }
+
+  function name(week: number): string {
+    const block = i18n.global.t('trainingStatus.today.week.blocks.threshold')
+    return i18n.global.t('trainingStatus.today.week.block', { block, week })
+  }
+
+  it('opens the block from this week, at its first Monday', () => {
+    for (const [blockWeek, first] of [
+      [1, '2026-11-30'],
+      [2, '2026-11-23'],
+      [4, '2026-11-09'],
+    ] as const) {
+      const s = thisWeek(blockWeek)
+      expect(badge(weekFromSuggestion(s), s)).toEqual({
+        text: name(blockWeek),
+        href: `/block/${first}`,
+      })
+      wrapper!.unmount()
+    }
+  })
+
+  it('opens the block from a past week, at its first Monday', () => {
+    for (const [blockWeek, first] of [
+      [1, '2026-11-23'],
+      [2, '2026-11-16'],
+      [4, '2026-11-02'],
+    ] as const) {
+      const week = weekFromPast({
+        ...past([done('2026-11-23')]),
+        week: { target: 600, block: 'threshold', block_week: blockWeek, mode: 'normal' },
+      } as PastWeek)
+      expect(badge(week)).toEqual({ text: name(blockWeek), href: `/block/${first}` })
+      wrapper!.unmount()
+    }
+  })
+
+  it('opens nothing while the race sets the sessions', () => {
+    const s = thisWeek(2, {
+      goal: {
+        kind: 'half',
+        day: '2026-12-20',
+        days_left: 19,
+        phase: 'taper',
+        expected_seconds: 5520,
+        low_seconds: 5340,
+        high_seconds: 5760,
+        target_seconds: null,
+        specific_weeks: 8,
+        specific_weeks_left: 0,
+      },
+    })
+    const shown = badge(weekFromSuggestion(s), s)
+    expect(shown.text).toBe('Taper')
+    expect(shown.href).toBeNull()
+  })
+
+  it('opens nothing from a week ahead', () => {
+    const block = { block: 'threshold', block_week: 3 } as const
+    const next: WeekModel = { kind: 'next', start: '2026-12-07', days: [], block, figures: null }
+    expect(badge(next)).toEqual({ text: name(3), href: null })
+    wrapper!.unmount()
+    const outline: WeekModel = { kind: 'outline', start: '2026-12-14', days: [], block }
+    expect(badge(outline)).toEqual({ text: name(3), href: null })
+  })
+
+  it('shows no badge, and no link, without the week of the block', () => {
+    const s = thisWeek(null)
+    wrapper = mount(WeekBody, {
+      props: { week: weekFromSuggestion(s), suggestion: s },
+      global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+    })
+    expect(wrapper.find('[data-slot="badge"]').exists()).toBe(false)
+    const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
+    expect(hrefs.filter((href) => href?.startsWith('/block'))).toEqual([])
   })
 })

@@ -591,6 +591,13 @@
       "saved": "Filen innehåller veckan som den ser ut i dag. Om planen ändras ändras inte de händelser du redan har lagt till i din kalender."
     }
   },
+  "block": {
+    "title": "Block: {block}",
+    "sessions": "Löpta pass",
+    "empty": "Inget löpt i det här blocket än.",
+    "offline": "Det här blocket har inte laddats än. Försök igen när nätet är tillbaka.",
+    "error": "Blocket är inte tillgängligt"
+  },
   "session": {
     "title": "Pass",
     "subtitle": "Passet, fas för fas.",

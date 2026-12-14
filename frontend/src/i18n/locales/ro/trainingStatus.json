@@ -591,6 +591,13 @@
       "saved": "Fișierul conține săptămâna așa cum este azi. Dacă planul se schimbă, evenimentele deja adăugate în calendarul tău nu se schimbă."
     }
   },
+  "block": {
+    "title": "Blocul {block}",
+    "sessions": "Antrenamente alergate",
+    "empty": "Nimic alergat încă în acest bloc.",
+    "offline": "Acest bloc nu a fost încă preluat. Încearcă din nou când revine rețeaua.",
+    "error": "Bloc indisponibil"
+  },
   "session": {
     "title": "Ședință",
     "subtitle": "Ședința, fază cu fază.",

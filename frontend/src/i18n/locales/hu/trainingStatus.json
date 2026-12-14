@@ -591,6 +591,13 @@
       "saved": "A fájl a hetet a mai állapotában tartalmazza. Ha a terv megváltozik, a naptáradba már felvett események nem változnak."
     }
   },
+  "block": {
+    "title": "Blokk: {block}",
+    "sessions": "Lefutott edzések",
+    "empty": "Ebben a blokkban még semmi nincs lefutva.",
+    "offline": "Ez a blokk még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
+    "error": "A blokk nem érhető el"
+  },
   "session": {
     "title": "Edzés",
     "subtitle": "Az edzés szakaszonként.",

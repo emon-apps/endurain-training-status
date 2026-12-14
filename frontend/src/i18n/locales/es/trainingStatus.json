@@ -591,6 +591,13 @@
       "saved": "El archivo recoge la semana tal como está hoy. Si el plan cambia, los eventos que ya has añadido a tu calendario no cambian."
     }
   },
+  "block": {
+    "title": "Bloque de {block}",
+    "sessions": "Sesiones corridas",
+    "empty": "Todavía no hay nada corrido en este bloque.",
+    "offline": "Este bloque todavía no se ha cargado. Vuelve a intentarlo cuando vuelva la red.",
+    "error": "Bloque no disponible"
+  },
   "session": {
     "title": "Sesión",
     "subtitle": "La sesión, fase a fase.",

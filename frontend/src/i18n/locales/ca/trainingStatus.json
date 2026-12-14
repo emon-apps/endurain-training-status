@@ -591,6 +591,13 @@
       "saved": "El fitxer recull la setmana tal com és avui. Si el pla canvia, els esdeveniments que ja has afegit al teu calendari no canvien."
     }
   },
+  "block": {
+    "title": "Bloc de {block}",
+    "sessions": "Sessions fetes",
+    "empty": "Encara no hi ha res fet en aquest bloc.",
+    "offline": "Aquest bloc encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
+    "error": "Bloc no disponible"
+  },
   "session": {
     "title": "Sessió",
     "subtitle": "La sessió, fase a fase.",

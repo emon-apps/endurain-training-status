@@ -591,6 +591,13 @@
       "saved": "Le fichier donne la semaine telle qu'elle est aujourd'hui. Si le plan change, les événements déjà ajoutés à votre agenda ne changent pas."
     }
   },
+  "block": {
+    "title": "Bloc {block}",
+    "sessions": "Séances courues",
+    "empty": "Rien de couru dans ce bloc pour l'instant.",
+    "offline": "Ce bloc n'a pas encore été chargé. Réessayez quand le réseau sera revenu.",
+    "error": "Bloc indisponible"
+  },
   "session": {
     "title": "Séance",
     "subtitle": "Le déroulé de la séance, phase par phase.",

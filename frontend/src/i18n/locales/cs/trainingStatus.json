@@ -591,6 +591,13 @@
       "saved": "Soubor obsahuje týden tak, jak vypadá dnes. Když se plán změní, události, které už máte v kalendáři, se nezmění."
     }
   },
+  "block": {
+    "title": "Blok: {block}",
+    "sessions": "Odběhnuté tréninky",
+    "empty": "V tomto bloku zatím nic odběhnuto.",
+    "offline": "Tento blok ještě není načtený. Zkuste to znovu, až bude síť zpět.",
+    "error": "Blok není dostupný"
+  },
   "session": {
     "title": "Trénink",
     "subtitle": "Trénink fázi po fázi.",
