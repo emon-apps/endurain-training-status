@@ -1966,7 +1966,8 @@ def read_block(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Block:
     Raises:
         NotFoundError: The Monday does not open a block, the block starts after today, or a past block kept no
             suggestion.
-        ValidationError: A suggestion kept in a finished week no longer reads as the schema says.
+        ValidationError: A suggestion kept in a finished week, or for the day of a run that gives repetitions, no
+            longer reads as the schema says.
     """
     get_status(user_id, db)
     context = _context.get(user_id, {})
@@ -1994,21 +1995,28 @@ def read_block(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Block:
             "end_date": last,
             "block": block.name(start, kept.values()),
             "weeks": weeks,
-            "sessions": _block_sessions(user_id, runs, db),
+            "sessions": _block_sessions(user_id, runs, kept, db),
         }
     )
 
 
-def _block_sessions(user_id: uuid.UUID, runs: list[status.Activity], db: Session) -> list[dict[str, Any]]:
+def _block_sessions(
+    user_id: uuid.UUID, runs: list[status.Activity], kept: dict[date, dict[str, Any]], db: Session
+) -> list[dict[str, Any]]:
     """Return the runs of a block read in one line, those with repetitions only, by day then by start.
 
     Args:
         user_id: The athlete.
         runs: Its runs, from the status built for them.
+        kept: The suggestions kept over the block, by day, as `ts_crud.get_suggestions` gives them.
         db: Database session.
 
     Returns:
         The lines, as `block_session` gives them.
+
+    Raises:
+        ValidationError: The suggestion kept for the day of a run that gives repetitions no longer reads as the
+            schema says.
     """
     grouped = activity_laps_integration.list_laps_for_activities_derivation([a.activity_id for a in runs], db)
     found = []
@@ -2033,17 +2041,22 @@ def _block_sessions(user_id: uuid.UUID, runs: list[status.Activity], db: Session
             for lap, (metres, _) in zip(rows, measures, strict=True)
         ]
         line = block.line(reading, block.uphill(climbs))
-        found.append((run.day, rows[0].start_time, block_session(run.activity_id, run.day, line)))
+        quality = kept_quality(kept.get(run.day))
+        session_type = quality[1].type if quality is not None and held.beside(quality[1], reading) else None
+        found.append((run.day, rows[0].start_time, block_session(run.activity_id, run.day, line, session_type)))
     return [session for _, _, session in sorted(found, key=lambda item: item[:2])]
 
 
-def block_session(activity_id: Any, day: date, line: block.Line) -> dict[str, Any]:
+def block_session(
+    activity_id: Any, day: date, line: block.Line, session_type: ts_schema.SessionType | None
+) -> dict[str, Any]:
     """Return a session of a block as the block page sends it.
 
     Args:
         activity_id: The run.
         day: Its local day.
         line: The session in one line.
+        session_type: Kind of the quality session kept for its day, None unless the run followed it.
 
     Returns:
         The session.
@@ -2057,6 +2070,7 @@ def block_session(activity_id: Any, day: date, line: block.Line) -> dict[str, An
         "work_seconds": line.seconds,
         "work_metres": line.metres,
         "max_bpm": line.max_bpm,
+        "type": session_type,
     }
 
 
@@ -2106,19 +2120,39 @@ def held_session(
     Raises:
         ValidationError: The suggestion kept for the day no longer reads as the schema says.
     """
-    row = ts_crud.get_suggestions(user_id, day, day, db).get(day)
+    quality = kept_quality(ts_crud.get_suggestions(user_id, day, day, db).get(day))
+    if quality is None:
+        return None
+    planned, session = quality
+    rows = activity_laps_integration.list_laps_for_derivation(activity.id, db)
+    spans = lap_spans(loaded, activity_track_integration.get_correction(activity.id, db), rows)
+    reading = _held(rows, [(metres, seconds) for _, _, metres, seconds in spans])
+    if reading is None or not held.beside(session, reading):
+        return None
+    return held_block(planned, reading)
+
+
+def kept_quality(
+    row: dict[str, Any] | None,
+) -> tuple[ts_schema.SuggestedDay, ts_schema.SuggestedSession] | None:
+    """Return the quality day kept in a suggestion and its session; a run follows it when `held.beside` says so.
+
+    Args:
+        row: The suggestion kept for a day, as the route sent it; None when none was kept.
+
+    Returns:
+        The day and its session, or None when no quality session was kept for the day.
+
+    Raises:
+        ValidationError: The suggestion no longer reads as the schema says.
+    """
     if row is None:
         return None
     planned = ts_schema.SuggestedDay.model_validate(row["days"][0])
     # A long run with blocks carries a session too, and the watch labels its head and tail like repetitions.
     if planned.kind != "quality" or planned.session is None:
         return None
-    rows = activity_laps_integration.list_laps_for_derivation(activity.id, db)
-    spans = lap_spans(loaded, activity_track_integration.get_correction(activity.id, db), rows)
-    reading = _held(rows, [(metres, seconds) for _, _, metres, seconds in spans])
-    if reading is None or not held.beside(planned.session, reading):
-        return None
-    return held_block(planned, reading)
+    return planned, planned.session
 
 
 def held_block(planned: ts_schema.SuggestedDay, reading: held.Held) -> dict[str, Any]:

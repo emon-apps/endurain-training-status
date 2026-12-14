@@ -596,7 +596,15 @@
     "sessions": "Löpta pass",
     "empty": "Inget löpt i det här blocket än.",
     "offline": "Det här blocket har inte laddats än. Försök igen när nätet är tillbaka.",
-    "error": "Blocket är inte tillgängligt"
+    "error": "Blocket är inte tillgängligt",
+    "chart": "Belastning per vecka",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Mål {target}.",
+    "finished": "Avslutade veckor",
+    "load": "Belastning {done}",
+    "loadFor": "Belastning {done}, mål {target}",
+    "kmFor": "{done}, planerat {planned}",
+    "repetitions": "Kvalitetspass: {reps} × {rep}"
   },
   "session": {
     "title": "Pass",

@@ -596,7 +596,15 @@
     "sessions": "已跑的訓練",
     "empty": "這個週期還沒有跑過。",
     "offline": "這個週期還沒有載入。網路恢復後請再試一次。",
-    "error": "無法顯示該週期"
+    "error": "無法顯示該週期",
+    "chart": "每週負荷",
+    "column": "{period}：{line}",
+    "columnTarget": "{period}：{line} 目標 {target}。",
+    "finished": "已結束的週",
+    "load": "負荷 {done}",
+    "loadFor": "負荷 {done}，目標 {target}",
+    "kmFor": "{done}，計畫 {planned}",
+    "repetitions": "強度課：{reps} × {rep}"
   },
   "session": {
     "title": "訓練",

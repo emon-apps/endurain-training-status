@@ -596,7 +596,15 @@
     "sessions": "Sessions run",
     "empty": "Nothing run in this block yet.",
     "offline": "This block has not been loaded yet. Try again once the network is back.",
-    "error": "Block unavailable"
+    "error": "Block unavailable",
+    "chart": "Weekly load",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Target {target}.",
+    "finished": "Finished weeks",
+    "load": "Load {done}",
+    "loadFor": "Load {done} for {target}",
+    "kmFor": "{done} for {planned}",
+    "repetitions": "Session: {reps} × {rep}"
   },
   "session": {
     "title": "Session",

@@ -596,7 +596,15 @@
     "sessions": "Sesións corridas",
     "empty": "Aínda non hai nada corrido neste bloque.",
     "offline": "Este bloque aínda non se cargou. Téntao de novo cando volva a rede.",
-    "error": "Bloque non dispoñible"
+    "error": "Bloque non dispoñible",
+    "chart": "Carga por semana",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Obxectivo {target}.",
+    "finished": "Semanas rematadas",
+    "load": "Carga {done}",
+    "loadFor": "Carga {done}, obxectivo {target}",
+    "kmFor": "{done}, previsto {planned}",
+    "repetitions": "Sesión: {reps} × {rep}"
   },
   "session": {
     "title": "Sesión",

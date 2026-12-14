@@ -596,7 +596,15 @@
     "sessions": "Koşulan antrenmanlar",
     "empty": "Bu blokta henüz koşulan bir şey yok.",
     "offline": "Bu blok henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
-    "error": "Blok kullanılamıyor"
+    "error": "Blok kullanılamıyor",
+    "chart": "Haftalık yük",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Hedef {target}.",
+    "finished": "Biten haftalar",
+    "load": "Yük {done}",
+    "loadFor": "Yük {done}, hedef {target}",
+    "kmFor": "{done}, planlanan {planned}",
+    "repetitions": "Antrenman: {reps} × {rep}"
   },
   "session": {
     "title": "Antrenman",

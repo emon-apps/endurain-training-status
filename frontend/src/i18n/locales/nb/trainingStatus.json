@@ -596,7 +596,15 @@
     "sessions": "Løpte økter",
     "empty": "Ingenting løpt i denne blokken ennå.",
     "offline": "Denne blokken er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
-    "error": "Blokken er ikke tilgjengelig"
+    "error": "Blokken er ikke tilgjengelig",
+    "chart": "Belastning per uke",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Mål {target}.",
+    "finished": "Fullførte uker",
+    "load": "Belastning {done}",
+    "loadFor": "Belastning {done}, mål {target}",
+    "kmFor": "{done}, planlagt {planned}",
+    "repetitions": "Kvalitetsøkt: {reps} × {rep}"
   },
   "session": {
     "title": "Økt",

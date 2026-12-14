@@ -2,21 +2,29 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { CloudOff } from '@lucide/vue'
+import { ChevronRight, CloudOff } from '@lucide/vue'
 
-import type { BlockSession, PastWeek } from '@/features/trainingStatus/types'
+import type { BlockSession } from '@/features/trainingStatus/types'
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
+import BlockLoadChart from '@/features/trainingStatus/components/BlockLoadChart.vue'
 import SubPageHeader from '@/features/trainingStatus/components/SubPageHeader.vue'
-import { useBlockQuery } from '@/features/trainingStatus/composables/useTrainingStatus'
+import {
+  useBlockQuery,
+  useTrainingStatusQuery,
+} from '@/features/trainingStatus/composables/useTrainingStatus'
 import { useSuggestionText } from '@/features/trainingStatus/composables/useSuggestionText'
-import { formatDay, formatPace, formatSeconds } from '@/features/trainingStatus/utils/format'
-import { weekFromPast } from '@/features/trainingStatus/utils/suggestion'
-import { addDays } from '@/features/trainingStatus/utils/weeks'
+import { formatDay, formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
+import {
+  type BlockLine,
+  blockLines,
+  blockTotals,
+  blockWeeks,
+} from '@/features/trainingStatus/utils/suggestion'
 import { isProblem, isUnreachable } from '@/services/problems'
 
 const { t, locale } = useI18n()
@@ -25,6 +33,9 @@ const route = useRoute()
 const router = useRouter()
 
 const query = useBlockQuery(() => String(route.params.start))
+// This week and the next come from the status; while it cannot be read, the finished weeks stand
+// alone.
+const status = useTrainingStatusQuery()
 
 watch(query.error, (error) => {
   if (isProblem(error, 'not-found')) void router.replace({ name: 'training-status-week' })
@@ -46,50 +57,73 @@ const title = computed(() => {
   if (!name) return span.value
   return t('trainingStatus.block.title', { block: t(`trainingStatus.today.week.blocks.${name}`) })
 })
-const legend = computed(() => {
-  const run = t('trainingStatus.week.review.run')
-  return `${run} / ${t('trainingStatus.week.review.planned')}`
+
+const weeks = computed(() => {
+  const b = query.data.value
+  return b ? blockWeeks(b, status.data.value?.suggestion) : []
+})
+const drawn = computed(() => weeks.value.some((w) => w))
+
+const total = computed(() => {
+  const sum = blockTotals(weeks.value)
+  if (!sum) return null
+  const load =
+    sum.target == null
+      ? t('trainingStatus.block.load', { done: formatNumber(sum.load) })
+      : t('trainingStatus.block.loadFor', {
+          done: formatNumber(sum.load),
+          target: formatNumber(sum.target),
+        })
+  const km =
+    sum.plannedKm == null
+      ? text.km(sum.km)
+      : t('trainingStatus.block.kmFor', { done: text.km(sum.km), planned: text.km(sum.plannedKm) })
+  return `${load} · ${km}`
 })
 
-function weekRow(w: PastWeek) {
-  const r = text.reviewFigures(weekFromPast(w))
-  return {
-    start: w.start_date,
-    period: period(w.start_date, addDays(w.start_date, 6)),
-    cells: [r?.sessions ?? null, r?.km ?? null, r?.longest ?? null],
-  }
-}
-
-/** One length when the shortest and the longest write alike to the second, else both. */
-function repetitions(s: BlockSession): string {
-  const shortest = formatSeconds(s.shortest_seconds)
-  const longest = formatSeconds(s.longest_seconds)
-  const length =
+/** One length when the shortest and the longest write alike, else both, under the name of the session. */
+function sessionName(s: BlockSession): string {
+  const shortest = text.duration(Math.round(s.shortest_seconds))
+  const longest = text.duration(Math.round(s.longest_seconds))
+  const rep =
     shortest === longest
       ? shortest
       : t('trainingStatus.predictions.range', { low: shortest, high: longest })
-  return `${s.repetitions} × ${length}`
+  // A run read on a hill has no distance: that names it even when no session was kept for its day.
+  const type = s.type ?? (s.work_metres == null ? 'hills' : null)
+  const key = type ? `trainingStatus.today.titles.${type}` : 'trainingStatus.block.repetitions'
+  return t(key, { reps: s.repetitions, rep })
 }
 
-function sessionRow(s: BlockSession) {
+function analysis(id: BlockSession['activity_id']) {
+  return { name: 'training-status-activity', params: { id } }
+}
+
+function lineOf(line: BlockLine) {
+  const day = new Date(`${line.day}T12:00:00`).toLocaleDateString(locale.value, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+  if ('session' in line) {
+    const s = line.session
+    const to = analysis(s.activity_id)
+    return { key: String(s.activity_id), day, title: sessionName(s), figures: '', to }
+  }
+  const done = line.done
   return {
-    id: s.activity_id,
-    day: new Date(`${s.date}T12:00:00`).toLocaleDateString(locale.value, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    }),
-    repetitions: repetitions(s),
-    // A hill is run by feel: the server gives it no distance.
-    pace: s.work_metres ? formatPace(s.work_seconds / (s.work_metres / 1000)) : '',
-    hr: s.max_bpm == null ? '' : String(Math.round(s.max_bpm)),
+    key: line.day,
+    day,
+    title: t('trainingStatus.today.titles.quality'),
+    figures: `${formatMinutes(done.minutes)} · ${text.km(done.km)}`,
+    to: done.activity_id == null ? null : analysis(done.activity_id),
   }
 }
 
-const weeks = computed(() => query.data.value?.weeks.map(weekRow) ?? [])
-const sessions = computed(() => query.data.value?.sessions.map(sessionRow) ?? [])
-const withPace = computed(() => sessions.value.some((s) => s.pace))
-const withHr = computed(() => sessions.value.some((s) => s.hr))
+const lines = computed(() => {
+  const b = query.data.value
+  return b ? blockLines(b.sessions, weeks.value).map(lineOf) : []
+})
 </script>
 
 <template>
@@ -125,107 +159,52 @@ const withHr = computed(() => sessions.value.some((s) => s.hr))
     <template v-else-if="query.data.value">
       <p v-if="title !== span" class="text-body tabular-nums">{{ span }}</p>
 
-      <Card v-if="weeks.length > 0" padding="none" class="overflow-hidden">
-        <div class="flex flex-col gap-1 px-4 pt-4">
-          <h3 class="text-card-heading">{{ t('trainingStatus.week.pager') }}</h3>
-          <p class="text-caption">{{ legend }}</p>
+      <Card v-if="drawn" class="flex flex-col gap-4">
+        <h3 class="text-card-heading">{{ t('trainingStatus.block.chart') }}</h3>
+        <BlockLoadChart
+          :start="query.data.value.start_date"
+          :weeks="weeks"
+          :label="t('trainingStatus.block.chart')"
+        />
+        <div v-if="total" class="flex flex-col gap-0.5" data-test="block-total">
+          <span class="text-caption">{{ t('trainingStatus.block.finished') }}</span>
+          <span class="text-body tabular-nums text-foreground" data-test="block-total-figures">
+            {{ total }}
+          </span>
         </div>
-        <table class="mt-2 w-full text-body" data-test="block-weeks">
-          <thead>
-            <tr class="border-b border-border text-caption">
-              <td class="px-2 py-2 first:ps-4" />
-              <th scope="col" class="px-2 py-2 text-end align-bottom font-medium">
-                {{ t('trainingStatus.week.review.sessions') }}
-              </th>
-              <th scope="col" class="px-2 py-2 text-end align-bottom font-medium">
-                {{ t('trainingStatus.week.review.km') }}
-              </th>
-              <th scope="col" class="px-2 py-2 text-end align-bottom font-medium last:pe-4">
-                {{ t('trainingStatus.week.review.longest') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            <tr v-for="w in weeks" :key="w.start">
-              <th scope="row" class="px-2 py-1 text-start font-normal first:ps-4">
-                <RouterLink
-                  :to="{ name: 'training-status-week', query: { week: w.start } }"
-                  class="flex min-h-11 items-center text-foreground underline underline-offset-4"
-                >
-                  {{ w.period }}
-                </RouterLink>
-              </th>
-              <!-- At 360 dp the pair wraps after its slash. The space between the two spans stays on one
-                   line of the source: Vue drops a blank holding a newline between two elements. -->
-              <td
-                v-for="(cell, i) in w.cells"
-                :key="i"
-                class="px-2 py-1 text-end tabular-nums text-foreground *:whitespace-nowrap last:pe-4"
-              >
-                <template v-if="cell">
-                  <span>{{ cell.done }} /</span> <span>{{ cell.planned }}</span>
-                </template>
-                <template v-else>–</template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
       </Card>
 
-      <Card v-if="sessions.length > 0" padding="none" class="overflow-hidden">
-        <h3 class="px-4 pt-4 text-card-heading">{{ t('trainingStatus.block.sessions') }}</h3>
-        <table class="mt-2 w-full text-body" data-test="block-sessions">
-          <thead>
-            <tr class="border-b border-border text-caption">
-              <td class="px-2 py-2 first:ps-4" />
-              <th scope="col" class="px-2 py-2 text-end align-bottom font-medium last:pe-4">
-                {{ t('trainingStatus.activity.held.rep') }}
-              </th>
-              <th
-                v-if="withPace"
-                scope="col"
-                class="px-2 py-2 text-end align-bottom font-medium last:pe-4"
-              >
-                {{ t('trainingStatus.activity.col.pace') }}
-              </th>
-              <th
-                v-if="withHr"
-                scope="col"
-                class="px-2 py-2 text-end align-bottom font-medium last:pe-4"
-              >
-                {{ t('trainingStatus.activity.col.hr') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border">
-            <tr v-for="s in sessions" :key="s.id">
-              <th scope="row" class="px-2 py-1 text-start font-normal first:ps-4">
-                <RouterLink
-                  :to="{ name: 'training-status-activity', params: { id: s.id } }"
-                  class="flex min-h-11 items-center text-foreground underline underline-offset-4"
-                >
-                  {{ s.day }}
-                </RouterLink>
-              </th>
-              <!-- Each length holds no-break spaces: at 360 dp a range wraps between them. -->
-              <td class="px-2 py-1 text-end tabular-nums text-foreground last:pe-4">
-                {{ s.repetitions }}
-              </td>
-              <td
-                v-if="withPace"
-                class="px-2 py-1 text-end whitespace-nowrap tabular-nums last:pe-4"
-              >
-                {{ s.pace }}
-              </td>
-              <td v-if="withHr" class="px-2 py-1 text-end whitespace-nowrap tabular-nums last:pe-4">
-                {{ s.hr }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <Card v-if="lines.length > 0" class="flex flex-col gap-2">
+        <h3 class="text-card-heading">{{ t('trainingStatus.block.sessions') }}</h3>
+        <ul class="flex flex-col divide-y divide-border" data-test="block-sessions">
+          <li v-for="l in lines" :key="l.key">
+            <component
+              :is="l.to ? RouterLink : 'div'"
+              v-bind="l.to ? { to: l.to } : {}"
+              class="flex min-h-11 w-full items-center gap-2 rounded-md py-1.5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+              data-test="block-session"
+            >
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="text-caption" data-test="day">{{ l.day }}</span>
+                <!-- Each length holds no-break spaces: at 360 dp a range wraps between them. -->
+                <span class="text-item-title text-foreground tabular-nums" data-test="title">
+                  {{ l.title }}
+                </span>
+                <span v-if="l.figures" class="text-caption tabular-nums" data-test="figures">
+                  {{ l.figures }}
+                </span>
+              </span>
+              <ChevronRight
+                v-if="l.to"
+                class="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </component>
+          </li>
+        </ul>
       </Card>
 
-      <p v-if="weeks.length === 0 && sessions.length === 0" class="text-body">
+      <p v-if="!drawn && lines.length === 0" class="text-body">
         {{ t('trainingStatus.block.empty') }}
       </p>
     </template>

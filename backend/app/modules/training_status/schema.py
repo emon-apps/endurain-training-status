@@ -1115,6 +1115,21 @@ class SuggestionReason(BaseModel):
     bound_share: float | None = None
 
 
+SessionType = Literal[
+    "threshold",
+    "vo2max",
+    "hills",
+    "pace_5k",
+    "pace_10k",
+    "pace_half",
+    "pace_marathon",
+    "pace_race",
+    "uphill_long",
+    "steady",
+    "surges",
+]
+
+
 class SuggestedSession(BaseModel):
     """A quality session, or the blocks of a long run.
 
@@ -1131,19 +1146,7 @@ class SuggestedSession(BaseModel):
         seconds: Warm-up, repetitions with their recoveries and cool-down.
     """
 
-    type: Literal[
-        "threshold",
-        "vo2max",
-        "hills",
-        "pace_5k",
-        "pace_10k",
-        "pace_half",
-        "pace_marathon",
-        "pace_race",
-        "uphill_long",
-        "steady",
-        "surges",
-    ]
+    type: SessionType
     main: bool = Field(description="The session of the block, as opposed to the upkeep of the other quality")
     reps: int
     rep_seconds: int
@@ -2237,6 +2240,7 @@ class BlockSession(BaseModel):
         work_metres: Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track;
             null for hills.
         max_bpm: Highest heart rate of the repetitions, in beats per minute; null when none was recorded.
+        type: Kind of the quality session kept for its day; null unless the run followed it.
     """
 
     activity_id: uuid.UUID | int
@@ -2253,6 +2257,9 @@ class BlockSession(BaseModel):
     )
     max_bpm: int | None = Field(
         description="Highest heart rate of the repetitions, in beats per minute; null when none was recorded"
+    )
+    type: SessionType | None = Field(
+        description="Kind of the quality session kept for its day; null unless the run followed it"
     )
 
 

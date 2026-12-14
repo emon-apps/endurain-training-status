@@ -596,7 +596,15 @@
     "sessions": "Nubėgtos treniruotės",
     "empty": "Šiame bloke dar nieko nenubėgta.",
     "offline": "Šis blokas dar neįkeltas. Bandykite dar kartą, kai atsiras ryšys.",
-    "error": "Blokas nepasiekiamas"
+    "error": "Blokas nepasiekiamas",
+    "chart": "Krūvis per savaitę",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Tikslas {target}.",
+    "finished": "Baigtos savaitės",
+    "load": "Krūvis {done}",
+    "loadFor": "Krūvis {done}, tikslas {target}",
+    "kmFor": "{done}, suplanuota {planned}",
+    "repetitions": "Treniruotė: {reps} × {rep}"
   },
   "session": {
     "title": "Treniruotė",

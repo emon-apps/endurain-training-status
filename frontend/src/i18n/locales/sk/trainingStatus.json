@@ -596,7 +596,15 @@
     "sessions": "Odbehnuté tréningy",
     "empty": "V tomto bloku zatiaľ nič odbehnuté.",
     "offline": "Tento blok ešte nie je načítaný. Skúste to znova, keď bude sieť späť.",
-    "error": "Blok nie je dostupný"
+    "error": "Blok nie je dostupný",
+    "chart": "Záťaž po týždňoch",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Cieľ {target}.",
+    "finished": "Skončené týždne",
+    "load": "Záťaž {done}",
+    "loadFor": "Záťaž {done}, cieľ {target}",
+    "kmFor": "{done}, plán {planned}",
+    "repetitions": "Tvrdý tréning: {reps} × {rep}"
   },
   "session": {
     "title": "Tréning",

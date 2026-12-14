@@ -596,7 +596,15 @@
     "sessions": "Istrčani treninzi",
     "empty": "U ovom bloku još ništa nije istrčano.",
     "offline": "Ovaj blok još nije učitan. Pokušajte ponovo kada se mreža vrati.",
-    "error": "Blok nije dostupan"
+    "error": "Blok nije dostupan",
+    "chart": "Opterećenje po nedeljama",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Cilj {target}.",
+    "finished": "Završene nedelje",
+    "load": "Opterećenje {done}",
+    "loadFor": "Opterećenje {done}, cilj {target}",
+    "kmFor": "{done}, planirano {planned}",
+    "repetitions": "Intenzivni trening: {reps} × {rep}"
   },
   "session": {
     "title": "Trening",

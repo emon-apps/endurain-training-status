@@ -264,6 +264,7 @@ def test_a_session_is_read_in_one_line(page):
         "work_seconds": 720.0,
         "work_metres": pytest.approx(720 * 4.8),
         "max_bpm": 175,
+        "type": None,
     }
     assert (sessions[MORNING]["repetitions"], sessions[MORNING]["work_seconds"]) == (4, 1200.0)
 
@@ -282,7 +283,76 @@ def test_a_hill_session_has_no_metres_of_work(page):
         "work_seconds": 320.0,
         "work_metres": None,
         "max_bpm": 172,
+        "type": None,
     }
+
+
+def _plan(rows: dict[uuid.UUID, dict[date, dict[str, Any]]], day: date, planned: dict[str, Any]) -> None:
+    """Keep a suggestion for a day whose first day is the one planned."""
+    row = copy.deepcopy(_row(PAST))
+    row["days"][0] = {**planned, "day": day.isoformat()}
+    rows[MOCK_USER_ID][day] = row
+
+
+LONGER = {**VO2MAX, "session": {**VO2MAX["session"], "rep_seconds": 300}}
+
+
+@pytest.mark.parametrize(
+    ("planned", "types"),
+    [
+        (VO2MAX, {SESSION: "vo2max"}),
+        ({**VO2MAX, "session": {**VO2MAX["session"], "type": "hills"}}, {SESSION: "hills"}),
+        ({**VO2MAX, "kind": "easy", "session": None}, {SESSION: None}),
+        ({**VO2MAX, "session": None}, {SESSION: None}),
+        (LONGER, {SESSION: None}),
+        ({**VO2MAX, "kind": "long"}, {SESSION: None}),
+        (None, {SESSION: None}),
+    ],
+    ids=[
+        "followed",
+        "hills followed",
+        "easy run planned",
+        "quality without a session",
+        "other repetitions planned",
+        "long run with blocks",
+        "nothing kept",
+    ],
+)
+def test_a_session_has_the_type_kept_for_its_day_only_when_it_followed_it(page, planned, types):
+    rows = page["rows"]
+    _keep_mondays(rows, PAST)
+    if planned is not None:
+        _plan(rows, DAYS[SESSION], planned)
+
+    sessions = page["get"](PAST).json()["sessions"]
+
+    assert {s["activity_id"]: s["type"] for s in sessions} == {
+        SESSION: None,
+        HILLS: None,
+        ON_TRACK: None,
+        MORNING: None,
+        EVENING: None,
+        **types,
+    }
+    assert len(page["calls"]["laps"]) == 1
+
+
+def test_of_two_runs_on_a_day_only_the_one_that_followed_the_session_has_its_type(page):
+    rows = page["rows"]
+    _keep_mondays(rows, PAST)
+    _plan(rows, DAYS[EVENING], VO2MAX)
+
+    types = {s["activity_id"]: s["type"] for s in page["get"](PAST).json()["sessions"]}
+
+    assert (types[MORNING], types[EVENING]) == (None, "vo2max")
+
+
+def test_an_unreadable_row_kept_for_the_day_of_a_session_this_week_is_a_fault(page):
+    _Clock.now = date(2026, 5, 27)
+    _plan(page["rows"], DAYS[THIS_WEEK], {**VO2MAX, "kind": "sprint"})
+
+    with pytest.raises(ValidationError):
+        ts_service.read_block(MOCK_USER_ID, CURRENT, MagicMock())
 
 
 def test_a_run_without_repetitions_or_of_another_sport_has_no_line(page):

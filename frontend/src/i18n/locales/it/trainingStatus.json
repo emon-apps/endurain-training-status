@@ -596,7 +596,15 @@
     "sessions": "Sedute corse",
     "empty": "Ancora nulla di corso in questo blocco.",
     "offline": "Questo blocco non è ancora stato caricato. Riprova quando torna la rete.",
-    "error": "Blocco non disponibile"
+    "error": "Blocco non disponibile",
+    "chart": "Carico per settimana",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Obiettivo {target}.",
+    "finished": "Settimane concluse",
+    "load": "Carico {done}",
+    "loadFor": "Carico {done}, obiettivo {target}",
+    "kmFor": "{done}, previsto {planned}",
+    "repetitions": "Seduta: {reps} × {rep}"
   },
   "session": {
     "title": "Seduta",

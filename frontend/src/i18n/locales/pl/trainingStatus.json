@@ -596,7 +596,15 @@
     "sessions": "Przebiegnięte treningi",
     "empty": "W tym bloku nic jeszcze nie przebiegnięto.",
     "offline": "Ten blok nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
-    "error": "Blok niedostępny"
+    "error": "Blok niedostępny",
+    "chart": "Obciążenie tygodniowe",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Cel {target}.",
+    "finished": "Zakończone tygodnie",
+    "load": "Obciążenie {done}",
+    "loadFor": "Obciążenie {done}, cel {target}",
+    "kmFor": "{done}, plan {planned}",
+    "repetitions": "Mocny trening: {reps} × {rep}"
   },
   "session": {
     "title": "Trening",

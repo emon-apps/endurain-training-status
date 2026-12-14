@@ -596,7 +596,15 @@
     "sessions": "Joostud treeningud",
     "empty": "Selles plokis pole veel midagi joostud.",
     "offline": "Seda plokki pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
-    "error": "Plokk pole saadaval"
+    "error": "Plokk pole saadaval",
+    "chart": "Koormus nädalas",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Eesmärk {target}.",
+    "finished": "Lõppenud nädalad",
+    "load": "Koormus {done}",
+    "loadFor": "Koormus {done}, eesmärk {target}",
+    "kmFor": "{done}, plaanis {planned}",
+    "repetitions": "Treening: {reps} × {rep}"
   },
   "session": {
     "title": "Treening",

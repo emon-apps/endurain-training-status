@@ -596,7 +596,15 @@
     "sessions": "Noskrietie treniņi",
     "empty": "Šajā blokā vēl nekas nav noskriets.",
     "offline": "Šis bloks vēl nav ielādēts. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
-    "error": "Bloks nav pieejams"
+    "error": "Bloks nav pieejams",
+    "chart": "Slodze pa nedēļām",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Mērķis {target}.",
+    "finished": "Pabeigtās nedēļas",
+    "load": "Slodze {done}",
+    "loadFor": "Slodze {done}, mērķis {target}",
+    "kmFor": "{done}, plānots {planned}",
+    "repetitions": "Treniņš: {reps} × {rep}"
   },
   "session": {
     "title": "Treniņš",

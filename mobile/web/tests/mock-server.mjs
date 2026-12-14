@@ -767,6 +767,9 @@ function aheadOf(week) {
 // and the first one is the week of the first activity.
 const PAST_WEEKS = 4
 const KEPT = new Set([1, 3, 4])
+// Each kept week runs a load of 340 for its target: a little under it, over it, then far under it, the highest mark
+// of the block's chart. The first two are the weeks whose target line passes near the figure above the bar.
+const PAST_TARGETS = { 4: 380, 3: 320, 1: 470 }
 
 function pastWeek(current, start) {
   const back = Math.round((Date.parse(current) - Date.parse(start)) / (7 * 86_400_000))
@@ -784,7 +787,7 @@ function pastWeek(current, start) {
     start_date: start,
     previous_start_date: back < PAST_WEEKS ? addDays(start, -7) : null,
     days,
-    week: kept ? { target: 470, target_why: { code: 'usual', usual: 470, raised: 0 }, block: 'vo2max', block_week: 5 - back, mode: 'normal', long_km: 16 } : null,
+    week: kept ? { target: PAST_TARGETS[back], target_why: { code: 'usual', usual: PAST_TARGETS[back], raised: 0 }, block: 'vo2max', block_week: 5 - back, mode: 'normal', long_km: 16 } : null,
     review: kept ? reviewOf(days) : null,
   }
 }
@@ -811,9 +814,10 @@ function weekRoute(start) {
 }
 
 // One session on each Tuesday, the quality day of `planOf`, of the first three weeks of the block: repetitions alike,
-// repetitions unlike, then hills, which the server gives no distance.
+// named by the session the run followed; repetitions unlike, without `type` as an answer cached before it; then hills,
+// which the server gives no distance. The Tuesday of the fourth week is hard with no repetitions read.
 const BLOCK_SESSIONS = [
-  { repetitions: 6, shortest_seconds: 180, longest_seconds: 180, work_seconds: 1080, work_metres: 5140, max_bpm: 178 },
+  { repetitions: 6, shortest_seconds: 180, longest_seconds: 180, work_seconds: 1080, work_metres: 5140, max_bpm: 178, type: 'vo2max' },
   { repetitions: 5, shortest_seconds: 175, longest_seconds: 192, work_seconds: 920, work_metres: 4300, max_bpm: 181 },
   { repetitions: 10, shortest_seconds: 38, longest_seconds: 45, work_seconds: 420, work_metres: null, max_bpm: 184 },
 ]

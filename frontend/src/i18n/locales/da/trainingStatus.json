@@ -596,7 +596,15 @@
     "sessions": "Løbne træninger",
     "empty": "Intet løbet i denne blok endnu.",
     "offline": "Denne blok er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
-    "error": "Blokken er ikke tilgængelig"
+    "error": "Blokken er ikke tilgængelig",
+    "chart": "Belastning pr. uge",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Mål {target}.",
+    "finished": "Afsluttede uger",
+    "load": "Belastning {done}",
+    "loadFor": "Belastning {done}, mål {target}",
+    "kmFor": "{done}, planlagt {planned}",
+    "repetitions": "Kvalitetspas: {reps} × {rep}"
   },
   "session": {
     "title": "Pas",

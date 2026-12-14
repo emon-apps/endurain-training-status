@@ -596,7 +596,15 @@
     "sessions": "Juostut harjoitukset",
     "empty": "Tällä jaksolla ei ole vielä juostu mitään.",
     "offline": "Tätä jaksoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
-    "error": "Jakso ei saatavilla"
+    "error": "Jakso ei saatavilla",
+    "chart": "Kuormitus viikoittain",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Tavoite {target}.",
+    "finished": "Päättyneet viikot",
+    "load": "Kuormitus {done}",
+    "loadFor": "Kuormitus {done}, tavoite {target}",
+    "kmFor": "{done}, suunniteltu {planned}",
+    "repetitions": "Harjoitus: {reps} × {rep}"
   },
   "session": {
     "title": "Harjoitus",

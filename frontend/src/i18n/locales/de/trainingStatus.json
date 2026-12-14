@@ -596,7 +596,15 @@
     "sessions": "Gelaufene Einheiten",
     "empty": "In diesem Block noch nichts gelaufen.",
     "offline": "Dieser Block wurde noch nicht geladen. Versuche es noch einmal, wenn das Netz wieder da ist.",
-    "error": "Block nicht verfügbar"
+    "error": "Block nicht verfügbar",
+    "chart": "Belastung pro Woche",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Ziel {target}.",
+    "finished": "Abgeschlossene Wochen",
+    "load": "Belastung {done}",
+    "loadFor": "Belastung {done}, Ziel {target}",
+    "kmFor": "{done}, geplant {planned}",
+    "repetitions": "Einheit: {reps} × {rep}"
   },
   "session": {
     "title": "Einheit",

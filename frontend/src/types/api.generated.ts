@@ -6958,6 +6958,7 @@ export interface components {
          *         work_metres: Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track;
          *             null for hills.
          *         max_bpm: Highest heart rate of the repetitions, in beats per minute; null when none was recorded.
+         *         type: Kind of the quality session kept for its day; null unless the run followed it.
          */
         BlockSession: {
             /** Activity Id */
@@ -6988,6 +6989,11 @@ export interface components {
              * @description Duration of the shortest repetition, in seconds
              */
             shortest_seconds: number;
+            /**
+             * Type
+             * @description Kind of the quality session kept for its day; null unless the run followed it
+             */
+            type: ("threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "pace_race" | "uphill_long" | "steady" | "surges") | null;
             /**
              * Work Metres
              * @description Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track; null for hills

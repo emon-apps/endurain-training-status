@@ -596,7 +596,15 @@
     "sessions": "Lefutott edzések",
     "empty": "Ebben a blokkban még semmi nincs lefutva.",
     "offline": "Ez a blokk még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
-    "error": "A blokk nem érhető el"
+    "error": "A blokk nem érhető el",
+    "chart": "Heti terhelés",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Cél: {target}.",
+    "finished": "Lezárt hetek",
+    "load": "Terhelés: {done}",
+    "loadFor": "Terhelés: {done}, cél: {target}",
+    "kmFor": "{done}, terv: {planned}",
+    "repetitions": "Edzés: {reps} × {rep}"
   },
   "session": {
     "title": "Edzés",

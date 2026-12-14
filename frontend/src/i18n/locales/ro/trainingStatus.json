@@ -596,7 +596,15 @@
     "sessions": "Antrenamente alergate",
     "empty": "Nimic alergat încă în acest bloc.",
     "offline": "Acest bloc nu a fost încă preluat. Încearcă din nou când revine rețeaua.",
-    "error": "Bloc indisponibil"
+    "error": "Bloc indisponibil",
+    "chart": "Încărcare pe săptămână",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Țintă {target}.",
+    "finished": "Săptămâni încheiate",
+    "load": "Încărcare {done}",
+    "loadFor": "Încărcare {done}, țintă {target}",
+    "kmFor": "{done}, planificat {planned}",
+    "repetitions": "Ședință: {reps} × {rep}"
   },
   "session": {
     "title": "Ședință",

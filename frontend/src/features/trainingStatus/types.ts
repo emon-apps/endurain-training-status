@@ -625,8 +625,11 @@ export type SuggestionGoal = Schemas['SuggestionGoal']
 export type PastWeek = Schemas['PastWeek']
 export type PastWeekReview = Schemas['PastWeekReview']
 /** Four weeks from the Monday that opens them: the finished weeks, and each session run in them in one line. */
-export type Block = Schemas['Block']
-export type BlockSession = Schemas['BlockSession']
+export type Block = Omit<Schemas['Block'], 'sessions'> & { sessions: BlockSession[] }
+export type BlockSession = Omit<Schemas['BlockSession'], 'type'> & {
+  /** Kind of the session kept for its day, null unless the run followed it; absent from an answer cached before. */
+  type?: SessionType | null
+}
 /** The kind of a day of a later week, which carries no figure. */
 export type OutlineDay = Schemas['SuggestionOutlineDay']
 /** The race the athlete aims at as stored, with its version: every field null at version 0 without one. */

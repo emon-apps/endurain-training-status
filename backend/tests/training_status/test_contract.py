@@ -163,8 +163,8 @@ def test_a_block_with_its_sessions():
     flat = Line(repetitions=6, shortest=118.4, longest=121.0, seconds=720.5, metres=3456.2, max_bpm=176)
     hills = Line(repetitions=8, shortest=40.0, longest=41.5, seconds=322.0, metres=None, max_bpm=None)
     sessions = [
-        service.block_session(9101, date(2026, 4, 22), flat),
-        service.block_session(9102, date(2026, 4, 29), hills),
+        service.block_session(9101, date(2026, 4, 22), flat, "vo2max"),
+        service.block_session(9102, date(2026, 4, 29), hills, None),
     ]
 
     out = sent(
@@ -180,6 +180,7 @@ def test_a_block_with_its_sessions():
 
     assert out["sessions"][0]["work_metres"] == 3456.2 and out["sessions"][0]["max_bpm"] == 176
     assert out["sessions"][1]["work_metres"] is None and out["sessions"][1]["max_bpm"] is None
+    assert [s["type"] for s in out["sessions"]] == ["vo2max", None]
     assert sent(schema.Block, {**out, "block": "hills"})["block"] == "hills"
 
 

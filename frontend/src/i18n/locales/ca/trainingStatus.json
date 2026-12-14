@@ -596,7 +596,15 @@
     "sessions": "Sessions fetes",
     "empty": "Encara no hi ha res fet en aquest bloc.",
     "offline": "Aquest bloc encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
-    "error": "Bloc no disponible"
+    "error": "Bloc no disponible",
+    "chart": "Càrrega per setmana",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Objectiu {target}.",
+    "finished": "Setmanes acabades",
+    "load": "Càrrega {done}",
+    "loadFor": "Càrrega {done}, objectiu {target}",
+    "kmFor": "{done}, previst {planned}",
+    "repetitions": "Sessió: {reps} × {rep}"
   },
   "session": {
     "title": "Sessió",

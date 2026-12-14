@@ -596,7 +596,15 @@
     "sessions": "Séances courues",
     "empty": "Rien de couru dans ce bloc pour l'instant.",
     "offline": "Ce bloc n'a pas encore été chargé. Réessayez quand le réseau sera revenu.",
-    "error": "Bloc indisponible"
+    "error": "Bloc indisponible",
+    "chart": "Charge par semaine",
+    "column": "{period} : {line}",
+    "columnTarget": "{period} : {line} Objectif {target}.",
+    "finished": "Semaines finies",
+    "load": "Charge {done}",
+    "loadFor": "Charge {done} pour {target}",
+    "kmFor": "{done} pour {planned}",
+    "repetitions": "Séance : {reps} × {rep}"
   },
   "session": {
     "title": "Séance",

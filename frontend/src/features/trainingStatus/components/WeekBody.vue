@@ -32,10 +32,12 @@ import {
   type WeekDay,
   type WeekModel,
   type WeekTotals,
+  LOAD_LINE,
   dayTone,
   isDayRun,
   strengthOn,
   strengthRole,
+  weekLoad,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
 import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
@@ -149,24 +151,17 @@ const CHART: Record<FiguredWeek['kind'], Record<'km' | 'load', string>> = {
   next: { km: 'trainingStatus.week.chartKmAhead', load: 'trainingStatus.week.chartLoadAhead' },
 }
 
-const LOAD_LINE: Record<FiguredWeek['kind'], string> = {
-  current: 'trainingStatus.week.loadLine',
-  past: 'trainingStatus.week.loadLineDone',
-  next: 'trainingStatus.week.loadLineAhead',
-}
-
 /** Shares of the load bar: done, still planned, and where the target sits, against the larger end. */
 const loadBar = computed(() => {
   const week = figured.value
-  if (!week || !totals.value || target.value == null) return null
-  const done = totals.value.doneLoad
-  // A past week is drawn by what was run alone.
-  const projected = past.value ? done : (totals.value.projectedLoad ?? done)
-  const end = Math.max(projected, target.value, 1)
+  if (!week) return null
+  const { done, projected, target: aim } = weekLoad(week)
+  if (aim == null) return null
+  const end = Math.max(projected, aim, 1)
   return {
     done: `${(done / end) * 100}%`,
     planned: `${(Math.max(projected - done, 0) / end) * 100}%`,
-    target: `${(target.value / end) * 100}%`,
+    target: `${(aim / end) * 100}%`,
     line: t(LOAD_LINE[week.kind], {
       done: formatNumber(done),
       projected: formatNumber(projected),
@@ -311,12 +306,10 @@ function rowOf(d: WeekDay) {
     <RouterLink
       v-if="block && blockLink"
       :to="blockLink"
-      class="inline-flex min-h-11 items-center rounded focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+      class="flex min-h-11 w-full items-center gap-2 rounded-md text-item-title focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
-      <Badge variant="secondary" class="gap-1 hover:bg-secondary/80">
-        {{ block }}
-        <ChevronRight class="size-3.5" aria-hidden="true" />
-      </Badge>
+      <span class="min-w-0 flex-1">{{ block }}</span>
+      <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </RouterLink>
     <Badge v-else-if="block" variant="secondary">{{ block }}</Badge>
     <Badge v-if="mode && mode !== 'normal'" variant="outline">

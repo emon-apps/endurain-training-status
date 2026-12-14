@@ -596,7 +596,15 @@
     "sessions": "已跑的训练",
     "empty": "这个周期还没有跑过。",
     "offline": "这个周期还没有加载。网络恢复后请重试。",
-    "error": "该周期不可用"
+    "error": "该周期不可用",
+    "chart": "每周负荷",
+    "column": "{period}：{line}",
+    "columnTarget": "{period}：{line} 目标 {target}。",
+    "finished": "已结束的周",
+    "load": "负荷 {done}",
+    "loadFor": "负荷 {done}，目标 {target}",
+    "kmFor": "{done}，计划 {planned}",
+    "repetitions": "强度课：{reps} × {rep}"
   },
   "session": {
     "title": "训练",

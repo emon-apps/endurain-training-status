@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 
+import { ChevronRight } from '@lucide/vue'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -187,14 +188,37 @@ describe('a day run', () => {
 })
 
 describe('the block badge', () => {
-  /** The badge's text, and where it leads: null when it is no link. */
+  /**
+   * The block's entry: its text, where it leads (null when it is no link), whether it is drawn as a
+   * badge, and whether it carries a chevron. A link is a row, a label is a badge: never both.
+   */
   function badge(week: WeekModel, s: Suggestion = suggestion()) {
     wrapper = mount(WeekBody, {
       props: { week, suggestion: s },
       global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
-    const found = wrapper.find('[data-slot="badge"]')
-    return { text: found.text(), href: found.element.closest('a')?.getAttribute('href') ?? null }
+    const links = wrapper.findAll('a[href^="/block/"]')
+    expect(links.length).toBeLessThanOrEqual(1)
+    const link = links[0]
+    const badges = wrapper.findAll('[data-slot="badge"]')
+    if (link) {
+      return {
+        text: link.text(),
+        href: link.attributes('href') ?? null,
+        badge:
+          !!link.element.closest('[data-slot="badge"]') ||
+          link.find('[data-slot="badge"]').exists() ||
+          badges.some((b) => b.text() === link.text()),
+        chevron: link.findComponent(ChevronRight).exists(),
+      }
+    }
+    const label = badges.find((b) => b.attributes('data-variant') !== 'outline')
+    return {
+      text: label?.text() ?? null,
+      href: null,
+      badge: !!label,
+      chevron: !!label?.findComponent(ChevronRight).exists(),
+    }
   }
 
   function thisWeek(blockWeek: number | null, fields: Partial<Suggestion> = {}): Suggestion {
@@ -219,6 +243,8 @@ describe('the block badge', () => {
       expect(badge(weekFromSuggestion(s), s)).toEqual({
         text: name(blockWeek),
         href: `/block/${first}`,
+        badge: false,
+        chevron: true,
       })
       wrapper!.unmount()
     }
@@ -234,9 +260,35 @@ describe('the block badge', () => {
         ...past([done('2026-11-23')]),
         week: { target: 600, block: 'threshold', block_week: blockWeek, mode: 'normal' },
       } as PastWeek)
-      expect(badge(week)).toEqual({ text: name(blockWeek), href: `/block/${first}` })
+      expect(badge(week)).toEqual({
+        text: name(blockWeek),
+        href: `/block/${first}`,
+        badge: false,
+        chevron: true,
+      })
       wrapper!.unmount()
     }
+  })
+
+  it('opens the block of a light week, with the mode beside the link as its own badge', () => {
+    const week = weekFromPast({
+      ...past([done('2026-11-23')]),
+      week: { target: 600, block: 'threshold', block_week: 2, mode: 'light' },
+    } as PastWeek)
+    expect(badge(week)).toEqual({
+      text: name(2),
+      href: '/block/2026-11-16',
+      badge: false,
+      chevron: true,
+    })
+    const link = wrapper!.get('a[href^="/block/"]')
+    expect(link.attributes('aria-label')).toBeUndefined()
+    const light = i18n.global.t('trainingStatus.week.modes.light')
+    const mode = wrapper!.findAll('[data-slot="badge"]').filter((b) => b.text() === light)
+    expect(mode).toHaveLength(1)
+    expect(mode[0]!.attributes('data-variant')).toBe('outline')
+    expect(mode[0]!.element.closest('a')).toBeNull()
+    expect(link.element.contains(mode[0]!.element)).toBe(false)
   })
 
   it('opens nothing while the race sets the sessions', () => {
@@ -254,18 +306,22 @@ describe('the block badge', () => {
         specific_weeks_left: 0,
       },
     })
-    const shown = badge(weekFromSuggestion(s), s)
-    expect(shown.text).toBe('Taper')
-    expect(shown.href).toBeNull()
+    expect(badge(weekFromSuggestion(s), s)).toEqual({
+      text: 'Taper',
+      href: null,
+      badge: true,
+      chevron: false,
+    })
   })
 
   it('opens nothing from a week ahead', () => {
     const block = { block: 'threshold', block_week: 3 } as const
     const next: WeekModel = { kind: 'next', start: '2026-12-07', days: [], block, figures: null }
-    expect(badge(next)).toEqual({ text: name(3), href: null })
+    const label = { text: name(3), href: null, badge: true, chevron: false }
+    expect(badge(next)).toEqual(label)
     wrapper!.unmount()
     const outline: WeekModel = { kind: 'outline', start: '2026-12-14', days: [], block }
-    expect(badge(outline)).toEqual({ text: name(3), href: null })
+    expect(badge(outline)).toEqual(label)
   })
 
   it('shows no badge, and no link, without the week of the block', () => {

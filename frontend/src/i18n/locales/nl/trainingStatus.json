@@ -596,7 +596,15 @@
     "sessions": "Gelopen trainingen",
     "empty": "Nog niets gelopen in dit blok.",
     "offline": "Dit blok is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
-    "error": "Blok niet beschikbaar"
+    "error": "Blok niet beschikbaar",
+    "chart": "Belasting per week",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Doel {target}.",
+    "finished": "Afgeronde weken",
+    "load": "Belasting {done}",
+    "loadFor": "Belasting {done}, doel {target}",
+    "kmFor": "{done}, gepland {planned}",
+    "repetitions": "Training: {reps} × {rep}"
   },
   "session": {
     "title": "Training",

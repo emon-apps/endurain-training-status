@@ -1229,96 +1229,144 @@ try {
     }
   })
 
-  // ---- the page of a block, opened from the badge of a past week ---------------------------
-  // The simulator's past weeks all belong to the block of `weekOf(-4)`; the third of them kept no Monday line.
+  // ---- the page of a block, opened from the row of a past week ------------------------------
+  // The simulator's past weeks all belong to the block of `weekOf(-4)`; the third of them kept no Monday line, so the
+  // finished weeks add up without a target nor kilometres planned.
   const BLOCK_START = thisMonday && weekOf(-4)
-  const blockTable = (name) => page.locator(`main table[data-test="block-${name}"]`)
+  const blockPart = (name) => page.locator(`main [data-test="block-${name}"]`)
   const mainLine = async () => (await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
+  // The last title, bare, is the hard day of the last week read in no repetitions.
+  const BLOCK_WORDS = {
+    fr: {
+      chart: 'Charge par semaine',
+      total: 'Charge 1 360 · 180 km',
+      titles: [/^VMA : 6 × 3 min$/, /^Séance : 5 × \d.* à \d.*$/, /^Côtes : 10 × 38 s à 45 s$/, /^Séance$/],
+    },
+    de: {
+      chart: 'Belastung pro Woche',
+      total: 'Belastung 1.360 · 180 km',
+      titles: [/^VO2max: 6 × 3 min$/, /^Einheit: 5 × \d.* bis \d.*$/, /^Hügelläufe: 10 × 38 s bis 45 s$/, /^Einheit$/],
+    },
+  }
 
-  async function blockPageFits(label, hrHeader) {
+  async function blockShown(label) {
+    await blockPart('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
+      await pageRendered(label)
+      throw new Error(`${label}: no list of the sessions; the page shows: ${await mainLine()}`)
+    })
+  }
+
+  async function blockPageFits(label, words) {
     await page.setViewportSize({ width: 360, height: 760 })
     await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
-    // a goto to the URL already shown changes nothing: the tables measured are those drawn at this width
+    // a goto to the URL already shown changes nothing: what is measured is drawn at this width
     await page.reload()
-    for (const name of ['weeks', 'sessions']) {
-      await blockTable(name).waitFor({ timeout: 10_000 }).catch(async () => {
-        await pageRendered(label)
-        throw new Error(`${label}: no table of the ${name}; the page shows: ${await mainLine()}`)
-      })
-    }
+    await blockShown(label)
     await page.evaluate(() => document.fonts.ready)
-    const rowsOf = (name) =>
-      blockTable(name)
-        .locator('tbody tr')
-        .evaluateAll((all) => all.map((row) => [...row.children].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())))
-    const weeks = await rowsOf('weeks')
-    const sessions = await rowsOf('sessions')
-    if (weeks.length !== 4) throw new Error(`${label}: ${weeks.length} weeks in the block, not 4`)
-    if (sessions.length !== 3) throw new Error(`${label}: ${sessions.length} sessions in the block, not 3`)
-    if (weeks[2].slice(1).some((cell) => cell !== '–')) throw new Error(`${label}: the week without its Monday line reads "${weeks[2].join(' | ')}"`)
-    const bare = weeks.find((row, i) => i !== 2 && row.slice(1).some((cell) => !/\d/.test(cell)))
-    if (bare) throw new Error(`${label}: a reviewed week has no figure: "${bare.join(' | ')}"`)
-    const lengths = sessions.map((row) => (row[1].match(/\d+ (min|s)\b/g) ?? []).length).join(', ')
-    if (lengths !== '1, 2, 2') throw new Error(`${label}: lengths per session [${lengths}]: ${sessions.map((row) => row[1]).join(' | ')}`)
-    if (!sessions.slice(0, 2).every((row) => /^\d+:\d\d$/.test(row[2]))) throw new Error(`${label}: a session on the flat has no pace`)
-    if (sessions[2][2] !== '') throw new Error(`${label}: the hills show a pace, "${sessions[2][2]}"`)
+    const flat = (value) => value.replace(/\s+/g, ' ').trim()
 
-    // the card hides what passes its edge: `noSideScroll` cannot see a table wider than its card
-    const tables = await page.locator('main table[data-test^="block-"]').evaluateAll((all) =>
+    const heading = flat(await page.locator('main [data-slot="card"]', { has: page.locator('[data-test="block-chart"]') }).locator('h3').first().innerText())
+    if (heading !== words.chart) throw new Error(`${label}: the chart is headed "${heading}", not "${words.chart}"`)
+    const columns = await blockPart('chart').locator('[data-test="block-column"]').evaluateAll((all) =>
+      all.map((el) => ({ link: el.tagName === 'A', figure: el.querySelector('[data-test="figure"]')?.textContent.trim() ?? '', target: !!el.querySelector('[data-test="target"]') })),
+    )
+    if (columns.length !== 4) throw new Error(`${label}: ${columns.length} columns in the chart, not 4`)
+    const drawn = columns.map((c) => `${c.link ? 'link' : 'none'} ${c.figure} ${c.target ? 'target' : '-'}`).join(' | ')
+    if (drawn !== 'link 340 target | link 340 target | link 340 - | link 340 target') throw new Error(`${label}: columns [${drawn}]`)
+
+    // The figure of a column stands clear of its target line and of its bar, inside the drawing: jsdom has no layout
+    // to see a target line a little above the bar cross the figure set on that bar.
+    const marks = await blockPart('chart').locator('a[data-test="block-column"]').evaluateAll((all) =>
       all.map((el) => {
-        const card = el.parentElement.getBoundingClientRect()
-        const cut = [...el.querySelectorAll('th, td')].filter((cell) => cell.scrollWidth > cell.clientWidth)
-        return { name: el.dataset.test, table: Math.round(el.getBoundingClientRect().right), card: Math.round(card.right), cut: cut.map((cell) => cell.textContent.trim()) }
+        const box = (part) => {
+          const r = el.querySelector(`[data-test="${part}"]`)?.getBoundingClientRect()
+          return r ? { top: r.top, bottom: r.bottom } : null
+        }
+        const drawing = el.querySelector('[data-test="figure"]').parentElement.getBoundingClientRect()
+        return { figure: box('figure'), target: box('target'), done: box('done'), planned: box('planned'), top: drawing.top }
       }),
     )
-    const faults = []
-    for (const fit of tables) {
-      if (fit.table > fit.card) faults.push(`${fit.name} ends at ${fit.table}px, past its card at ${fit.card}px`)
-      if (fit.cut.length) faults.push(`cut in their cell of ${fit.name}: ${fit.cut.join(', ')}`)
-    }
-    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
-    const hr = blockTable('sessions').locator('thead th').last()
-    const shown = await hr.evaluate((el) => {
-      el.scrollIntoView({ block: 'center' })
-      const box = el.getBoundingClientRect()
-      return { text: el.textContent.trim(), left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width), screen: window.innerWidth }
+    const apart = (a, b) => !b || a.bottom <= b.top || a.top >= b.bottom
+    const px = (r) => (r ? `${r.top.toFixed(1)}-${r.bottom.toFixed(1)}px` : 'none')
+    const crossed = marks.flatMap((m, i) => {
+      const at = `column ${i + 1}: figure at ${px(m.figure)}`
+      return [
+        ...(apart(m.figure, m.target) ? [] : [`${at} crossed by its target line at ${px(m.target)}`]),
+        ...(apart(m.figure, m.done) && apart(m.figure, m.planned) ? [] : [`${at} over its bar at ${px(m.done)} / ${px(m.planned)}`]),
+        ...(m.figure.top >= m.top ? [] : [`${at} above its drawing, topped at ${m.top.toFixed(1)}px`]),
+      ]
     })
-    if (shown.text !== hrHeader) throw new Error(`${label}: the last column of the sessions is "${shown.text}", not "${hrHeader}"`)
-    if (shown.width === 0 || shown.left < 0 || shown.right > shown.screen) {
-      throw new Error(`${label}: "${hrHeader}" is not on screen: ${JSON.stringify(shown)}`)
-    }
+    if (crossed.length) throw new Error(`${label}: ${crossed.join('; ')}`)
+    const barTop = (m) => Math.min(...[m.done, m.planned].filter(Boolean).map((r) => r.top))
+    const lineAbove = marks.some((m) => m.target && m.target.bottom < barTop(m))
+    const lineUnder = marks.some((m) => m.target && m.target.top > barTop(m))
+    if (!lineAbove || !lineUnder) throw new Error(`${label}: no column with its target line ${lineAbove ? 'under' : 'above'} its bar to measure the figure against`)
+    const total = flat(await blockPart('total-figures').innerText())
+    if (total !== words.total) throw new Error(`${label}: the finished weeks read "${total}", not "${words.total}"`)
+
+    const lines = await blockPart('session').evaluateAll((all) =>
+      all.map((el) => ({
+        link: el.tagName === 'A' && el.getAttribute('href').includes('#/training-status/activity/'),
+        title: el.querySelector('[data-test="title"]').textContent.replace(/\s+/g, ' ').trim(),
+        figures: el.querySelector('[data-test="figures"]')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      })),
+    )
+    const shown = lines.map((l) => `${l.title} ${l.figures}`.trim()).join(' | ')
+    if (lines.length !== 4) throw new Error(`${label}: ${lines.length} lines of sessions, not 4: ${shown}`)
+    const named = lines.findIndex((l, i) => !words.titles[i].test(l.title))
+    if (named !== -1) throw new Error(`${label}: line ${named + 1} of the sessions is "${lines[named].title}", not ${words.titles[named]}`)
+    if (lines.slice(0, 3).some((l) => l.figures)) throw new Error(`${label}: a line read in repetitions has figures: ${shown}`)
+    if (!/^\d.* · \d+(,\d+)? km$/.test(lines[3].figures)) throw new Error(`${label}: the hard day reads "${lines[3].figures}"`)
+    const dead = lines.findIndex((l) => !l.link)
+    if (dead !== -1) throw new Error(`${label}: line ${dead + 1} of the sessions opens no analysis`)
+
+    // a card hides what passes its edge: `noSideScroll` cannot see a part wider than its card, nor a word cut in it.
+    // Only a text is measured for a cut: the target line of a column passes its edges by design.
+    const parts = await page
+      .locator('main [data-test="block-chart"], main [data-test="block-column"], main [data-test="block-column"] > span, main [data-test="figure"], main [data-test="block-total-figures"], main [data-test="block-session"], main [data-test="block-session"] [data-test]')
+      .evaluateAll((all) =>
+        all.map((el) => {
+          const card = el.closest('[data-slot="card"]').getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return { name: el.dataset.test, text: el.textContent.trim().slice(0, 40), left: Math.round(box.left), right: Math.round(box.right), card: [Math.round(card.left), Math.round(card.right)], cut: el.tagName === 'SPAN' && el.scrollWidth > el.clientWidth }
+        }),
+      )
+    const faults = parts.flatMap((p) => [
+      ...(p.left < p.card[0] || p.right > p.card[1] ? [`${p.name} "${p.text}" at ${p.left}-${p.right}px, out of its card at ${p.card.join('-')}px`] : []),
+      ...(p.cut ? [`${p.name} "${p.text}" cut`] : []),
+    ])
+    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
     await noSideScroll(label)
     await shot(`22-block-${label.replace(/\W+/g, '-')}`)
   }
 
-  await check('block page: at 360 px in French, inside the screen and its cards, no cell cut, "FC max" shown', async () => {
+  await check('block page: at 360 px in French, the chart of four weeks, the finished weeks and each session named, inside the screen and its cards', async () => {
     try {
-      await blockPageFits('fr 360', 'FC max')
+      await blockPageFits('fr 360', BLOCK_WORDS.fr)
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })
     }
   })
 
-  await check('block page: the badge of a past week opens its block, and back returns to that week', async () => {
+  await check('block page: the full-width row of a past week opens its block, and back returns to that week', async () => {
     const week = weekOf(-1)
     await page.goto(`${BASE}/index.html#/training-status/week?week=${week}`)
     await weekShown(week, 'last week')
-    const badge = page.locator(shownOnly('main a[href*="#/training-status/block/"]'))
-    await badge.first().waitFor({ timeout: 10_000 }).catch(() => {
-      throw new Error('the badge of last week opens no block')
+    const row = page.locator(shownOnly('main a[href*="#/training-status/block/"]'))
+    await row.first().waitFor({ timeout: 10_000 }).catch(() => {
+      throw new Error('the row of the block of last week opens no block')
     })
-    if ((await badge.count()) !== 1) throw new Error(`last week shows ${await badge.count()} links to a block, not 1`)
+    if ((await row.count()) !== 1) throw new Error(`last week shows ${await row.count()} links to a block, not 1`)
     const wanted = `#/training-status/block/${BLOCK_START}`
-    const href = await badge.getAttribute('href')
-    if (!href.endsWith(wanted)) throw new Error(`the badge of last week links to ${href}, not ${wanted}`)
-    await badge.tap()
+    const href = await row.getAttribute('href')
+    if (!href.endsWith(wanted)) throw new Error(`the row of the block of last week links to ${href}, not ${wanted}`)
+    const widths = await row.evaluate((el) => ({ row: Math.round(el.getBoundingClientRect().width), box: Math.round(el.parentElement.getBoundingClientRect().width) }))
+    if (widths.row !== widths.box) throw new Error(`the row of the block is ${widths.row}px wide in its ${widths.box}px box`)
+    await row.tap()
     await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 }).catch(() => {
-      throw new Error(`the tap on the badge stayed on ${page.url()}`)
+      throw new Error(`the tap on the row of the block stayed on ${page.url()}`)
     })
-    await blockTable('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
-      await pageRendered('the block opened from its badge')
-      throw new Error(`the block opened from its badge shows no session; it shows: ${await mainLine()}`)
-    })
+    await blockShown('the block opened from its row')
     await page.getByRole('button', { name: 'Retour', exact: true }).first().tap()
     await page.waitForURL((url) => url.hash.startsWith('#/training-status/week'), { timeout: 8000 }).catch(() => {
       throw new Error(`back from the block leads to ${page.url()}`)
@@ -1328,20 +1376,17 @@ try {
 
   await check('block page: offline, a block already opened shows, one never opened says so without an error', async () => {
     await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
-    await blockTable('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
-      throw new Error(`the block shows no session online; it shows: ${await mainLine()}`)
-    })
+    await blockShown('the block online')
     const errorsBefore = consoleErrors.length
     await setMode('refuse')
     try {
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
-      await blockTable('sessions').waitFor({ timeout: 8000 }).catch(async () => {
-        await pageRendered('the block already opened, offline')
-        throw new Error(`the block already opened shows no session offline; it shows: ${await mainLine()}`)
-      })
-      const rows = await blockTable('sessions').locator('tbody tr').count()
-      if (rows !== 3) throw new Error(`the block already opened shows ${rows} sessions offline, not 3`)
+      await blockShown('the block already opened, offline')
+      const lines = await blockPart('session').count()
+      if (lines !== 4) throw new Error(`the block already opened shows ${lines} sessions offline, not 4`)
+      const columns = await page.locator('main [data-test="block-column"]').count()
+      if (columns !== 4) throw new Error(`the block already opened shows ${columns} columns offline, not 4`)
       await page.goto(`${BASE}/index.html#/training-status/block/${thisMonday}`)
       await text("Ce bloc n'a pas encore été chargé.").waitFor({ timeout: 8000 }).catch(async () => {
         await pageRendered('the block never opened, offline')
@@ -6213,14 +6258,14 @@ try {
     })
   })
 
-  await check('block page: at 360 px in German, inside the screen and its cards, no cell cut, its heart rate column shown', async () => {
+  await check('block page: at 360 px in German, the chart of four weeks, the finished weeks and each session named, inside the screen and its cards', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     try {
       await inLanguage('de', `#/training-status/block/${BLOCK_START}`, async () => {
         await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
           throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
         })
-        await blockPageFits('de 360', 'Max. HF')
+        await blockPageFits('de 360', BLOCK_WORDS.de)
       })
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })

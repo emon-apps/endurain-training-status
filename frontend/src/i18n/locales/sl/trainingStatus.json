@@ -596,7 +596,15 @@
     "sessions": "Opravljeni treningi",
     "empty": "V tem bloku še ni nič opravljenega.",
     "offline": "Ta blok še ni naložen. Poskusi znova, ko bo omrežje spet na voljo.",
-    "error": "Blok ni na voljo"
+    "error": "Blok ni na voljo",
+    "chart": "Obremenitev po tednih",
+    "column": "{period}: {line}",
+    "columnTarget": "{period}: {line} Cilj {target}.",
+    "finished": "Končani tedni",
+    "load": "Obremenitev {done}",
+    "loadFor": "Obremenitev {done}, cilj {target}",
+    "kmFor": "{done}, načrtovano {planned}",
+    "repetitions": "Intenzivni trening: {reps} × {rep}"
   },
   "session": {
     "title": "Trening",
