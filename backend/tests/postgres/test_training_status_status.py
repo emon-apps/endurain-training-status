@@ -93,6 +93,7 @@ class _Recorder:
         runs_per_week=None,
         declared=(),
         recorded_goal_mains=None,
+        focus=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -115,6 +116,7 @@ class _Recorder:
                 runs_per_week=runs_per_week,
                 declared=declared,
                 recorded_goal_mains=recorded_goal_mains,
+                focus=focus,
             )
         )
         summaries = {
@@ -588,6 +590,9 @@ _CHANGES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the state of mind": lambda db, scene: ts_crud.save_intent(
         _USER, ts_schema.Intent(intent="performance"), '"0"', db
     ),
+    "the chosen quality": lambda db, scene: ts_crud.save_focus(
+        _USER, ts_schema.Focus(quality="hills", weeks=4), suggest.monday(date.today()), '"0"', db
+    ),
     "the declared level": lambda db, scene: ts_crud.save_declared_level(
         _USER,
         ts_schema.DeclaredLevel(race_kind=None, race_seconds=None, race_day=None, vma_kmh=16.0, vma_day=_day(3)),
@@ -648,6 +653,62 @@ def test_the_status_hands_the_stored_state_of_mind_to_the_engine(pg_factory, sce
     _build(pg_factory)
 
     assert [call.intent for call in recorder.calls] == ["normal", "performance"]
+
+
+def _focus_row(user_id: uuid.UUID, quality: str | None, weeks: int | None, first_day: date | None) -> Any:
+    return ts_models.TrainingStatusFocus(user_id=user_id, quality=quality, weeks=weeks, first_day=first_day)
+
+
+def test_the_status_hands_the_running_choice_to_the_engine(pg_factory, scene, recorder):
+    monday = suggest.monday(date.today())
+    _build(pg_factory)
+    with pg_factory() as db:
+        ts_service.set_focus(_OTHER, ts_schema.Focus(quality="threshold", weeks=5), db, if_match='"0"')
+        ts_service.set_focus(_USER, ts_schema.Focus(quality="hills", weeks=3), db, if_match='"0"')
+    _build(pg_factory)
+
+    assert [call.focus for call in recorder.calls] == [None, suggest.Focus("hills", monday, 3)]
+
+
+@pytest.mark.parametrize(
+    ("quality", "weeks", "weeks_ago"),
+    [pytest.param("vo2max", 2, 2, id="ended"), pytest.param(None, None, None, id="cleared")],
+)
+def test_an_ended_or_cleared_choice_is_not_handed_to_the_engine(pg_factory, scene, recorder, quality, weeks, weeks_ago):
+    first_day = None if weeks_ago is None else suggest.monday(date.today()) - timedelta(weeks=weeks_ago)
+    with pg_factory() as db:
+        db.add(_focus_row(_USER, quality, weeks, first_day))
+        db.commit()
+    _build(pg_factory)
+
+    assert recorder.calls[0].focus is None
+
+
+def test_a_status_cached_on_the_last_day_of_a_choice_is_built_again_the_day_after(pg_factory, scene, recorder):
+    """The version does not move when a choice ends: the day in the cache key builds the status again."""
+    monday = suggest.monday(date.today())
+    last_day = monday + timedelta(days=6)
+    shift = [last_day - date.today()]
+
+    class Clock(date):
+        @classmethod
+        def today(cls) -> date:
+            return date.today() + shift[0]
+
+    with patch.object(ts_service, "date", Clock):
+        # saved on the Sunday, so that its week is counted from the Monday whatever day the test runs
+        with pg_factory() as db:
+            ts_service.set_focus(_USER, ts_schema.Focus(quality="threshold", weeks=1), db, if_match='"0"')
+        first = _status(pg_factory)
+        assert _status(pg_factory) is first
+        shift[0] += timedelta(days=1)
+        again = _status(pg_factory)
+
+    assert again is not first
+    assert [(call.today, call.focus) for call in recorder.calls] == [
+        (last_day, suggest.Focus("threshold", monday, 1)),
+        (last_day + timedelta(days=1), None),
+    ]
 
 
 def test_the_status_hands_the_stored_declared_level_to_the_engine(pg_factory, scene, recorder):
@@ -830,6 +891,9 @@ _VALUES: dict[str, Callable[[Session, SimpleNamespace], Any]] = {
     "the state of mind changed": lambda db, scene: ts_service.set_intent(
         _USER, ts_schema.Intent(intent="maintain"), db, if_match='"0"'
     ),
+    "the chosen quality changed": lambda db, scene: ts_service.set_focus(
+        _USER, ts_schema.Focus(quality="vo2max", weeks=2), db, if_match='"0"'
+    ),
 }
 
 
@@ -889,6 +953,7 @@ def test_the_neighbour_s_inputs_leave_the_cached_status_served(pg_factory, scene
         )
         db.add(ts_models.TrainingStatusFatigue(user_id=_OTHER, date=_day(2), rating=1))
         ts_crud.save_intent(_OTHER, ts_schema.Intent(intent="performance"), '"0"', db)
+        ts_crud.save_focus(_OTHER, ts_schema.Focus(quality="hills", weeks=2), suggest.monday(_day(0)), '"0"', db)
         db.execute(
             update(ts_models.TrainingStatusActivity)
             .where(ts_models.TrainingStatusActivity.activity_id == scene.theirs)

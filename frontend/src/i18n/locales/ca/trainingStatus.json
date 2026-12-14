@@ -669,6 +669,14 @@
     },
     "error": "No s'ha desat. Torna-ho a intentar."
   },
+  "focus": {
+    "title": "Qualitat a treballar",
+    "weeks": "Setmanes",
+    "save": "Desa",
+    "until": "Fins al {day}.",
+    "back": "Torna al cicle",
+    "error": "No s'ha desat. Torna-ho a intentar."
+  },
   "raceGoal": {
     "title": "La teva cursa",
     "set": "Afegeix una cursa",

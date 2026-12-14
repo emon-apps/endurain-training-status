@@ -669,6 +669,14 @@
     },
     "error": "Neuložené. Skúste to znova."
   },
+  "focus": {
+    "title": "Schopnosť na rozvoj",
+    "weeks": "Týždne",
+    "save": "Uložiť",
+    "until": "Do: {day}.",
+    "back": "Späť na cyklus",
+    "error": "Neuložené. Skúste to znova."
+  },
   "raceGoal": {
     "title": "Vaše preteky",
     "set": "Nastaviť preteky",

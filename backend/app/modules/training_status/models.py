@@ -311,6 +311,34 @@ class TrainingStatusIntent(Base):
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
 
+class TrainingStatusFocus(Base):
+    """The quality the athlete chose to work on, and for how many weeks; every field null when none was chosen."""
+
+    __tablename__ = "training_status_focuses"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+        comment="User ID that the chosen quality belongs",
+    )
+    quality: Mapped[str | None] = mapped_column(String(9), nullable=True, comment="threshold, vo2max or hills")
+    weeks: Mapped[int | None] = mapped_column(Integer, nullable=True, comment="Weeks the choice lasts")
+    first_day: Mapped[date_type | None] = mapped_column(
+        nullable=True, comment="Monday of the week the choice was saved"
+    )
+    version: Mapped[int] = mapped_column(
+        nullable=False,
+        server_default="1",
+        default=1,
+        comment="Optimistic-concurrency counter, surfaced to clients as the ETag",
+    )
+
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+
 class TrainingStatusMove(Base):
     """A session the athlete moved to another day of one week."""
 

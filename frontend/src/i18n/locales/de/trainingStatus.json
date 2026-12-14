@@ -669,6 +669,14 @@
     },
     "error": "Nicht gespeichert. Versuche es noch einmal."
   },
+  "focus": {
+    "title": "Trainingsschwerpunkt",
+    "weeks": "Wochen",
+    "save": "Speichern",
+    "until": "Bis {day}.",
+    "back": "Zurück zum Zyklus",
+    "error": "Nicht gespeichert. Versuche es noch einmal."
+  },
   "raceGoal": {
     "title": "Dein Wettkampf",
     "set": "Wettkampf festlegen",

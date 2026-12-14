@@ -669,6 +669,14 @@
     },
     "error": "Neuloženo. Zkuste to znovu."
   },
+  "focus": {
+    "title": "Schopnost k rozvoji",
+    "weeks": "Týdny",
+    "save": "Uložit",
+    "until": "Do {day}.",
+    "back": "Zpět k cyklu",
+    "error": "Neuloženo. Zkuste to znovu."
+  },
   "raceGoal": {
     "title": "Váš závod",
     "set": "Nastavit závod",

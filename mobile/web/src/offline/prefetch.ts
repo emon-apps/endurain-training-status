@@ -90,6 +90,7 @@ async function run(): Promise<void> {
     () => training.fetchSettings(),
     () => training.fetchStrengthSettings(),
     () => training.fetchIntent(),
+    () => training.fetchFocus(),
     () => training.fetchSessionDays(),
     () => training.fetchGoal(),
     () => training.fetchDeclaredLevel(),

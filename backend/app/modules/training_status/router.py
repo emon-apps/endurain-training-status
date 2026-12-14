@@ -382,6 +382,50 @@ def set_intent(
     return intent
 
 
+@router.get(
+    "/focus",
+    response_model=ts_schema.FocusRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def read_focus(
+    response: Response,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+) -> ts_schema.FocusRead:
+    """The quality the athlete chose to work on, with its ETag.
+
+    Every field but the version is null when nothing was chosen, after the choice was cleared, and from the day after
+    `last_day`. The version stays when a choice ends.
+    """
+    focus = ts_service.read_focus(token_user_id, db)
+    core_etag.set_etag(response, focus.version)
+    return focus
+
+
+@router.put(
+    "/focus",
+    response_model=ts_schema.FocusRead,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def set_focus(
+    request: Request,
+    response: Response,
+    payload: ts_schema.Focus,
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    if_match: core_dependencies.IfMatch,
+) -> ts_schema.FocusRead:
+    """Choose a quality to work on for a number of weeks, or clear the choice with both fields null.
+
+    The weeks count from the Monday of the week the choice is saved, this one included: saving again, even the same
+    values, counts them anew from this week.
+    """
+    focus = ts_service.set_focus(token_user_id, payload, db, if_match=if_match)
+    core_etag.set_etag(response, focus.version)
+    return focus
+
+
 @router.post(
     "/moves",
     status_code=status.HTTP_201_CREATED,

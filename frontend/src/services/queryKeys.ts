@@ -65,6 +65,7 @@ export const queryKeys = {
     goal: () => ['trainingStatus', 'goal'] as const,
     declaredLevel: () => ['trainingStatus', 'declaredLevel'] as const,
     intent: () => ['trainingStatus', 'intent'] as const,
+    focus: () => ['trainingStatus', 'focus'] as const,
     moves: () => ['trainingStatus', 'moves'] as const,
   },
   /**

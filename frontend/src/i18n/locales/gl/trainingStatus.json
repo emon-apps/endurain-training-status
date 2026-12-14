@@ -669,6 +669,14 @@
     },
     "error": "Non se gardou. Téntao de novo."
   },
+  "focus": {
+    "title": "Calidade a traballar",
+    "weeks": "Semanas",
+    "save": "Gardar",
+    "until": "Ata o {day}.",
+    "back": "Volver ao ciclo",
+    "error": "Non se gardou. Téntao de novo."
+  },
   "raceGoal": {
     "title": "A túa competición",
     "set": "Indicar unha competición",

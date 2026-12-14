@@ -1864,6 +1864,52 @@ class IntentRead(Intent):
     version: int = Field(ge=0, description="0 until the state of mind is first saved; also sent as the ETag")
 
 
+class Focus(BaseModel):
+    """A quality to work on for a number of weeks from this week, or both fields null to clear the choice.
+
+    Attributes:
+        quality: The quality to work on.
+        weeks: How many weeks the choice lasts, this one included.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    quality: TrainingBlock | None = Field(description="The quality to work on; null with weeks to clear the choice")
+    weeks: int | None = Field(
+        ge=1,
+        le=suggest.FOCUS_MAX_WEEKS,
+        description="How many weeks the choice lasts, this one included; null with quality to clear the choice",
+    )
+
+    @model_validator(mode="after")
+    def _check_focus(self) -> Self:
+        if (self.quality is None) != (self.weeks is None):
+            raise ValueError("A quality needs its weeks, or both null")
+        return self
+
+
+class FocusRead(BaseModel):
+    """The chosen quality as it stands today, with its version; every field but the version null once it has ended.
+
+    Attributes:
+        quality: The quality worked on.
+        weeks: How many weeks the choice lasts, counted from the week it was saved.
+        last_day: The Sunday that ends the last week of the choice.
+        version: 0 until a choice is first saved; also sent as the ETag.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    quality: TrainingBlock | None = Field(description="The quality worked on; null when no choice is running")
+    weeks: int | None = Field(
+        description="How many weeks the choice lasts, counted from the week it was saved; null when none is running"
+    )
+    last_day: datetime_date | None = Field(
+        description="The Sunday that ends the last week of the choice; null when none is running"
+    )
+    version: int = Field(ge=0, description="0 until a choice is first saved; also sent as the ETag")
+
+
 class MoveCreate(BaseModel):
     """A session of this week to do on another day.
 
@@ -2216,14 +2262,20 @@ class Block(BaseModel):
     Attributes:
         start_date: First Monday of the block.
         end_date: Last Sunday of the block.
-        block: What the block works on; null when a week of it readied a race.
+        block: What the block works on; null when a week of it readied a race or its weeks worked on more than one
+            quality.
         weeks: Its finished weeks in order, each as a past week reads, none before the week of the first activity.
         sessions: The runs of the block until today that give repetitions, by day then by start.
     """
 
     start_date: datetime_date = Field(description="First Monday of the block")
     end_date: datetime_date = Field(description="Last Sunday of the block")
-    block: TrainingBlock | None = Field(description="What the block works on; null when a week of it readied a race")
+    block: TrainingBlock | None = Field(
+        description=(
+            "What the block works on; null when a week of it readied a race"
+            " or its weeks worked on more than one quality"
+        )
+    )
     weeks: list[PastWeek] = Field(
         description=(
             "Its finished weeks in order, each as a past week reads, none before the week of the first activity"

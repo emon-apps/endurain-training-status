@@ -43,7 +43,7 @@ It's made for runners. It reads the activities and the nights you already have i
 - **Load**: your training load over time, all sports together, split by intensity.
 - **Predictions**: your 5 km, 10 km, half marathon and marathon times, each with a likely range.
 - **Fitness**: the pace you can hold for an hour, and your recovery from HRV, resting pulse and sleep.
-- **Settings**: a goal race, a recent race time or your VMA, the days you have a track or a hill, how many days a week you run, and how fast you want to build up.
+- **Settings**: a goal race, a recent race time or your VMA, the days you have a track or a hill, how many days a week you run, how fast you want to build up, and a quality to work on for 1 to 12 weeks.
 - **Breaks**: for an injury, an illness or a holiday. Nothing is suggested and your form isn't judged.
 
 The [user guide](docs/features/training-status.md) explains how each figure is computed. It says when a number comes from a study and when it's only a coach's rule of thumb. None of it is medical advice.

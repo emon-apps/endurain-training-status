@@ -669,6 +669,14 @@
     },
     "error": "Niet opgeslagen. Probeer het opnieuw."
   },
+  "focus": {
+    "title": "Te trainen kwaliteit",
+    "weeks": "Weken",
+    "save": "Opslaan",
+    "until": "Tot en met {day}.",
+    "back": "Terug naar de cyclus",
+    "error": "Niet opgeslagen. Probeer het opnieuw."
+  },
   "raceGoal": {
     "title": "Je wedstrijd",
     "set": "Wedstrijd instellen",

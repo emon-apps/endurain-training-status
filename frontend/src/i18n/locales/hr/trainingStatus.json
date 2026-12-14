@@ -669,6 +669,14 @@
     },
     "error": "Nije spremljeno. Pokušajte ponovno."
   },
+  "focus": {
+    "title": "Sposobnost za razvoj",
+    "weeks": "Tjedni",
+    "save": "Spremi",
+    "until": "Do: {day}.",
+    "back": "Natrag na ciklus",
+    "error": "Nije spremljeno. Pokušajte ponovno."
+  },
   "raceGoal": {
     "title": "Vaša utrka",
     "set": "Postavi utrku",

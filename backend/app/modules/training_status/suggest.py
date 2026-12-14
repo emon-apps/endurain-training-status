@@ -72,6 +72,8 @@ OPTIONAL_MINUTES = 30.0
 BLOCKS = ("threshold", "vo2max", "hills")
 BLOCK_WEEKS = 4
 CYCLE_START = date(2026, 10, 5)  # a Monday; the blocks follow the calendar, nothing is stored
+# judgement: one whole turn of the cycle; no study follows a runner on one quality past sixteen weeks
+FOCUS_MAX_WEEKS = 12
 # The long run of the first and third week of a block takes the block's form: never two weeks in a row.
 # convention (research/06b), not a trial: blocks at marathon pace or short surges in the middle of the run, at the
 # low end of the doses coaches give, with a quarter of an hour easy at least on each side. A band of ten seconds
@@ -304,6 +306,15 @@ class Goal:
     target_seconds: int | None = None
 
 
+@dataclass(frozen=True)
+class Focus:
+    """A quality the athlete chose to work on, for a number of weeks from the Monday ``first_day``."""
+
+    quality: str
+    first_day: date
+    weeks: int
+
+
 StateOfMind = Literal["maintain", "normal", "performance"]
 
 
@@ -342,6 +353,7 @@ class View:
     runs: int | None = None  # runs of a usual week; None leaves the rules for fewer than `FEW_RUNS` off
     longest_minutes: float | None = None  # longest run of the last `LONG_DAYS` days
     gap_days: int = GAP_DAYS
+    focus: Focus | None = None  # the athlete's chosen quality, None to follow the calendar
 
     def get(self, day: date) -> Day:
         """The day as recorded, empty when nothing was."""
@@ -1052,6 +1064,16 @@ def block(start: date) -> tuple[str, int]:
     return BLOCKS[(weeks // BLOCK_WEEKS) % len(BLOCKS)], weeks % BLOCK_WEEKS
 
 
+def week_quality(view: View, start: date) -> str:
+    """Quality the week of a Monday works on: the athlete's choice within its weeks, the calendar's outside."""
+    focus = view.focus
+    if focus is None or start < focus.first_day:
+        return block(start)[0]
+    if start < focus.first_day + timedelta(weeks=focus.weeks):
+        return focus.quality
+    return block(start)[0]
+
+
 def fourth_week(start: date) -> bool:
     """Whether the week of a Monday is the last of its block, the light one of the calendar."""
     return block(start)[1] == BLOCK_WEEKS - 1
@@ -1363,7 +1385,8 @@ def plan(view: View) -> tuple[dict[date, Suggestion], dict[str, Any]]:
         target += race_load(c)
     light = target_why["code"].startswith("light") or target_why.get("was") == "light_signals"
     rated = {"hard": 0, "easy": 0} if taper else rating_steps(view)
-    name, week = block(start)
+    name = week_quality(view, start)
+    week = block(start)[1]
     # A form only without a goal, or in a goal's general weeks.
     form = (
         LONG_FORMS[name]
@@ -2049,6 +2072,7 @@ def build(
     recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
     level_known: bool = True,
     endurance: tuple[float, float] | None = None,
+    focus: Focus | None = None,
 ) -> dict[str, Any]:
     """The suggestion of a day as the page shows it.
 
@@ -2067,6 +2091,7 @@ def build(
     recorded_goal_mains: what `recorded_goal_main` read on each past day.
     pace_30 and pace_60: None while the level is not known, as level_known says.
     endurance: slow and fast ends of the endurance pace, `StatusComputation.endurance_paces`.
+    focus: the quality the athlete chose, None to follow the calendar.
     """
 
     def signals(day: date) -> list[str]:
@@ -2105,6 +2130,7 @@ def build(
         recorded_goal_mains=recorded_goal_mains or {},
         level_known=level_known,
         endurance=endurance,
+        focus=focus,
     )
     longest = max(
         (a.minutes for a in activities if a.sport == "running" and 1 <= (today - a.day).days <= LONG_DAYS),
@@ -2116,7 +2142,7 @@ def build(
     lifting = strength.week(
         activities,
         today,
-        block(start)[0],
+        week_quality(view, start),
         (start - CYCLE_START).days // 7,
         week.get("mode", "normal"),
         today in view.paused,

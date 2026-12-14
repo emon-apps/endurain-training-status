@@ -4360,6 +4360,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status/focus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Focus
+         * @description The quality the athlete chose to work on, with its ETag.
+         *
+         *     Every field but the version is null when nothing was chosen, after the choice was cleared, and from the day after
+         *     `last_day`. The version stays when a choice ends.
+         */
+        get: operations["read_focus"];
+        /**
+         * Set Focus
+         * @description Choose a quality to work on for a number of weeks, or clear the choice with both fields null.
+         *
+         *     The weeks count from the Monday of the week the choice is saved, this one included: saving again, even the same
+         *     values, counts them anew from this week.
+         */
+        put: operations["set_focus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training_status/goal": {
         parameters: {
             query?: never;
@@ -6880,14 +6910,15 @@ export interface components {
          *     Attributes:
          *         start_date: First Monday of the block.
          *         end_date: Last Sunday of the block.
-         *         block: What the block works on; null when a week of it readied a race.
+         *         block: What the block works on; null when a week of it readied a race or its weeks worked on more than one
+         *             quality.
          *         weeks: Its finished weeks in order, each as a past week reads, none before the week of the first activity.
          *         sessions: The runs of the block until today that give repetitions, by day then by start.
          */
         Block: {
             /**
              * Block
-             * @description What the block works on; null when a week of it readied a race
+             * @description What the block works on; null when a week of it readied a race or its weeks worked on more than one quality
              */
             block: ("threshold" | "vo2max" | "hills") | null;
             /**
@@ -7697,6 +7728,58 @@ export interface components {
                 [key: string]: components["schemas"]["SustainedPace"];
             };
             verdict: components["schemas"]["LevelVerdict"];
+        };
+        /**
+         * Focus
+         * @description A quality to work on for a number of weeks from this week, or both fields null to clear the choice.
+         *
+         *     Attributes:
+         *         quality: The quality to work on.
+         *         weeks: How many weeks the choice lasts, this one included.
+         */
+        Focus: {
+            /**
+             * Quality
+             * @description The quality to work on; null with weeks to clear the choice
+             */
+            quality: ("threshold" | "vo2max" | "hills") | null;
+            /**
+             * Weeks
+             * @description How many weeks the choice lasts, this one included; null with quality to clear the choice
+             */
+            weeks: number | null;
+        };
+        /**
+         * FocusRead
+         * @description The chosen quality as it stands today, with its version; every field but the version null once it has ended.
+         *
+         *     Attributes:
+         *         quality: The quality worked on.
+         *         weeks: How many weeks the choice lasts, counted from the week it was saved.
+         *         last_day: The Sunday that ends the last week of the choice.
+         *         version: 0 until a choice is first saved; also sent as the ETag.
+         */
+        FocusRead: {
+            /**
+             * Last Day
+             * @description The Sunday that ends the last week of the choice; null when none is running
+             */
+            last_day: string | null;
+            /**
+             * Quality
+             * @description The quality worked on; null when no choice is running
+             */
+            quality: ("threshold" | "vo2max" | "hills") | null;
+            /**
+             * Version
+             * @description 0 until a choice is first saved; also sent as the ETag
+             */
+            readonly version: number;
+            /**
+             * Weeks
+             * @description How many weeks the choice lasts, counted from the week it was saved; null when none is running
+             */
+            weeks: number | null;
         };
         /**
          * FollowRelationshipPage
@@ -42102,6 +42185,220 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` tag is stale: the resource changed since it was read. */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The `If-Match` header is missing. */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_focus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_focus: {
+        parameters: {
+            query?: never;
+            header: {
+                "If-Match": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Focus"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description The version of the resource, to send back as `If-Match` on the next write. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusRead"];
+                };
+            };
+            /** @description The request is refused, for example `If-Match: *`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

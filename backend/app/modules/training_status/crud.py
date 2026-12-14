@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Collection
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, get_args
 
 from sqlalchemy import and_, delete, func, not_, or_, select, update
@@ -410,6 +410,104 @@ def save_intent(user_id: uuid.UUID, intent: ts_schema.Intent, if_match: str, db:
             "The state of mind was modified by someone else; re-read it and retry"
         ) from err
     return _intent_read(row)
+
+
+def _focus_row(user_id: uuid.UUID, db: Session) -> ts_models.TrainingStatusFocus | None:
+    return db.execute(
+        select(ts_models.TrainingStatusFocus).where(ts_models.TrainingStatusFocus.user_id == user_id)
+    ).scalar_one_or_none()
+
+
+def _focus_last_day(first_day: date, weeks: int) -> date:
+    return first_day + timedelta(weeks=weeks, days=-1)
+
+
+def _running_focus(row: ts_models.TrainingStatusFocus | None, today: date) -> suggest.Focus | None:
+    """The choice a row holds on a day: None once cleared, and from the day after the Sunday of its last week."""
+    if row is None or row.quality is None or row.weeks is None or row.first_day is None:
+        return None
+    if _focus_last_day(row.first_day, row.weeks) < today:
+        return None
+    return suggest.Focus(row.quality, row.first_day, row.weeks)
+
+
+def _focus_read(row: ts_models.TrainingStatusFocus | None, today: date) -> ts_schema.FocusRead:
+    # The read and the engine both go through `_running_focus`, so that they end a choice on the same day.
+    focus = _running_focus(row, today)
+    version = row.version if row is not None else 0
+    if focus is None:
+        return ts_schema.FocusRead(quality=None, weeks=None, last_day=None, version=version)
+    return ts_schema.FocusRead.model_validate(
+        {
+            "quality": focus.quality,
+            "weeks": focus.weeks,
+            "last_day": _focus_last_day(focus.first_day, focus.weeks),
+            "version": version,
+        }
+    )
+
+
+def get_focus(user_id: uuid.UUID, today: date, db: Session) -> ts_schema.FocusRead:
+    """Return the chosen quality of a user as it stands on a day, all empty at version 0 until first saved.
+
+    Args:
+        user_id: The athlete.
+        today: The day the choice is read on; a choice whose last week ended before it reads empty.
+        db: Database session.
+
+    Returns:
+        The chosen quality.
+    """
+    return _focus_read(_focus_row(user_id, db), today)
+
+
+def get_running_focus(user_id: uuid.UUID, today: date, db: Session) -> suggest.Focus | None:
+    """Return the quality a user chose to work on, None when none is running on that day.
+
+    Args:
+        user_id: The athlete.
+        today: The day the plan is made for.
+        db: Database session.
+
+    Returns:
+        The running choice, or None.
+    """
+    return _running_focus(_focus_row(user_id, db), today)
+
+
+def save_focus(
+    user_id: uuid.UUID, focus: ts_schema.Focus, first_day: date, if_match: str, db: Session
+) -> ts_schema.FocusRead:
+    """Stage the chosen quality, replacing the one the client read; both fields null clear it.
+
+    Args:
+        user_id: The athlete.
+        focus: The new choice.
+        first_day: Monday of the week the choice is saved in, from which its weeks are counted.
+        if_match: The version the client read, 0 before the first save.
+        db: Database session.
+
+    Returns:
+        The saved choice.
+
+    Raises:
+        PreconditionFailedError: The choice changed since the client read it.
+    """
+    row = _focus_row(user_id, db)
+    core_etag.require_if_match(if_match, row.version if row else 0, "chosen quality")
+    if row is None:
+        row = ts_models.TrainingStatusFocus(user_id=user_id)
+        db.add(row)
+    row.quality, row.weeks = focus.quality, focus.weeks
+    row.first_day = first_day if focus.quality is not None else None
+    try:
+        db.flush()
+    except IntegrityError as err:
+        # Another client saved the first version at the same time.
+        raise core_exceptions.PreconditionFailedError(
+            "The chosen quality was modified by someone else; re-read it and retry"
+        ) from err
+    return _focus_read(row, first_day)
 
 
 def _move_read(row: ts_models.TrainingStatusMove) -> ts_schema.Move:

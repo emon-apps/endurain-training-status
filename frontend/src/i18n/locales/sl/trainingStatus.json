@@ -669,6 +669,14 @@
     },
     "error": "Ni shranjeno. Poskusi znova."
   },
+  "focus": {
+    "title": "Sposobnost za razvoj",
+    "weeks": "Tedni",
+    "save": "Shrani",
+    "until": "Do: {day}.",
+    "back": "Nazaj na cikel",
+    "error": "Ni shranjeno. Poskusi znova."
+  },
   "raceGoal": {
     "title": "Tvoja tekma",
     "set": "Določi tekmo",

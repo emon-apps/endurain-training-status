@@ -610,6 +610,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         runs_per_week=session_days.runs_per_week,
         declared=declarations_of(ts_crud.get_declared_level(user_id, db)),
         recorded_goal_mains=recorded_goal_mains,
+        focus=ts_crud.get_running_focus(user_id, today, db),
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -944,6 +945,42 @@ def set_intent(user_id: uuid.UUID, intent: ts_schema.Intent, db: Session, *, if_
     return saved
 
 
+def read_focus(user_id: uuid.UUID, db: Session) -> ts_schema.FocusRead:
+    """Return the quality the athlete chose to work on, as it stands today.
+
+    Args:
+        user_id: The athlete.
+        db: Database session.
+
+    Returns:
+        The chosen quality, every field but the version null when none is running.
+    """
+    return ts_crud.get_focus(user_id, date.today(), db)
+
+
+def set_focus(user_id: uuid.UUID, focus: ts_schema.Focus, db: Session, *, if_match: str) -> ts_schema.FocusRead:
+    """Replace the chosen quality the client read; its weeks count from the Monday of this week.
+
+    Args:
+        user_id: The athlete.
+        focus: The new choice, or both fields null to clear it.
+        db: Database session.
+        if_match: The version the client read.
+
+    Returns:
+        The saved choice.
+
+    Raises:
+        PreconditionFailedError: The choice changed since the client read it.
+    """
+    with core_etag.refuse_stale_write(db, "chosen quality", lambda: True, "The chosen quality was not found"):
+        saved = ts_crud.save_focus(user_id, focus, suggest.monday(date.today()), if_match, db)
+        db.commit()
+    invalidate(user_id)
+    logger.debug("Chosen quality saved", extra=core_logger.context(user_id=user_id))
+    return saved
+
+
 def create_move(user_id: uuid.UUID, move: ts_schema.MoveCreate, db: Session) -> ts_schema.Move:
     """Move a session of this week to another day, in place of an earlier move of the same session.
 
@@ -1164,6 +1201,7 @@ def compute_status(
     runs_per_week: int | None = None,
     declared: Sequence[predict.Declaration] = (),
     recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
+    focus: suggest.Focus | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1188,6 +1226,7 @@ def compute_status(
         runs_per_week: The running days a week the athlete set; None follows their habits.
         declared: Times and speeds the athlete gave; one after today or older than two years is left out.
         recorded_goal_mains: Type and seconds of each past day's recorded goal main session of a specific week.
+        focus: The quality the athlete chose to work on, None when no choice is running on ``today``.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1627,6 +1666,7 @@ def compute_status(
         recorded_goal_mains=recorded_goal_mains,
         level_known=level is not None,
         endurance=comp.endurance_paces(index, level, usual_easy),
+        focus=focus,
     )
     return body, summaries, context
 
@@ -1723,6 +1763,7 @@ def get_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         ts_crud.get_goal(user_id, db).version,
         ts_crud.get_intent(user_id, db).version,
         ts_crud.get_declared_level(user_id, db).version,
+        ts_crud.get_focus(user_id, date.today(), db).version,
     )
     key = (analysed, sleep_key, ratings, races, settings, pauses, plan, date.today(), user_id in _running, profile)
     with _lock:

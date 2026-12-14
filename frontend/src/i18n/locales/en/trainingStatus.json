@@ -669,6 +669,14 @@
     },
     "error": "Not saved. Try again."
   },
+  "focus": {
+    "title": "Quality to work on",
+    "weeks": "Weeks",
+    "save": "Save",
+    "until": "Until {day}.",
+    "back": "Back to the cycle",
+    "error": "Not saved. Try again."
+  },
   "raceGoal": {
     "title": "Your race",
     "set": "Set a race",

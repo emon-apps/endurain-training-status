@@ -70,7 +70,7 @@ def opens(start: date) -> bool:
 
 
 def name(day: date, kept: Iterable[Mapping[str, Any]]) -> str | None:
-    """What the block of a day works on, unless a race took one of its weeks.
+    """What the block of a day works on, unless a race took one of its weeks or its weeks worked on several.
 
     Args:
         day: Any day of the block.
@@ -78,12 +78,17 @@ def name(day: date, kept: Iterable[Mapping[str, Any]]) -> str | None:
             `ts_crud.get_suggestions` returns.
 
     Returns:
-        The quality of the calendar, or None when a week of the block readied a race: `plan` gave it the race's
-        sessions instead.
+        The quality the kept rows give their week, a row without one (a pause) counting neither for nor against it;
+        the quality of the calendar when no row gives one; None when a week of the block readied a race, `plan`
+        giving it the race's sessions instead, or when the rows give more than one quality.
     """
-    if any((row.get("goal") or {}).get("phase") in suggest.GOAL_PHASES for row in kept):
+    rows = list(kept)
+    if any((row.get("goal") or {}).get("phase") in suggest.GOAL_PHASES for row in rows):
         return None
-    return suggest.block(suggest.monday(day))[0]
+    qualities = {quality for row in rows if (quality := (row.get("week") or {}).get("block"))}
+    if len(qualities) > 1:
+        return None
+    return qualities.pop() if qualities else suggest.block(suggest.monday(day))[0]
 
 
 def uphill(laps: Sequence[Climb]) -> bool:

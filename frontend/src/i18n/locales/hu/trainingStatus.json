@@ -669,6 +669,14 @@
     },
     "error": "Nincs mentve. Próbáld újra."
   },
+  "focus": {
+    "title": "Fejlesztendő képesség",
+    "weeks": "Hetek",
+    "save": "Mentés",
+    "until": "Eddig: {day}.",
+    "back": "Vissza a ciklushoz",
+    "error": "Nincs mentve. Próbáld újra."
+  },
   "raceGoal": {
     "title": "A versenyed",
     "set": "Verseny megadása",

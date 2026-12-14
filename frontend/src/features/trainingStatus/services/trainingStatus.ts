@@ -6,6 +6,8 @@ import type {
   DeclaredLevelFields,
   EffortFlagResult,
   FatigueRating,
+  Focus,
+  FocusChoice,
   Intent,
   LapLabels,
   Move,
@@ -214,6 +216,19 @@ export function saveIntent(intent: Intent['intent'], version: number): Promise<I
     method: 'PUT',
     headers: ifMatchHeaders(version),
     body: JSON.stringify({ intent }),
+  })
+}
+
+export function fetchFocus(signal?: AbortSignal): Promise<Focus> {
+  return apiFetch<Focus>('/training_status/focus', { signal })
+}
+
+/** Replaces the quality the caller read at `version`, or ends it with both fields null; a stale copy is refused with 412. */
+export function saveFocus(choice: FocusChoice, version: number): Promise<Focus> {
+  return apiFetch<Focus>('/training_status/focus', {
+    method: 'PUT',
+    headers: ifMatchHeaders(version),
+    body: JSON.stringify({ quality: choice.quality, weeks: choice.weeks }),
   })
 }
 

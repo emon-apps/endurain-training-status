@@ -669,6 +669,14 @@
     },
     "error": "Nije sačuvano. Pokušajte ponovo."
   },
+  "focus": {
+    "title": "Sposobnost za razvoj",
+    "weeks": "Nedelje",
+    "save": "Sačuvaj",
+    "until": "Do: {day}.",
+    "back": "Nazad na ciklus",
+    "error": "Nije sačuvano. Pokušajte ponovo."
+  },
   "raceGoal": {
     "title": "Vaša trka",
     "set": "Postavi trku",

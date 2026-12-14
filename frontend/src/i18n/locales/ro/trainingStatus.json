@@ -669,6 +669,14 @@
     },
     "error": "Nesalvat. Încearcă din nou."
   },
+  "focus": {
+    "title": "Calitate de lucrat",
+    "weeks": "Săptămâni",
+    "save": "Salvează",
+    "until": "Până {day}.",
+    "back": "Înapoi la ciclu",
+    "error": "Nesalvat. Încearcă din nou."
+  },
   "raceGoal": {
     "title": "Cursa ta",
     "set": "Stabilește o cursă",

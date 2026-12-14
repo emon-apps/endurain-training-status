@@ -64,6 +64,8 @@ const versioned = {
   'strength-settings': { enabled: true, equipment: [], day_a: null, day_b: null, version: 0 },
   // a missing row reads as normal at version 0
   intent: { intent: 'normal', version: 0 },
+  // no quality chosen until one is written; `last_day` is derived on each answer, as the server does
+  focus: { quality: null, weeks: null, version: 0 },
   // already saved once and cleared, so that a check opening the card writes at version 1
   'declared-level': { race_kind: null, race_seconds: null, race_day: null, vma_kmh: null, vma_day: null, version: 1 },
 }
@@ -361,6 +363,26 @@ function intentRefused(body) {
   const fields = Object.keys(body)
   if (fields.length === 1 && INTENTS.includes(body.intent)) return null
   return problem(422, 'validation-failed', `expected {"intent": one of ${INTENTS.join(', ')}}`)
+}
+
+const QUALITIES = ['threshold', 'vo2max', 'hills']
+function focusRefused(body) {
+  const { quality, weeks } = body
+  const fields = Object.keys(body)
+  if (fields.length === 2 && 'quality' in body && 'weeks' in body) {
+    if (quality === null && weeks === null) return null
+    if (QUALITIES.includes(quality) && Number.isInteger(weeks) && weeks >= 1 && weeks <= 12) return null
+  }
+  return problem(422, 'validation-failed', `expected {"quality": one of ${QUALITIES.join(', ')}, "weeks": 1..12}, or both null`)
+}
+
+// The Sunday that ends the `weeks`-th week counted from this one, in the server's local time.
+function focusRead(stored) {
+  if (stored.quality === null) return { quality: null, weeks: null, last_day: null, version: stored.version }
+  const now = new Date()
+  const last = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + 7 * stored.weeks - 1)
+  const day = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
+  return { ...stored, last_day: day }
 }
 
 // Plausible predicted times of a road race, in seconds, with a range around each.
@@ -1015,6 +1037,12 @@ function api(method, path, body, headers) {
   if (route === 'GET /training_status/intent' || route === 'PUT /training_status/intent') {
     const answer = method === 'GET' ? json(versioned.intent) : versionedWrite('intent', headers, body, intentRefused)
     return answer.status === 200 ? { ...answer, headers: { ETag: `"${answer.value.version}"` } } : answer
+  }
+  if (route === 'GET /training_status/focus' || route === 'PUT /training_status/focus') {
+    const answer = method === 'GET' ? json(versioned.focus) : versionedWrite('focus', headers, body, focusRefused)
+    return answer.status === 200
+      ? { ...answer, value: focusRead(answer.value), headers: { ETag: `"${answer.value.version}"` } }
+      : answer
   }
   if (route === 'GET /training_status/activities') return runSearch(new URLSearchParams(path.split('?')[1] ?? ''))
   if (HELD_RUN && route === `GET /training_status/activities/${HELD_RUN}`) return json(heldRunDetail())

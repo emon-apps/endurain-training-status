@@ -114,6 +114,15 @@ export function formatWeekday(day: string, locale: string): string {
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
 
+/** "dimanche 3 janvier", a day named in full inside a sentence. */
+export function formatLongDay(day: string, locale: string): string {
+  return new Date(`${day}T12:00:00`).toLocaleDateString(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+}
+
 export function toTime(day: string): number {
   return new Date(`${day}T12:00:00`).getTime()
 }

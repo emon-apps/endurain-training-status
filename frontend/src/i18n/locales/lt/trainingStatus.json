@@ -669,6 +669,14 @@
     },
     "error": "Neišsaugota. Bandykite dar kartą."
   },
+  "focus": {
+    "title": "Lavinama savybė",
+    "weeks": "Savaitės",
+    "save": "Išsaugoti",
+    "until": "Iki: {day}.",
+    "back": "Grįžti į ciklą",
+    "error": "Neišsaugota. Bandykite dar kartą."
+  },
   "raceGoal": {
     "title": "Jūsų varžybos",
     "set": "Nustatyti varžybas",

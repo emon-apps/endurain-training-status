@@ -669,6 +669,14 @@
     },
     "error": "Não foi guardado. Tenta novamente."
   },
+  "focus": {
+    "title": "Qualidade a trabalhar",
+    "weeks": "Semanas",
+    "save": "Guardar",
+    "until": "Até {day}.",
+    "back": "Voltar ao ciclo",
+    "error": "Não foi guardado. Tenta novamente."
+  },
   "raceGoal": {
     "title": "A tua prova",
     "set": "Definir uma prova",

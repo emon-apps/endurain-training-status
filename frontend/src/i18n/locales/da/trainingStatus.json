@@ -669,6 +669,14 @@
     },
     "error": "Ikke gemt. Prøv igen."
   },
+  "focus": {
+    "title": "Evne at træne",
+    "weeks": "Uger",
+    "save": "Gem",
+    "until": "Indtil {day}.",
+    "back": "Tilbage til cyklussen",
+    "error": "Ikke gemt. Prøv igen."
+  },
   "raceGoal": {
     "title": "Dit løb",
     "set": "Angiv et løb",

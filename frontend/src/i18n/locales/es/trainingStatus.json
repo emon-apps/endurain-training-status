@@ -669,6 +669,14 @@
     },
     "error": "No se ha guardado. Vuelve a intentarlo."
   },
+  "focus": {
+    "title": "Cualidad a trabajar",
+    "weeks": "Semanas",
+    "save": "Guardar",
+    "until": "Hasta el {day}.",
+    "back": "Volver al ciclo",
+    "error": "No se ha guardado. Vuelve a intentarlo."
+  },
   "raceGoal": {
     "title": "Tu carrera",
     "set": "Fijar una carrera",

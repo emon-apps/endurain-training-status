@@ -669,6 +669,14 @@
     },
     "error": "Ei tallennettu. Yritä uudelleen."
   },
+  "focus": {
+    "title": "Kehitettävä ominaisuus",
+    "weeks": "Viikot",
+    "save": "Tallenna",
+    "until": "{day} asti.",
+    "back": "Takaisin sykliin",
+    "error": "Ei tallennettu. Yritä uudelleen."
+  },
   "raceGoal": {
     "title": "Kilpailusi",
     "set": "Aseta kilpailu",

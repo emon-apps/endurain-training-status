@@ -669,6 +669,14 @@
     },
     "error": "Kaydedilmedi. Tekrar deneyin."
   },
+  "focus": {
+    "title": "Çalışılacak yeti",
+    "weeks": "Haftalar",
+    "save": "Kaydet",
+    "until": "{day} tarihine kadar.",
+    "back": "Döngüye dön",
+    "error": "Kaydedilmedi. Tekrar deneyin."
+  },
   "raceGoal": {
     "title": "Yarışınız",
     "set": "Yarış belirle",

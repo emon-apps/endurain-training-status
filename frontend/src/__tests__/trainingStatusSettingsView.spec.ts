@@ -27,6 +27,8 @@ const loading = {
   goal: ref(false),
   declaredLevel: ref(false),
   profile: ref(false),
+  // last: the anchor check releases the queries in this order, so only the last one shows it is awaited
+  focus: ref(false),
 }
 const statusError = ref(false)
 const pendingQuery = (pending: Ref<boolean>) => ({ data: ref(undefined), isPending: pending })
@@ -46,6 +48,7 @@ vi.mock('@/features/trainingStatus/composables/useTrainingStatus', async (import
   useSessionDaysQuery: () => pendingQuery(loading.days),
   useStrengthSettingsQuery: () => pendingQuery(loading.strength),
   useIntentQuery: () => pendingQuery(loading.intent),
+  useFocusQuery: () => pendingQuery(loading.focus),
   useGoalQuery: () => pendingQuery(loading.goal),
   useDeclaredLevelQuery: () => pendingQuery(loading.declaredLevel),
 }))
@@ -139,6 +142,7 @@ async function mountView(hash: string, read: TrainingStatus | undefined) {
         SessionDaysCard: true,
         StrengthSettingsCard: true,
         IntentCard: true,
+        FocusCard: true,
         MaxHeartRateCard: true,
         EasyThresholdCard: true,
       },
@@ -154,7 +158,12 @@ const ALWAYS = [
   'session-days-card-stub',
   'max-heart-rate-card-stub',
 ]
-const WITH_STATUS = ['easy-threshold-card-stub', 'intent-card-stub', 'strength-settings-card-stub']
+const WITH_STATUS = [
+  'easy-threshold-card-stub',
+  'intent-card-stub',
+  'focus-card-stub',
+  'strength-settings-card-stub',
+]
 
 /** Where each card first shows in the page, -1 when absent. */
 const positions = (w: ReturnType<typeof mount>, cards: string[]) =>
@@ -166,12 +175,20 @@ const inOrder = (at: number[]) => [...at].sort((a, b) => a - b).join() === at.jo
 const NOTHING_ANALYSED = { activities_pending: 0, activities_total: 0 } as unknown as TrainingStatus
 
 describe('the settings page', () => {
-  it('holds the seven setting cards: the race, the level, days, max heart rate, first threshold, state of mind, then strength', async () => {
+  it('holds the eight setting cards: the race, the level, days, max heart rate, first threshold, state of mind, quality, then strength', async () => {
     const { w } = await mountSettings()
 
     const at = positions(w, [...ALWAYS, ...WITH_STATUS])
     expect(at.every((i) => i > -1)).toBe(true)
     expect(inOrder(at)).toBe(true)
+  })
+
+  it('puts the quality card right after the state of mind, with no card between them', async () => {
+    const { w } = await mountSettings()
+
+    const after = (card: string) => w.find(card).element.nextElementSibling?.tagName.toLowerCase()
+    expect(after('intent-card-stub')).toBe('focus-card-stub')
+    expect(after('focus-card-stub')).toBe('strength-settings-card-stub')
   })
 
   it('asks the four questions, in order, above the empty state, for an account with no activity', async () => {
@@ -182,7 +199,7 @@ describe('the settings page', () => {
     expect(inOrder(at)).toBe(true)
     const empty = w.html().indexOf(i18n.global.t('trainingStatus.empty.title'))
     expect(empty).toBeGreaterThan(at[at.length - 1]!)
-    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1, -1])
   })
 
   /** Whether the four questions show, in order, all before the first occurrence of `below`. */
@@ -197,7 +214,7 @@ describe('the settings page', () => {
     const { w } = await mountView('', analysing)
 
     expect(askedAbove(w, i18n.global.t('trainingStatus.analysing'))).toBe(true)
-    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1, -1])
   })
 
   it('asks the four questions, in order, above the status loading, and above its error', async () => {
@@ -313,7 +330,7 @@ describe('putting the cards back in the default order', () => {
     const { w } = await mountSettings('', BALANCE, false)
 
     expect(positions(w, ALWAYS).every((i) => i > -1)).toBe(true)
-    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1])
+    expect(positions(w, WITH_STATUS)).toEqual([-1, -1, -1, -1])
     expect(resetButton(w)).toHaveLength(1)
     expect(w.get('section').element.lastElementChild).toBe(resetButton(w)[0]!.element)
   })

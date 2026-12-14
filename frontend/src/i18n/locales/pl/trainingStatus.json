@@ -669,6 +669,14 @@
     },
     "error": "Nie zapisano. Spróbuj ponownie."
   },
+  "focus": {
+    "title": "Cecha do rozwijania",
+    "weeks": "Tygodnie",
+    "save": "Zapisz",
+    "until": "Do: {day}.",
+    "back": "Wróć do cyklu",
+    "error": "Nie zapisano. Spróbuj ponownie."
+  },
   "raceGoal": {
     "title": "Twój start",
     "set": "Ustaw start",

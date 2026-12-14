@@ -393,6 +393,18 @@ def test_a_block_that_readied_a_race_has_no_name(page):
     assert {k: v for k, v in body.items() if k != "block"} == {k: v for k, v in named.items() if k != "block"}
 
 
+def test_a_block_takes_the_quality_its_kept_weeks_worked_on(page):
+    rows = page["rows"]
+    _keep_mondays(rows, PAST)
+    other = next(q for q in ("threshold", "vo2max", "hills") if q != block.name(PAST, []))
+    for monday in _mondays(PAST):
+        chosen = copy.deepcopy(rows[MOCK_USER_ID][monday])
+        chosen["week"]["block"] = other
+        rows[MOCK_USER_ID][monday] = chosen
+
+    assert page["get"](PAST).json()["block"] == other
+
+
 def test_a_day_other_than_a_monday_is_refused(page):
     assert page["get"](PAST + timedelta(days=1)).status_code == 422
 

@@ -669,6 +669,14 @@
     },
     "error": "Non salvato. Riprova."
   },
+  "focus": {
+    "title": "Qualità da allenare",
+    "weeks": "Settimane",
+    "save": "Salva",
+    "until": "Fino a {day}.",
+    "back": "Torna al ciclo",
+    "error": "Non salvato. Riprova."
+  },
   "raceGoal": {
     "title": "La tua gara",
     "set": "Imposta una gara",

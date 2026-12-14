@@ -647,3 +647,7 @@ export type StrengthReason = Schemas['StrengthReason']
 export type StrengthSettings = Schemas['StrengthSettingsRead']
 /** The state of mind, which sets how far a usual week is raised, with its version. */
 export type Intent = Schemas['IntentRead']
+/** The quality worked on for a number of weeks, with the Sunday it ends on and its version. */
+export type Focus = Schemas['FocusRead']
+/** A quality and a number of weeks to save, or both null to go back to the cycle. */
+export type FocusChoice = Schemas['Focus']

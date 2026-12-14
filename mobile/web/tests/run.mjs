@@ -790,6 +790,9 @@ try {
     await prefetchDone()
     const asked = (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status/strength-settings').length
     if (!(await intentLog('GET')).length) throw new Error('the state of mind was not prefetched (no GET /training_status/intent)')
+    if (!(await mockLog()).some((e) => e.method === 'GET' && e.path === '/training_status/focus')) {
+      throw new Error('the quality to work on was not prefetched (no GET /training_status/focus)')
+    }
     const read = async (path) => (await mockLog()).filter((e) => e.method === 'GET' && e.path === path).length
     const daysAsked = await read('/training_status/session-days')
     const goalAsked = await read('/training_status/goal')
@@ -4996,6 +4999,130 @@ try {
       }
     } finally {
       await settle()
+    }
+  })
+
+  // ---- the quality to work on: one versioned record, written at once, never queued -------------
+  const focusCard = () =>
+    page.locator(shownOnly('[data-slot="card"]'), { has: page.getByRole('group', { name: 'Qualité à travailler' }) })
+  const focusLog = async (method, since = 0) =>
+    (await mockLog()).filter((e) => e.method === method && e.path === '/training_status/focus' && e.at >= since)
+  const pressedFocus = async () =>
+    (await focusCard().locator('button[aria-pressed="true"]').allInnerTexts()).join(', ') || 'none'
+  const focusWeeks = () => focusCard().locator('#training-status-focus-weeks')
+
+  async function focusShows(label, weeks, what) {
+    const started = Date.now()
+    for (;;) {
+      if ((await focusCard().count()) && (await pressedFocus()) === label && (await focusWeeks().inputValue()) === weeks) return
+      if (Date.now() - started > 8000) {
+        const shown = (await focusCard().count())
+          ? `"${await pressedFocus()}" pressed, "${await focusWeeks().inputValue()}" weeks`
+          : 'no card'
+        throw new Error(`${what}: the quality card shows ${shown}, not "${label}" for "${weeks}" weeks`)
+      }
+      await sleep(200)
+    }
+  }
+
+  async function focusButton(name) {
+    const button = focusCard().getByRole('button', { name, exact: true })
+    await button.waitFor({ timeout: 8000 })
+    await button.scrollIntoViewIfNeeded()
+    return button
+  }
+
+  // presses a button of the card and returns the one PUT it sent, with the answer
+  async function sendFocus(name) {
+    const button = await focusButton(name)
+    const ready = Date.now()
+    while (!(await button.isEnabled())) {
+      if (Date.now() - ready > 8000) throw new Error(`"${name}" stayed disabled`)
+      await sleep(100)
+    }
+    const started = Date.now()
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().endsWith('/training_status/focus'),
+      { timeout: 8000 },
+    )
+    await button.click()
+    const response = await answered
+    await sleep(300)
+    const writes = await focusLog('PUT', started)
+    const sent = writes.at(-1)
+    return { status: response.status(), count: writes.length, ifMatch: sent?.headers?.['if-match'] ?? 'none', body: sent?.body }
+  }
+
+  await check('settings page: a quality is saved for its weeks at its version, then sent back to the cycle with two nulls', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/settings`)
+    await focusShows('none', '', 'before the choice')
+    const { version } = await mockRecord('focus')
+    await (await focusButton('VMA')).click()
+    await focusWeeks().fill('3')
+    const saved = await sendFocus('Enregistrer')
+    const wanted = JSON.stringify({ quality: 'vo2max', weeks: 3 })
+    if (saved.status !== 200 || saved.count !== 1 || saved.ifMatch !== `"${version}"` || saved.body !== wanted) {
+      throw new Error(`expected one PUT of ${wanted} at If-Match "${version}" answered 200, saw ${saved.count}: ${saved.body} at ${saved.ifMatch} -> ${saved.status}`)
+    }
+    await focusShows('VMA', '3', 'after the choice')
+    await focusCard().getByText(/^Jusqu’au |^Jusqu'au /).waitFor({ timeout: 8000 })
+    await noSideScroll('settings with a quality')
+    await shot('10h-settings-focus-saved')
+    const back = await sendFocus('Revenir au cycle')
+    const none = JSON.stringify({ quality: null, weeks: null })
+    if (back.status !== 200 || back.count !== 1 || back.ifMatch !== `"${version + 1}"` || back.body !== none) {
+      throw new Error(`"Revenir au cycle" sent ${back.count}: ${back.body} at ${back.ifMatch} -> ${back.status}`)
+    }
+    await focusShows('none', '', 'back to the cycle')
+    if (await focusCard().getByRole('button', { name: 'Revenir au cycle' }).count()) throw new Error('"Revenir au cycle" still shown once back to the cycle')
+  })
+
+  await check('offline: the quality chosen online shows, and saving one needs the server, nothing is queued nor sent on return', async () => {
+    try {
+      await page.goto(`${BASE}/index.html#/training-status/settings`)
+      await focusShows('none', '', 'online, before the choice')
+      await (await focusButton('Vitesse et côtes')).click()
+      await focusWeeks().fill('2')
+      const saved = await sendFocus('Enregistrer')
+      if (saved.status !== 200) throw new Error(`the choice made online answered ${saved.status}`)
+      await focusShows('Vitesse et côtes', '2', 'online, after the choice')
+      // the offline copy is the last GET answer, not the PUT's: it must be older than 20 s for a reload to ask again
+      const last = Math.max(0, ...(await focusLog('GET')).map((e) => e.at))
+      await sleep(Math.max(0, last + 21_000 - Date.now()))
+      const reloaded = Date.now()
+      await page.reload()
+      await focusShows('Vitesse et côtes', '2', 'online, after a reload')
+      if (!(await focusLog('GET', reloaded)).length) throw new Error('the reloaded page did not ask the server')
+      const online = Date.now()
+      await setMode('refuse')
+      await page.reload()
+      await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
+      await focusShows('Vitesse et côtes', '2', 'offline, the choice made online')
+      await focusCard().getByText(/^Jusqu’au |^Jusqu'au /).waitFor({ timeout: 8000 })
+      await (await focusButton('Seuil')).click()
+      await focusWeeks().fill('5')
+      await (await focusButton('Enregistrer')).click()
+      const refusal = focusCard().getByText('Pas enregistré. Réessayez.')
+      const tapped = Date.now()
+      while (!(await refusal.count()) && !(await pending.count()) && Date.now() - tapped < 10_000) await sleep(200)
+      const refused = (await refusal.count()) > 0
+      const queued = (await pending.count()) > 0
+      await shot('10i-settings-focus-offline-refused')
+      await setMode('ok')
+      await page.getByTestId('sync-button').click()
+      await (queued ? pending.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {}) : sleep(3000))
+      const writes = await focusLog('PUT', online)
+      const { quality } = await mockRecord('focus')
+      if (!refused || queued || writes.length || quality !== 'hills') {
+        throw new Error(
+          `offline: the card's error ${refused ? 'shown' : 'not shown'}, ${queued ? 'queued' : 'not queued'}; ` +
+            `back online: ${writes.length} PUT /training_status/focus ` +
+            `(${writes.map((e) => `${e.body} -> ${e.status}`).join('; ') || 'none'}), the server holds ${quality}`,
+        )
+      }
+    } finally {
+      await settle()
+      await fetch(`${BASE}/__mock/advance?key=focus`, { method: 'POST', body: JSON.stringify({ quality: null, weeks: null }) })
     }
   })
 

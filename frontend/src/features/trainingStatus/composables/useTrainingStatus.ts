@@ -6,6 +6,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/
 import { useAuthStore } from '@/features/auth/stores/auth'
 import type {
   DeclaredLevelFields,
+  FocusChoice,
   Intent,
   RaceGoalFields,
   SessionDays,
@@ -19,6 +20,7 @@ import {
   endPause,
   fetchDeclaredLevel,
   fetchFatigueRating,
+  fetchFocus,
   fetchGoal,
   fetchIntent,
   fetchSessionDays,
@@ -31,6 +33,7 @@ import {
   saveDeclaredLevel,
   saveEffortFlag,
   saveFatigueRating,
+  saveFocus,
   saveGoal,
   saveIntent,
   saveRaceFlag,
@@ -387,5 +390,35 @@ export function useIntentMutation() {
       })
     },
     onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.intent() }),
+  })
+}
+
+export function useFocusQuery() {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+  return useQuery({
+    queryKey: queryKeys.trainingStatus.focus(),
+    queryFn: ({ signal }) => fetchFocus(signal),
+    enabled: isAuthenticated,
+  })
+}
+
+/**
+ * Saves the quality at the version read, or ends it. The answer carries the new version, and every other query of
+ * the module is read again: the quality sets the sessions of its weeks. On any failure the quality is read again.
+ */
+export function useFocusMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { choice: FocusChoice; version: number }) =>
+      saveFocus(input.choice, input.version),
+    onSuccess: (saved) => {
+      client.setQueryData(queryKeys.trainingStatus.focus(), saved)
+      // Not the quality just answered, for the reason given in `useSettingsMutation`.
+      void client.invalidateQueries({
+        queryKey: queryKeys.trainingStatus.all(),
+        predicate: (query) => query.queryKey[1] !== 'focus',
+      })
+    },
+    onError: () => client.invalidateQueries({ queryKey: queryKeys.trainingStatus.focus() }),
   })
 }

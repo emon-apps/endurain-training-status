@@ -669,6 +669,14 @@
     },
     "error": "Nav saglabāts. Mēģiniet vēlreiz."
   },
+  "focus": {
+    "title": "Attīstāmā īpašība",
+    "weeks": "Nedēļas",
+    "save": "Saglabāt",
+    "until": "Līdz: {day}.",
+    "back": "Atpakaļ uz ciklu",
+    "error": "Nav saglabāts. Mēģiniet vēlreiz."
+  },
   "raceGoal": {
     "title": "Jūsu sacensības",
     "set": "Pievienot sacensības",

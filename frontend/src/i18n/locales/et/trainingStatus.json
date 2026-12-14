@@ -669,6 +669,14 @@
     },
     "error": "Ei salvestatud. Proovi uuesti."
   },
+  "focus": {
+    "title": "Arendatav võime",
+    "weeks": "Nädalad",
+    "save": "Salvesta",
+    "until": "Kuni {day}.",
+    "back": "Tagasi tsükli juurde",
+    "error": "Ei salvestatud. Proovi uuesti."
+  },
   "raceGoal": {
     "title": "Sinu võistlus",
     "set": "Määra võistlus",

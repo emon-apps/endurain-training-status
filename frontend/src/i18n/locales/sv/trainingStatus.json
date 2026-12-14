@@ -669,6 +669,14 @@
     },
     "error": "Inte sparat. Försök igen."
   },
+  "focus": {
+    "title": "Förmåga att träna",
+    "weeks": "Veckor",
+    "save": "Spara",
+    "until": "Till och med {day}.",
+    "back": "Tillbaka till cykeln",
+    "error": "Inte sparat. Försök igen."
+  },
   "raceGoal": {
     "title": "Ditt lopp",
     "set": "Lägg in ett lopp",

@@ -71,6 +71,39 @@ def test_a_goal_far_off_or_past_leaves_the_name(phase: str) -> None:
     assert block.name(date(2026, 11, 30), [kept(phase)]) == "hills"
 
 
+def worked(quality: str | None) -> dict[str, object]:
+    return {"days": [], "week": {"block": quality, "block_week": 1}}
+
+
+def test_a_block_chosen_away_from_the_calendar_takes_the_chosen_name() -> None:
+    assert block.name(date(2026, 11, 30), [worked("vo2max")] * 28) == "vo2max"
+
+
+def test_a_block_over_two_qualities_has_no_name() -> None:
+    rows = [worked("threshold")] * 14 + [worked("vo2max")] * 14
+    assert block.name(date(2026, 11, 30), rows) is None
+
+
+def test_a_week_whose_quality_changes_on_a_wednesday_leaves_the_block_without_a_name() -> None:
+    rows = [worked("hills")] * 9 + [worked("vo2max")] * 5 + [worked("hills")] * 14
+    assert block.name(date(2026, 11, 30), rows) is None
+
+
+def test_a_pause_counts_neither_for_nor_against_the_quality() -> None:
+    pauses = [worked(None), {"days": [], "week": {}}, {"days": []}, {"days": [], "week": None}]
+    assert block.name(date(2026, 11, 30), [worked("vo2max"), *pauses, worked("vo2max")]) == "vo2max"
+
+
+def test_a_block_left_to_the_calendar_keeps_its_name() -> None:
+    assert block.name(date(2026, 11, 30), [worked("hills")] * 28) == "hills"
+    assert block.name(date(2026, 11, 2), [worked("vo2max")] * 28) == "vo2max"
+
+
+def test_a_chosen_block_with_a_week_readying_a_race_has_no_name() -> None:
+    race = {**worked("vo2max"), "goal": {"kind": "10k", "phase": "specific"}}
+    assert block.name(date(2026, 11, 30), [worked("vo2max")] * 21 + [race]) is None
+
+
 def test_hills_are_told_by_the_climb_of_the_repetitions() -> None:
     assert block.uphill(hill_climbs())
     assert not block.uphill(flat_climbs())

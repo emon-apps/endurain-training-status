@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import DeclaredLevelCard from '@/features/trainingStatus/components/DeclaredLevelCard.vue'
 import { Button } from '@/components/ui/button'
 import EasyThresholdCard from '@/features/trainingStatus/components/EasyThresholdCard.vue'
+import FocusCard from '@/features/trainingStatus/components/FocusCard.vue'
 import IntentCard from '@/features/trainingStatus/components/IntentCard.vue'
 import MaxHeartRateCard from '@/features/trainingStatus/components/MaxHeartRateCard.vue'
 import RaceGoalCard from '@/features/trainingStatus/components/RaceGoalCard.vue'
@@ -14,6 +15,7 @@ import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import StrengthSettingsCard from '@/features/trainingStatus/components/StrengthSettingsCard.vue'
 import {
   useDeclaredLevelQuery,
+  useFocusQuery,
   useGoalQuery,
   useIntentQuery,
   useSessionDaysQuery,
@@ -38,6 +40,7 @@ const queries = [
   useSessionDaysQuery(),
   useStrengthSettingsQuery(),
   useIntentQuery(),
+  useFocusQuery(),
   useGoalQuery(),
   useDeclaredLevelQuery(),
   useProfileQuery(),
@@ -82,6 +85,7 @@ onBeforeUnmount(() => stopWaiting())
       <template v-if="data.suggestion">
         <EasyThresholdCard v-if="data.balance" :balance="data.balance" />
         <IntentCard />
+        <FocusCard />
         <StrengthSettingsCard />
       </template>
       <Button

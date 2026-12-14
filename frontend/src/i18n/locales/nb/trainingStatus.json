@@ -669,6 +669,14 @@
     },
     "error": "Ikke lagret. Prøv igjen."
   },
+  "focus": {
+    "title": "Egenskap å trene",
+    "weeks": "Uker",
+    "save": "Lagre",
+    "until": "Til og med {day}.",
+    "back": "Tilbake til syklusen",
+    "error": "Ikke lagret. Prøv igjen."
+  },
   "raceGoal": {
     "title": "Løpet ditt",
     "set": "Angi et løp",

@@ -669,6 +669,14 @@
     },
     "error": "Pas enregistré. Réessayez."
   },
+  "focus": {
+    "title": "Qualité à travailler",
+    "weeks": "Semaines",
+    "save": "Enregistrer",
+    "until": "Jusqu'au {day}.",
+    "back": "Revenir au cycle",
+    "error": "Pas enregistré. Réessayez."
+  },
   "raceGoal": {
     "title": "Votre course",
     "set": "Fixer une course",
