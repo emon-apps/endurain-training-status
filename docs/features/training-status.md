@@ -122,7 +122,7 @@ What is done and what is planned until Sunday.
 
 ### Settings
 
-**Settings** opens from **My week**, from the invitation and the maximum heart rate warning on **Today**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
+**Settings** opens from the settings icon beside the title, on every tab, from the invitation and the maximum heart rate warning on **Today**, and from the first threshold line of the **Intensity · 4 weeks** card on **Load**.
 
 Your race, your level, your running week and your maximum heart rate are there from the day the account is opened, before any activity. The first threshold, the state of mind, the quality to work on and strength training wait for a first activity analysed: nothing is computed before it.
 

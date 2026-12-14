@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
-import { SlidersHorizontal } from '@lucide/vue'
 
-import { Button } from '@/components/ui/button'
 import StatusGate from '@/features/trainingStatus/components/StatusGate.vue'
 import WeekBody from '@/features/trainingStatus/components/WeekBody.vue'
 import WeekPager from '@/features/trainingStatus/components/WeekPager.vue'
@@ -19,14 +16,6 @@ const metric = ref<'km' | 'load'>('km')
 
 <template>
   <StatusGate :title="t('trainingStatus.week.title')" :subtitle="t('trainingStatus.week.subtitle')">
-    <template #header-action>
-      <Button as-child variant="ghost" size="sm" class="ms-auto">
-        <RouterLink :to="{ name: 'training-status-settings' }">
-          <SlidersHorizontal class="size-4" aria-hidden="true" />
-          {{ t('trainingStatus.settings.title') }}
-        </RouterLink>
-      </Button>
-    </template>
     <template #default="{ data }">
       <template v-if="data.suggestion">
         <WeekPager :suggestion="data.suggestion">

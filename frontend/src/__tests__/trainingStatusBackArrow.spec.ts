@@ -33,6 +33,7 @@ function moduleRouter() {
         component: TrainingStatusView,
         children: [
           ...TABS.map((tab) => ({ path: tab, name: `training-status-${tab}`, component: STUB })),
+          { path: 'settings', name: 'training-status-settings', component: STUB },
           { path: 'data', name: 'training-status-data', component: TrainingStatusDataView },
           { path: 'race', name: 'training-status-race', component: TrainingStatusRaceView },
           {

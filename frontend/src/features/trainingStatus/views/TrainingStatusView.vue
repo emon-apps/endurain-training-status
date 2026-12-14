@@ -2,15 +2,18 @@
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
+import { SlidersHorizontal } from '@lucide/vue'
 import {
   loadRouteLocation,
   onBeforeRouteLeave,
   type RouteLocationNormalizedLoaded,
+  RouterLink,
   RouterView,
   useRoute,
   useRouter,
 } from 'vue-router'
 
+import { Button } from '@/components/ui/button'
 import TrainingStatusNav from '@/features/trainingStatus/components/TrainingStatusNav.vue'
 import { useSwipe } from '@/features/trainingStatus/composables/useSwipe'
 import { useTrainingStatusTabStore } from '@/features/trainingStatus/stores/trainingStatusTab'
@@ -310,7 +313,18 @@ onBeforeUnmount(unplan)
     <div class="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
       <aside class="flex min-w-0 flex-col gap-3 lg:sticky lg:top-6">
         <header class="flex flex-col gap-1">
-          <h1 class="text-page-title">{{ t('trainingStatus.title') }}</h1>
+          <div class="flex items-center justify-between gap-3">
+            <h1 class="min-w-0 text-page-title">{{ t('trainingStatus.title') }}</h1>
+            <Button as-child variant="ghost" size="icon" class="size-12 shrink-0">
+              <RouterLink
+                :to="{ name: 'training-status-settings' }"
+                :aria-label="t('trainingStatus.settings.title')"
+                :title="t('trainingStatus.settings.title')"
+              >
+                <SlidersHorizontal aria-hidden="true" />
+              </RouterLink>
+            </Button>
+          </div>
           <p class="hidden text-body lg:block">{{ t('trainingStatus.subtitle') }}</p>
         </header>
         <TrainingStatusNav />

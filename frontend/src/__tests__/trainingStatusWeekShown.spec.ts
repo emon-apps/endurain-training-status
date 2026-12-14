@@ -371,20 +371,18 @@ function settingsLinks(w: ReturnType<typeof mount>) {
     .filter((link) => (link.props('to') as { name?: string }).name === 'training-status-settings')
 }
 
+// The way to the settings is in the module's own header, not in this week's.
 describe('the way to the settings', () => {
-  it('leaves the four setting cards out of this week, and opens them from its head', async () => {
+  it('leaves the four setting cards and any link to them out of this week', async () => {
     const w = await mountWeek(CURRENT)
 
     expect(CARDS.filter((card) => w.find(card).exists())).toEqual([])
-    const links = settingsLinks(w)
-    expect(links).toHaveLength(1)
-    expect(links[0]!.text()).toBe(i18n.global.t('trainingStatus.settings.title'))
-    expect(links[0]!.element.closest('header')).not.toBeNull()
+    expect(settingsLinks(w)).toEqual([])
   })
 
-  it('keeps the way on a past week, and before the status can be shown', async () => {
+  it('leaves it out of a past week, and before the status can be shown', async () => {
     past = pastWeek(ALL_KEPT)
-    expect(settingsLinks(await mountWeek(LAST))).toHaveLength(1)
+    expect(settingsLinks(await mountWeek(LAST))).toEqual([])
     wrapper!.unmount()
 
     status = undefined
@@ -393,7 +391,7 @@ describe('the way to the settings', () => {
       global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
     await flushPromises()
-    expect(settingsLinks(wrapper)).toHaveLength(1)
+    expect(settingsLinks(wrapper)).toEqual([])
   })
 })
 

@@ -3,7 +3,13 @@ import { h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, type Pinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterLink,
+  RouterView,
+  type RouteRecordRaw,
+} from 'vue-router'
 
 import i18n from '@/i18n'
 import appRouter from '@/router'
@@ -128,6 +134,37 @@ function lit(index: number, mark: 'page' | 'true') {
   row[index] = mark
   return [row, row]
 }
+
+describe('the way to the settings', () => {
+  it('sits beside the module title, on every tab and on the settings page', async () => {
+    const PAGES = [...TRAINING_STATUS_ZONES.map((zone) => zone.name), 'training-status-settings']
+    for (const name of PAGES) {
+      const router = appWithModule()
+      await router.push({ name })
+      await flushPromises()
+      const wrapper = mountApp(router, createPinia())
+      await flushPromises()
+
+      const links = wrapper
+        .findAllComponents(RouterLink)
+        .filter(
+          (link) => (link.props('to') as { name?: string }).name === 'training-status-settings',
+        )
+      const title = wrapper.get('h1').element.closest('header')
+      expect({ name, links: links.length }).toEqual({ name, links: 1 })
+      const link = links[0]!.element as HTMLElement
+      expect(link.closest('header')).toBe(title)
+      expect(link.closest('[data-testid="tab-band"]')).toBeNull()
+      expect(link.getAttribute('aria-label')).toBe(i18n.global.t('trainingStatus.settings.title'))
+      expect(link.getAttribute('title')).toBe(i18n.global.t('trainingStatus.settings.title'))
+      expect({ name, current: link.getAttribute('aria-current') }).toEqual({
+        name,
+        current: name === 'training-status-settings' ? 'page' : null,
+      })
+      wrapper.unmount()
+    }
+  })
+})
 
 describe('the tab marked', () => {
   it('is the page shown, in the row and in the side card', async () => {
