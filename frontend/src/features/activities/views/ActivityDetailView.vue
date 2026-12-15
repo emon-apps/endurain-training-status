@@ -450,6 +450,7 @@ const notFound = computed(() => !isLoading.value && !isError.value && !activity.
           <ActivityStreamChart
             v-if="panel.kind === 'chart'"
             :title="t(panel.chart.titleKey)"
+            :metric="panel.chart.metric"
             v-model:zoom-span="zoomSpan"
             :render="panel.chart.render"
             :stats="chartStats(panel.chart).stats"

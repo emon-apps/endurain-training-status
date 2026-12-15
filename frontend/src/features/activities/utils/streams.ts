@@ -453,9 +453,10 @@ export function buildStreamChart(
     titleKey: METRIC_TITLE_KEY[metric],
     render: {
       // All metric charts render as lines with a gradient fill for visual
-      // consistency. Pace is plotted on a normal (non-inverted) axis like every
-      // other metric; the y-tick/tooltip formatter renders it as M:SS.
+      // consistency. Pace reads fastest at the top, so its axis is inverted;
+      // the y-tick/tooltip formatter renders it as M:SS.
       kind: 'line',
+      invertY: metric === 'pace',
       series: [{ label: METRIC_TITLE_KEY[metric], data, color: METRIC_COLOR[metric] }],
       labels: xAxis.labels,
       xUnit: xAxis.unit ? unitLabel(xAxis.unit) : '',

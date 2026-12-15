@@ -3,10 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { ChartInstance, ChartRenderOptions } from '@/composables/useChartProvider'
+import type { StreamMetric } from '@/features/activities/types'
 import type { StreamStat, TimeSpan } from '@/features/activities/utils/streams'
 
 import { Card } from '@/components/ui/card'
 import { useChartProvider } from '@/composables/useChartProvider'
+import { smoothStream, stopSideBounds } from '@/features/activities/utils/streamSmoothing'
 import { indicesToSpan, spanToIndices } from '@/features/activities/utils/streams'
 import { useUnitFormat } from '@/composables/useUnitFormat'
 import { useRenderProvidersReady } from '@/providers'
@@ -15,6 +17,8 @@ const props = withDefaults(
   defineProps<{
     /** Localized chart title. */
     title: string
+    /** The metric plotted, which decides whether its curve is smoothed. */
+    metric: StreamMetric
     /** Render options for the chart provider. */
     render: ChartRenderOptions
     /** Summary stats shown beneath the chart. */
@@ -52,15 +56,28 @@ const swatchColor = computed(() => props.render.series[0]?.color ?? 'var(--color
  * otherwise read e.g. `activities.streams.heartRate`. Translating here keeps the
  * stream util pure; `t()` returns non-key strings unchanged, so an
  * already-localized label passes through.
+ *
+ * Smoothing happens here, at draw time, so the window follows the zoom and
+ * `render.series` keeps the recorded values the figures are read from. The
+ * y bound is read from the same smoothed values on screen, so it follows the zoom too.
  */
-const chartRender = computed<ChartRenderOptions>(() => ({
-  ...props.render,
-  series: props.render.series.map((series) => ({ ...series, label: t(series.label) })),
-  bands: props.bands.flatMap((band) => spanToIndices(props.times, band) ?? []),
-  window: props.zoomSpan ? spanToIndices(props.times, props.zoomSpan) : null,
-  onWindowChange: (window) =>
-    emit('update:zoomSpan', window ? indicesToSpan(props.times, window) : null),
-}))
+const chartRender = computed<ChartRenderOptions>(() => {
+  const onScreen = props.zoomSpan ? spanToIndices(props.times, props.zoomSpan) : null
+  const drawn = props.render.series.map((series) => ({
+    ...series,
+    label: t(series.label),
+    data: smoothStream(props.metric, props.times, series.data, props.zoomSpan),
+  }))
+  return {
+    ...props.render,
+    series: drawn,
+    yBounds: stopSideBounds(props.metric, drawn[0]?.data ?? [], onScreen),
+    bands: props.bands.flatMap((band) => spanToIndices(props.times, band) ?? []),
+    window: onScreen,
+    onWindowChange: (window) =>
+      emit('update:zoomSpan', window ? indicesToSpan(props.times, window) : null),
+  }
+})
 
 /** Mounts the chart once the provider is ready and the container exists. */
 function mountChart(): void {

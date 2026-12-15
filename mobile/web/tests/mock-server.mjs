@@ -199,10 +199,15 @@ const activities = [
 
 const page = (items) => ({ items, total: items.length, page: 1, num_records: 25, next: null })
 
+// A triangle between 0 and 1, `period` samples long.
+const tooth = (i, period) => (i % period < period / 2 ? (2 * (i % period)) / period : 2 - (2 * (i % period)) / period)
+
 function streams(id) {
-  const points = 240
+  // One sample a second with 20 s teeth on a slow wave: the whole hour draws smoothed, a zoom shows the teeth.
+  const dense = id === uuid(102)
+  const points = dense ? 3600 : 240
   const start = Date.now() - 3600_000
-  const at = (i) => new Date(start + i * 15_000).toISOString().slice(0, 19) + 'Z'
+  const at = (i) => new Date(start + i * (dense ? 1000 : 15_000)).toISOString().slice(0, 19) + 'Z'
   const wave = (i, base, amp) => Math.round(base + amp * Math.sin(i / 14) + (i % 5))
   const stream = (n, type, make) => ({
     id: uuid(900 + n),
@@ -213,10 +218,10 @@ function streams(id) {
     strava_activity_stream_id: null,
   })
   return [
-    stream(1, 'heart_rate', (i) => ({ hr: wave(i, 140, 14) })),
+    stream(1, 'heart_rate', (i) => ({ hr: dense ? 140 + 12 * Math.sin(i / 190) + 8 * tooth(i, 20) : wave(i, 140, 14) })),
     stream(2, 'elevation', (i) => ({ ele: wave(i, 260, 30) })),
-    stream(3, 'speed', (i) => ({ vel: 3 + 0.4 * Math.sin(i / 9) })),
-    stream(4, 'pace', (i) => ({ pace: 0.33 + 0.03 * Math.sin(i / 9) })),
+    stream(3, 'speed', (i) => ({ vel: dense ? 3 + 0.2 * Math.sin(i / 190) + 0.4 * tooth(i, 20) : 3 + 0.4 * Math.sin(i / 9) })),
+    stream(4, 'pace', (i) => ({ pace: dense ? 0.33 + 0.02 * Math.sin(i / 190) + 0.03 * tooth(i, 20) : 0.33 + 0.03 * Math.sin(i / 9) })),
     stream(5, 'map', (i) => ({
       lat: 45.188 + 0.012 * Math.sin(i / 38),
       lon: 5.724 + 0.018 * Math.cos(i / 38),

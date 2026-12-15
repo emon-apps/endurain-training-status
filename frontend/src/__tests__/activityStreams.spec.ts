@@ -199,7 +199,7 @@ describe('buildStreamChart', () => {
     expect(imperial?.render.series[0]?.data[0]).toBeCloseTo(328.084)
   })
 
-  it('plots pace on a normal (non-inverted) axis and drops outlier samples', () => {
+  it('plots pace fastest at the top and drops outlier samples', () => {
     // 0.3 s/m → 300 s/km (kept); 2.0 s/m → 2000 s/km exceeds the 1200 s threshold.
     const chart = buildStreamChart(
       stream('pace', [{ pace: 0.3 }, { pace: 2.0 }]),
@@ -208,7 +208,7 @@ describe('buildStreamChart', () => {
       unitLabel,
     )
     expect(chart?.metric).toBe('pace')
-    expect(chart?.render.invertY).toBeFalsy()
+    expect(chart?.render.invertY).toBe(true)
     const data = chart?.render.series[0]?.data ?? []
     expect(data[0]).toBeCloseTo(300)
     expect(Number.isNaN(data[1])).toBe(true)
@@ -223,6 +223,7 @@ describe('buildStreamChart', () => {
       unitLabel,
     )
     expect(chart?.render.series[0]?.data).toEqual([170])
+    expect(chart?.render.invertY).toBeFalsy()
     expect(chart?.render.valueFormat?.(170)).toBe('170 spm')
   })
 

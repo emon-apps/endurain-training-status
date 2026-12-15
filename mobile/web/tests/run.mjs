@@ -5691,8 +5691,8 @@ try {
   const scrollY = () => page.evaluate(() => Math.round(window.scrollY))
   const chartFigures = () => page.locator('main dl').allInnerTexts().then((all) => all.join(' | '))
 
-  async function chartInView(label) {
-    await page.goto(`${BASE}/index.html#/activity/${CHART_ACTIVITY}`)
+  async function chartInView(label, activity = CHART_ACTIVITY) {
+    await page.goto(`${BASE}/index.html#/activity/${activity}`)
     await page.reload()
     await activityChart().waitFor({ timeout: 15_000 })
     await sleep(800)
@@ -5788,6 +5788,56 @@ try {
       const figures = await chartFigures()
       await gesture([{ from: [again.x + 80, again.y], to: [again.x - 80, again.y] }])
       if ((await chartFigures()) === figures) throw new Error(`after the scroll, a finger across no longer moves the window: ${figures}`)
+    } finally {
+      await page.reload()
+    }
+  })
+
+  // Activity 102 draws an hour sampled every second, with 20 s teeth on a slow wave (mock-server `streams`).
+  const DENSE_ACTIVITY = '0b7a0c1e-0000-4000-8000-000000000102'
+  // How often the drawn stroke turns, read from the pixels: the first opaque pixel from the top of each
+  // column, away from the axis labels, and a turn only past 3 px so that anti-aliasing does not count.
+  // Only the upper edge is read, and the upper edge of unsmoothed teeth packed into a pixel is smooth too:
+  // this sees the detail a zoom brings back, not whether the whole view is smoothed.
+  const strokeTurns = () =>
+    activityChart().evaluate((el) => {
+      const data = el.getContext('2d').getImageData(0, 0, el.width, el.height).data
+      let turns = 0
+      let direction = 0
+      let extreme = null
+      for (let px = Math.round(el.width * 0.2); px < Math.round(el.width * 0.95); px += 1) {
+        let py = 0
+        while (py < el.height && data[(py * el.width + px) * 4 + 3] < 200) py += 1
+        if (py >= el.height) continue
+        if (extreme === null) {
+          extreme = py
+          continue
+        }
+        const move = py - extreme
+        if (direction !== 0 && Math.sign(move) === direction) extreme = py
+        else if (Math.abs(move) >= 3) {
+          if (direction !== 0) turns += 1
+          direction = Math.sign(move)
+          extreme = py
+        }
+      }
+      return turns
+    })
+
+  await check('activity chart: a zoom brings the detail back, and the reset the overall curve', async () => {
+    try {
+      const c = await chartInView('zoom detail', DENSE_ACTIVITY)
+      const whole = await strokeTurns()
+      await pinchChart(c, 'zoom detail')
+      await sleep(500)
+      const zoomed = await strokeTurns()
+      await resetZoom().click()
+      await resetZoom().waitFor({ state: 'hidden', timeout: 4000 })
+      await sleep(500)
+      const reset = await strokeTurns()
+      const counts = `turns: whole ${whole}, zoomed ${zoomed}, after the reset ${reset}`
+      if (zoomed < 3 * whole + 20) throw new Error(`the zoom did not bring the teeth back, ${counts}`)
+      if (Math.abs(reset - whole) > 2) throw new Error(`the reset did not bring the overall curve back, ${counts}`)
     } finally {
       await page.reload()
     }

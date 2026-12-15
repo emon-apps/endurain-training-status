@@ -61,6 +61,8 @@ export interface ChartRenderOptions {
    * where a lower (faster) pace is "better".
    */
   invertY?: boolean
+  /** Imposed ends of the y-axis; an end left out follows the data. */
+  yBounds?: { min?: number; max?: number }
   /**
    * Enables interactive pan/zoom along the x-axis (wheel + drag on desktop,
    * pinch on touch). Providers without zoom support ignore this.

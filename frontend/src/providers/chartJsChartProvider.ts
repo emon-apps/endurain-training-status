@@ -163,11 +163,14 @@ export function buildChartConfiguration(
       borderColor: color,
       backgroundColor: filled ? hexToRgba(color, AREA_FILL_ALPHA) : color,
       borderWidth: 2,
-      fill: filled,
+      // `true` fills from the smallest value, which a reversed axis draws at the top.
+      fill: filled && options.invertY ? 'start' : filled,
       tension: 0.3,
       pointRadius: pointRadiusFor(series.data),
     }
   })
+
+  const bounds = options.yBounds
 
   return {
     type,
@@ -226,9 +229,15 @@ export function buildChartConfiguration(
         y: {
           display: true,
           reverse: options.invertY ?? false,
-          ticks: options.valueFormat
-            ? { callback: (value) => options.valueFormat?.(Number(value)) ?? String(value) }
-            : {},
+          ...(bounds && { min: bounds.min, max: bounds.max }),
+          ticks: {
+            ...(options.valueFormat && {
+              callback: (value: number | string) =>
+                options.valueFormat?.(Number(value)) ?? String(value),
+            }),
+            // Chart.js would add a tick at an imposed bound, at whatever odd value it falls.
+            ...(bounds && { includeBounds: false }),
+          },
         },
       },
     },
@@ -337,6 +346,11 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
             chart.options.plugins.spanBands = { bands: next.bands ?? [] }
           }
           chart.options.locale = nextConfig.options?.locale
+          // Before `applyWindow`: `resetZoom` puts back the bounds of every scale,
+          // reading those of `y` from its options at that moment.
+          if (chart.options.scales && nextConfig.options?.scales?.y) {
+            chart.options.scales.y = nextConfig.options.scales.y
+          }
           chart.update()
           applyWindow(next)
         },

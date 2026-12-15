@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { Chart } from 'chart.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ChartRenderOptions } from '@/composables/useChartProvider'
 
 import { setChartProvider, useChartProvider } from '@/composables/useChartProvider'
 import {
@@ -143,6 +146,49 @@ describe('buildChartConfiguration', () => {
     expect(tooltip?.callbacks?.title?.([{ label: '0.7' }])).toBe('0.7 km')
   })
 
+  it('keeps the fill under the curve on a reversed axis', () => {
+    const inverted = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'Pace', data: [300, 310] }],
+      invertY: true,
+    })
+    const upright = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'HR', data: [140, 150] }],
+    })
+
+    expect((inverted.data.datasets[0] as Record<string, unknown> | undefined)?.fill).toBe('start')
+    expect((upright.data.datasets[0] as Record<string, unknown> | undefined)?.fill).toBe(true)
+  })
+
+  it('bounds the y-axis when asked, without a tick at the bound', () => {
+    const config = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'Pace', data: [300, 310] }],
+      valueFormat: (value) => `${value} s`,
+      yBounds: { max: 420 },
+    })
+
+    const y = config.options?.scales?.y as Record<string, unknown> | undefined
+    expect(y?.max).toBe(420)
+    expect(y?.min).toBeUndefined()
+    const ticks = y?.ticks as { callback?: (value: number) => string; includeBounds?: boolean }
+    expect(ticks.includeBounds).toBe(false)
+    expect(ticks.callback?.(300)).toBe('300 s')
+  })
+
+  it('adds no bound and no tick option to a chart without bounds', () => {
+    const config = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'HR', data: [1] }],
+      valueFormat: (value) => `${value} bpm`,
+    })
+
+    const y = config.options?.scales?.y as Record<string, unknown> | undefined
+    expect(Object.keys(y ?? {}).sort()).toEqual(['display', 'reverse', 'ticks'])
+    expect(Object.keys((y?.ticks as object | undefined) ?? {})).toEqual(['callback'])
+  })
+
   it('leaves the y-axis upright without explicit options', () => {
     const config = buildChartConfiguration({ kind: 'line', series: [{ label: 'A', data: [1] }] })
     const y = config.options?.scales?.y as Record<string, unknown> | undefined
@@ -204,5 +250,98 @@ describe('createChartJsChartProvider', () => {
     const { provider: active, isAvailable } = useChartProvider()
     expect(active.name).toBe('chartjs')
     expect(isAvailable).toBe(true)
+  })
+})
+
+describe('the mounted chart', () => {
+  /** A 2D context that draws nothing, enough for Chart.js to lay out its scales under jsdom. */
+  function silentContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+    const state: Record<string | symbol, unknown> = {}
+    return new Proxy(state, {
+      get: (target, key) => {
+        if (key === 'canvas') {
+          return canvas
+        }
+        if (key === 'measureText') {
+          return () => ({ width: 10 })
+        }
+        return key in target ? target[key] : () => undefined
+      },
+      set: (target, key, value) => {
+        target[key] = value
+        return true
+      },
+    }) as unknown as CanvasRenderingContext2D
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return silentContext(this)
+    } as unknown as HTMLCanvasElement['getContext'])
+  })
+
+  afterEach(() => {
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  // Fabricated: a run at 300 s/km with a stop at 900 in the middle.
+  const paces = [300, 310, 305, 900, 900, 300, 310, 305, 300, 310]
+  const render = (extra: Partial<ChartRenderOptions>): ChartRenderOptions => ({
+    kind: 'line',
+    series: [{ label: 'Pace', data: paces }],
+    labels: paces.map((_, i) => String(i)),
+    invertY: true,
+    zoom: true,
+    ...extra,
+  })
+
+  function mountChart(options: ChartRenderOptions) {
+    const target = document.createElement('div')
+    document.body.append(target)
+    const instance = createChartJsChartProvider().mount(target, options)
+    const scale = (id: 'x' | 'y') => {
+      const canvas = target.querySelector('canvas')
+      const found = canvas ? Chart.getChart(canvas)?.scales[id] : undefined
+      if (!found) {
+        throw new Error(`no ${id} scale`)
+      }
+      return found
+    }
+    return { instance, x: () => scale('x'), y: () => scale('y') }
+  }
+
+  it('carries the y bounds on an update, and clears them', () => {
+    const { instance, y } = mountChart(render({}))
+    expect(y().max).toBeGreaterThanOrEqual(900)
+
+    instance.update(render({ yBounds: { max: 400 } }))
+    expect(y().max).toBe(400)
+
+    instance.update(render({}))
+    expect(y().max).toBeGreaterThanOrEqual(900)
+  })
+
+  it('takes the bounds of the window back once the zoom is reset', () => {
+    const { instance, y, x } = mountChart(render({ yBounds: { max: 400 } }))
+
+    instance.update(render({ yBounds: { max: 900 }, window: { from: 2, to: 5 } }))
+    expect([x().min, x().max]).toEqual([2, 5])
+    expect(y().max).toBe(900)
+
+    instance.update(render({ yBounds: { max: 450 }, window: null }))
+    expect([x().min, x().max]).toEqual([0, 9])
+    expect(y().max).toBe(450)
   })
 })

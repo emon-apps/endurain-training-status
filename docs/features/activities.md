@@ -32,7 +32,7 @@ Whatever the source, an activity goes through the same steps, so duplicates are 
 | Gear | The gear used, linking to its page |
 | Photos | The activity's gallery |
 
-Elevation is smoothed when the activity is stored, so the chart and the elevation gain agree. See [Importing data](importing.md#notes-on-the-generic-bulk-import).
+Elevation is smoothed when the activity is stored, so the chart and the elevation gain agree. Pace, speed, cadence, heart-rate and power curves are smoothed for reading, and zooming in brings the detail back. The figures under a chart come from the recorded values. See [Importing data](importing.md#notes-on-the-generic-bulk-import).
 
 ### Heart-rate zones
 
