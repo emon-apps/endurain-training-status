@@ -285,17 +285,16 @@ describe('a long press on a movable row', () => {
 })
 
 describe('a long press on a day that leads nowhere', () => {
-  it('keeps the native menu and text selection on a planned rest day', () => {
+  it('keeps the native menu on a planned rest day', () => {
     mountWeek()
     const rest = day(REST)
     expect(rest.querySelector('a')).toBeNull()
     const target = rest.querySelector<HTMLElement>(':scope > div')!
     press(target, 'touch')
     expect(gestures(target)[0]).toBe(true)
-    expect(rest.querySelector('[class*="select-none"]')).toBeNull()
   })
 
-  it('keeps them on a past day done without a run, and guards the past run beside it', () => {
+  it('keeps it on a past day done without a run, and guards the past run beside it', () => {
     mountWeek(
       weekFromPast(
         past([
@@ -309,7 +308,6 @@ describe('a long press on a day that leads nowhere', () => {
     const target = ride.querySelector<HTMLElement>(':scope > div')!
     press(target, 'touch')
     expect(gestures(target)[0]).toBe(true)
-    expect(ride.querySelector('[class*="select-none"]')).toBeNull()
 
     const run = runLink('2026-11-23')
     press(run, 'touch')

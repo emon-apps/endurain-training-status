@@ -236,6 +236,20 @@ describe('the cards of a screen in a kept order', () => {
     expect([...stack.children]).toEqual(cards.map((card) => card.element))
   })
 
+  it.each(SCREENS)(
+    'keeps the text of the %s stack from selecting under a finger, its fields aside',
+    async (name) => {
+      const stack = (await screen(name)).get('[data-card-key]').element.parentElement!
+      expect([...stack.classList]).toEqual(
+        expect.arrayContaining([
+          'pointer-coarse:select-none',
+          'pointer-coarse:[-webkit-touch-callout:none]',
+          'pointer-coarse:[&_:is(input,textarea)]:select-text',
+        ]),
+      )
+    },
+  )
+
   it('keeps the verdict of the predictions first and outside the cards', async () => {
     localStorage.setItem(STORED, JSON.stringify({ predictions: ['keySessions', 'goal'] }))
     setActivePinia(createPinia())

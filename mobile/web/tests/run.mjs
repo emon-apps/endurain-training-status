@@ -3855,6 +3855,71 @@ try {
     }
   })
 
+  const selectable = (locator) => locator.evaluate((el) => getComputedStyle(el).userSelect)
+  const coarse = () => page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  // the checks after these ones run in the touch state found here, whatever it is
+  const touchBefore = await coarse()
+  const predictionsVerdict = () =>
+    page.locator(shownOnly('main [data-slot="card"]:not([data-card-key] *):not([data-card-key]) .text-item-title')).first()
+
+  await check('cards: under a finger no text of a stack selects, the verdict and the predictions search still do', async () => {
+    try {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      if (!(await coarse())) {
+        throw new Error('the touch context does not match (pointer: coarse)')
+      }
+      await tallTab('load', RECENT)
+      const chart = tabCard(LOAD_CHART)
+      const kept = {
+        'a card heading': tabHeading(RECENT),
+        'a period button': chart.locator('button').first(),
+        'a month of the axis': chart.locator('[data-swipe="chart"] svg text[text-anchor="middle"]').first(),
+      }
+      for (const [what, locator] of Object.entries(kept)) {
+        const value = await selectable(locator)
+        if (value !== 'none') throw new Error(`${what} on the load tab reads user-select ${value}, not none`)
+      }
+
+      // the fixture's week has no rest day: a day with no session to move leads nowhere either
+      await weekWithRun()
+      const plain = dayItems().filter({ hasNot: page.locator('[data-move-role]') }).first()
+      const onDay = await selectable(plain)
+      if (onDay !== 'none') throw new Error(`a day with no session to move reads user-select ${onDay}, not none`)
+
+      await page.goto(`${BASE}/index.html#/training-status/predictions`)
+      const search = page.locator(shownOnly('main input[type=search]')).first()
+      await search.waitFor({ timeout: 10_000 })
+      const verdict = await selectable(predictionsVerdict())
+      if (verdict === 'none') throw new Error('the verdict of the predictions, outside the cards, reads user-select none')
+      // the word is set without an input event: no search is sent, and the page keeps no result of it
+      await search.evaluate((el) => (el.value = 'Marathon'))
+      await search.dblclick()
+      const picked = await search.evaluate((el) => ({ start: el.selectionStart, end: el.selectionEnd, style: getComputedStyle(el).userSelect }))
+      await search.evaluate((el) => (el.value = ''))
+      if (!(picked.end > picked.start)) {
+        throw new Error(`a word typed in the predictions search does not select (user-select ${picked.style})`)
+      }
+      // Chromium selects in a field whatever it inherits; WebKit refuses it the caret
+      if (picked.style === 'none') throw new Error('the predictions search inherits user-select none from its stack')
+    } finally {
+      await tallScreenDone()
+    }
+  })
+
+  // Same page, touch switched off: a second browser context would refresh the mock's session and end the page's own.
+  await check('cards: under a mouse the text of a card still selects', async () => {
+    try {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      if (await coarse()) throw new Error('with touch switched off the page still matches (pointer: coarse)')
+      await tallTab('load', RECENT)
+      const value = await selectable(tabHeading(RECENT))
+      if (value === 'none') throw new Error('a card heading reads user-select none under a mouse')
+    } finally {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: touchBefore })
+      await tallScreenDone()
+    }
+  })
+
   // the address typed or kept, not a click: the only check of the production router's route
   await check('strength page opens by its URL with its blocks, and is sent to the watch on its day to come, not once done', async () => {
     const setStrengthB = (day) => fetch(`${BASE}/__mock/strength-b?day=${day}`).then((r) => r.text())
