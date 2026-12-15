@@ -25,10 +25,16 @@ const metric = ref<'km' | 'load'>('km')
               :week="weekFromSuggestion(data.suggestion)"
               :suggestion="data.suggestion"
               :sends="sends"
+              :plan="data.planning?.weeks"
             />
           </template>
           <template #other="{ week }">
-            <WeekBody v-model:metric="metric" :week="week" :suggestion="data.suggestion" />
+            <WeekBody
+              v-model:metric="metric"
+              :week="week"
+              :suggestion="data.suggestion"
+              :plan="data.planning?.weeks"
+            />
           </template>
         </WeekPager>
       </template>

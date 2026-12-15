@@ -1,4 +1,4 @@
-"""The four weeks after this one, as the suggestion would give them if every day were run as proposed.
+"""The weeks after this one, as the suggestion would give them if every day were run as proposed.
 
 Each Monday is planned by `suggest.plan` itself, on the history carried forward with every day before it taken
 as run as proposed. Left empty, the days ahead would read to `plan` as a stop, as weeks without load and as
@@ -28,14 +28,15 @@ def as_done(s: Suggestion) -> Day:
 
 
 def project(
-    view: View, week: dict[date, Suggestion], ran: Day | None
+    view: View, week: dict[date, Suggestion], ran: Day | None, weeks: int
 ) -> list[tuple[dict[date, Suggestion], dict[str, Any]]]:
-    """The suggestions and figures `plan` gives each of the `AHEAD_WEEKS` Mondays after this morning.
+    """The suggestions and figures `plan` gives each of a number of Mondays after this morning.
 
     Args:
         view: This morning.
         week: What `plan` gave this morning, from today to Sunday.
         ran: What was recorded today, if anything; a run stands for today's suggestion.
+        weeks: How many weeks after this one.
 
     Returns:
         One pair of suggestions by day and figures of the week for each week ahead; none during a pause.
@@ -52,7 +53,7 @@ def project(
         days[d] = ran if d == view.day and ran is not None and ran.ran else as_done(s)
     record(week)
     out = []
-    for k in range(1, AHEAD_WEEKS + 1):
+    for k in range(1, weeks + 1):
         start = monday(view.day) + timedelta(weeks=k)
         # Signs and moves belong to this morning and this week; what is unknown ahead is taken as clear.
         suggestions, info = plan(

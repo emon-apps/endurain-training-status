@@ -5,6 +5,8 @@
   "nav": {
     "label": "Deler av treningsstatus",
     "overview": "I dag",
+    "week": "Uke",
+    "planning": "Planlegging",
     "load": "Belastning",
     "predictions": "Prognoser",
     "fitness": "Form",
@@ -516,7 +518,7 @@
     },
     "openSession": "Se økten",
     "openWeek": "Se uken",
-    "weekKm": "{done} av ≈ {planned}",
+    "weekKm": "{done} av {planned}",
     "planned": "Planlagt: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} til og med {end}",
     "km": "km",
     "load": "Belastning",
-    "kmHint": "gjennomført · ≈ {planned} hvis du gjør alt",
+    "kmHint": "gjennomført · {planned} hvis du gjør alt",
     "loadHint": "løpebelastning · mål {target}",
     "doneHint": "gjennomført denne uken",
     "chartKm": "Kilometer per dag, gjennomført og planlagt",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Ukens løpebelastning",
     "target": "mål {target}",
-    "loadTargetHint": "mål for løpebelastning",
     "loadLine": "{done} gjennomført. Hvis du gjør resten: {projected}.",
     "why": "Hvor kommer målet fra?",
     "days": "Dag for dag",
@@ -583,7 +584,7 @@
     "loadAhead": "planlagt belastning",
     "loadAheadHint": "planlagt belastning · mål {target}",
     "loadLineDone": "{done} gjennomført.",
-    "loadLineAhead": "≈ {projected} planlagt.",
+    "loadLineAhead": "{projected} planlagt.",
     "forecast": "En prognose.",
     "notKept": "Ukens plan ble ikke fulgt.",
     "pastOffline": "Denne uken er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blokk: {block}",
-    "sessions": "Løpte økter",
-    "empty": "Ingenting løpt i denne blokken ennå.",
-    "offline": "Denne blokken er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
     "error": "Blokken er ikke tilgjengelig",
-    "chart": "Belastning per uke",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Mål {target}.",
-    "columnAhead": "{period}: mål {target}.",
-    "finished": "Fullførte uker",
-    "load": "Belastning {done}",
-    "loadFor": "Belastning {done}, mål {target}",
-    "kmFor": "{done}, planlagt {planned}",
     "repetitions": "Kvalitetsøkt: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Vedlikehold",
+    "dates": "{start} – {end}",
+    "of": "av {planned}",
+    "offline": "Planen er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
+    "sessionsOffline": "Denne blokken er ikke hentet ennå. Prøv igjen når nettet er tilbake.",
+    "perWeek": "{range} per uke",
+    "loadPerWeek": "Belastning {range} per uke",
+    "long": "langtur {km}",
+    "blocks": "Blokker"
   },
   "session": {
     "title": "Økt",
@@ -702,12 +702,8 @@
     "ascent": "Stigning",
     "line": "{race} den {day}",
     "countdown": "{days} dag igjen | {days} dager igjen",
-    "weekCount": "{n} uke | {n} uker",
-    "from": "fra {day}",
-    "lightWeeks": "Lettere uker: {days}",
     "openWeeks": "Ukene fram til løpet: {line}",
     "openPast": "Se ukene til dette løpet",
-    "specificSession": "Spesifikk økt",
     "facts": {
       "weekly": "Snitt per uke",
       "sessions": "Løpte spesifikke økter"

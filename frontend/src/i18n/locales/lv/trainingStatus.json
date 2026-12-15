@@ -5,6 +5,8 @@
   "nav": {
     "label": "Treniņu statusa sadaļas",
     "overview": "Šodien",
+    "week": "Nedēļa",
+    "planning": "Plānošana",
     "load": "Slodze",
     "predictions": "Prognozes",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Skatīt treniņu",
     "openWeek": "Skatīt nedēļu",
-    "weekKm": "{done} no ≈ {planned}",
+    "weekKm": "{done} no {planned}",
     "planned": "Plānots: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "no {start} līdz {end}",
     "km": "km",
     "load": "Slodze",
-    "kmHint": "paveikts · ≈ {planned}, ja izdarāt visu",
+    "kmHint": "paveikts · {planned}, ja izdarāt visu",
     "loadHint": "skriešanas slodze · mērķis {target}",
     "doneHint": "paveikts šonedēļ",
     "chartKm": "Kilometri dienā, paveiktie un plānotie",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Nedēļas skriešanas slodze",
     "target": "mērķis {target}",
-    "loadTargetHint": "skriešanas slodzes mērķis",
     "loadLine": "Paveikts: {done}. Ja izdarīsiet pārējo: {projected}.",
     "why": "No kurienes nāk mērķis?",
     "days": "Pa dienām",
@@ -583,7 +584,7 @@
     "loadAhead": "plānotā slodze",
     "loadAheadHint": "plānotā slodze · mērķis {target}",
     "loadLineDone": "Paveikts: {done}.",
-    "loadLineAhead": "Plānots ≈ {projected}.",
+    "loadLineAhead": "Plānots {projected}.",
     "forecast": "Prognoze.",
     "notKept": "Šīs nedēļas plāns netika ievērots.",
     "pastOffline": "Šī nedēļa vēl nav ielādēta. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Bloks: {block}",
-    "sessions": "Noskrietie treniņi",
-    "empty": "Šajā blokā vēl nekas nav noskriets.",
-    "offline": "Šis bloks vēl nav ielādēts. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
     "error": "Bloks nav pieejams",
-    "chart": "Slodze pa nedēļām",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Mērķis {target}.",
-    "columnAhead": "{period}: mērķis {target}.",
-    "finished": "Pabeigtās nedēļas",
-    "load": "Slodze {done}",
-    "loadFor": "Slodze {done}, mērķis {target}",
-    "kmFor": "{done}, plānots {planned}",
     "repetitions": "Treniņš: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Uzturēšana",
+    "dates": "{start} – {end}",
+    "of": "no {planned}",
+    "offline": "Plāns vēl nav ielādēts. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
+    "sessionsOffline": "Šis bloks vēl nav ielādēts. Mēģiniet vēlreiz, kad tīkls atgriezīsies.",
+    "perWeek": "{range} nedēļā",
+    "loadPerWeek": "Slodze {range} nedēļā",
+    "long": "garais skrējiens {km}",
+    "blocks": "Bloki"
   },
   "session": {
     "title": "Treniņš",
@@ -702,12 +702,8 @@
     "ascent": "Kāpums",
     "line": "{race}, {day}",
     "countdown": "Vēl {days} dienas | Vēl {days} diena | Vēl {days} dienas",
-    "weekCount": "{n} nedēļas | {n} nedēļa | {n} nedēļas",
-    "from": "no {day}",
-    "lightWeeks": "Vieglākas nedēļas: {days}",
     "openWeeks": "Nedēļas līdz sacensībām: {line}",
     "openPast": "Skatīt šo sacensību nedēļas",
-    "specificSession": "Specifiskais treniņš",
     "facts": {
       "weekly": "Vidēji nedēļā",
       "sessions": "Noskrietie specifiskie treniņi"

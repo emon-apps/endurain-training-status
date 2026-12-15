@@ -5,6 +5,8 @@
   "nav": {
     "label": "Az edzési állapot részei",
     "overview": "Ma",
+    "week": "Hét",
+    "planning": "Tervezés",
     "load": "Terhelés",
     "predictions": "Becslések",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Az edzés megtekintése",
     "openWeek": "A hét megtekintése",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "Tervezett: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} – {end}",
     "km": "km",
     "load": "Terhelés",
-    "kmHint": "kész · ≈ {planned}, ha mindet megcsinálod",
+    "kmHint": "kész · {planned}, ha mindet megcsinálod",
     "loadHint": "futóterhelés · cél: {target}",
     "doneHint": "elvégezve ezen a héten",
     "chartKm": "Kilométer naponta, elvégzett és tervezett",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "A hét futóterhelése",
     "target": "cél: {target}",
-    "loadTargetHint": "futóterhelési cél",
     "loadLine": "{done} kész. Ha a többit is megcsinálod: {projected}.",
     "why": "Honnan jön a cél?",
     "days": "Napról napra",
@@ -583,7 +584,7 @@
     "loadAhead": "tervezett terhelés",
     "loadAheadHint": "tervezett terhelés · cél: {target}",
     "loadLineDone": "{done} kész.",
-    "loadLineAhead": "≈ {projected} tervezve.",
+    "loadLineAhead": "{projected} tervezve.",
     "forecast": "Előrejelzés.",
     "notKept": "A hét terve nem valósult meg.",
     "pastOffline": "Ez a hét még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blokk: {block}",
-    "sessions": "Lefutott edzések",
-    "empty": "Ebben a blokkban még semmi nincs lefutva.",
-    "offline": "Ez a blokk még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
     "error": "A blokk nem érhető el",
-    "chart": "Heti terhelés",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Cél: {target}.",
-    "columnAhead": "{period}: cél {target}.",
-    "finished": "Lezárt hetek",
-    "load": "Terhelés: {done}",
-    "loadFor": "Terhelés: {done}, cél: {target}",
-    "kmFor": "{done}, terv: {planned}",
     "repetitions": "Edzés: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Szinten tartás",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "A terv még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
+    "sessionsOffline": "Ez a blokk még nincs betöltve. Próbáld újra, ha visszajött a hálózat.",
+    "perWeek": "heti {range}",
+    "loadPerWeek": "Heti terhelés: {range}",
+    "long": "hosszú futás {km}",
+    "blocks": "Blokkok"
   },
   "session": {
     "title": "Edzés",
@@ -702,12 +702,8 @@
     "ascent": "Szintemelkedés",
     "line": "{race}, {day}",
     "countdown": "Még {days} nap | Még {days} nap",
-    "weekCount": "{n} hét | {n} hét",
-    "from": "kezdés: {day}",
-    "lightWeeks": "Könnyebb hetek: {days}",
     "openWeeks": "A hetek a versenyig: {line}",
     "openPast": "A verseny heteinek megtekintése",
-    "specificSession": "Speciális edzés",
     "facts": {
       "weekly": "Heti átlag",
       "sessions": "Lefutott speciális edzések"

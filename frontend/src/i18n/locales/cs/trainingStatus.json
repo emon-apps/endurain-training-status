@@ -5,6 +5,8 @@
   "nav": {
     "label": "Sekce stavu tréninku",
     "overview": "Dnes",
+    "week": "Týden",
+    "planning": "Plánování",
     "load": "Zátěž",
     "predictions": "Předpovědi",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Zobrazit trénink",
     "openWeek": "Zobrazit týden",
-    "weekKm": "{done} z ≈ {planned}",
+    "weekKm": "{done} z {planned}",
     "planned": "V plánu: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} až {end}",
     "km": "km",
     "load": "Zátěž",
-    "kmHint": "hotovo · ≈ {planned}, pokud uděláte vše",
+    "kmHint": "hotovo · {planned}, pokud uděláte vše",
     "loadHint": "běžecká zátěž · cíl {target}",
     "doneHint": "hotovo tento týden",
     "chartKm": "Kilometry za den, hotové a plánované",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Běžecká zátěž týdne",
     "target": "cíl {target}",
-    "loadTargetHint": "cíl běžecké zátěže",
     "loadLine": "Hotovo {done}. Pokud uděláte zbytek: {projected}.",
     "why": "Odkud se bere cíl?",
     "days": "Den po dni",
@@ -583,7 +584,7 @@
     "loadAhead": "plánovaná zátěž",
     "loadAheadHint": "plánovaná zátěž · cíl {target}",
     "loadLineDone": "Hotovo {done}.",
-    "loadLineAhead": "≈ {projected} v plánu.",
+    "loadLineAhead": "{projected} v plánu.",
     "forecast": "Odhad.",
     "notKept": "Plán tohoto týdne nebyl dodržen.",
     "pastOffline": "Tento týden ještě není načtený. Zkuste to znovu, až bude síť zpět.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blok: {block}",
-    "sessions": "Odběhnuté tréninky",
-    "empty": "V tomto bloku zatím nic odběhnuto.",
-    "offline": "Tento blok ještě není načtený. Zkuste to znovu, až bude síť zpět.",
     "error": "Blok není dostupný",
-    "chart": "Zátěž po týdnech",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Cíl {target}.",
-    "columnAhead": "{period}: cíl {target}.",
-    "finished": "Dokončené týdny",
-    "load": "Zátěž {done}",
-    "loadFor": "Zátěž {done}, cíl {target}",
-    "kmFor": "{done}, plán {planned}",
     "repetitions": "Tvrdý trénink: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Udržení",
+    "dates": "{start} – {end}",
+    "of": "z {planned}",
+    "offline": "Plán ještě není načtený. Zkuste to znovu, až bude síť zpět.",
+    "sessionsOffline": "Tento blok ještě není načtený. Zkuste to znovu, až bude síť zpět.",
+    "perWeek": "{range} týdně",
+    "loadPerWeek": "Zátěž {range} týdně",
+    "long": "dlouhý běh {km}",
+    "blocks": "Bloky"
   },
   "session": {
     "title": "Trénink",
@@ -702,12 +702,8 @@
     "ascent": "Stoupání",
     "line": "{race}, {day}",
     "countdown": "zbývá {days} den | zbývají {days} dny | zbývá {days} dní",
-    "weekCount": "{n} týden | {n} týdny | {n} týdnů",
-    "from": "od {day}",
-    "lightWeeks": "Odlehčené týdny: {days}",
     "openWeeks": "Týdny do závodu: {line}",
     "openPast": "Zobrazit týdny tohoto závodu",
-    "specificSession": "Specifický trénink",
     "facts": {
       "weekly": "Průměr za týden",
       "sessions": "Odběhnuté specifické tréninky"

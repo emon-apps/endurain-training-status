@@ -915,7 +915,7 @@ describe('the way back to the weeks of a race behind', () => {
   async function card(today: string, shown: SuggestionGoal) {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: ['race', 'settings'].map((name) => ({
+      routes: ['planning', 'settings'].map((name) => ({
         path: `/${name}`,
         name: `training-status-${name}`,
         component: { render: () => null },
@@ -930,11 +930,12 @@ describe('the way back to the weeks of a race behind', () => {
   }
   const link = (w: Awaited<ReturnType<typeof card>>) => w.find('[data-test="past-race-weeks"]')
 
-  it('leads from the race behind to its weeks, under the words that say it is behind', async () => {
+  it('leads from the race behind to the planning, under the words that say it is behind', async () => {
     vi.mocked(apiFetch).mockResolvedValue(READ)
     const w = await card('2027-01-05', served('2027-01-05', 'after'))
     expect(w.text()).toContain('back to your usual cycle')
-    expect(link(w).attributes('href')).toBe('/race')
+    // On the week of the race, Sunday 20 December.
+    expect(link(w).attributes('href')).toBe('/planning?week=2026-12-14')
     expect(link(w).text()).toBe(i18n.global.t('trainingStatus.raceGoal.openPast'))
 
     const gone = await card('2027-03-01', shownOn('2027-03-01', 'after'))

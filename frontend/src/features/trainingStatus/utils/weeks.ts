@@ -8,6 +8,12 @@ export function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+/** The Monday of the week holding `day`. */
+export function mondayOf(day: string): string {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+  return addDays(day, -((weekday + 6) % 7))
+}
+
 function isMonday(value: string): boolean {
   const date = new Date(`${value}T00:00:00Z`)
   // A day past the end of its month fails to parse or rolls into the next one, depending on the engine.

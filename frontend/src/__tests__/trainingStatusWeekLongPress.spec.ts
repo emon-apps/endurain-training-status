@@ -145,8 +145,8 @@ const router = createRouter({
       component: { render: () => null },
     },
     {
-      path: '/block/:start',
-      name: 'training-status-block',
+      path: '/planning',
+      name: 'training-status-planning',
       component: { render: () => null },
     },
   ],

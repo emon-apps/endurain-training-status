@@ -5,6 +5,8 @@
   "nav": {
     "label": "Seccions de l'estat d'entrenament",
     "overview": "Avui",
+    "week": "Setmana",
+    "planning": "Planificació",
     "load": "Càrrega",
     "predictions": "Prediccions",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Mostra la sessió",
     "openWeek": "Mostra la setmana",
-    "weekKm": "{done} de ≈ {planned}",
+    "weekKm": "{done} de {planned}",
     "planned": "Previst: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} – {end}",
     "km": "km",
     "load": "Càrrega",
-    "kmHint": "fets · ≈ {planned} si ho fas tot",
+    "kmHint": "fets · {planned} si ho fas tot",
     "loadHint": "de càrrega de córrer · objectiu {target}",
     "doneHint": "fets aquesta setmana",
     "chartKm": "Quilòmetres per dia, fets i previstos",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Càrrega de córrer de la setmana",
     "target": "objectiu {target}",
-    "loadTargetHint": "objectiu de càrrega de córrer",
     "loadLine": "{done} fets. Si fas la resta: {projected}.",
     "why": "D'on surt l'objectiu?",
     "days": "Dia a dia",
@@ -583,7 +584,7 @@
     "loadAhead": "de càrrega prevista",
     "loadAheadHint": "de càrrega prevista · objectiu {target}",
     "loadLineDone": "{done} fets.",
-    "loadLineAhead": "≈ {projected} previstos.",
+    "loadLineAhead": "{projected} previstos.",
     "forecast": "És una previsió.",
     "notKept": "El pla d'aquesta setmana no s'ha conservat.",
     "pastOffline": "Aquesta setmana encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Bloc de {block}",
-    "sessions": "Sessions fetes",
-    "empty": "Encara no hi ha res fet en aquest bloc.",
-    "offline": "Aquest bloc encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
     "error": "Bloc no disponible",
-    "chart": "Càrrega per setmana",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Objectiu {target}.",
-    "columnAhead": "{period}: objectiu {target}.",
-    "finished": "Setmanes acabades",
-    "load": "Càrrega {done}",
-    "loadFor": "Càrrega {done}, objectiu {target}",
-    "kmFor": "{done}, previst {planned}",
     "repetitions": "Sessió: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Manteniment",
+    "dates": "{start} – {end}",
+    "of": "de {planned}",
+    "offline": "El pla encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
+    "sessionsOffline": "Aquest bloc encara no s'ha carregat. Torna-ho a intentar quan tornis a tenir xarxa.",
+    "perWeek": "{range} per setmana",
+    "loadPerWeek": "Càrrega {range} per setmana",
+    "long": "tirada llarga {km}",
+    "blocks": "Blocs"
   },
   "session": {
     "title": "Sessió",
@@ -702,12 +702,8 @@
     "ascent": "Desnivell positiu",
     "line": "{race} el dia {day}",
     "countdown": "Falta {days} dia | Falten {days} dies",
-    "weekCount": "{n} setmana | {n} setmanes",
-    "from": "des del {day}",
-    "lightWeeks": "Setmanes més lleugeres: {days}",
     "openWeeks": "Les setmanes fins a la cursa: {line}",
     "openPast": "Veure les setmanes d'aquesta cursa",
-    "specificSession": "Sessió específica",
     "facts": {
       "weekly": "Mitjana per setmana",
       "sessions": "Sessions específiques fetes"

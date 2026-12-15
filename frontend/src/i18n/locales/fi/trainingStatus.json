@@ -5,6 +5,8 @@
   "nav": {
     "label": "Harjoittelun tilan osiot",
     "overview": "Tänään",
+    "week": "Viikko",
+    "planning": "Suunnittelu",
     "load": "Kuormitus",
     "predictions": "Ennusteet",
     "fitness": "Kunto",
@@ -516,7 +518,7 @@
     },
     "openSession": "Katso harjoitus",
     "openWeek": "Katso viikko",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "Suunniteltu: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start}–{end}",
     "km": "km",
     "load": "Kuormitus",
-    "kmHint": "tehty · ≈ {planned}, jos teet kaiken",
+    "kmHint": "tehty · {planned}, jos teet kaiken",
     "loadHint": "juoksukuormitus · tavoite {target}",
     "doneHint": "tehty tällä viikolla",
     "chartKm": "Kilometrit päivittäin, tehdyt ja suunnitellut",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Viikon juoksukuormitus",
     "target": "tavoite {target}",
-    "loadTargetHint": "juoksukuormituksen tavoite",
     "loadLine": "{done} tehty. Jos teet loput: {projected}.",
     "why": "Mistä tavoite tulee?",
     "days": "Päivä päivältä",
@@ -583,7 +584,7 @@
     "loadAhead": "suunniteltu kuormitus",
     "loadAheadHint": "suunniteltu kuormitus · tavoite {target}",
     "loadLineDone": "{done} tehty.",
-    "loadLineAhead": "≈ {projected} suunniteltu.",
+    "loadLineAhead": "{projected} suunniteltu.",
     "forecast": "Ennuste.",
     "notKept": "Tämän viikon suunnitelmaa ei noudatettu.",
     "pastOffline": "Tätä viikkoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Jakso: {block}",
-    "sessions": "Juostut harjoitukset",
-    "empty": "Tällä jaksolla ei ole vielä juostu mitään.",
-    "offline": "Tätä jaksoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
     "error": "Jakso ei saatavilla",
-    "chart": "Kuormitus viikoittain",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Tavoite {target}.",
-    "columnAhead": "{period}: tavoite {target}.",
-    "finished": "Päättyneet viikot",
-    "load": "Kuormitus {done}",
-    "loadFor": "Kuormitus {done}, tavoite {target}",
-    "kmFor": "{done}, suunniteltu {planned}",
     "repetitions": "Harjoitus: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Ylläpito",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "Suunnitelmaa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
+    "sessionsOffline": "Tätä jaksoa ei ole vielä ladattu. Yritä uudelleen, kun verkko palaa.",
+    "perWeek": "{range} viikossa",
+    "loadPerWeek": "Kuormitus {range} viikossa",
+    "long": "pitkä lenkki {km}",
+    "blocks": "Jaksot"
   },
   "session": {
     "title": "Harjoitus",
@@ -702,12 +702,8 @@
     "ascent": "Nousu",
     "line": "{race}, {day}",
     "countdown": "{days} päivä jäljellä | {days} päivää jäljellä",
-    "weekCount": "{n} viikko | {n} viikkoa",
-    "from": "alkaen {day}",
-    "lightWeeks": "Kevyemmät viikot: {days}",
     "openWeeks": "Viikot kilpailuun: {line}",
     "openPast": "Katso tämän kilpailun viikot",
-    "specificSession": "Erityisharjoitus",
     "facts": {
       "weekly": "Keskimäärin viikossa",
       "sessions": "Juostut erityisharjoitukset"

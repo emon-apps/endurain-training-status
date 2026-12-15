@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 import { ChevronRight, Flag } from '@lucide/vue'
 
 import type { SentWorkout } from '@/features/integrations/types'
-import type { SessionRole, Suggestion } from '@/features/trainingStatus/types'
+import type { PlanningWeek, SessionRole, Suggestion } from '@/features/trainingStatus/types'
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -40,17 +40,18 @@ import {
   weekLoad,
   weekTotals,
 } from '@/features/trainingStatus/utils/suggestion'
-import {
-  formatFarTarget,
-  formatMinutes,
-  formatNumber,
-} from '@/features/trainingStatus/utils/format'
+import { formatMinutes, formatNumber } from '@/features/trainingStatus/utils/format'
 import { isRunDay, opensRaceDay } from '@/features/trainingStatus/utils/goal'
 import { strengthKind, weekWatch } from '@/features/trainingStatus/utils/watch'
-import { addDays } from '@/features/trainingStatus/utils/weeks'
 
-// `sends`: the sessions sent to the watch, once read; this week's rows alone show them.
-const props = defineProps<{ week: WeekModel; suggestion: Suggestion; sends?: SentWorkout[] }>()
+// `sends`: the sessions sent to the watch, once read; this week's rows alone show them. `plan`: the weeks of the
+// planning tab, absent from a status kept before it was served.
+const props = defineProps<{
+  week: WeekModel
+  suggestion: Suggestion
+  sends?: SentWorkout[]
+  plan?: PlanningWeek[]
+}>()
 const metric = defineModel<'km' | 'load'>('metric', { default: 'km' })
 const metricTab = computed<string>({
   get: () => metric.value,
@@ -77,24 +78,28 @@ const current = computed(() => props.week.kind === 'current')
 const figured = computed(() => (props.week.kind === 'outline' ? null : props.week))
 const totals = computed(() => (figured.value ? weekTotals(figured.value) : null))
 const target = computed(() => figured.value?.figures?.target ?? null)
-const farTarget = computed(() =>
-  props.week.kind === 'outline' && props.week.target != null
-    ? formatFarTarget(props.week.target)
-    : null,
-)
+// A week after the next takes its figures from the planning tab, so that both write the same; the target is not
+// what the plan runs.
+const farPlanned = computed<{ km: number; load: number } | null>(() => {
+  if (props.week.kind !== 'outline') return null
+  const w = props.plan?.find((p) => p.start_date === props.week.start)
+  if (!w || w.is_paused || w.planned_km == null || w.planned_load == null) return null
+  return { km: w.planned_km, load: w.planned_load }
+})
 const mode = computed(() => figured.value?.figures?.mode)
 // The goal's phase and countdown are today's: no week but this one is placed by them.
 const block = computed(() =>
   text.block(props.week.block, current.value ? props.suggestion.goal : null),
 )
 const forecast = computed(() => props.week.kind === 'next' || props.week.kind === 'outline')
-// A week ahead holds only a forecast, and in a race phase the badge names the phase: no link.
+// A week ahead holds only a forecast, and in a race phase the badge names the phase: no link. Nor on a week the
+// planning tab does not hold, which would open on this one instead.
 const blockLink = computed(() => {
   const { block: name, block_week: n } = props.week.block
-  if (!name || !n || forecast.value) return null
+  const held = props.plan?.some((w) => w.start_date === props.week.start)
+  if (!name || !n || forecast.value || !held) return null
   if (current.value && text.raceSets(props.suggestion.goal)) return null
-  const start = addDays(props.week.start, -7 * (n - 1))
-  return { name: 'training-status-block', params: { start } }
+  return { name: 'training-status-planning', query: { week: props.week.start } }
 })
 const goalLine = computed(() => (current.value ? text.goalLine(props.suggestion.goal) : null))
 // The line lasts through the easy days after the race; a body kept before the weeks existed has none to open.
@@ -116,16 +121,19 @@ const review = computed(() => {
   return rows
 })
 
-const heads = computed(() =>
-  metric.value === 'km' ? (['km', 'load'] as const) : (['load', 'km'] as const),
-)
+type Headline = { value: string; hint: string }
 
-function headline(totals: WeekTotals, shown: 'km' | 'load'): { value: string; hint: string } {
+function plannedHeadline(planned: { km: number; load: number }, shown: 'km' | 'load'): Headline {
+  return shown === 'km'
+    ? { value: text.km(planned.km), hint: t('trainingStatus.week.kmAhead') }
+    : { value: formatNumber(planned.load), hint: t('trainingStatus.week.loadAhead') }
+}
+
+function headline(totals: WeekTotals, shown: 'km' | 'load'): Headline {
   const km = shown === 'km'
   if (props.week.kind === 'next') {
-    const value = km ? text.km(totals.projectedKm ?? 0) : formatNumber(totals.projectedLoad ?? 0)
     return {
-      value: `≈ ${value}`,
+      value: km ? text.km(totals.projectedKm ?? 0) : formatNumber(totals.projectedLoad ?? 0),
       hint: km
         ? t('trainingStatus.week.kmAhead')
         : target.value != null
@@ -152,6 +160,16 @@ function headline(totals: WeekTotals, shown: 'km' | 'load'): { value: string; hi
         : t(current.value ? 'trainingStatus.week.doneHint' : 'trainingStatus.week.loadDone'),
   }
 }
+
+/** The head of the figures card, the metric shown first; null on a week that has no figure. */
+const heads = computed(() => {
+  const order = metric.value === 'km' ? (['km', 'load'] as const) : (['load', 'km'] as const)
+  const planned = farPlanned.value
+  const sums = totals.value
+  if (planned) return order.map((shown) => ({ shown, ...plannedHeadline(planned, shown) }))
+  if (sums) return order.map((shown) => ({ shown, ...headline(sums, shown) }))
+  return null
+})
 
 // A past week holds only what was run, the next one only what is planned.
 const CHART: Record<FiguredWeek['kind'], Record<'km' | 'load', string>> = {
@@ -329,7 +347,7 @@ function rowOf(d: WeekDay) {
   <div v-if="goalLine" class="flex flex-col gap-0.5">
     <RouterLink
       v-if="opensRace"
-      :to="{ name: 'training-status-race' }"
+      :to="{ name: 'training-status-planning' }"
       :aria-label="t('trainingStatus.raceGoal.openWeeks', { line: goalLine })"
       class="flex min-h-11 items-center gap-2 rounded-md text-item-title focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
@@ -346,27 +364,23 @@ function rowOf(d: WeekDay) {
 
   <CardStack screen="week">
     <template #figures>
-      <Card
-        v-if="figured && totals"
-        data-card-key="figures"
-        :class="['flex flex-col gap-4', LIFTED_LOOK]"
-      >
+      <Card v-if="heads" data-card-key="figures" :class="['flex flex-col gap-4', LIFTED_LOOK]">
         <!-- Both figures share one cell, so its height and its narrowest width are the larger figure's in either view:
              the tabs go down a line when that figure does not fit beside them, and nothing moves on a switch. -->
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="grid flex-1">
             <div
-              v-for="shown in heads"
-              :key="shown"
+              v-for="head in heads"
+              :key="head.shown"
               class="col-start-1 row-start-1 flex flex-col gap-0.5"
-              :class="{ invisible: shown !== metric }"
+              :class="{ invisible: head.shown !== metric }"
             >
               <span
                 class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
               >
-                {{ headline(totals, shown).value }}
+                {{ head.value }}
               </span>
-              <span class="text-body">{{ headline(totals, shown).hint }}</span>
+              <span class="text-body">{{ head.hint }}</span>
             </div>
           </div>
           <Tabs v-model="metricTab" class="ml-auto shrink-0">
@@ -377,38 +391,31 @@ function rowOf(d: WeekDay) {
           </Tabs>
         </div>
 
-        <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
+        <template v-if="figured">
+          <WeekChart :days="week.days" :metric="metric" :label="t(CHART[figured.kind][metric])" />
 
-        <ul class="flex flex-wrap gap-x-4 gap-y-1 text-hint">
-          <li class="flex items-center gap-1.5">
-            <span class="size-3 rounded-sm bg-brand" aria-hidden="true" />
-            {{ t('trainingStatus.week.legend.easy') }}
-          </li>
-          <li class="flex items-center gap-1.5">
-            <span class="size-3 rounded-sm bg-effort" aria-hidden="true" />
-            {{ t('trainingStatus.week.legend.quality') }}
-          </li>
-          <li class="flex items-center gap-1.5">
-            <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
-            {{ t('trainingStatus.week.legend.long') }}
-          </li>
-          <li v-if="week.days.some((d) => dayTone(d) === 'race')" class="flex items-center gap-1.5">
-            <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
-            {{ t('trainingStatus.week.legend.race') }}
-          </li>
-        </ul>
-      </Card>
-      <Card
-        v-else-if="farTarget"
-        data-card-key="figures"
-        :class="['flex flex-col gap-0.5', LIFTED_LOOK]"
-      >
-        <span
-          class="text-display font-medium leading-none tabular-nums whitespace-nowrap text-foreground"
-        >
-          {{ farTarget }}
-        </span>
-        <span class="text-body">{{ t('trainingStatus.week.loadTargetHint') }}</span>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 text-hint">
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-sm bg-brand" aria-hidden="true" />
+              {{ t('trainingStatus.week.legend.easy') }}
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-sm bg-effort" aria-hidden="true" />
+              {{ t('trainingStatus.week.legend.quality') }}
+            </li>
+            <li class="flex items-center gap-1.5">
+              <span class="size-3 rounded-sm bg-info" aria-hidden="true" />
+              {{ t('trainingStatus.week.legend.long') }}
+            </li>
+            <li
+              v-if="week.days.some((d) => dayTone(d) === 'race')"
+              class="flex items-center gap-1.5"
+            >
+              <span class="size-3 rounded-sm bg-goal" aria-hidden="true" />
+              {{ t('trainingStatus.week.legend.race') }}
+            </li>
+          </ul>
+        </template>
       </Card>
     </template>
 

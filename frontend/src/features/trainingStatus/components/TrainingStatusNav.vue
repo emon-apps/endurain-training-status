@@ -24,10 +24,10 @@ const ACTIVE_CLASS =
   <div class="min-w-0">
     <!-- `1fr`, not `grid-cols-5`: a tab never gets narrower than its longest word, so no label is cut inside one -->
     <nav
-      class="grid grid-cols-[repeat(5,1fr)] border-b border-border lg:hidden"
+      class="grid grid-cols-[repeat(6,1fr)] border-b border-border lg:hidden"
       :aria-label="t('trainingStatus.nav.label')"
     >
-      <!-- the lit tab keeps the weight of the others: a bolder label is wider and "Ma semaine" wraps at 360 px -->
+      <!-- the lit tab keeps the weight of the others: a bolder label is wider and can wrap at 360 px -->
       <RouterLink
         v-for="zone in TRAINING_STATUS_ZONES"
         :key="zone.name"

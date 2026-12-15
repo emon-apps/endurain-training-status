@@ -634,6 +634,46 @@ def get_suggested_days(user_id: uuid.UUID, first: date, last: date, db: Session)
     }
 
 
+def get_kept_weeks(user_id: uuid.UUID, first: date, last: date, db: Session) -> dict[date, dict[str, Any]]:
+    """Return, from the suggestions kept for a user, what each said of its week and of its race.
+
+    Args:
+        user_id: The athlete.
+        first: First day, included.
+        last: Last day, included.
+        db: Database session.
+
+    Returns:
+        By day, the kind of its first day, the `block`, `block_week`, `projected` and `projected_km` of its week, and
+        the `phase` and `race_day` of its goal; each None when the suggestion held none.
+    """
+    kept = ts_models.TrainingStatusSuggestion
+    rows = db.execute(
+        select(
+            kept.day,
+            kept.suggestion[("days", 0, "kind")].as_string(),
+            kept.suggestion[("week", "block")].as_string(),
+            kept.suggestion[("week", "block_week")].as_integer(),
+            kept.suggestion[("week", "projected")].as_float(),
+            kept.suggestion[("week", "projected_km")].as_float(),
+            kept.suggestion[("goal", "phase")].as_string(),
+            kept.suggestion[("goal", "day")].as_string(),
+        ).where(kept.user_id == user_id, kept.day >= first, kept.day <= last)
+    )
+    return {
+        day: {
+            "kind": kind,
+            "block": block,
+            "block_week": block_week,
+            "projected": projected,
+            "projected_km": projected_km,
+            "phase": phase,
+            "race_day": None if race_day is None else date.fromisoformat(race_day),
+        }
+        for day, kind, block, block_week, projected, projected_km, phase, race_day in rows
+    }
+
+
 def delete_move(user_id: uuid.UUID, move_id: uuid.UUID, db: Session) -> bool:
     """Stage the removal of a move.
 

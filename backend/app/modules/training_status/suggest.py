@@ -16,7 +16,7 @@ import itertools
 import math
 import statistics
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, NamedTuple
@@ -181,6 +181,8 @@ MAIN_DONE_SHARE = 0.8  # judgement: a main goal session run for most of its prop
 RECORDED_GOAL_DAYS = 84
 # Definition: the phases of a race goal whose weeks take `goal_sessions` instead of the block's sessions.
 GOAL_PHASES = ("specific", "taper", "race")
+# Nothing bounds the day of a race; 52 weeks ahead were planned in 0.5 s, measured on 2026-12-15.
+PLANNING_MAX_WEEKS = 52
 
 
 @dataclass(frozen=True)
@@ -2073,8 +2075,9 @@ def build(
     level_known: bool = True,
     endurance: tuple[float, float] | None = None,
     focus: Focus | None = None,
-) -> dict[str, Any]:
-    """The suggestion of a day as the page shows it.
+    kept_weeks: Mapping[date, Mapping[str, Any]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The suggestion of a day as the page shows it, and the planning beside it.
 
     It is drawn from what was recorded before that day, so that it does not change once the athlete has
     run; what was run today is given beside it. comp: the status computation, read for the recovery
@@ -2092,6 +2095,7 @@ def build(
     pace_30 and pace_60: None while the level is not known, as level_known says.
     endurance: slow and fast ends of the endurance pace, `StatusComputation.endurance_paces`.
     focus: the quality the athlete chose, None to follow the calendar.
+    kept_weeks: what `planning_weeks` reads of each suggestion kept from `planning_floor` to yesterday.
     """
 
     def signals(day: date) -> list[str]:
@@ -2156,7 +2160,10 @@ def build(
     )
     from . import ahead  # `ahead` imports this module, so it can only be imported once this one is loaded
 
-    shown_ahead = weeks_ahead(ahead.project(view, suggestions, ran))
+    first, last = planning_horizon(view, min((a.day for a in activities), default=today))
+    projected = ahead.project(view, suggestions, ran, max(ahead.AHEAD_WEEKS, (last - start).days // 7))
+    # The week's page lists every week `outline` holds, and each kept suggestion holds it: no longer than before.
+    shown_ahead = weeks_ahead(projected[: ahead.AHEAD_WEEKS])
     week["start"] = week["start"].isoformat()
     week["done_days"] = done_days(view)
     out = {
@@ -2187,7 +2194,7 @@ def build(
     }
     if (shown_goal := goal_of(view, week.get("mode", "normal"))) is not None:
         out["goal"] = shown_goal
-    return out
+    return out, {"weeks": planning_weeks(view, out, projected, kept_weeks or {}, first, last)}
 
 
 # Where the page gives a split on each course: a convention of presentation, not a measured value.
@@ -2423,3 +2430,233 @@ def preparation_of(view: View, c: Countdown, first: date, weeks: list[dict[str, 
         "weekly_run_km": round(statistics.mean(ended), 1) if ended else None,
         "main_sessions_run": sum(1 for x in done.values() if x["is_main_session_run"]),
     }
+
+
+def previous_block(day: date) -> date:
+    """First Monday of the block before the one the week of a day is in."""
+    this = monday(day)
+    return this - timedelta(weeks=block(this)[1] + BLOCK_WEEKS)
+
+
+def planning_floor(today: date, goal: Goal | None) -> date:
+    """The earliest Monday `planning_horizon` can start on, read without the level that places a goal's weeks.
+
+    A preparation starts at most the most specific weeks and a marathon's lead weeks before the Monday of the
+    longest taper; a trail's six or eight weeks are within the most of `SPECIFIC_WEEKS`.
+
+    Args:
+        today: The day the planning is read on.
+        goal: The race declared, if any.
+
+    Returns:
+        The Monday from which the suggestions kept are read.
+    """
+    first = previous_block(today)
+    if goal is None:
+        return first
+    taper = monday(goal.day - timedelta(days=max(TAPER_DAYS.values())))
+    return min(first, taper - timedelta(weeks=max(SPECIFIC_WEEKS.values()) + MARATHON_LONG_LEAD_WEEKS))
+
+
+def planning_horizon(view: View, first_activity: date) -> tuple[date, date]:
+    """First and last Monday of the weeks the planning holds.
+
+    From the block before this one, or the preparation's first Monday when earlier and the plan keeps the race,
+    never before the week of the first activity. To the race week until the race day is past, else to the end of
+    the second block after this one; never more than `PLANNING_MAX_WEEKS` after this week.
+
+    Args:
+        view: This morning.
+        first_activity: Day of the athlete's first activity.
+
+    Returns:
+        The first and the last Monday.
+    """
+    this = monday(view.day)
+    c = countdown(view, this)
+    first = previous_block(view.day)
+    if c is not None:
+        first = min(first, preparation_start(view, c))
+    if c is not None and view.day <= c.goal.day:
+        last = monday(c.goal.day)
+    else:
+        last = this + timedelta(weeks=3 * BLOCK_WEEKS - 1 - block(this)[1])
+    return max(first, monday(first_activity)), min(last, this + timedelta(weeks=PLANNING_MAX_WEEKS))
+
+
+def monday_plan(week: Mapping[str, Any] | None, start: date, paused: Collection[date]) -> Mapping[str, Any] | None:
+    """The figures the suggestion kept on a past week's Monday gave the week, which is what that week planned.
+
+    Args:
+        week: The `week` of the suggestion kept on the Monday; None when none was kept.
+        start: Monday of the week.
+        paused: Days of the declared pauses, including those declared after the Monday.
+
+    Returns:
+        The figures; None when the Monday kept no suggestion, kept a pause, or the week was mostly paused.
+    """
+    if week is None or week.get("projected_km") is None or mostly_paused(start, paused):
+        return None
+    return week
+
+
+def this_week_planned(
+    week: Mapping[str, Any], today: Mapping[str, Any], ran: Mapping[str, Any] | None
+) -> tuple[float | None, float | None]:
+    """Kilometres and load this week comes to, a run recorded today standing for today's suggestion.
+
+    Read on the figures the page receives, so that the week comes to the same on every page; an optional day is
+    out of the projected kilometres, so none come off for it.
+
+    Args:
+        week: This week's figures; without `projected_km` and `projected` during a pause.
+        today: Today's suggestion, as `describe` gives it.
+        ran: What was recorded today, as the suggestion gives it; None when nothing was.
+
+    Returns:
+        The kilometres and the load; None for both during a pause.
+    """
+    km, load = week.get("projected_km"), week.get("projected")
+    if km is None or load is None or ran is None:
+        return km, load
+    return km - (0.0 if today["optional"] else today["km"] or 0.0) + ran["km"], load - today["load"] + ran["load"]
+
+
+def phase_on(view: View, c: Countdown | None, start: date) -> str | None:
+    """The goal's phase for the week of a Monday, read as on that Monday; None without a goal this morning."""
+    if c is None:
+        return None
+    read = countdown(replace(view, day=start), start)
+    return None if read is None else read.phase
+
+
+def figure(day: Mapping[str, Any]) -> dict[str, Any]:
+    """Kilometres and load of a day, as the page receives it run or suggested."""
+    return {"km": round(day["km"], 1), "load": day["load"]}
+
+
+def planning_week(
+    start: date,
+    quality: tuple[str, int],
+    phase: str | None,
+    done: Sequence[Mapping[str, Any]] | None,
+    planned: tuple[float | None, float | None],
+    long_km: float | None,
+    race: dict[str, Any] | None,
+    paused: Collection[date],
+) -> dict[str, Any]:
+    """A week of the planning as the page receives it; `done` is None for a week ahead."""
+    return {
+        "start_date": start.isoformat(),
+        "block": quality[0],
+        "block_week": quality[1],
+        "phase": phase,
+        "done_km": None if done is None else round(sum(d["km"] for d in done), 1),
+        "done_load": None if done is None else sum(d["load"] for d in done),
+        "planned_km": planned[0],
+        "planned_load": planned[1],
+        "long_km": long_km,
+        "race": race,
+        "is_paused": mostly_paused(start, paused),
+    }
+
+
+def past_planning_week(view: View, start: date, kept: Mapping[date, Mapping[str, Any]]) -> dict[str, Any]:
+    """A week before this one: run as `done_day` reads its days, planned as its Monday kept it.
+
+    It is named after the last suggestion kept in it out of a pause, the race week, its race shown as run, when that
+    suggestion's race fell in it; after the calendar, without a phase nor a race, when none was kept. The race of
+    this morning is not read: it may have changed since.
+    """
+    days = [start + timedelta(days=k) for k in range(7)]
+    done = [done_day(view.get(d)) for d in days]
+    rows = [kept[d] for d in days if d in kept and kept[d]["kind"] != "pause"]
+    raced: dict[str, Any] | None = None
+    if rows:
+        last = rows[-1]
+        quality, phase = (last["block"], last["block_week"]), last["phase"]
+        if last["race_day"] in days:
+            phase, raced = "race", figure(done[days.index(last["race_day"])])
+    else:
+        name, rank = block(start)
+        quality, phase = (name, rank + 1), None
+    planned = monday_plan(kept.get(start), start, view.paused)
+    shown = (None, None) if planned is None else (planned["projected_km"], planned["projected"])
+    return planning_week(start, quality, phase, done, shown, None, raced, view.paused)
+
+
+def planning_weeks(
+    view: View,
+    shown: Mapping[str, Any],
+    projected: Sequence[tuple[dict[date, Suggestion], dict[str, Any]]],
+    kept: Mapping[date, Mapping[str, Any]],
+    first: date,
+    last: date,
+) -> list[dict[str, Any]]:
+    """Each week from `first` to `last`, in order: the plan as a whole beside the suggestion, never inside it.
+
+    A week behind is read as `past_planning_week` says; this one is this morning's, with today's run in place of
+    today's suggestion; a week ahead is the projection's. The race's figures are those suggested until it is run.
+
+    Args:
+        view: This morning.
+        shown: This morning's suggestion, as the page receives it.
+        projected: What `ahead.project` gave, as far as `last` at least; none during a pause.
+        kept: Of each suggestion kept from `planning_floor` to yesterday, the kind of its first day, the
+            `block`, `block_week`, `projected` and `projected_km` of its week, and the `phase` and `race_day` of
+            its goal, each None when it held none.
+        first: First Monday, from `planning_horizon`.
+        last: Last Monday, from `planning_horizon`.
+
+    Returns:
+        Each week's `start_date`, `block`, `block_week`, `phase`, `done_km`, `done_load`, `planned_km`,
+        `planned_load`, `long_km`, `race` and `is_paused`.
+    """
+    this = monday(view.day)
+    c = countdown(view, this)
+    race = None if c is None else c.goal.day
+    weeks: list[dict[str, Any]] = []
+    start = first
+    while start < this:
+        weeks.append(past_planning_week(view, start, kept))
+        start += timedelta(weeks=1)
+
+    week, today, ran_today = shown["week"], shown["days"][0], shown["done_today"]
+    raced: dict[str, Any] | None = None
+    if race is not None and race < view.day and monday(race) == this:
+        raced = figure(next(d for d in week["done_days"] if d["day"] == race.isoformat()))
+    elif ran_today is not None and today["kind"] == "race" and today["is_done"]:
+        raced = figure(ran_today)
+    elif (suggested := next((d for d in shown["days"] if d["kind"] == "race"), None)) is not None:
+        raced = figure(suggested)
+    weeks.append(
+        planning_week(
+            this,
+            (week.get("block") or week_quality(view, this), week.get("block_week") or block(this)[1] + 1),
+            phase_on(view, c, this),
+            [*week["done_days"], *([] if ran_today is None else [ran_today])],
+            this_week_planned(week, today, ran_today),
+            week.get("long_km"),
+            raced,
+            view.paused,
+        )
+    )
+
+    for days, info in projected:
+        start = info["start"]
+        if start > last:
+            break
+        suggested = next((describe(s) for s in days.values() if s.kind == "race"), None)
+        weeks.append(
+            planning_week(
+                start,
+                (info.get("block") or week_quality(view, start), info.get("block_week") or block(start)[1] + 1),
+                phase_on(view, c, start),
+                None,
+                (info.get("projected_km"), info.get("projected")),
+                info.get("long_km"),
+                None if suggested is None else figure(suggested),
+                view.paused,
+            )
+        )
+    return weeks

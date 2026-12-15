@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+import core.pagination as core_pagination
 from modules.training_status import predict, suggest
 
 
@@ -2299,6 +2300,42 @@ class Block(BaseModel):
     )
 
 
+class RepetitionSession(BlockSession):
+    """A run that gives repetitions, read in one line on the laps the watch labelled.
+
+    Attributes:
+        kind: Always `repetitions`.
+    """
+
+    kind: Literal["repetitions"] = Field(description="Always `repetitions`")
+
+
+class HardDaySession(BaseModel):
+    """A day that counts as a session though none of its runs gives repetitions.
+
+    Attributes:
+        kind: Always `hard_day`.
+        activity_id: The heaviest run of the day.
+        date: The local day.
+        duration_minutes: Duration of the day's running, in minutes.
+        distance_km: Distance of the day's running, in kilometres.
+    """
+
+    kind: Literal["hard_day"] = Field(description="Always `hard_day`")
+    activity_id: uuid.UUID | int = Field(description="The heaviest run of the day")
+    date: datetime_date = Field(description="The local day")
+    duration_minutes: int = Field(description="Duration of the day's running, in minutes")
+    distance_km: float = Field(description="Distance of the day's running, in kilometres")
+
+
+#: A session run, told apart by ``kind``.
+RunSession = Annotated[RepetitionSession | HardDaySession, Field(discriminator="kind")]
+
+
+class RunSessionPage(core_pagination.Page[RunSession]):
+    """One page of the sessions run between two days, oldest first."""
+
+
 class Pause(BaseModel):
     """A break from running declared by the athlete. It ends by hand or on the eve of the next run.
 
@@ -2311,6 +2348,70 @@ class Pause(BaseModel):
     id: uuid.UUID
     first_day: datetime_date
     last_day: datetime_date | None = Field(description="Null while the pause lasts")
+
+
+class PlanningRace(BaseModel):
+    """The race in its week, as suggested until it is run, then as run.
+
+    Attributes:
+        km: Kilometres of the race.
+        load: Running load of the race.
+    """
+
+    km: float
+    load: float
+
+
+class PlanningWeek(BaseModel):
+    """A week of the plan, from the block before this one to the race or to the end of the second block after this one.
+
+    Attributes:
+        start_date: Monday of the week.
+        block: Training block of the week.
+        block_week: Week of the block, from 1.
+        phase: Phase of the week toward the race, read as on its Monday; for a week behind, that of the last
+            suggestion kept in it, `race` when its race fell in the week; null without a race.
+        done_km: Kilometres run in the week, today included; null for a week ahead.
+        done_load: Running load recorded in the week, today included; null for a week ahead.
+        planned_km: Kilometres the plan has the week come to: for a week behind, as suggested on its Monday; for
+            this one, with today's run in place of today's suggestion. Null when there is none.
+        planned_load: Running load the plan has the week come to, read as `planned_km` is; null when there is none.
+        long_km: Distance of the week's long run; null for a week behind.
+        race: The race, in its week only; null elsewhere.
+        is_paused: Whether three days or more of the week are in a declared pause.
+    """
+
+    start_date: datetime_date = Field(description="Monday of the week")
+    block: TrainingBlock
+    block_week: int = Field(description="Week of the block, from 1")
+    phase: GoalPhase | None = Field(
+        description="Phase of the week toward the race, read as on its Monday; for a week behind, that of the last "
+        "suggestion kept in it, race when its race fell in the week; null without a race"
+    )
+    done_km: float | None = Field(description="Kilometres run in the week, today included; null for a week ahead")
+    done_load: float | None = Field(
+        description="Running load recorded in the week, today included; null for a week ahead"
+    )
+    planned_km: float | None = Field(
+        description="Kilometres the plan has the week come to: for a week behind, as suggested on its Monday; for "
+        "this one, with today's run in place of today's suggestion. Null when there is none"
+    )
+    planned_load: float | None = Field(
+        description="Running load the plan has the week come to, read as planned_km is; null when there is none"
+    )
+    long_km: float | None = Field(description="Distance of the week's long run; null for a week behind")
+    race: PlanningRace | None = Field(description="The race, in its week only; null elsewhere")
+    is_paused: bool = Field(description="Whether three days or more of the week are in a declared pause")
+
+
+class Planning(BaseModel):
+    """The plan as a whole, week by week, beside the suggestion.
+
+    Attributes:
+        weeks: Each week, in order and without a gap.
+    """
+
+    weeks: list[PlanningWeek] = Field(description="Each week, in order and without a gap")
 
 
 class TrainingStatus(BaseModel):
@@ -2334,6 +2435,7 @@ class TrainingStatus(BaseModel):
         races: Races, newest first.
         activities: Latest activities, newest first.
         suggestion: What to run until Sunday.
+        planning: The plan as a whole, week by week; null without a suggestion.
         pause: The declared pause, while it lasts.
     """
 
@@ -2355,6 +2457,7 @@ class TrainingStatus(BaseModel):
     races: list[ActivitySummary] | None = None
     activities: list[ActivitySummary] | None = None
     suggestion: Suggestion | None = None
+    planning: Planning | None = None
     # Present while a declared pause lasts.
     pause: Pause | None = None
 

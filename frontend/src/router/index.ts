@@ -178,6 +178,11 @@ const router = createRouter({
           component: () => import('@/features/trainingStatus/views/TrainingStatusWeekView.vue'),
         },
         {
+          path: 'planning',
+          name: 'training-status-planning',
+          component: () => import('@/features/trainingStatus/views/TrainingStatusPlanningView.vue'),
+        },
+        {
           path: 'session',
           name: 'training-status-session',
           component: () => import('@/features/trainingStatus/views/TrainingStatusSessionView.vue'),
@@ -185,7 +190,7 @@ const router = createRouter({
         {
           path: 'race',
           name: 'training-status-race',
-          component: () => import('@/features/trainingStatus/views/TrainingStatusRaceView.vue'),
+          redirect: { name: 'training-status-planning' },
         },
         {
           path: 'strength/:slot',
@@ -226,7 +231,12 @@ const router = createRouter({
         {
           path: 'block/:start',
           name: 'training-status-block',
-          component: () => import('@/features/trainingStatus/views/TrainingStatusBlockView.vue'),
+          // `params: {}`: the planning tab takes none, and a named redirect would carry `start` over.
+          redirect: (to) => ({
+            name: 'training-status-planning',
+            params: {},
+            query: { week: to.params.start },
+          }),
         },
         {
           path: 'data',

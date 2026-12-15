@@ -27,8 +27,8 @@ import {
   fetchSettings,
   fetchStrengthSettings,
   fetchActivityDetail,
-  fetchBlock,
   fetchPastWeek,
+  fetchRunSessions,
   fetchTrainingStatus,
   saveDeclaredLevel,
   saveEffortFlag,
@@ -86,12 +86,16 @@ export function usePastWeekQuery(start: MaybeRefOrGetter<string | null>) {
   })
 }
 
-/** The four weeks a block runs from `start`, its first Monday. */
-export function useBlockQuery(start: MaybeRefOrGetter<string>) {
+/** The sessions run from `start` to `end` of `days`, both included. */
+export function useRunSessionsQuery(days: MaybeRefOrGetter<{ start: string; end: string }>) {
   const { isAuthenticated } = storeToRefs(useAuthStore())
   return useQuery({
-    queryKey: computed(() => queryKeys.trainingStatus.block(toValue(start))),
-    queryFn: ({ queryKey, signal }) => fetchBlock(String(queryKey[3]), signal),
+    queryKey: computed(() => {
+      const { start, end } = toValue(days)
+      return queryKeys.trainingStatus.sessions(start, end)
+    }),
+    queryFn: ({ queryKey, signal }) =>
+      fetchRunSessions(String(queryKey[3]), String(queryKey[4]), signal),
     enabled: isAuthenticated,
   })
 }

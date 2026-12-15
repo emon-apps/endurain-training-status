@@ -57,7 +57,8 @@ export const queryKeys = {
      * move, its cancel or a pause that changes the plan reads their state again.
      */
     watchSends: () => ['trainingStatus', 'status', 'watchSends'] as const,
-    block: (start: string) => ['trainingStatus', 'status', 'block', start] as const,
+    sessions: (start: string, end: string) =>
+      ['trainingStatus', 'status', 'sessions', start, end] as const,
     laps: (id: string) => ['trainingStatus', 'laps', id] as const,
     sessionDays: () => ['trainingStatus', 'sessionDays'] as const,
     strengthSettings: () => ['trainingStatus', 'strengthSettings'] as const,

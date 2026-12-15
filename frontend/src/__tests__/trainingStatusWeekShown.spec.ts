@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
@@ -8,6 +12,8 @@ import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
 
 import type {
   PastWeek,
+  Planning,
+  PlanningWeek,
   SuggestedDay,
   SuggestedSession,
   Suggestion,
@@ -23,7 +29,6 @@ import WeekChart from '@/features/trainingStatus/components/WeekChart.vue'
 import TrainingStatusWeekView from '@/features/trainingStatus/views/TrainingStatusWeekView.vue'
 import {
   type FiguredWeek,
-  type OutlinedWeek,
   type WeekModel,
   weekAhead,
   weekDays,
@@ -226,8 +231,8 @@ const router = createRouter({
       component: { render: () => null },
     },
     {
-      path: '/block/:start',
-      name: 'training-status-block',
+      path: '/planning',
+      name: 'training-status-planning',
       component: { render: () => null },
     },
   ],
@@ -246,8 +251,8 @@ afterEach(() => {
   past = undefined
 })
 
-async function mountWeek(week: string, s: Suggestion = suggestion()) {
-  status = { activities_pending: 0, load: {}, suggestion: s } as unknown as TrainingStatus
+async function mountWeek(week: string, s: Suggestion = suggestion(), planning?: Planning) {
+  status = { activities_pending: 0, load: {}, suggestion: s, planning } as unknown as TrainingStatus
   await router.push({ name: 'training-status-week', query: { week } })
   wrapper = mount(TrainingStatusWeekView, {
     global: {
@@ -676,17 +681,48 @@ describe('the lines of each kind of week', () => {
     const w = await mountWeek(NEXT)
 
     expect(heading(w)).toEqual({
-      value: `≈\u00a0${withUnit(formatNumber(47), 'km')}`,
+      value: withUnit(formatNumber(47), 'km'),
       hint: t('week.kmAhead'),
       chart: t('week.chartKmAhead'),
     })
     await showLoad(w)
     expect(heading(w)).toEqual({
-      value: `≈\u00a0${formatNumber(610)}`,
+      value: formatNumber(610),
       hint: t('week.loadAheadHint', { target: formatNumber(650) }),
       chart: t('week.chartLoadAhead'),
     })
     expect(w.text()).toContain(t('week.loadLineAhead', { projected: formatNumber(610) }))
+    // The head of the figures card and the load bar; the chart of the days keeps its own.
+    for (const part of ['[data-card-key="figures"] .grid', '[data-card-key="load"]']) {
+      expect(w.get(part).text()).not.toContain('≈')
+    }
+  })
+})
+
+const LOCALES = resolve(dirname(fileURLToPath(import.meta.url)), '../i18n/locales')
+
+describe('the totals of a week, in every language', () => {
+  // A day or a session keeps its `≈`: a week's total is the plan's own figure, written as the planning tab writes it.
+  const QUALIFIER = /≈|~|\benv\.|\benviron\b|\babout\b|\bat least\b|\bau moins\b/i
+  it.each(readdirSync(LOCALES))('carry no approximation in %s', (locale) => {
+    const file = resolve(LOCALES, locale, 'trainingStatus.json')
+    const { week, today } = JSON.parse(readFileSync(file, 'utf8')) as Record<
+      'week' | 'today',
+      Record<string, string>
+    >
+    const totals = {
+      'week.kmHint': week.kmHint,
+      'week.kmAhead': week.kmAhead,
+      'week.loadAhead': week.loadAhead,
+      'week.loadAheadHint': week.loadAheadHint,
+      'week.loadLine': week.loadLine,
+      'week.loadLineAhead': week.loadLineAhead,
+      'today.weekKm': today.weekKm,
+    }
+    expect(Object.values(totals).every((value) => typeof value === 'string')).toBe(true)
+    const qualified = Object.entries(totals).filter(([, value]) => QUALIFIER.test(value!))
+    expect(qualified).toEqual([])
+    expect(week.loadTargetHint).toBeUndefined()
   })
 })
 
@@ -715,12 +751,38 @@ describe('a later week, by its shape alone', () => {
   })
 })
 
-/** The later week aiming at `target`; `undefined` drops the key, as a status cached before it. */
-function aiming(target: number | null | undefined): Suggestion {
+function planningWeek(start: string, fields: Partial<PlanningWeek> = {}): PlanningWeek {
+  return {
+    start_date: start,
+    block: 'vo2max',
+    block_week: 1,
+    phase: null,
+    done_km: null,
+    done_load: null,
+    planned_km: 47,
+    planned_load: 610,
+    long_km: 18,
+    race: null,
+    is_paused: false,
+    ...fields,
+  }
+}
+
+/** The plan of the planning tab: the later week runs 73.4 km for a load of 562, far from the target of 226.4. */
+function planOf(later: Partial<PlanningWeek> = {}): Planning {
+  return {
+    weeks: [
+      planningWeek(CURRENT, { block: 'threshold', block_week: 3, done_km: 8, done_load: 50 }),
+      planningWeek(NEXT),
+      planningWeek(OUTLINED, { block_week: 2, planned_km: 73.4, planned_load: 562, ...later }),
+    ],
+  }
+}
+
+/** A later week the suggestion aims at a load of 226.4. */
+function aiming(): Suggestion {
   const s = suggestion()
-  const outline = s.ahead!.outline![0]!
-  if (target === undefined) delete (outline as Partial<typeof outline>).target
-  else outline.target = target
+  s.ahead!.outline![0]!.target = 226.4
   return s
 }
 
@@ -731,46 +793,46 @@ function undated(w: ReturnType<typeof mount>): string {
   return w.text().replace(badge, '')
 }
 
-describe('a later week with the target of the plan', () => {
-  it('carries the target the server gives, and none from a status cached before it', () => {
-    expect((weekAhead(aiming(226.4), OUTLINED) as OutlinedWeek).target).toBe(226.4)
-    expect((weekAhead(aiming(null), OUTLINED) as OutlinedWeek).target).toBeNull()
-    expect((weekAhead(aiming(undefined), OUTLINED) as OutlinedWeek).target).toBeNull()
-  })
+describe('a later week with the plan of the planning tab', () => {
+  it('writes the kilometres and the load the plan runs, as the planning tab writes them', async () => {
+    const w = await mountWeek(OUTLINED, aiming(), planOf())
 
-  it.each<[number, string]>([
-    [226.4, '230'],
-    [224.9, '220'],
-  ])('writes a target of %s to the ten, as a target', async (target, shown) => {
-    const w = await mountWeek(OUTLINED, aiming(target))
-
-    const value = w.find('.text-display')
-    expect(value.text()).toBe(`≈\u00a0${shown}`)
-    expect(value.element.nextElementSibling?.textContent?.trim()).toBe(t('week.loadTargetHint'))
+    const head = () => {
+      const value = w.find('.text-display')
+      return { value: value.text(), hint: value.element.nextElementSibling?.textContent?.trim() }
+    }
+    expect(head()).toEqual({ value: withUnit(formatNumber(73), 'km'), hint: t('week.kmAhead') })
+    await showLoad(w)
+    expect(head()).toEqual({ value: formatNumber(562), hint: t('week.loadAhead') })
     expect(w.text()).toContain(t('week.forecast'))
-    expect(w.text()).not.toContain(t('week.loadAhead'))
+    expect(w.get('[data-card-key="figures"]').text()).not.toMatch(/≈|226|230/)
   })
 
-  it('adds the target and nothing else: no km, no load bar, no chart, no light week', async () => {
-    const w = await mountWeek(OUTLINED, aiming(226.4))
+  it('adds the two figures and nothing else: no chart, no load bar, no duration, no figure on a day', async () => {
+    const w = await mountWeek(OUTLINED, aiming(), planOf())
 
-    expect(w.findAll('[role="tab"]')).toHaveLength(0)
+    expect(w.findAll('[role="tab"]').map((tab) => tab.text())).toEqual([
+      t('week.km'),
+      t('week.load'),
+    ])
     expect(w.findComponent(WeekChart).exists()).toBe(false)
     expect(w.find('[data-card-key="load"]').exists()).toBe(false)
     expect(w.text()).not.toContain(t('week.loadTitle'))
     expect(w.text()).not.toContain(t('week.modes.light'))
-    expect(w.text()).not.toMatch(/\bkm\b/)
     const rows = dayRows(w)
     expect(rows).toHaveLength(7)
     expect(rows[1]!.text()).toContain(t('today.titles.quality'))
-    expect(undated(w).replace('≈\u00a0230', '')).not.toMatch(/\d/)
+    w.get('[data-card-key="figures"]').element.remove()
+    expect(undated(w)).not.toMatch(/\d/)
   })
 
-  it.each<[string, null | undefined]>([
-    ['without the key, from a status cached before it', undefined],
-    ['set to none', null],
-  ])('shows the shape alone with a target %s', async (_, target) => {
-    const w = await mountWeek(OUTLINED, aiming(target))
+  it.each<[string, Planning | undefined]>([
+    ['from a status kept before the plan was served', undefined],
+    ['on a paused week', planOf({ is_paused: true })],
+    ['on a week the plan gives no figure', planOf({ planned_km: null, planned_load: null })],
+    ['on a week the plan does not hold', { weeks: planOf().weeks.slice(0, 2) }],
+  ])('shows the shape alone %s, whatever the target', async (_, planning) => {
+    const w = await mountWeek(OUTLINED, aiming(), planning)
 
     expect(w.find('.text-display').exists()).toBe(false)
     expect(w.find('[data-card-key="figures"]').exists()).toBe(false)
@@ -782,12 +844,12 @@ describe('a later week with the target of the plan', () => {
     expect(text).not.toMatch(/\d/)
   })
 
-  it('leaves the head of the next week as it was', async () => {
-    const w = await mountWeek(NEXT, aiming(226.4))
+  it('leaves the head of the next week to the suggestion', async () => {
+    const w = await mountWeek(NEXT, aiming(), planOf())
 
     await showLoad(w)
     expect(heading(w)).toEqual({
-      value: `≈\u00a0${formatNumber(610)}`,
+      value: formatNumber(610),
       hint: t('week.loadAheadHint', { target: formatNumber(650) }),
       chart: t('week.chartLoadAhead'),
     })

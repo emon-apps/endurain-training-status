@@ -5,6 +5,8 @@
   "nav": {
     "label": "Avsnitt i träningsstatus",
     "overview": "Idag",
+    "week": "Vecka",
+    "planning": "Planering",
     "load": "Belastning",
     "predictions": "Prognoser",
     "fitness": "Form",
@@ -516,7 +518,7 @@
     },
     "openSession": "Se passet",
     "openWeek": "Se veckan",
-    "weekKm": "{done} av ≈ {planned}",
+    "weekKm": "{done} av {planned}",
     "planned": "Planerat: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} till och med {end}",
     "km": "km",
     "load": "Belastning",
-    "kmHint": "gjort · ≈ {planned} om du gör allt",
+    "kmHint": "gjort · {planned} om du gör allt",
     "loadHint": "löpbelastning · mål {target}",
     "doneHint": "gjort den här veckan",
     "chartKm": "Kilometer per dag, gjorda och planerade",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Veckans löpbelastning",
     "target": "mål {target}",
-    "loadTargetHint": "mål för löpbelastning",
     "loadLine": "{done} gjort. Om du gör resten: {projected}.",
     "why": "Var kommer målet ifrån?",
     "days": "Dag för dag",
@@ -583,7 +584,7 @@
     "loadAhead": "planerad belastning",
     "loadAheadHint": "planerad belastning · mål {target}",
     "loadLineDone": "{done} gjort.",
-    "loadLineAhead": "≈ {projected} planerat.",
+    "loadLineAhead": "{projected} planerat.",
     "forecast": "En prognos.",
     "notKept": "Veckans plan följdes inte.",
     "pastOffline": "Den här veckan har inte laddats än. Försök igen när nätet är tillbaka.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Block: {block}",
-    "sessions": "Löpta pass",
-    "empty": "Inget löpt i det här blocket än.",
-    "offline": "Det här blocket har inte laddats än. Försök igen när nätet är tillbaka.",
     "error": "Blocket är inte tillgängligt",
-    "chart": "Belastning per vecka",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Mål {target}.",
-    "columnAhead": "{period}: mål {target}.",
-    "finished": "Avslutade veckor",
-    "load": "Belastning {done}",
-    "loadFor": "Belastning {done}, mål {target}",
-    "kmFor": "{done}, planerat {planned}",
     "repetitions": "Kvalitetspass: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Underhåll",
+    "dates": "{start} – {end}",
+    "of": "av {planned}",
+    "offline": "Planen har inte laddats än. Försök igen när nätet är tillbaka.",
+    "sessionsOffline": "Det här blocket har inte laddats än. Försök igen när nätet är tillbaka.",
+    "perWeek": "{range} per vecka",
+    "loadPerWeek": "Belastning {range} per vecka",
+    "long": "långpass {km}",
+    "blocks": "Block"
   },
   "session": {
     "title": "Pass",
@@ -702,12 +702,8 @@
     "ascent": "Stigning",
     "line": "{race} den {day}",
     "countdown": "{days} dag kvar | {days} dagar kvar",
-    "weekCount": "{n} vecka | {n} veckor",
-    "from": "från {day}",
-    "lightWeeks": "Lättare veckor: {days}",
     "openWeeks": "Veckorna fram till tävlingen: {line}",
     "openPast": "Se veckorna till den här tävlingen",
-    "specificSession": "Specifikt pass",
     "facts": {
       "weekly": "Snitt per vecka",
       "sessions": "Löpta specifika pass"

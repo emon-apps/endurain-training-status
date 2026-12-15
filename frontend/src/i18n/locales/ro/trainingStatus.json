@@ -5,6 +5,8 @@
   "nav": {
     "label": "Secțiunile stării de antrenament",
     "overview": "Azi",
+    "week": "Săptămâna",
+    "planning": "Planificare",
     "load": "Încărcare",
     "predictions": "Predicții",
     "fitness": "Formă",
@@ -516,7 +518,7 @@
     },
     "openSession": "Vezi ședința",
     "openWeek": "Vezi săptămâna",
-    "weekKm": "{done} din ≈ {planned}",
+    "weekKm": "{done} din {planned}",
     "planned": "Planificat: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} – {end}",
     "km": "km",
     "load": "Încărcare",
-    "kmHint": "făcuți · ≈ {planned} dacă faci tot",
+    "kmHint": "făcuți · {planned} dacă faci tot",
     "loadHint": "încărcare de alergare · țintă {target}",
     "doneHint": "făcut săptămâna aceasta",
     "chartKm": "Kilometri pe zi, făcuți și planificați",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Încărcarea de alergare a săptămânii",
     "target": "țintă {target}",
-    "loadTargetHint": "țintă de încărcare de alergare",
     "loadLine": "Realizat: {done}. Dacă faci restul: {projected}.",
     "why": "De unde vine ținta?",
     "days": "Zi de zi",
@@ -583,7 +584,7 @@
     "loadAhead": "încărcare planificată",
     "loadAheadHint": "încărcare planificată · țintă {target}",
     "loadLineDone": "Realizat: {done}.",
-    "loadLineAhead": "Planificat: ≈ {projected}.",
+    "loadLineAhead": "Planificat: {projected}.",
     "forecast": "O prognoză.",
     "notKept": "Planul acestei săptămâni nu a fost păstrat.",
     "pastOffline": "Această săptămână nu a fost încă preluată. Încearcă din nou când revine rețeaua.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blocul {block}",
-    "sessions": "Antrenamente alergate",
-    "empty": "Nimic alergat încă în acest bloc.",
-    "offline": "Acest bloc nu a fost încă preluat. Încearcă din nou când revine rețeaua.",
     "error": "Bloc indisponibil",
-    "chart": "Încărcare pe săptămână",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Țintă {target}.",
-    "columnAhead": "{period}: țintă {target}.",
-    "finished": "Săptămâni încheiate",
-    "load": "Încărcare {done}",
-    "loadFor": "Încărcare {done}, țintă {target}",
-    "kmFor": "{done}, planificat {planned}",
     "repetitions": "Ședință: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Întreținere",
+    "dates": "{start} – {end}",
+    "of": "din {planned}",
+    "offline": "Planul nu a fost încă preluat. Încearcă din nou când revine rețeaua.",
+    "sessionsOffline": "Acest bloc nu a fost încă preluat. Încearcă din nou când revine rețeaua.",
+    "perWeek": "{range} pe săptămână",
+    "loadPerWeek": "Încărcare {range} pe săptămână",
+    "long": "alergare lungă {km}",
+    "blocks": "Blocuri"
   },
   "session": {
     "title": "Ședință",
@@ -702,12 +702,8 @@
     "ascent": "Urcare",
     "line": "{race} pe {day}",
     "countdown": "Încă {days} zi | Încă {days} zile | Încă {days} de zile",
-    "weekCount": "{n} săptămână | {n} săptămâni | {n} de săptămâni",
-    "from": "de la {day}",
-    "lightWeeks": "Săptămâni mai ușoare: {days}",
     "openWeeks": "Săptămânile până la cursă: {line}",
     "openPast": "Vezi săptămânile acestei curse",
-    "specificSession": "Ședință specifică",
     "facts": {
       "weekly": "Medie pe săptămână",
       "sessions": "Ședințe specifice alergate"

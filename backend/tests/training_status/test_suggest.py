@@ -375,7 +375,9 @@ def test_without_a_recent_run_the_easy_pace_is_the_fast_end_of_the_endurance_pac
     activities, parts = outings((1, MONDAY - timedelta(days=60), "running", 45.0))
 
     def easy(endurance: tuple[float, float] | None) -> float:
-        out = suggest.build(comp, activities, parts, None, None, 0.06, MONDAY, level_known=False, endurance=endurance)
+        out, _ = suggest.build(
+            comp, activities, parts, None, None, 0.06, MONDAY, level_known=False, endurance=endurance
+        )
         return out["paces"]["easy"]
 
     assert easy((330.0, 300.0)) == 300.0
@@ -867,7 +869,7 @@ def test_a_day_behind_and_today_count_the_run_and_not_the_ride():
     runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
     activities, parts = outings(*runs, (200, MONDAY, "cycling", 40.0), (0, MONDAY, "running", 40.0))
     comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
-    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)[0]
     assert out["done_today"]["load"] == 60
 
 
@@ -885,7 +887,7 @@ def test_nothing_is_done_today_on_a_day_of_strength_only():
     runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
     activities, parts = outings(*runs, (0, MONDAY, "strength", 40.0))
     comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
-    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)[0]
     assert out["done_today"] is None
 
 
@@ -934,7 +936,7 @@ def test_today_opens_on_its_heaviest_run():
     runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
     activities, parts = outings(*runs, (500, MONDAY, "running", 20.0), (501, MONDAY, "running", 50.0))
     comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
-    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY)[0]
     assert out["done_today"]["activity_id"] == 501
 
 
@@ -943,7 +945,7 @@ def built(lifted: bool = True, paused: frozenset[date] = frozenset()) -> dict:
     runs = [(i, MONDAY - timedelta(days=i), "running", 45.0) for i in range(1, 120, 2)]
     activities, parts = outings(*runs, *([(0, MONDAY, "strength", 40.0)] if lifted else []))
     comp = SimpleNamespace(markers=lambda d: dict.fromkeys(("hrv", "resting_hr", "sleep")), resting={}, hrv_values={})
-    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused)
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused)[0]
 
 
 def test_a_strength_session_done_this_monday_is_the_first_of_the_week_and_stays_out_of_the_days():
@@ -969,7 +971,7 @@ def suggested(today: date, signs: dict[date, dict] | None = None, lifts: tuple[d
     activities, parts = outings(*runs, *((1000 + k, d, "strength", 40.0) for k, d in enumerate(lifts)))
     marks = signs or {}
     comp = SimpleNamespace(markers=lambda d: marks.get(d, QUIET), resting={}, hrv_values={})
-    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, today)
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, today)[0]
 
 
 def to_come(out: dict) -> list[str]:
@@ -1595,7 +1597,7 @@ def test_a_run_recorded_today_reaches_the_days_set_through_the_page():
     ]
     activities, parts = outings(*runs)
     comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
-    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, friday, runs_per_week=5)
+    out = suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, friday, runs_per_week=5)[0]
 
     later = [d for d in out["days"] if d["day"] > friday.isoformat()]
     assert later and all(d["optional"] for d in later), "Monday to Friday run: five days"
@@ -1620,7 +1622,7 @@ def week_of(today: date, given: list[tuple[date, float, float]], **options) -> d
     activities = [activity(d, i + 1, m, distance=m * 60 / pace * 1000) for i, (d, m, pace) in enumerate(given)]
     parts = {a.activity_id: {"load": a.minutes * 1.5, "high": 0.0, "fast_seconds": 0.0} for a in activities}
     comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
-    return suggest.build(comp, activities, parts, 300.0, 324.0, 0.06, today, **options)
+    return suggest.build(comp, activities, parts, 300.0, 324.0, 0.06, today, **options)[0]
 
 
 def runs_planned(days: list[dict]) -> list[tuple[int, str]]:

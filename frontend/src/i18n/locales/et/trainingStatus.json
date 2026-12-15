@@ -5,6 +5,8 @@
   "nav": {
     "label": "Treeningu oleku jaotised",
     "overview": "Täna",
+    "week": "Nädal",
+    "planning": "Planeerimine",
     "load": "Koormus",
     "predictions": "Prognoosid",
     "fitness": "Vorm",
@@ -516,7 +518,7 @@
     },
     "openSession": "Vaata treeningut",
     "openWeek": "Vaata nädalat",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "Plaanitud: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} kuni {end}",
     "km": "km",
     "load": "Koormus",
-    "kmHint": "tehtud · ≈ {planned}, kui teed kõik",
+    "kmHint": "tehtud · {planned}, kui teed kõik",
     "loadHint": "jooksukoormus · eesmärk {target}",
     "doneHint": "sel nädalal tehtud",
     "chartKm": "Kilomeetrid päevas, tehtud ja plaanitud",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Nädala jooksukoormus",
     "target": "eesmärk {target}",
-    "loadTargetHint": "jooksukoormuse eesmärk",
     "loadLine": "{done} tehtud. Kui teed ülejäänu: {projected}.",
     "why": "Kust eesmärk tuleb?",
     "days": "Päev päeva järel",
@@ -583,7 +584,7 @@
     "loadAhead": "plaanitud koormus",
     "loadAheadHint": "plaanitud koormus · eesmärk {target}",
     "loadLineDone": "{done} tehtud.",
-    "loadLineAhead": "≈ {projected} plaanitud.",
+    "loadLineAhead": "{projected} plaanitud.",
     "forecast": "Prognoos.",
     "notKept": "Selle nädala plaanist ei peetud kinni.",
     "pastOffline": "Seda nädalat pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Plokk: {block}",
-    "sessions": "Joostud treeningud",
-    "empty": "Selles plokis pole veel midagi joostud.",
-    "offline": "Seda plokki pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
     "error": "Plokk pole saadaval",
-    "chart": "Koormus nädalas",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Eesmärk {target}.",
-    "columnAhead": "{period}: eesmärk {target}.",
-    "finished": "Lõppenud nädalad",
-    "load": "Koormus {done}",
-    "loadFor": "Koormus {done}, eesmärk {target}",
-    "kmFor": "{done}, plaanis {planned}",
     "repetitions": "Treening: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Säilitamine",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "Kava pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
+    "sessionsOffline": "Seda plokki pole veel laaditud. Proovi uuesti, kui võrk on tagasi.",
+    "perWeek": "{range} nädalas",
+    "loadPerWeek": "Koormus {range} nädalas",
+    "long": "pikk jooks {km}",
+    "blocks": "Plokid"
   },
   "session": {
     "title": "Treening",
@@ -702,12 +702,8 @@
     "ascent": "Tõus",
     "line": "{race}, {day}",
     "countdown": "{days} päev jäänud | {days} päeva jäänud",
-    "weekCount": "{n} nädal | {n} nädalat",
-    "from": "alates {day}",
-    "lightWeeks": "Kergemad nädalad: {days}",
     "openWeeks": "Nädalad võistluseni: {line}",
     "openPast": "Vaata selle võistluse nädalaid",
-    "specificSession": "Eritreening",
     "facts": {
       "weekly": "Keskmiselt nädalas",
       "sessions": "Joostud eritreeningud"

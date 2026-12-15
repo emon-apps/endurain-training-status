@@ -38,17 +38,18 @@ function moduleRouter() {
 }
 
 describe('the training status tabs', () => {
-  it('are the five pages, in order, the week among them', () => {
+  it('are the six pages, in order, the planning after the week', () => {
     expect(TRAINING_STATUS_ZONES.map((zone) => zone.name)).toEqual([
       'training-status-overview',
       'training-status-week',
+      'training-status-planning',
       'training-status-load',
       'training-status-predictions',
       'training-status-fitness',
     ])
   })
 
-  it('show five links on small screens, and no menu to open', async () => {
+  it('show six links on small screens, and no menu to open', async () => {
     const router = moduleRouter()
     await router.push('/training-status/overview')
     const wrapper = mount(TrainingStatusNav, {
@@ -60,7 +61,8 @@ describe('the training status tabs', () => {
     const row = wrapper.findAll('nav')[0]!
     expect(row.findAll('a').map((link) => link.text())).toEqual([
       'Today',
-      'My week',
+      'Week',
+      'Planning',
       'Load',
       'Predictions',
       'Fitness',
@@ -130,7 +132,7 @@ function marks(wrapper: ReturnType<typeof mountApp>) {
 }
 
 function lit(index: number, mark: 'page' | 'true') {
-  const row = ['-', '-', '-', '-', '-']
+  const row = ['-', '-', '-', '-', '-', '-']
   row[index] = mark
   return [row, row]
 }
@@ -180,11 +182,11 @@ describe('the tab marked', () => {
     const OPENED: [string[], number][] = [
       [['/training-status/week', '/training-status/session'], 1],
       [['/training-status/overview', '/training-status/strength/a'], 0],
-      [['/training-status/load', '/training-status/activity/a1'], 2],
-      [['/training-status/predictions', '/training-status/activity/a1'], 3],
-      [['/training-status/load', '/training-status/data'], 2],
+      [['/training-status/load', '/training-status/activity/a1'], 3],
+      [['/training-status/predictions', '/training-status/activity/a1'], 4],
+      [['/training-status/load', '/training-status/data'], 3],
       [['/training-status/week', '/training-status/settings'], 1],
-      [['/training-status/fitness', '/training-status/data', '/training-status/activity/a1'], 4],
+      [['/training-status/fitness', '/training-status/data', '/training-status/activity/a1'], 5],
     ]
     for (const [[from, ...then], tab] of OPENED) {
       const router = appWithModule()
@@ -202,8 +204,8 @@ describe('the tab marked', () => {
     const DIRECT: [string, number][] = [
       ['/training-status/session', 0],
       ['/training-status/strength/a', 1],
-      ['/training-status/activity/a1', 2],
-      ['/training-status/data', 4],
+      ['/training-status/activity/a1', 3],
+      ['/training-status/data', 5],
       ['/training-status/settings', 1],
     ]
     for (const [path, tab] of DIRECT) {

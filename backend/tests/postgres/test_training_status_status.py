@@ -94,6 +94,7 @@ class _Recorder:
         declared=(),
         recorded_goal_mains=None,
         focus=None,
+        kept_weeks=None,
     ):
         self.calls.append(
             SimpleNamespace(
@@ -117,6 +118,7 @@ class _Recorder:
                 declared=declared,
                 recorded_goal_mains=recorded_goal_mains,
                 focus=focus,
+                kept_weeks=kept_weeks,
             )
         )
         summaries = {

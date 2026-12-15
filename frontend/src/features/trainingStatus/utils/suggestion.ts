@@ -1,6 +1,4 @@
 import type {
-  Block,
-  BlockSession,
   Move,
   OutlineDay,
   PastWeek,
@@ -14,8 +12,6 @@ import type {
   SuggestionDoneDay,
   SuggestionWeek,
 } from '@/features/trainingStatus/types'
-
-import { addDays } from '@/features/trainingStatus/utils/weeks'
 
 export type PhaseKind = 'warmup' | 'work' | 'recovery' | 'cooldown'
 
@@ -125,14 +121,12 @@ export interface FiguredWeek {
   review?: PastWeekReview | null
 }
 
-/** A later week by its kind of days, its block and the plan's target; its run is too uncertain. */
+/** A later week by its kind of days and its block; its days are too uncertain to be figured. */
 export interface OutlinedWeek {
   kind: 'outline'
   start: string
   days: WeekDay[]
   block: Pick<SuggestionWeek, 'block' | 'block_week'>
-  /** Null during a pause, and from a status cached before the server sent it. */
-  target: number | null
 }
 
 export type WeekModel = FiguredWeek | OutlinedWeek
@@ -196,7 +190,6 @@ export function weekAhead(suggestion: Suggestion, start: string): WeekModel | nu
     start,
     days: outline.days.map((shape) => ({ day: shape.day, today: false, shape })),
     block: { block: outline.block, block_week: outline.block_week },
-    target: outline.target ?? null,
   }
 }
 
@@ -267,65 +260,6 @@ export const LOAD_LINE: Record<FiguredWeek['kind'], string> = {
   current: 'trainingStatus.week.loadLine',
   past: 'trainingStatus.week.loadLineDone',
   next: 'trainingStatus.week.loadLineAhead',
-}
-
-/** A finished week beats a suggestion cached before it ended; one after the next needs a target. */
-export function blockWeeks(
-  block: Pick<Block, 'start_date' | 'weeks'>,
-  suggestion: Suggestion | null | undefined,
-): (WeekModel | null)[] {
-  return [0, 1, 2, 3].map((n) => {
-    const start = addDays(block.start_date, 7 * n)
-    const past = block.weeks.find((w) => w.start_date === start)
-    if (past) return weekFromPast(past)
-    if (!suggestion) return null
-    if (suggestion.week.start === start) return weekFromSuggestion(suggestion)
-    const ahead = weekAhead(suggestion, start)
-    return ahead?.kind === 'outline' && ahead.target == null ? null : ahead
-  })
-}
-
-export interface BlockTotals {
-  load: number
-  target: number | null
-  km: number
-  plannedKm: number | null
-}
-
-/** A planned sum needs every finished week's figure; each week adds up rounded, as it is shown. */
-export function blockTotals(weeks: (WeekModel | null)[]): BlockTotals | null {
-  const finished = weeks.filter((w): w is FiguredWeek => w?.kind === 'past')
-  if (finished.length === 0) return null
-  const loads = finished.map(weekLoad)
-  const targets = loads.flatMap((l) => (l.target == null ? [] : [Math.round(l.target)]))
-  const reviews = finished.flatMap((w) => (w.review ? [w.review] : []))
-  const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
-  return {
-    load: sum(loads.map((l) => Math.round(l.done))),
-    target: targets.length === finished.length ? sum(targets) : null,
-    km: sum(finished.map((w) => weekTotals(w).doneKm)),
-    plannedKm: reviews.length === finished.length ? sum(reviews.map((r) => r.km.planned)) : null,
-  }
-}
-
-export type BlockLine =
-  { day: string; session: BlockSession } | { day: string; done: SuggestionDoneDay }
-
-// A day is matched, not a run; a hard ride, a long run or a race day is no session, as in the review,
-// and a long run moved to another day is not recognised.
-export function blockLines(sessions: BlockSession[], weeks: (WeekModel | null)[]): BlockLine[] {
-  const read = new Set(sessions.map((s) => s.date))
-  const counted = weeks
-    .flatMap((w) => (w?.kind === 'past' || w?.kind === 'current' ? w.days : []))
-    .filter(({ day, done, planned, plan }) => {
-      const kind = (planned ?? plan)?.kind
-      const session = kind !== 'long' && kind !== 'race'
-      return done?.hard && done.activity_id != null && session && !read.has(day)
-    })
-    .flatMap(({ day, done }) => (done ? [{ day, done }] : []))
-  const lines: BlockLine[] = [...sessions.map((s) => ({ day: s.date, session: s })), ...counted]
-  // Stable: the runs of one day keep the server's order, by start.
-  return lines.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
 }
 
 /** The move that put a session on this day, if it was moved there. */

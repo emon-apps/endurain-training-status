@@ -1,7 +1,6 @@
 import type {
   ActivityDetail,
   ActivitySummary,
-  Block,
   DeclaredLevel,
   DeclaredLevelFields,
   EffortFlagResult,
@@ -16,6 +15,8 @@ import type {
   RaceFlagResult,
   RaceGoal,
   RaceGoalFields,
+  RunSession,
+  RunSessionPage,
   SessionDays,
   SessionRole,
   Settings,
@@ -42,8 +43,16 @@ export function fetchPastWeek(start: string, signal?: AbortSignal): Promise<Past
   return apiFetch<PastWeek>(`/training_status/weeks/${start}`, { signal })
 }
 
-export function fetchBlock(start: string, signal?: AbortSignal): Promise<Block> {
-  return apiFetch<Block>(`/training_status/blocks/${start}`, { signal })
+/** The sessions run from `start` to `end`, in one page: the 26 weeks the server allows hold fewer than 200. */
+export async function fetchRunSessions(
+  start: string,
+  end: string,
+  signal?: AbortSignal,
+): Promise<RunSession[]> {
+  const params = new URLSearchParams({ start_date: start, end_date: end, num_records: '200' })
+  const path = `/training_status/sessions?${params.toString()}`
+  const page = await apiFetch<RunSessionPage>(path, { signal })
+  return page.items
 }
 
 export function fetchFatigueRating(day: string, signal?: AbortSignal): Promise<FatigueRating> {

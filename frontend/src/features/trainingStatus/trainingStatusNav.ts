@@ -1,4 +1,12 @@
-import { Activity, CalendarDays, Gauge, LayoutDashboard, Timer, TrendingUp } from '@lucide/vue'
+import {
+  Activity,
+  CalendarDays,
+  ChartColumn,
+  Gauge,
+  LayoutDashboard,
+  Timer,
+  TrendingUp,
+} from '@lucide/vue'
 import type { LucideIcon } from '@lucide/vue'
 
 export interface TrainingStatusZone {
@@ -13,7 +21,8 @@ export const TRAINING_STATUS_ZONES: readonly TrainingStatusZone[] = [
     labelKey: 'trainingStatus.nav.overview',
     icon: LayoutDashboard,
   },
-  { name: 'training-status-week', labelKey: 'trainingStatus.week.title', icon: CalendarDays },
+  { name: 'training-status-week', labelKey: 'trainingStatus.nav.week', icon: CalendarDays },
+  { name: 'training-status-planning', labelKey: 'trainingStatus.nav.planning', icon: ChartColumn },
   { name: 'training-status-load', labelKey: 'trainingStatus.nav.load', icon: Activity },
   { name: 'training-status-predictions', labelKey: 'trainingStatus.nav.predictions', icon: Timer },
   { name: 'training-status-fitness', labelKey: 'trainingStatus.nav.fitness', icon: TrendingUp },
@@ -24,11 +33,9 @@ export const TRAINING_STATUS_ICON = Gauge
 // Pages without a tab, and the tab marked when one is the first page opened.
 const FALLBACK_TAB: Record<string, string> = {
   'training-status-session': 'training-status-overview',
-  'training-status-race': 'training-status-week',
   'training-status-strength': 'training-status-week',
   'training-status-settings': 'training-status-week',
   'training-status-activity': 'training-status-load',
-  'training-status-block': 'training-status-week',
   'training-status-data': 'training-status-fitness',
 }
 

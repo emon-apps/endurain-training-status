@@ -5,6 +5,8 @@
   "nav": {
     "label": "Status treninga: odjeljci",
     "overview": "Danas",
+    "week": "Tjedan",
+    "planning": "Planiranje",
     "load": "Opterećenje",
     "predictions": "Predviđanja",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Pogledaj trening",
     "openWeek": "Pogledaj tjedan",
-    "weekKm": "{done} od ≈ {planned}",
+    "weekKm": "{done} od {planned}",
     "planned": "Planirano: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "od {start} do {end}",
     "km": "km",
     "load": "Opterećenje",
-    "kmHint": "odrađeno · ≈ {planned} ako odradite sve",
+    "kmHint": "odrađeno · {planned} ako odradite sve",
     "loadHint": "opterećenje trčanja · cilj {target}",
     "doneHint": "odrađeno ovaj tjedan",
     "chartKm": "Kilometri po danu, odrađeni i planirani",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Opterećenje trčanja u tjednu",
     "target": "cilj {target}",
-    "loadTargetHint": "cilj opterećenja trčanja",
     "loadLine": "Odrađeno: {done}. Ako odradite ostalo: {projected}.",
     "why": "Odakle dolazi cilj?",
     "days": "Dan po dan",
@@ -583,7 +584,7 @@
     "loadAhead": "planirano opterećenje",
     "loadAheadHint": "planirano opterećenje · cilj {target}",
     "loadLineDone": "Odrađeno: {done}.",
-    "loadLineAhead": "Planirano: ≈ {projected}.",
+    "loadLineAhead": "Planirano: {projected}.",
     "forecast": "Prognoza.",
     "notKept": "Plan ovog tjedna nije ispoštovan.",
     "pastOffline": "Ovaj tjedan još nije učitan. Pokušajte ponovno kad se mreža vrati.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blok: {block}",
-    "sessions": "Odrađeni treninzi",
-    "empty": "U ovom bloku još ništa nije odrađeno.",
-    "offline": "Ovaj blok još nije učitan. Pokušajte ponovno kad se mreža vrati.",
     "error": "Blok nije dostupan",
-    "chart": "Opterećenje po tjednima",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Cilj {target}.",
-    "columnAhead": "{period}: cilj {target}.",
-    "finished": "Završeni tjedni",
-    "load": "Opterećenje {done}",
-    "loadFor": "Opterećenje {done}, cilj {target}",
-    "kmFor": "{done}, planirano {planned}",
     "repetitions": "Intenzivni trening: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Održavanje",
+    "dates": "{start} – {end}",
+    "of": "od {planned}",
+    "offline": "Plan još nije učitan. Pokušajte ponovno kad se mreža vrati.",
+    "sessionsOffline": "Ovaj blok još nije učitan. Pokušajte ponovno kad se mreža vrati.",
+    "perWeek": "{range} tjedno",
+    "loadPerWeek": "Opterećenje {range} tjedno",
+    "long": "dugo trčanje {km}",
+    "blocks": "Blokovi"
   },
   "session": {
     "title": "Trening",
@@ -702,12 +702,8 @@
     "ascent": "Uspon",
     "line": "{race}, {day}",
     "countdown": "Još {days} dan | Još {days} dana | Još {days} dana",
-    "weekCount": "{n} tjedan | {n} tjedna | {n} tjedana",
-    "from": "od {day}",
-    "lightWeeks": "Lakši tjedni: {days}",
     "openWeeks": "Tjedni do utrke: {line}",
     "openPast": "Pogledajte tjedne ove utrke",
-    "specificSession": "Specifični trening",
     "facts": {
       "weekly": "Prosjek po tjednu",
       "sessions": "Odrađeni specifični treninzi"

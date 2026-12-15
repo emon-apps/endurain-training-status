@@ -284,5 +284,6 @@ export function useSuggestionText() {
     targetWhy,
     intentWhy,
     done,
+    capital,
   }
 }

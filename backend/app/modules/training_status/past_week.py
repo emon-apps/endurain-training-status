@@ -22,11 +22,9 @@ def review(
         Monday offered no long run. None when the Monday kept no suggestion, kept a pause, or the week was
         mostly paused.
     """
-    if monday_row is None or suggest.mostly_paused(days[0].day, paused):
+    if monday_row is None or (week := suggest.monday_plan(monday_row["week"], days[0].day, paused)) is None:
         return None
-    planned_km = monday_row["week"].get("projected_km")
-    if planned_km is None:
-        return None
+    planned_km = week["projected_km"]
     planned = {date.fromisoformat(d["day"]): d for d in monday_row["days"]}
     races = {day for day, d in planned.items() if d["kind"] == "race"}
     long_km = next((d["distance_km"] for d in planned.values() if d["kind"] == "long"), None)

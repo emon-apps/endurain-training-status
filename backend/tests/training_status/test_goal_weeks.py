@@ -88,7 +88,7 @@ def test_the_weeks_ahead_say_what_plan_gives_each_monday_projected(kind, today):
     g = suggest.goal_of(v, suggest.plan(v)[1]["mode"])
     assert g is not None
     by_start = {w["start_date"]: w for w in g["weeks"]}
-    projected = ahead.project(v, suggest.plan(v)[0], None)
+    projected = ahead.project(v, suggest.plan(v)[0], None, ahead.AHEAD_WEEKS)
     assert len(projected) == ahead.AHEAD_WEEKS
     for _, info in projected:
         start = info["start"]
@@ -102,7 +102,7 @@ def test_the_weeks_ahead_say_what_plan_gives_each_monday_projected(kind, today):
 def test_some_weeks_projected_are_light_ones():
     today = date(2027, 1, 4)
     v = morning(today, goal("half"), steady(today))
-    modes = [info["mode"] for _, info in ahead.project(v, suggest.plan(v)[0], None)]
+    modes = [info["mode"] for _, info in ahead.project(v, suggest.plan(v)[0], None, ahead.AHEAD_WEEKS)]
     assert "light" in modes and "normal" in modes
 
 
@@ -141,7 +141,7 @@ def test_the_two_trails_follow_two_roads():
 
 def built(today: date, activities: list, parts: dict, signs: dict[date, dict], race: suggest.Goal) -> dict[str, Any]:
     comp = SimpleNamespace(markers=lambda d: signs.get(d, QUIET), resting={}, hrv_values={})
-    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, today, goal=race, races=RACES, level=LEVEL)
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, today, goal=race, races=RACES, level=LEVEL)[0]
 
 
 def regular(today: date, recent_minutes: float = 45.0) -> tuple[list, dict]:

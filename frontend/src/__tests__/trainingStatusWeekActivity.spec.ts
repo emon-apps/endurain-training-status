@@ -9,6 +9,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type {
   PastWeek,
+  PlanningWeek,
   SuggestedDay,
   Suggestion,
   SuggestionDoneDay,
@@ -110,8 +111,8 @@ const router = createRouter({
       component: { render: () => null },
     },
     {
-      path: '/block/:start',
-      name: 'training-status-block',
+      path: '/planning',
+      name: 'training-status-planning',
       component: { render: () => null },
     },
   ],
@@ -192,12 +193,12 @@ describe('the block badge', () => {
    * The block's entry: its text, where it leads (null when it is no link), whether it is drawn as a
    * badge, and whether it carries a chevron. A link is a row, a label is a badge: never both.
    */
-  function badge(week: WeekModel, s: Suggestion = suggestion()) {
+  function badge(week: WeekModel, s: Suggestion = suggestion(), plan = PLAN) {
     wrapper = mount(WeekBody, {
-      props: { week, suggestion: s },
+      props: { week, suggestion: s, plan },
       global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
-    const links = wrapper.findAll('a[href^="/block/"]')
+    const links = wrapper.findAll('a[href^="/planning"]')
     expect(links.length).toBeLessThanOrEqual(1)
     const link = links[0]
     const badges = wrapper.findAll('[data-slot="badge"]')
@@ -221,6 +222,26 @@ describe('the block badge', () => {
     }
   }
 
+  /** The weeks of the planning tab from these Mondays; only their Mondays count here. */
+  function planOn(...mondays: string[]): PlanningWeek[] {
+    return mondays.map((start_date) => ({
+      start_date,
+      block: 'threshold',
+      block_week: 1,
+      phase: null,
+      done_km: null,
+      done_load: null,
+      planned_km: null,
+      planned_load: null,
+      long_km: null,
+      race: null,
+      is_paused: false,
+    }))
+  }
+
+  // The planning tab holds this week and the week before.
+  const PLAN = planOn('2026-11-23', MONDAY)
+
   function thisWeek(blockWeek: number | null, fields: Partial<Suggestion> = {}): Suggestion {
     return suggestion({
       week: { start: MONDAY, done_days: [], block: 'threshold', block_week: blockWeek },
@@ -233,16 +254,12 @@ describe('the block badge', () => {
     return i18n.global.t('trainingStatus.today.week.block', { block, week })
   }
 
-  it('opens the block from this week, at its first Monday', () => {
-    for (const [blockWeek, first] of [
-      [1, '2026-11-30'],
-      [2, '2026-11-23'],
-      [4, '2026-11-09'],
-    ] as const) {
+  it('opens the planning on this week, whatever week of the block it is', () => {
+    for (const blockWeek of [1, 2, 4]) {
       const s = thisWeek(blockWeek)
       expect(badge(weekFromSuggestion(s), s)).toEqual({
         text: name(blockWeek),
-        href: `/block/${first}`,
+        href: `/planning?week=${MONDAY}`,
         badge: false,
         chevron: true,
       })
@@ -250,19 +267,15 @@ describe('the block badge', () => {
     }
   })
 
-  it('opens the block from a past week, at its first Monday', () => {
-    for (const [blockWeek, first] of [
-      [1, '2026-11-23'],
-      [2, '2026-11-16'],
-      [4, '2026-11-02'],
-    ] as const) {
+  it('opens the planning on a past week, whatever week of the block it is', () => {
+    for (const blockWeek of [1, 2, 4]) {
       const week = weekFromPast({
         ...past([done('2026-11-23')]),
         week: { target: 600, block: 'threshold', block_week: blockWeek, mode: 'normal' },
       } as PastWeek)
       expect(badge(week)).toEqual({
         text: name(blockWeek),
-        href: `/block/${first}`,
+        href: '/planning?week=2026-11-23',
         badge: false,
         chevron: true,
       })
@@ -270,18 +283,29 @@ describe('the block badge', () => {
     }
   })
 
-  it('opens the block of a light week, with the mode beside the link as its own badge', () => {
+  it('stays words on a week the planning does not hold', () => {
+    const week = weekFromPast({
+      ...past([done('2026-11-23')]),
+      week: { target: 600, block: 'threshold', block_week: 2, mode: 'normal' },
+    } as PastWeek)
+    const label = { text: name(2), href: null, badge: true, chevron: false }
+    expect(badge(week, suggestion(), planOn(MONDAY))).toEqual(label)
+    wrapper!.unmount()
+    expect(badge(week, suggestion(), [])).toEqual(label)
+  })
+
+  it('opens the planning on a light week, with the mode beside the link as its own badge', () => {
     const week = weekFromPast({
       ...past([done('2026-11-23')]),
       week: { target: 600, block: 'threshold', block_week: 2, mode: 'light' },
     } as PastWeek)
     expect(badge(week)).toEqual({
       text: name(2),
-      href: '/block/2026-11-16',
+      href: '/planning?week=2026-11-23',
       badge: false,
       chevron: true,
     })
-    const link = wrapper!.get('a[href^="/block/"]')
+    const link = wrapper!.get('a[href^="/planning"]')
     expect(link.attributes('aria-label')).toBeUndefined()
     const light = i18n.global.t('trainingStatus.week.modes.light')
     const mode = wrapper!.findAll('[data-slot="badge"]').filter((b) => b.text() === light)
@@ -325,7 +349,6 @@ describe('the block badge', () => {
       start: '2026-12-14',
       days: [],
       block,
-      target: null,
     }
     expect(badge(outline)).toEqual(label)
   })
@@ -338,6 +361,6 @@ describe('the block badge', () => {
     })
     expect(wrapper.find('[data-slot="badge"]').exists()).toBe(false)
     const hrefs = wrapper.findAll('a').map((a) => a.attributes('href'))
-    expect(hrefs.filter((href) => href?.startsWith('/block'))).toEqual([])
+    expect(hrefs.filter((href) => href?.startsWith('/planning'))).toEqual([])
   })
 })

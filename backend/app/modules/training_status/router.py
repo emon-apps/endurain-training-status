@@ -1,9 +1,10 @@
 """Routes of the training status: the status itself, fatigue, settings, pauses, the week plan and run flags."""
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response, Security, status
+from fastapi.exceptions import RequestValidationError
 
 import core.cache_control as core_cache_control
 import core.date_range as core_date_range
@@ -105,6 +106,44 @@ def read_block(
     any suggestion kept are 404.
     """
     return ts_service.read_block(token_user_id, start_date, db)
+
+
+@router.get(
+    "/sessions",
+    response_model=ts_schema.RunSessionPage,
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["activities:read"])],
+)
+def search_sessions(
+    token_user_id: auth_dependencies.CurrentUserId,
+    db: core_dependencies.DbSession,
+    page: core_pagination.ListPage,
+    start_date: Annotated[
+        core_date_range.WindowDate, Query(description="First day to include (inclusive, `YYYY-MM-DD`).")
+    ],
+    end_date: Annotated[
+        core_date_range.WindowDate, Query(description="Last day to include (inclusive, `YYYY-MM-DD`).")
+    ],
+) -> ts_schema.RunSessionPage:
+    """One page of the sessions run from one day to another until today, oldest first, over at most 26 weeks.
+
+    A run that gives repetitions is read in one line; another day that counts as a session gives its duration and
+    distance, unless the day kept a long run or a race.
+    """
+    core_date_range.refuse_reversed_range(start_date, end_date)
+    if end_date - start_date >= timedelta(weeks=ts_service.SESSIONS_MAX_WEEKS):
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("query", "end_date"),
+                    "msg": f"the range must not exceed {ts_service.SESSIONS_MAX_WEEKS} weeks",
+                    "input": end_date.isoformat(),
+                }
+            ]
+        )
+    return ts_service.read_sessions(
+        token_user_id, start_date, end_date, db, page_number=page.page_number, num_records=page.num_records
+    )
 
 
 @router.get(

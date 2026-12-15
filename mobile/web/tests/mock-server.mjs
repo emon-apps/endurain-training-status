@@ -775,18 +775,24 @@ function aheadOf(week) {
 // and the first one is the week of the first activity.
 const PAST_WEEKS = 4
 const KEPT = new Set([1, 3, 4])
-// Each kept week runs a load of 340 for its target: a little under it, over it, then far under it, the highest mark
-// of the block's chart. The first two are the weeks whose target line passes near the figure above the bar.
 const PAST_TARGETS = { 4: 380, 3: 320, 1: 470 }
 
 function pastWeek(current, start) {
   const back = Math.round((Date.parse(current) - Date.parse(start)) / (7 * 86_400_000))
   const kept = KEPT.has(back)
   const plan = planOf(start)
+  // the first week ran more than its Monday planned, every other week a little less
+  const over = back === PAST_WEEKS
   const days = plan.map((planned, index) => {
     const ran = planned.kind !== 'rest'
     const figures = ran
-      ? { day: planned.day, load: planned.load - 5, minutes: planned.minutes - 2, km: planned.km - 0.3, hard: planned.kind === 'quality' }
+      ? {
+          day: planned.day,
+          load: planned.load + (over ? 15 : -5),
+          minutes: planned.minutes + (over ? 6 : -2),
+          km: planned.km + (over ? 1.5 : -0.3),
+          hard: planned.kind === 'quality',
+        }
       : { day: planned.day, load: 0, minutes: 0, km: 0, hard: false }
     const done = { ...figures, activity_id: runOf(figures) }
     return { date: addDays(start, index), done, planned: kept ? planned : null }
@@ -830,22 +836,107 @@ const BLOCK_SESSIONS = [
   { repetitions: 10, shortest_seconds: 38, longest_seconds: 45, work_seconds: 420, work_metres: null, max_bpm: 184 },
 ]
 
-// The block every past week's badge opens (`block_week: 5 - back`): its weeks as the week route reads them. Every other
-// Monday is a 404, the Monday of this week included, where the server answers the block in progress: no check opens
-// that block online, and the offline check of a block never opened reads it.
-function blockRoute(start) {
-  const current = trainingStatus().suggestion?.week?.start
-  const monday = new Date(`${start}T00:00:00Z`)
-  if (Number.isNaN(monday.getTime()) || monday.getUTCDay() !== 1) {
-    return { status: 422, value: { type: 'urn:endurain:error:validation', title: 'validation', status: 422, detail: 'A block starts on a Monday', errors: [] } }
+const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`))
+
+// The server's `GET /training_status/sessions`, over the block of the past weeks: `BLOCK_SESSIONS` on its first three
+// Tuesdays, then its fourth Tuesday as a day that counts as a session. Both days required, 422 reversed or over 26 weeks.
+function sessionsRoute(params) {
+  const start = params.get('start_date') ?? ''
+  const end = params.get('end_date') ?? ''
+  if (!validDay(start) || !validDay(end)) return problem(422, 'validation-failed', 'start_date and end_date are days')
+  if (start > end) return problem(422, 'validation-failed', 'start_date is after end_date')
+  if (Date.parse(end) - Date.parse(start) >= 26 * 7 * 86_400_000) {
+    return problem(422, 'validation-failed', 'the range must not exceed 26 weeks')
   }
-  if (!current || start !== addDays(current, -7 * PAST_WEEKS)) return problem(404, 'not-found', 'No such block')
-  const weeks = Array.from({ length: PAST_WEEKS }, (_, i) => pastWeek(current, addDays(start, 7 * i)))
-  const sessions = BLOCK_SESSIONS.map((session, i) => {
-    const date = addDays(start, 7 * i + 1)
-    return { activity_id: runOf({ day: date, km: 1 }), date, ...session }
-  })
-  return { status: 200, value: { start_date: start, end_date: addDays(start, 27), block: 'vo2max', weeks, sessions } }
+  const current = trainingStatus().suggestion?.week?.start
+  const lines = []
+  if (current) {
+    const first = addDays(current, -7 * PAST_WEEKS)
+    BLOCK_SESSIONS.forEach((session, i) => {
+      const date = addDays(first, 7 * i + 1)
+      lines.push({ kind: 'repetitions', activity_id: runOf({ day: date, km: 1 }), date, type: null, ...session })
+    })
+    const hard = pastWeek(current, addDays(first, 21)).days[1].done
+    lines.push({ kind: 'hard_day', activity_id: hard.activity_id, date: hard.day, duration_minutes: hard.minutes, distance_km: hard.km })
+  }
+  const items = lines.filter((line) => line.date >= start && line.date <= end)
+  const pageNumber = Number(params.get('page_number') ?? 1)
+  const numRecords = Number(params.get('num_records') ?? 25)
+  const shown = items.slice((pageNumber - 1) * numRecords, pageNumber * numRecords)
+  const next = pageNumber * numRecords < items.length ? pageNumber + 1 : null
+  return { status: 200, value: { items: shown, total: items.length, page: pageNumber, num_records: numRecords, next } }
+}
+
+// The kilometres and load a list of planned days comes to, an optional day left out, as the server projects a week.
+const plannedOf = (days) => ({
+  km: days.reduce((total, day) => total + (day.optional ? 0 : (day.km ?? 0)), 0),
+  load: days.reduce((total, day) => total + (day.optional ? 0 : (day.load ?? 0)), 0),
+})
+const AHEAD_BLOCKS = ['threshold', 'hills', 'vo2max']
+
+// The server's `planning`, from the first of the past weeks to the race week, or without a race to the week after the
+// outlined ones: a finished week as `pastWeek` ran it and planned as its Monday kept it, this week as the suggestion
+// has it, a week ahead as `planOf` lays it out, never at the target of the outline; during a pause it ends this week.
+// The first week ran more than planned and the one two back kept no plan; the race shows in its week.
+function planningOf(suggestion) {
+  const current = suggestion.week.start
+  const goal = suggestion.goal
+  const first = addDays(current, -7 * PAST_WEEKS)
+  const toRace = goal && goal.phase !== 'after' && goal.weeks?.length
+  const end = toRace ? goal.weeks.at(-1).start_date : addDays(current, 7 * 5)
+  const last = ahead === 'pause' ? current : end < addDays(current, 7 * 52) ? end : addDays(current, 7 * 52)
+  const raceMonday = goal?.day ? addDays(goal.day, -((new Date(`${goal.day}T00:00:00Z`).getUTCDay() + 6) % 7)) : null
+  const tenth = (km) => Math.round(km * 10) / 10
+  const weeks = []
+  for (let start = first, n = -PAST_WEEKS; start <= last; start = addDays(start, 7), n += 1) {
+    const week = {
+      start_date: start,
+      phase: goal?.weeks?.find((w) => w.start_date === start)?.phase ?? null,
+      race: null,
+      is_paused: false,
+    }
+    if (n < 0) {
+      const past = pastWeek(current, start)
+      const planned = past.week ? plannedOf(past.days.map((day) => day.planned)) : null
+      Object.assign(week, {
+        block: 'vo2max',
+        block_week: PAST_WEEKS + 1 + n,
+        done_km: tenth(past.days.reduce((total, day) => total + day.done.km, 0)),
+        done_load: past.days.reduce((total, day) => total + day.done.load, 0),
+        planned_km: planned && tenth(planned.km),
+        planned_load: planned && planned.load,
+        long_km: null,
+      })
+    } else if (n === 0) {
+      const done = [...suggestion.week.done_days, ...(suggestion.done_today ? [suggestion.done_today] : [])]
+      Object.assign(week, {
+        block: suggestion.week.block ?? 'hills',
+        block_week: suggestion.week.block_week ?? 1,
+        done_km: tenth(done.reduce((total, day) => total + day.km, 0)),
+        done_load: done.reduce((total, day) => total + day.load, 0),
+        planned_km: suggestion.week.projected_km ?? null,
+        planned_load: suggestion.week.projected ?? null,
+        long_km: suggestion.week.long_km ?? null,
+      })
+    } else {
+      const planned = plannedOf(planOf(start))
+      Object.assign(week, {
+        block: AHEAD_BLOCKS[Math.floor((n - 1) / 4) % 3],
+        block_week: ((n - 1) % 4) + 1,
+        done_km: null,
+        done_load: null,
+        planned_km: tenth(planned.km),
+        planned_load: planned.load,
+        long_km: 16,
+      })
+    }
+    if (start === raceMonday) {
+      const metres = goal.distance_m ?? ROAD_METRES[goal.kind] ?? 20_000
+      week.race = heavier({ km: tenth(metres / 1000), load: 260 })
+    }
+    weeks.push(week)
+  }
+  return { weeks }
 }
 
 function trainingStatus() {
@@ -891,6 +982,7 @@ function trainingStatus() {
     // the strength sessions are the mock's own, whatever the fixture holds: the checks assert the blocks of
     // `STRENGTH_BLOCKS` and move B by /__mock/strength-b
     if (status.suggestion) status.suggestion.strength = simulatedStrength(status.suggestion)
+    status.planning = status.suggestion?.week ? planningOf(status.suggestion) : null
     // each run shows its flags as last written, with their version; a run kept out is listed as such
     for (const summary of runSummaries(status)) Object.assign(summary, record(`activity/${summary.activity_id}`))
     if (status.predictions) {
@@ -1032,7 +1124,7 @@ function api(method, path, body, headers) {
   }
   if (path.split('?')[0].startsWith('/training_status/fatigue')) return problem(404, 'not-found', 'Not Found')
   if ((m = route.match(/^GET \/training_status\/weeks\/([^/]+)$/))) return weekRoute(m[1])
-  if ((m = route.match(/^GET \/training_status\/blocks\/([^/]+)$/))) return blockRoute(m[1])
+  if (route === 'GET /training_status/sessions') return sessionsRoute(new URLSearchParams(path.split('?')[1] ?? ''))
   if (route === 'GET /training_status/settings') return json(versioned.settings)
   if (route === 'PUT /training_status/settings') return versionedWrite('settings', headers, body)
   if (route === 'GET /training_status/goal' || route === 'PUT /training_status/goal') {

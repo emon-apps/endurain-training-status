@@ -102,9 +102,9 @@ const PAST: PastWeek = {
 
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: ['race', 'week', 'session', 'settings', 'block/:start'].map((path) => ({
+  routes: ['planning', 'week', 'session', 'settings'].map((path) => ({
     path: `/${path}`,
-    name: `training-status-${path.split('/')[0]}`,
+    name: `training-status-${path}`,
     component: { render: () => null },
   })),
 })
@@ -129,10 +129,10 @@ function body(s: Suggestion, week: WeekModel = weekFromSuggestion(s)) {
 }
 
 const raceLinks = (w: ReturnType<typeof body>) =>
-  w.findAll('a').filter((a) => a.attributes('href') === '/race')
+  w.findAll('a').filter((a) => a.attributes('href') === '/planning')
 
 describe('the race line of My week', () => {
-  it('opens the weeks to the race, flag and words in one link, the predicted time outside it', () => {
+  it('opens the planning, flag and words in one link, the predicted time outside it', () => {
     const w = body(suggestion(GOAL))
     const links = raceLinks(w)
     expect(links).toHaveLength(1)
@@ -143,7 +143,7 @@ describe('the race line of My week', () => {
     expect(link.text()).not.toContain('Predicted')
   })
 
-  it('still opens the weeks in the easy days after the race, and no longer once the cycle is back', () => {
+  it('still opens the planning in the easy days after the race, and no longer once the cycle is back', () => {
     const run = { ...GOAL, day: '2026-12-13', days_left: -1, phase: 'recovery' } as SuggestionGoal
     expect(raceLinks(body(suggestion(run)))).toHaveLength(1)
 
@@ -165,7 +165,7 @@ describe('the race line of My week', () => {
     expect(raceLinks(body(suggestion(before)))).toHaveLength(0)
   })
 
-  it('is on this week alone: neither the next week nor a past one opens the race', () => {
+  it('is on this week alone: neither the next week nor a past one opens the planning', () => {
     const s = suggestion(GOAL)
     const next = weekAhead(s, NEXT)!
     expect(next.kind).toBe('next')

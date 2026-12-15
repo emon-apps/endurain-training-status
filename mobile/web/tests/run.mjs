@@ -345,6 +345,13 @@ function cutWords(boxes) {
   return faults
 }
 
+// The six tab labels of a language as its file of the site names them, in the order of `trainingStatusNav.ts`.
+const TAB_KEYS = ['overview', 'week', 'planning', 'load', 'predictions', 'fitness']
+function tabLabels(language) {
+  const { nav } = JSON.parse(readFileSync(new URL(`locales/${language}/trainingStatus.json`, SITE_I18N), 'utf8'))
+  return TAB_KEYS.map((key) => nav[key])
+}
+
 // The training status tabs on a small screen, with each tab lit in turn: these labels, side by side on one row
 // inside the screen, each on one line, no word cut, and a row whose height does not change with the lit tab.
 async function tabsFit(labels, label) {
@@ -867,7 +874,7 @@ try {
   })
 
   // Past weeks are read here first, after the check above that needs a week page never opened.
-  await check('week: "next" shows the next week and its forecast, then a week sketched with its load target to the ten', async () => {
+  await check('week: "next" shows the next week and its forecast, then a later week with the figures of the planning tab and no figure on its days', async () => {
     if (!thisMonday) throw new Error('the fixture has no week')
     await page.goto(`${BASE}/index.html#/training-status/week`)
     await tapWeekArrow('next')
@@ -876,24 +883,54 @@ try {
     const next = await weekPager().innerText()
     if (!/\d\s?km/.test(next)) throw new Error('the next week shows no kilometres')
     await shot('19a-week-next')
-    await tapWeekArrow('next')
-    await weekShown(weekOf(2), 'two taps on "next"')
-    // The mock aims at 226.4 then 243.7: one rounds up and one down. The space after ≈ is a no-break one.
-    for (const [n, wanted] of [[2, '≈\u00a0230'], [3, '≈\u00a0240']]) {
-      if (n === 3) {
-        await tapWeekArrow('next')
-        await weekShown(weekOf(3), 'three taps on "next"')
-      }
+    const flat = (value) => value.replace(/[\s  ]+/g, ' ').trim()
+    // The head of the week shown: the figure and its line, of km or of load.
+    const head = async () => {
+      const figure = weekPager().locator('[data-card-key="figures"] .text-display:visible').first()
+      return flat(`${await figure.innerText()} ${await figure.locator('xpath=following-sibling::*[1]').innerText()}`)
+    }
+    // The served target of a later week is far from its load planned: the head must be the plan's, as the tab's.
+    const { suggestion, planning } = await (
+      await fetch(`${BASE}/api/v1/training_status`, { headers: { Authorization: 'Bearer at-check' } })
+    ).json()
+    for (const n of [2, 3]) {
+      await tapWeekArrow('next')
+      await weekShown(weekOf(n), `${n} taps on "next"`)
       await weekPager().getByText('Sortie longue').first().waitFor({ timeout: 6000 })
       const sketched = await weekPager().innerText()
-      const flat = sketched.replace(/\s+/g, ' ').slice(0, 300)
       if (!sketched.includes("C'est une prévision")) throw new Error(`week +${n} does not say it is a forecast`)
-      if (!sketched.includes(wanted) || !sketched.includes('objectif de charge de course')) {
-        throw new Error(`week +${n} shows no "${wanted}" with its label "objectif de charge de course": "${flat}"`)
+      const planned = planning.weeks.find((week) => week.start_date === weekOf(n))
+      const target = suggestion.ahead.outline.find((week) => week.start === weekOf(n)).target
+      if (!planned || Math.round(planned.planned_load) === Math.round(target)) {
+        throw new Error(`week +${n}: the simulated plan serves ${planned?.planned_load} beside a target of ${target}: nothing told apart`)
       }
-      const figure = sketched.match(/\bkm\b|\d\s?min\b/)
-      if (figure) throw new Error(`week +${n} shows a figure: "${figure[0]}"`)
+      const shown = { km: await head() }
+      await weekPager().getByRole('tab', { name: 'Charge' }).tap()
+      shown.load = await head()
+      const wanted = { km: `${Math.round(planned.planned_km)} km prévus`, load: `${Math.round(planned.planned_load)} de charge prévue` }
+      for (const metric of ['km', 'load']) {
+        if (shown[metric] !== wanted[metric]) throw new Error(`week +${n} heads "${shown[metric]}" in ${metric}, not "${wanted[metric]}"`)
+      }
+      const days = await weekPager().locator('section > ol > li').evaluateAll((all) =>
+        all.map((li) => {
+          const copy = li.cloneNode(true)
+          for (const label of copy.querySelectorAll('[data-test="day-label"]')) label.remove()
+          return copy.textContent.replace(/\s+/g, ' ').trim()
+        }),
+      )
+      const figured = days.find((day) => /\d/.test(day))
+      if (figured) throw new Error(`week +${n} gives a day a figure: "${figured}"`)
       if (n === 2) await shot('19b-week-outline')
+      await weekPager().getByRole('tab', { name: 'km' }).tap()
+
+      // the planning tab writes the same figure for the same week
+      await page.goto(`${BASE}/index.html#/training-status/planning?week=${weekOf(n)}`)
+      const figure = page.locator(shownOnly('main [data-test="planning-figure"]'))
+      await figure.waitFor({ timeout: 8000 })
+      const tab = flat(`${await figure.innerText()} ${await figure.locator('xpath=following-sibling::*[1]').innerText()}`)
+      if (tab !== shown.km) throw new Error(`week +${n}: the planning tab writes "${tab}", My week "${shown.km}"`)
+      await page.goto(`${BASE}/index.html#/training-status/week?week=${weekOf(n)}`)
+      await weekShown(weekOf(n), `back on week +${n}`)
     }
   })
 
@@ -1153,7 +1190,7 @@ try {
   const runOfDay = (day) => `0b7a0c1e-0000-4000-8000-0000${day.replaceAll('-', '')}`
   const runLinks = () => page.locator('main section ol:not([inert] *) > li a[href*="#/training-status/activity/"]')
 
-  await check('week: a day run opens its run under "Ma semaine", and back returns to the same week', async () => {
+  await check('week: a day run opens its run under "Semaine", and back returns to the same week', async () => {
     for (const week of [weekOf(-1), null]) {
       const where = week ? `week ${week}` : 'this week'
       await page.goto(`${BASE}/index.html#/training-status/week${week ? `?week=${week}` : ''}`)
@@ -1185,11 +1222,11 @@ try {
       await page
         .locator('main nav[aria-label]')
         .first()
-        .locator('a[aria-current="true"]', { hasText: 'Ma semaine' })
+        .locator('a[aria-current="true"]', { hasText: 'Semaine' })
         .waitFor({ timeout: 8000 })
         .catch(async () => {
           const lit = await page.locator('main nav[aria-label]').first().locator('a[aria-current]').allInnerTexts()
-          throw new Error(`${where}: the run's page lights [${lit.join(', ')}], not "Ma semaine"`)
+          throw new Error(`${where}: the run's page lights [${lit.join(', ')}], not "Semaine"`)
         })
       await page.getByRole('button', { name: 'Retour', exact: true }).first().tap()
       await page.waitForURL((url) => url.hash.startsWith('#/training-status/week'), { timeout: 8000 }).catch(() => {
@@ -1240,101 +1277,55 @@ try {
     }
   })
 
-  // ---- the page of a block, opened from the row of a past week ------------------------------
-  // The simulator's past weeks all belong to the block of `weekOf(-4)`; the third of them kept no Monday line, so the
-  // finished weeks add up without a target nor kilometres planned.
+  // ---- the planning tab: the block of the past weeks and its sessions ---------------------------
+  // The simulator's past weeks all belong to the block of `weekOf(-4)`, the block before this week's: its row lists
+  // the sessions of its Tuesdays, the last a hard day with no repetitions read.
   const BLOCK_START = thisMonday && weekOf(-4)
-  const blockPart = (name) => page.locator(`main [data-test="block-${name}"]`)
+  const planningPart = (name) => page.locator(shownOnly(`main [data-test="planning-${name}"]`))
   const mainLine = async () => (await page.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
-  // The last title, bare, is the hard day of the last week read in no repetitions.
   const BLOCK_WORDS = {
-    fr: {
-      chart: 'Charge par semaine',
-      total: 'Charge 1 360 · 180 km',
-      titles: [/^VMA : 6 × 3 min$/, /^Séance : 5 × \d.* à \d.*$/, /^Côtes : 10 × 38 s à 45 s$/, /^Séance$/],
-    },
-    de: {
-      chart: 'Belastung pro Woche',
-      total: 'Belastung 1.360 · 180 km',
-      titles: [/^VO2max: 6 × 3 min$/, /^Einheit: 5 × \d.* bis \d.*$/, /^Hügelläufe: 10 × 38 s bis 45 s$/, /^Einheit$/],
-    },
+    fr: [/^VMA : 6 × 3 min$/, /^Séance : 5 × \d.* à \d.*$/, /^Côtes : 10 × 38 s à 45 s$/, /^Séance$/],
+    de: [/^VO2max: 6 × 3 min$/, /^Einheit: 5 × \d.* bis \d.*$/, /^Hügelläufe: 10 × 38 s bis 45 s$/, /^Einheit$/],
   }
 
-  async function blockShown(label) {
-    await blockPart('sessions').waitFor({ timeout: 10_000 }).catch(async () => {
+  async function blockSessionsShown(label) {
+    await planningPart('session').first().waitFor({ timeout: 10_000 }).catch(async () => {
       await pageRendered(label)
-      throw new Error(`${label}: no list of the sessions; the page shows: ${await mainLine()}`)
+      throw new Error(`${label}: no session listed under the blocks; the page shows: ${await mainLine()}`)
     })
   }
 
-  async function blockPageFits(label, words) {
+  /** The address of the block opens the tab on its first week; its sessions are named, each a link, all inside. */
+  async function blockSessionsFit(label, titles) {
     await page.setViewportSize({ width: 360, height: 760 })
     await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
+    const wanted = `#/training-status/planning?week=${BLOCK_START}`
+    await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 }).catch(() => {
+      throw new Error(`${label}: the address of the block leads to ${page.url()}, not ${wanted}`)
+    })
     // a goto to the URL already shown changes nothing: what is measured is drawn at this width
     await page.reload()
-    await blockShown(label)
+    await blockSessionsShown(label)
     await page.evaluate(() => document.fonts.ready)
-    const flat = (value) => value.replace(/\s+/g, ' ').trim()
-
-    const heading = flat(await page.locator('main [data-slot="card"]', { has: page.locator('[data-test="block-chart"]') }).locator('h3').first().innerText())
-    if (heading !== words.chart) throw new Error(`${label}: the chart is headed "${heading}", not "${words.chart}"`)
-    const columns = await blockPart('chart').locator('[data-test="block-column"]').evaluateAll((all) =>
-      all.map((el) => ({ link: el.tagName === 'A', figure: el.querySelector('[data-test="figure"]')?.textContent.trim() ?? '', target: !!el.querySelector('[data-test="target"]') })),
-    )
-    if (columns.length !== 4) throw new Error(`${label}: ${columns.length} columns in the chart, not 4`)
-    const drawn = columns.map((c) => `${c.link ? 'link' : 'none'} ${c.figure} ${c.target ? 'target' : '-'}`).join(' | ')
-    if (drawn !== 'link 340 target | link 340 target | link 340 - | link 340 target') throw new Error(`${label}: columns [${drawn}]`)
-
-    // The figure of a column stands clear of its target line and of its bar, inside the drawing: jsdom has no layout
-    // to see a target line a little above the bar cross the figure set on that bar.
-    const marks = await blockPart('chart').locator('a[data-test="block-column"]').evaluateAll((all) =>
-      all.map((el) => {
-        const box = (part) => {
-          const r = el.querySelector(`[data-test="${part}"]`)?.getBoundingClientRect()
-          return r ? { top: r.top, bottom: r.bottom } : null
-        }
-        const drawing = el.querySelector('[data-test="figure"]').parentElement.getBoundingClientRect()
-        return { figure: box('figure'), target: box('target'), done: box('done'), planned: box('planned'), top: drawing.top }
-      }),
-    )
-    const apart = (a, b) => !b || a.bottom <= b.top || a.top >= b.bottom
-    const px = (r) => (r ? `${r.top.toFixed(1)}-${r.bottom.toFixed(1)}px` : 'none')
-    const crossed = marks.flatMap((m, i) => {
-      const at = `column ${i + 1}: figure at ${px(m.figure)}`
-      return [
-        ...(apart(m.figure, m.target) ? [] : [`${at} crossed by its target line at ${px(m.target)}`]),
-        ...(apart(m.figure, m.done) && apart(m.figure, m.planned) ? [] : [`${at} over its bar at ${px(m.done)} / ${px(m.planned)}`]),
-        ...(m.figure.top >= m.top ? [] : [`${at} above its drawing, topped at ${m.top.toFixed(1)}px`]),
-      ]
-    })
-    if (crossed.length) throw new Error(`${label}: ${crossed.join('; ')}`)
-    const barTop = (m) => Math.min(...[m.done, m.planned].filter(Boolean).map((r) => r.top))
-    const lineAbove = marks.some((m) => m.target && m.target.bottom < barTop(m))
-    const lineUnder = marks.some((m) => m.target && m.target.top > barTop(m))
-    if (!lineAbove || !lineUnder) throw new Error(`${label}: no column with its target line ${lineAbove ? 'under' : 'above'} its bar to measure the figure against`)
-    const total = flat(await blockPart('total-figures').innerText())
-    if (total !== words.total) throw new Error(`${label}: the finished weeks read "${total}", not "${words.total}"`)
-
-    const lines = await blockPart('session').evaluateAll((all) =>
+    const lines = await planningPart('session').evaluateAll((all) =>
       all.map((el) => ({
-        link: el.tagName === 'A' && el.getAttribute('href').includes('#/training-status/activity/'),
+        link: el.getAttribute('href')?.includes('#/training-status/activity/') ?? false,
         title: el.querySelector('[data-test="title"]').textContent.replace(/\s+/g, ' ').trim(),
         figures: el.querySelector('[data-test="figures"]')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
       })),
     )
     const shown = lines.map((l) => `${l.title} ${l.figures}`.trim()).join(' | ')
-    if (lines.length !== 4) throw new Error(`${label}: ${lines.length} lines of sessions, not 4: ${shown}`)
-    const named = lines.findIndex((l, i) => !words.titles[i].test(l.title))
-    if (named !== -1) throw new Error(`${label}: line ${named + 1} of the sessions is "${lines[named].title}", not ${words.titles[named]}`)
-    if (lines.slice(0, 3).some((l) => l.figures)) throw new Error(`${label}: a line read in repetitions has figures: ${shown}`)
+    if (lines.length !== 4) throw new Error(`${label}: ${lines.length} sessions listed, not 4: ${shown}`)
+    const named = lines.findIndex((l, i) => !titles[i].test(l.title))
+    if (named !== -1) throw new Error(`${label}: session ${named + 1} is "${lines[named].title}", not ${titles[named]}`)
+    if (lines.slice(0, 3).some((l) => l.figures)) throw new Error(`${label}: a session read in repetitions has figures: ${shown}`)
     if (!/^\d.* · \d+(,\d+)? km$/.test(lines[3].figures)) throw new Error(`${label}: the hard day reads "${lines[3].figures}"`)
     const dead = lines.findIndex((l) => !l.link)
-    if (dead !== -1) throw new Error(`${label}: line ${dead + 1} of the sessions opens no analysis`)
+    if (dead !== -1) throw new Error(`${label}: session ${dead + 1} opens no analysis`)
 
-    // a card hides what passes its edge: `noSideScroll` cannot see a part wider than its card, nor a word cut in it.
-    // Only a text is measured for a cut: the target line of a column passes its edges by design.
+    // a card hides what passes its edge: `noSideScroll` cannot see a part wider than its card, nor a word cut in it
     const parts = await page
-      .locator('main [data-test="block-chart"], main [data-test="block-column"], main [data-test="block-column"] > span, main [data-test="figure"], main [data-test="block-total-figures"], main [data-test="block-session"], main [data-test="block-session"] [data-test]')
+      .locator('main [data-test="planning-week"], main [data-test="planning-row"], main [data-test="planning-row"] [data-test], main [data-test="planning-session"] [data-test]')
       .evaluateAll((all) =>
         all.map((el) => {
           const card = el.closest('[data-slot="card"]').getBoundingClientRect()
@@ -1348,27 +1339,27 @@ try {
     ])
     if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
     await noSideScroll(label)
-    await shot(`22-block-${label.replace(/\W+/g, '-')}`)
+    await shot(`22-planning-block-${label.replace(/\W+/g, '-')}`)
   }
 
-  await check('block page: at 360 px in French, the chart of four weeks, the finished weeks and each session named, inside the screen and its cards', async () => {
+  await check('planning tab: the address of a block at 360 px in French opens the tab on its week, each session of the block named and inside its card', async () => {
     try {
-      await blockPageFits('fr 360', BLOCK_WORDS.fr)
+      await blockSessionsFit('fr 360', BLOCK_WORDS.fr)
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })
     }
   })
 
-  await check('block page: the full-width row of a past week opens its block, and back returns to that week', async () => {
+  await check('planning tab: the full-width row of the block of a past week opens the tab on that week, and back returns to that week', async () => {
     const week = weekOf(-1)
     await page.goto(`${BASE}/index.html#/training-status/week?week=${week}`)
     await weekShown(week, 'last week')
-    const row = page.locator(shownOnly('main a[href*="#/training-status/block/"]'))
+    const row = page.locator(shownOnly('main a[href*="#/training-status/planning?week="]'))
     await row.first().waitFor({ timeout: 10_000 }).catch(() => {
-      throw new Error('the row of the block of last week opens no block')
+      throw new Error('the row of the block of last week opens no planning')
     })
-    if ((await row.count()) !== 1) throw new Error(`last week shows ${await row.count()} links to a block, not 1`)
-    const wanted = `#/training-status/block/${BLOCK_START}`
+    if ((await row.count()) !== 1) throw new Error(`last week shows ${await row.count()} links to the planning, not 1`)
+    const wanted = `#/training-status/planning?week=${week}`
     const href = await row.getAttribute('href')
     if (!href.endsWith(wanted)) throw new Error(`the row of the block of last week links to ${href}, not ${wanted}`)
     const widths = await row.evaluate((el) => ({ row: Math.round(el.getBoundingClientRect().width), box: Math.round(el.parentElement.getBoundingClientRect().width) }))
@@ -1377,33 +1368,32 @@ try {
     await page.waitForURL((url) => url.hash === wanted, { timeout: 8000 }).catch(() => {
       throw new Error(`the tap on the row of the block stayed on ${page.url()}`)
     })
-    await blockShown('the block opened from its row')
-    await page.getByRole('button', { name: 'Retour', exact: true }).first().tap()
+    await blockSessionsShown('the planning opened from the row of the block')
+    await page.goBack()
     await page.waitForURL((url) => url.hash.startsWith('#/training-status/week'), { timeout: 8000 }).catch(() => {
-      throw new Error(`back from the block leads to ${page.url()}`)
+      throw new Error(`back from the planning leads to ${page.url()}`)
     })
-    await weekShown(week, 'back from the block')
+    await weekShown(week, 'back from the planning')
   })
 
-  await check('block page: offline, a block already opened shows, one never opened says so without an error', async () => {
-    await page.goto(`${BASE}/index.html#/training-status/block/${BLOCK_START}`)
-    await blockShown('the block online')
+  await check('planning tab: offline, the sessions of a block already read show, those never read say so without an error', async () => {
+    await page.goto(`${BASE}/index.html#/training-status/planning?week=${BLOCK_START}`)
+    await blockSessionsShown('the planning online')
     const errorsBefore = consoleErrors.length
     await setMode('refuse')
     try {
+      // the row of this week's block read its sessions too: forgotten, they were never read
+      await dropStoredAnswers([`/training_status/sessions?start_date=${thisMonday}*`])
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
-      await blockShown('the block already opened, offline')
-      const lines = await blockPart('session').count()
-      if (lines !== 4) throw new Error(`the block already opened shows ${lines} sessions offline, not 4`)
-      const columns = await page.locator('main [data-test="block-column"]').count()
-      if (columns !== 4) throw new Error(`the block already opened shows ${columns} columns offline, not 4`)
-      await page.goto(`${BASE}/index.html#/training-status/block/${thisMonday}`)
+      await blockSessionsShown('the sessions already read, offline')
+      const lines = await planningPart('session').count()
+      if (lines !== 4) throw new Error(`the block already read shows ${lines} sessions offline, not 4`)
       await text("Ce bloc n'a pas encore été chargé.").waitFor({ timeout: 8000 }).catch(async () => {
-        await pageRendered('the block never opened, offline')
-        throw new Error(`the block never opened does not say so; it shows: ${await mainLine()}`)
+        await pageRendered('the sessions never read, offline')
+        throw new Error(`the block never read does not say so; it shows: ${await mainLine()}`)
       })
-      await pageRendered('the block never opened, offline')
+      await pageRendered('the sessions never read, offline')
       // the server out of reach is logged as an error by the app itself, at every read offline
       const errors = consoleErrors.slice(errorsBefore).filter((error) => !/OfflineError/.test(error))
       if (errors.length) throw new Error(`page errors: ${errors.join(' / ').slice(0, 300)}`)
@@ -1411,6 +1401,70 @@ try {
       await setMode('ok')
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ state: 'detached', timeout: 10_000 })
+    }
+  })
+
+  // The simulator's first past week ran more than planned and the one two back kept no plan.
+  await check('planning tab: at 360 px the week run past its plan shows the surplus, the week with no plan no planned part, and each column figure whole inside the card', async () => {
+    await page.setViewportSize({ width: 360, height: 760 })
+    try {
+      const answer = await fetch(`${BASE}/api/v1/training_status`, { headers: { Authorization: 'Bearer at-check' } })
+      const weeks = (await answer.json()).planning?.weeks ?? []
+      const over = weeks.findIndex((week) => week.start_date === weekOf(-4))
+      const unplanned = weeks.findIndex((week) => week.start_date === weekOf(-2))
+      const planned = weeks.findIndex((week) => week.start_date === weekOf(-1))
+      if (over === -1 || unplanned === -1 || planned === -1) throw new Error(`the simulated plan lacks a past week: ${weeks.map((w) => w.start_date).join(' ')}`)
+      await page.goto(`${BASE}/index.html#/training-status/planning?week=${weekOf(-1)}`)
+      await page.reload()
+      const columns = planningPart('column')
+      for (const started = Date.now(); (await columns.count()) !== weeks.length; await sleep(200)) {
+        if (Date.now() - started > 10_000) throw new Error(`the planning draws ${await columns.count()} weeks, not the ${weeks.length} served`)
+      }
+      await page.evaluate(() => document.fonts.ready)
+      const tabs = page.locator(shownOnly('main [data-test="planning-week"] [role="tablist"]'))
+      for (const name of ['km', 'Charge']) {
+        await tabs.getByRole('tab', { name, exact: true }).tap()
+        await tabs.getByRole('tab', { name, selected: true }).waitFor({ timeout: 3000 })
+        const drawn = await columns.evaluateAll((all) =>
+          all.map((column) => {
+            const bar = column.querySelector('[data-test="bar"]')
+            const card = column.closest('[data-slot="card"]').getBoundingClientRect()
+            const figure = [...column.querySelectorAll(':scope > span')].find((span) => /\d/.test(span.textContent))
+            const range = document.createRange()
+            if (figure) range.selectNodeContents(figure)
+            const boxes = figure ? [...range.getClientRects()] : []
+            return {
+              bar: !!bar,
+              plannedPart: !!bar && bar.classList.contains('bg-brand/30'),
+              surplus: !!column.querySelector('[data-test="surplus"]'),
+              figure: figure?.textContent.trim() ?? null,
+              left: boxes.length ? Math.min(...boxes.map((b) => b.left)) : null,
+              right: boxes.length ? Math.max(...boxes.map((b) => b.right)) : null,
+              lines: new Set(boxes.map((b) => Math.round(b.top))).size,
+              cut: !!figure && figure.scrollWidth > figure.clientWidth,
+              card: [card.left, card.right],
+            }
+          }),
+        )
+        const where = (i) => `${name}, the week of ${weeks[i].start_date}`
+        if (!drawn[over].surplus) throw new Error(`${where(over)}, run past its plan, shows no surplus`)
+        const others = drawn.slice(0, weeks.findIndex((w) => w.start_date === thisMonday)).flatMap((c, i) => (c.surplus && i !== over ? [i] : []))
+        if (others.length) throw new Error(`${where(others[0])}, run below its plan, shows a surplus`)
+        if (!drawn[unplanned].bar) throw new Error(`${where(unplanned)}, run without a plan, draws no column`)
+        if (drawn[unplanned].plannedPart || drawn[unplanned].surplus) throw new Error(`${where(unplanned)}, with no plan, draws a planned part`)
+        if (!drawn[planned].plannedPart) throw new Error(`${where(planned)}, with its plan, draws no planned part`)
+        const figured = drawn.flatMap((c, i) => (c.figure === null ? [] : [{ ...c, i }]))
+        if (!figured.length) throw new Error(`${name}: no column carries its figure`)
+        const faults = figured.flatMap((c, k) => [
+          ...(c.cut || c.lines !== 1 ? [`"${c.figure}" of ${weeks[c.i].start_date} cut`] : []),
+          ...(c.left < c.card[0] || c.right > c.card[1] ? [`"${c.figure}" of ${weeks[c.i].start_date} at ${Math.round(c.left)}-${Math.round(c.right)}px, out of its card at ${c.card.map(Math.round).join('-')}px`] : []),
+          ...(k > 0 && c.left < figured[k - 1].right ? [`"${c.figure}" of ${weeks[c.i].start_date} over "${figured[k - 1].figure}" of the week before`] : []),
+        ])
+        if (faults.length) throw new Error(`${name} at 360 px: ${faults.join('; ')}`)
+      }
+      await noSideScroll('the planning at 360 px')
+    } finally {
+      await page.setViewportSize({ width: 390, height: 844 })
     }
   })
 
@@ -1821,7 +1875,7 @@ try {
     await dropStoredAnswers(cardPaths)
     await page.reload()
   }
-  /** Deletes the phone's stored answers to `paths`; the app only sees it once reloaded. */
+  /** Deletes the phone's stored answers to `paths`, a path ending in `*` naming those it starts; seen once reloaded. */
   function dropStoredAnswers(paths) {
     return page.evaluate(
       (paths) =>
@@ -1835,7 +1889,8 @@ try {
             const store = tx.objectStore('kv')
             const keys = store.getAllKeys()
             keys.onsuccess = () => {
-              for (const key of keys.result) if (paths.includes(String(key).split('|')[1])) store.delete(key)
+              const named = (path) => paths.some((p) => (p.endsWith('*') ? path.startsWith(p.slice(0, -1)) : path === p))
+              for (const key of keys.result) if (named(String(key).split('|')[1])) store.delete(key)
             }
             tx.oncomplete = () => (db.close(), resolve())
             tx.onerror = () => reject(tx.error)
@@ -2073,105 +2128,46 @@ try {
     await shot('05k-today-goal-light')
   })
 
-  // ---- the weeks to the race: a page of its own, opened from the race line of the week -------------------
-  const racePath = /#\/training-status\/race$/
-  const raceWeeksLink = () => page.locator(shownOnly('main a[href$="#/training-status/race"]'))
-  const raceBars = () => page.locator(shownOnly('[data-frieze] [data-week]'))
-  const PHASE_NAMES = {
-    general: 'Préparation générale',
-    lead: 'Allongement de la sortie longue',
-    specific: 'Préparation spécifique',
-    taper: 'Affûtage',
-  }
+  // ---- the weeks to the race: the planning tab, opened from the race line of the week ---------------------
+  const planningPath = /#\/training-status\/planning$/
+  const raceWeeksLink = () => page.locator(shownOnly('main a[href$="#/training-status/planning"]'))
   const statusAsked = async () => (await mockLog()).filter((e) => e.method === 'GET' && e.path === '/training_status').length
   const mainSlice = async () =>
     (await page.locator(shownOnly('main')).first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 200)
-  const servedGoal = async () => {
+  const servedStatus = async () => {
     const answer = await fetch(`${BASE}/api/v1/training_status`, { headers: { Authorization: 'Bearer at-check' } })
-    const suggestion = (await answer.json()).suggestion
+    return answer.json()
+  }
+  const servedGoal = async () => {
+    const { suggestion } = await servedStatus()
     return suggestion?.goal ? { ...suggestion.goal, monday: suggestion.week?.start } : null
   }
   // kilometres as the screens round them: a tenth under 10 km, else whole
   const kmShown = (km) => (km > 0 && km < 10 ? Math.round(km * 10) / 10 : Math.round(km))
-  const shownNumber = (value) => Number(value.replace(/[\s\u00a0\u202f]|km/g, '').replace(',', '.'))
-  /** The page drawn from `goal`: bars (full once run), phase lines, light Mondays, facts, a row per week run. */
-  async function raceWeeksShown(label, goal, phases) {
-    const weeks = goal?.weeks ?? []
-    if (!weeks.length) throw new Error(`${label}: the simulated server serves no weeks to the race (goal ${JSON.stringify(goal)?.slice(0, 160)})`)
-    const wanted = weeks.map((week) => week.start_date).join(',')
-    let drawn = []
-    for (const started = Date.now(); ; ) {
-      drawn = await raceBars().evaluateAll((bars) => bars.map((bar) => bar.dataset.week))
-      if (drawn.join(',') === wanted) break
+  const shownNumber = (value) => Number(value.replace(/[\s  ]|km/g, '').replace(',', '.'))
+  const rowNames = () => planningPart('row').locator('[data-test="row-name"]').allInnerTexts()
+
+  /** The tab drawn from `weeks`, the plan served: a column per week, the race in the head, its phases among the blocks. */
+  async function racePlanningShown(label, weeks, phases) {
+    if (!weeks.some((week) => week.race)) throw new Error(`${label}: the simulated plan serves no race week (${weeks.length} weeks)`)
+    let columns = 0
+    for (const started = Date.now(); ; await sleep(200)) {
+      columns = await planningPart('column').count()
+      if (columns === weeks.length) break
       if (Date.now() - started > 10_000) {
-        throw new Error(
-          `${label}: ${drawn.length} bar(s) on ${page.url()}, not the ${weeks.length} weeks served (first ${drawn[0] ?? '-'} vs ${weeks[0].start_date}; ` +
-            `GET /training_status seen ${await statusAsked()} time(s); page: "${await mainSlice()}")`,
-        )
-      }
-      await sleep(200)
-    }
-    const fills = await raceBars().evaluateAll((bars) =>
-      bars.map((bar) => getComputedStyle(bar.querySelector('[data-fill]')).backgroundColor),
-    )
-    const fillFaults = weeks.flatMap((week, i) => {
-      const outlined = fills[i] === 'rgba(0, 0, 0, 0)' || fills[i] === 'transparent'
-      return outlined === !week.done ? [] : [`${week.start_date} ${outlined ? 'outlined' : 'full'} with done ${JSON.stringify(week.done)}`]
-    })
-    const runs = []
-    for (const week of weeks) {
-      if (runs.at(-1)?.phase === week.phase) runs.at(-1).weeks += 1
-      else runs.push({ phase: week.phase, weeks: 1 })
-    }
-    if (runs.map((run) => run.phase).join(',') !== phases.join(',')) {
-      throw new Error(`${label}: the simulated server serves the phases ${runs.map((run) => run.phase).join(', ')}, not ${phases.join(', ')}`)
-    }
-    const lines = await page.locator(shownOnly('main li[data-phase]')).evaluateAll((all) =>
-      all.map((li) => ({ phase: li.dataset.phase, text: li.innerText.replace(/\s+/g, ' ').trim() })),
-    )
-    const faults = []
-    if (lines.map((line) => line.phase).join(',') !== phases.join(',')) {
-      faults.push(`phase lines [${lines.map((line) => line.phase).join(', ')}], not [${phases.join(', ')}]`)
-    }
-    runs.forEach((run, i) => {
-      const line = lines[i]?.text ?? ''
-      if (run.phase === 'race') {
-        if (!line.startsWith('Jour de course · ')) faults.push(`last line "${line}", not the race day`)
-        return
-      }
-      const count = `${PHASE_NAMES[run.phase]} · ${run.weeks} semaine${run.weeks > 1 ? 's' : ''}`
-      // only a first phase starting this week goes without its day
-      const bare = i === 0 && weeks[0].start_date === goal.monday
-      const from = bare ? line === count : line.startsWith(`${count} · à partir du `)
-      if (!from) faults.push(`"${line}", not "${count}"${bare ? '' : ' · à partir du …'}`)
-    })
-    if (fillFaults.length) faults.push(`bars ${fillFaults.join(', ')}`)
-    const light = weeks.filter((week) => week.is_light).length
-    const lightLine = page.locator(shownOnly('main [data-light]'))
-    if (!light && (await lightLine.count())) faults.push(`a light weeks line "${await lightLine.innerText()}" with no light week served`)
-    if (light) {
-      const shown = (await lightLine.count()) ? await lightLine.innerText() : ''
-      const days = shown.replace(/^Semaines allégées : /, '').split(', ').filter(Boolean)
-      if (!shown.startsWith('Semaines allégées : ') || days.length !== light) {
-        faults.push(`light weeks line "${shown}", not the ${light} light Monday(s) served`)
+        throw new Error(`${label}: ${columns} column(s) on ${page.url()}, not the ${weeks.length} weeks served (GET /training_status seen ${await statusAsked()} time(s); page: "${await mainSlice()}")`)
       }
     }
-    const outside = await page
-      .locator(shownOnly('main'))
-      .first()
-      .evaluate((main) => {
-        const copy = main.cloneNode(true)
-        for (const held of copy.querySelectorAll('[data-facts], [data-test="race-weeks"]')) held.remove()
-        return copy.textContent
-      })
-    const figure = outside.match(/\bkm\b|≈|\d\s?min\b|\bmin\b/)
-    if (figure) faults.push(`a figure outside the facts and the weeks run: "${figure[0]}"`)
-    faults.push(...(await preparationFaults(goal)))
-    if (faults.length) throw new Error(`${label}: ${faults.join('; ')}`)
+    const head = (await planningPart('head').innerText()).replace(/\s+/g, ' ')
+    if (!/^Semi du /.test(head)) throw new Error(`${label}: the head reads "${head}", not the race`)
+    const names = await rowNames()
+    const missing = phases.filter((phase) => !names.some((name) => name.trim() === phase))
+    if (missing.length) throw new Error(`${label}: no row named ${missing.join(', ')} among [${names.join(', ')}]`)
+    if (!(await planningPart('race').count())) throw new Error(`${label}: no row names the race`)
+    await noSideScroll(label)
   }
-  /** The facts of `goal.preparation` and a row per week run, the latest first, only a finished one a link. */
+  /** The facts of `goal.preparation` in the blocks card: what was run since it began. */
   async function preparationFaults(goal) {
-    const faults = []
     const prep = goal.preparation
     const facts = await page.locator(shownOnly('main [data-fact]')).evaluateAll((all) =>
       all.map((fact) => ({ name: fact.dataset.fact, parts: [...fact.querySelectorAll('dd')].map((dd) => dd.textContent.trim()) })),
@@ -2184,124 +2180,63 @@ try {
           { name: 'sessions', value: prep.main_sessions_run },
         ]
     if (facts.map((fact) => fact.name).join(',') !== wanted.map((fact) => fact.name).join(',')) {
-      faults.push(`facts [${facts.map((fact) => fact.name).join(', ')}], not [${wanted.map((fact) => fact.name).join(', ')}]`)
-    } else {
-      wanted.forEach((fact, i) => {
-        const shown = facts[i].parts[0] ?? ''
-        if (Math.abs(shownNumber(shown) - fact.value) > 0.001) faults.push(`fact ${fact.name} "${shown}", not ${fact.value}`)
-      })
-      const longest = facts.find((fact) => fact.name === 'longest')
-      if (longest && !longest.parts[1]) faults.push(`the longest run (${prep.longest_run_date}) shows no day`)
+      return [`facts [${facts.map((fact) => fact.name).join(', ')}], not [${wanted.map((fact) => fact.name).join(', ')}]`]
     }
-    const ran = goal.weeks.filter((week) => week.done).reverse()
-    const rows = await page.locator(shownOnly('main [data-test="race-weeks"] tbody tr')).evaluateAll((all) =>
-      all.map((row) => ({
-        start: row.dataset.row,
-        km: row.querySelectorAll('td')[0]?.textContent.trim() ?? '',
-        main: row.querySelectorAll('[data-main]').length > 0,
-        link: row.querySelector('a')?.getAttribute('href') ?? null,
-      })),
-    )
-    if (rows.map((row) => row.start).join(',') !== ran.map((week) => week.start_date).join(',')) {
-      faults.push(`rows [${rows.map((row) => row.start).join(', ')}], not the weeks run [${ran.map((week) => week.start_date).join(', ')}]`)
-      return faults
-    }
-    ran.forEach((week, i) => {
-      const row = rows[i]
-      if (Math.abs(shownNumber(row.km) - kmShown(week.done.run_km)) > 0.001) {
-        faults.push(`row ${week.start_date}: "${row.km}", not ${week.done.run_km} km`)
-      }
-      if (row.main !== week.done.is_main_session_run) faults.push(`row ${week.start_date}: specific session ${row.main ? 'marked' : 'not marked'}`)
-      const finished = week.start_date < goal.monday
-      if (finished !== (row.link !== null && row.link.endsWith(`?week=${week.start_date}`))) {
-        faults.push(`row ${week.start_date}: link ${row.link ?? 'none'} for a week ${finished ? 'finished' : 'in progress'}`)
-      }
+    const faults = []
+    wanted.forEach((fact, i) => {
+      const shown = facts[i].parts[0] ?? ''
+      if (Math.abs(shownNumber(shown) - fact.value) > 0.001) faults.push(`fact ${fact.name} "${shown}", not ${fact.value}`)
     })
+    const longest = facts.find((fact) => fact.name === 'longest')
+    if (longest && !longest.parts[1]) faults.push(`the longest run (${prep.longest_run_date}) shows no day`)
     return faults
-  }
-  /** The weeks run fit their card, whose `overflow-hidden` would clip them without a scroll. */
-  async function raceTableFits(label) {
-    await noSideScroll(label)
-    const fit = await page.locator(shownOnly('main [data-test="race-weeks"]')).evaluate((table) => {
-      const card = table.parentElement
-      return {
-        table: [table.scrollWidth, table.clientWidth],
-        card: [card.scrollWidth, card.clientWidth],
-        right: table.getBoundingClientRect().right,
-        edge: card.getBoundingClientRect().right,
-        cells: Math.max(...[...table.querySelectorAll('th, td')].map((cell) => cell.getBoundingClientRect().right)),
-      }
-    })
-    if (fit.table[0] > fit.table[1] || fit.card[0] > fit.card[1] || fit.right > fit.edge + 0.5 || fit.cells > fit.edge + 0.5) {
-      throw new Error(
-        `${label}: the weeks run are ${fit.table[0]}px wide in ${fit.table[1]}px, their card ${fit.card[0]}px in ${fit.card[1]}px, ` +
-          `the table ends at ${fit.right}px and its last cell at ${fit.cells}px, the card at ${fit.edge}px`,
-      )
-    }
   }
   // A restart forgets which stored answers the app's writes made stale: the race and status are read again.
   const restartWithServedRace = async () => {
     await dropStoredAnswers(['/training_status', '/training_status/goal'])
     await page.reload()
   }
-  /** No side scroll of the page, nor inside the frieze, and its last bar ends within the screen. */
-  async function friezeFits(label) {
-    await noSideScroll(label)
-    const frieze = await page.locator(shownOnly('[data-frieze]')).evaluate((row) => ({
-      scroll: row.scrollWidth,
-      client: row.clientWidth,
-      right: row.lastElementChild.getBoundingClientRect().right,
-    }))
-    const viewport = page.viewportSize().width
-    if (frieze.scroll > frieze.client || frieze.right > viewport + 0.5) {
-      throw new Error(`${label}: the frieze is ${frieze.scroll}px wide in ${frieze.client}px, its last bar ends at ${frieze.right}px of ${viewport}px`)
-    }
-  }
 
-  await check('race goal: the weeks to the race open from the week line, a bar per week and a line per phase, back and offline', async () => {
-    const goal = await servedGoal()
+  await check('race goal: the race line of the week opens the planning tab, the race in its head and its phases among the blocks, back and offline', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     try {
       await text(goalLine).waitFor({ timeout: 10_000 })
     } catch {
       throw new Error(`the week does not show a line like ${goalLine} (page: "${await mainSlice()}")`)
     }
-    if (!(await raceWeeksLink().count())) {
-      throw new Error(`the race line of the week is not a link to #/training-status/race (${(goal?.weeks ?? []).length} weeks served)`)
-    }
+    if (!(await raceWeeksLink().count())) throw new Error('the race line of the week is not a link to #/training-status/planning')
     const link = page.getByRole('link', { name: /^Les semaines jusqu'à la course : Semi du / })
-    if (!(await link.count())) throw new Error(`the link to the weeks to the race is not named after the race line: "${await raceWeeksLink().first().getAttribute('aria-label')}"`)
+    if (!(await link.count())) throw new Error(`the link to the planning is not named after the race line: "${await raceWeeksLink().first().getAttribute('aria-label')}"`)
     await link.first().click()
-    await page.waitForURL(racePath, { timeout: 10_000 }).catch(() => {
+    await page.waitForURL(planningPath, { timeout: 10_000 }).catch(() => {
       throw new Error(`the race line led to ${page.url()}`)
     })
-    await pageRendered('weeks to the race')
-    await raceWeeksShown('weeks to the race', goal, ['specific', 'taper', 'race'])
-    await friezeFits('weeks to the race at 390 px')
-    await shot('05l-race-weeks-light')
+    await pageRendered('the planning of the race')
+    const weeks = (await servedStatus()).planning?.weeks ?? []
+    await racePlanningShown('the planning of the race', weeks, ['Préparation spécifique', 'Affûtage'])
+    await shot('05l-race-planning-light')
     try {
       await page.setViewportSize({ width: 360, height: 844 })
-      await friezeFits('weeks to the race at 360 px')
+      await noSideScroll('the planning of the race at 360 px')
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })
     }
 
-    await page.locator('main header').getByRole('button', { name: 'Retour', exact: true }).click()
+    await page.goBack()
     await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 }).catch(() => {
-      throw new Error(`the back arrow of the weeks to the race led to ${page.url()}`)
+      throw new Error(`back from the planning led to ${page.url()}`)
     })
     await text(goalLine).waitFor({ timeout: 10_000 })
 
-    await page.goto(`${BASE}/index.html#/training-status/race`)
-    await raceWeeksShown('weeks to the race online again', goal, ['specific', 'taper', 'race'])
+    await page.goto(`${BASE}/index.html#/training-status/planning`)
+    await racePlanningShown('the planning of the race online again', weeks, ['Préparation spécifique', 'Affûtage'])
     await setMode('refuse')
     try {
       await page.reload()
       await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
-      await pageRendered('weeks to the race offline')
-      await raceWeeksShown('weeks to the race offline', goal, ['specific', 'taper', 'race'])
-      await friezeFits('weeks to the race offline')
-      await shot('05l2-race-weeks-offline')
+      await pageRendered('the planning of the race offline')
+      await racePlanningShown('the planning of the race offline', weeks, ['Préparation spécifique', 'Affûtage'])
+      await shot('05l2-race-planning-offline')
     } finally {
       await setMode('ok')
       await restartWithServedRace()
@@ -2309,37 +2244,38 @@ try {
     }
   })
 
-  await check('race goal: the preparation so far shows in facts and a row per week run, a finished week opens My week on it, nothing wider than the screen', async () => {
+  await check('race goal: the preparation so far shows in facts among the blocks, a finished week opens My week on it, nothing wider than the screen', async () => {
     const goal = await servedGoal()
     if (!goal?.preparation || !goal.weeks.some((week) => week.done && week.start_date < goal.monday)) {
       throw new Error(`the simulated race serves no finished week of its preparation (preparation ${JSON.stringify(goal?.preparation)})`)
     }
-    await page.goto(`${BASE}/index.html#/training-status/race`)
+    const week = goal.weeks.filter((w) => w.done && w.start_date < goal.monday).at(-1).start_date
+    await page.goto(`${BASE}/index.html#/training-status/planning?week=${week}`)
     await pageRendered('preparation so far')
-    await raceWeeksShown('preparation so far', goal, ['specific', 'taper', 'race'])
-    await raceTableFits('weeks run at 390 px')
+    await page.locator(shownOnly('main [data-fact]')).first().waitFor({ timeout: 10_000 }).catch(async () => {
+      throw new Error(`the planning shows no facts of the preparation (page: "${await mainSlice()}")`)
+    })
+    const faults = await preparationFaults(goal)
+    if (faults.length) throw new Error(`preparation so far: ${faults.join('; ')}`)
+    await noSideScroll('preparation so far at 390 px')
     await page.screenshot({ path: `${SHOTS}05l4-race-preparation-light.png`, fullPage: true })
     try {
       await page.setViewportSize({ width: 360, height: 844 })
-      await raceTableFits('weeks run at 360 px')
+      await noSideScroll('preparation so far at 360 px')
       await page.screenshot({ path: `${SHOTS}05l5-race-preparation-360.png`, fullPage: true })
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })
     }
-    const week = goal.weeks.filter((w) => w.done && w.start_date < goal.monday).at(-1).start_date
-    const since = Date.now()
-    await page.locator(shownOnly(`main [data-test="race-weeks"] tr[data-row="${week}"] a`)).click()
+    await page.locator(shownOnly('main a[data-test="planning-block"]')).click()
     await page.waitForURL(new RegExp(`#/training-status/week\\?week=${week}$`), { timeout: 10_000 }).catch(() => {
-      throw new Error(`the row of ${week} led to ${page.url()}`)
+      throw new Error(`the block of ${week} led to ${page.url()}`)
     })
-    for (const started = Date.now(); ; await sleep(200)) {
-      const asked = (await mockLog()).some((e) => e.method === 'GET' && e.path === `/training_status/weeks/${week}` && e.at >= since)
-      if (asked) break
-      if (Date.now() - started > 10_000) throw new Error(`the week ${week} opened from its row was not asked (page: "${await mainSlice()}")`)
-    }
+    await weekPager().locator('section > ol > li').first().waitFor({ timeout: 10_000 }).catch(async () => {
+      throw new Error(`the week ${week} opened from the planning shows no day (page: "${await mainSlice()}")`)
+    })
   })
 
-  await check('race goal: the weeks to the race typed as an address wait for the status, fit 360 px a year ahead, and give way to the week once the plan drops the race', async () => {
+  await check('race goal: the weeks to the race typed as an address wait for the status, fit 360 px a year ahead, and draw no race once the plan drops it', async () => {
     const heldStatus = /\/api\/v1\/training_status(\?|$)/
     const gate = released()
     const hold = async (route) => {
@@ -2348,9 +2284,9 @@ try {
     }
     try {
       await fetch(`${BASE}/__mock/race?at=far`)
-      const far = await servedGoal()
-      if ((far?.weeks ?? []).length <= 26) {
-        throw new Error(`the simulated far race serves ${(far?.weeks ?? []).length} weeks, not more than 26`)
+      const { planning } = await servedStatus()
+      if ((planning?.weeks ?? []).length <= 30) {
+        throw new Error(`the simulated far race serves ${(planning?.weeks ?? []).length} weeks of plan, not more than 30`)
       }
       await page.setViewportSize({ width: 360, height: 844 })
       await page.goto(`${BASE}/index.html#/training-status/week`)
@@ -2368,14 +2304,11 @@ try {
         throw new Error(`typed address, status held: no loading state on ${page.url()} (page: "${await mainSlice()}")`)
       }
       await pageRendered('typed address, status held')
-      if (!racePath.test(page.url())) throw new Error(`typed address, status held: left for ${page.url()}`)
+      if (!planningPath.test(page.url())) throw new Error(`typed address, status held: on ${page.url()}, not the planning`)
       gate.open()
-      if (far.preparation || far.weeks.some((week) => week.done)) throw new Error(`the simulated far race serves a preparation already run`)
-      // a half has no lengthening of the long run: its preparation starts with its specific weeks
-      await raceWeeksShown('typed address, a year ahead', far, ['general', 'specific', 'taper', 'race'])
-      if (!racePath.test(page.url())) throw new Error(`typed address, status read: left for ${page.url()}`)
-      await friezeFits('a year ahead at 360 px')
-      await shot('05l3-race-weeks-year-360')
+      await racePlanningShown('typed address, a year ahead', planning.weeks, ['Préparation générale', 'Préparation spécifique', 'Affûtage'])
+      if (!(await planningPart('months').count())) throw new Error('a year ahead, the chart marks no month')
+      await shot('05l3-race-planning-year-360')
       page.off('pageerror', crashed)
       if (crashes.length) throw new Error(`typed address: ${crashes.join(' | ')}`)
       if (await text("Statut d'entraînement indisponible").count()) throw new Error('typed address: the status is said unavailable')
@@ -2383,12 +2316,16 @@ try {
 
       await fetch(`${BASE}/__mock/race?at=gone`)
       if (await servedGoal()) throw new Error('the simulated plan back to its cycle still serves the race')
+      const cycle = (await servedStatus()).planning?.weeks ?? []
       await dropStoredAnswers(['/training_status'])
       await page.reload()
-      await page.waitForURL(/#\/training-status\/week$/, { timeout: 10_000 }).catch(async () => {
-        throw new Error(`the weeks of a race the plan dropped stay on ${page.url()} (page: "${await mainSlice()}")`)
-      })
-      await pageRendered('weeks of a race the plan dropped')
+      for (const started = Date.now(); (await planningPart('column').count()) !== cycle.length; await sleep(200)) {
+        if (Date.now() - started > 10_000) {
+          throw new Error(`the planning of a race the plan dropped draws ${await planningPart('column').count()} weeks, not the ${cycle.length} served`)
+        }
+      }
+      if (await planningPart('race').count()) throw new Error('the planning of a race the plan dropped still names a race')
+      await pageRendered('the planning of a race the plan dropped')
     } finally {
       gate.open()
       await page.unroute(heldStatus, hold).catch(() => {})
@@ -2400,13 +2337,14 @@ try {
     }
   })
 
-  await check('race goal: a race run keeps its page while the plan keeps it, opened from the race card of the settings, and offline', async () => {
+  await check('race goal: a race run keeps its weeks while the plan keeps it, opened on its week from the race card of the settings, and offline', async () => {
     try {
       await fetch(`${BASE}/__mock/race?at=past`)
       const past = await servedGoal()
       if (past?.phase !== 'after' || !past.weeks.length || past.weeks.some((week) => !week.done || week.is_light)) {
         throw new Error(`the simulated past race serves phase ${past?.phase} and ${past?.weeks?.length ?? 0} weeks, not all run`)
       }
+      const raceMonday = past.weeks.at(-1).start_date
       await page.goto(`${BASE}/index.html#/training-status/settings#race`)
       await restartWithServedRace()
       const open = page.locator(shownOnly('#race [data-test="past-race-weeks"]'))
@@ -2417,21 +2355,22 @@ try {
         throw new Error(`the race card of a race run offers no way to its weeks: "${shown}"`)
       }
       await open.click()
-      await page.waitForURL(racePath, { timeout: 10_000 }).catch(() => {
-        throw new Error(`the race card led to ${page.url()}`)
+      const wanted = `#/training-status/planning?week=${raceMonday}`
+      await page.waitForURL((url) => url.hash === wanted, { timeout: 10_000 }).catch(() => {
+        throw new Error(`the race card led to ${page.url()}, not ${wanted}`)
       })
       await pageRendered('race run')
-      await raceWeeksShown('race run', past, ['specific', 'taper', 'race'])
-      await raceTableFits('race run at 390 px')
+      await planningPart('week').waitFor({ timeout: 10_000 })
+      if (!(await planningPart('column').count())) throw new Error('the planning of a race run draws no week')
+      await noSideScroll('race run at 390 px')
       await page.screenshot({ path: `${SHOTS}05l6-race-after-light.png`, fullPage: true })
       await setMode('refuse')
       try {
         await page.reload()
         await page.getByTestId('offline-banner').waitFor({ timeout: 9000 })
         await pageRendered('race run offline')
-        if (!racePath.test(page.url())) throw new Error(`race run offline: left for ${page.url()}`)
-        await raceWeeksShown('race run offline', past, ['specific', 'taper', 'race'])
-        await raceTableFits('race run offline')
+        if (page.url().split('#')[1] !== wanted.slice(1)) throw new Error(`race run offline: left for ${page.url()}`)
+        await planningPart('week').waitFor({ timeout: 10_000 })
         await page.screenshot({ path: `${SHOTS}05l7-race-after-offline.png`, fullPage: true })
       } finally {
         await setMode('ok')
@@ -4570,12 +4509,12 @@ try {
     await stroke()
     // within the 200 ms the band slides
     await stroke()
-    await tabShown('load', 'two swipes, the second before the first slide ended')
+    await tabShown('planning', 'two swipes, the second before the first slide ended')
     const added = (await page.evaluate(() => history.length)) - entries
     if (added) throw new Error(`the two swipes added ${added} entries to the history`)
   })
 
-  await check('tabs swipe: on the week, the list of days gives way to the load without turning the week', async () => {
+  await check('tabs swipe: on the week, the list of days gives way to the planning without turning the week', async () => {
     try {
       await page.setViewportSize({ width: 390, height: 3000 })
       await page.goto(`${BASE}/index.html#/training-status/week`)
@@ -4584,7 +4523,7 @@ try {
       await recordReplaced()
       const day = await centre(dayItems().last(), 'the last day of the list')
       await swipeOn({ x: swipeX(), y: day.y }, -200, 'main section ol:not([inert] *) > li', 'the list')
-      await tabShown('load', 'a swipe on the list')
+      await tabShown('planning', 'a swipe on the list')
       const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
       if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
     } finally {
@@ -4592,7 +4531,7 @@ try {
     }
   })
 
-  await check('tabs swipe: on the week, the chart of the seven days gives way to the load without turning the week', async () => {
+  await check('tabs swipe: on the week, the chart of the seven days gives way to the planning without turning the week', async () => {
     await page.goto(`${BASE}/index.html#/training-status/week`)
     const chart = weekPager().locator('figure').first()
     await chart.waitFor({ timeout: 10_000 })
@@ -4600,7 +4539,7 @@ try {
     await recordReplaced()
     const at = await centre(chart, 'the chart of the seven days')
     await swipeOn({ x: swipeX(), y: at.y }, -200, 'figure', 'the chart')
-    await tabShown('load', 'a swipe on the chart')
+    await tabShown('planning', 'a swipe on the chart')
     const turned = (await page.evaluate(() => window.__replaced)).filter((url) => url.includes('week='))
     if (turned.length) throw new Error(`the week turned on the way: ${turned.join(', ')}`)
   })
@@ -4644,7 +4583,7 @@ try {
       if (!page.url().includes('#/training-status/week')) throw new Error(`the tab changed under the lifted run: ${page.url()}`)
       const again = await centre(row(), 'the run with a move menu')
       await swipeOn({ x: swipeX(), y: again.y }, -200, 'main section ol:not([inert] *) > li', 'the run')
-      await tabShown('load', 'a quick swipe on the run')
+      await tabShown('planning', 'a quick swipe on the run')
     } finally {
       await tallScreenDone()
     }
@@ -5473,9 +5412,9 @@ try {
     await shot('15-menu-360-dark')
   })
 
-  await check('training status tabs at 360 px: five on one row, no word cut', async () => {
+  await check('training status tabs at 360 px: six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
-    await tabsFit(["Aujourd'hui", 'Ma semaine', 'Charge', 'Prédictions', 'Forme'], 'tabs 360 fr')
+    await tabsFit(tabLabels('fr'), 'tabs 360 fr')
     await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-fr.png` })
   })
 
@@ -5982,6 +5921,30 @@ try {
     }
   }
 
+  // The app in `language` without the wait of `inLanguage`: with no stored profile, it reads it from the server at once.
+  // Until the profile is served, the page keeps the `lang` of the last language or of its HTML.
+  async function servedLanguage(language) {
+    let languageServed
+    const served = new Promise((resolve) => (languageServed = resolve))
+    const isProfile = (url) => url.pathname.endsWith('/api/v1/profile')
+    const serve = async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), preferred_language: language } })
+      languageServed(true)
+    }
+    await page.route(isProfile, serve)
+    try {
+      await dropStoredAnswers(['/profile'])
+      await page.reload()
+      if (!(await Promise.race([served, sleep(10_000).then(() => false)]))) throw new Error(`${language}: the profile was not asked`)
+      await page.waitForFunction((code) => document.documentElement.lang === code, language, { timeout: 10_000 }).catch(async () => {
+        throw new Error(`the page is not in ${language} (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
+      })
+    } finally {
+      await page.unroute(isProfile, serve)
+    }
+  }
+
   const HELD_RUN = (() => {
     const fixture = process.env.TRAINING_STATUS_FIXTURE ?? ''
     const day = existsSync(fixture) ? JSON.parse(readFileSync(fixture, 'utf8')).suggestion?.day : null
@@ -6264,7 +6227,7 @@ try {
       await table.evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await shot('20b-week-past-360-de')
       await table.locator('..').screenshot({ path: `${SHOTS}20c-week-past-review-360-de.png` })
-      await tabsFit(['Heute', 'Woche', 'Belastung', 'Prognosen', 'Form'], 'tabs 360 de')
+      await tabsFit(tabLabels('de'), 'tabs 360 de')
     })
   })
 
@@ -6294,18 +6257,18 @@ try {
   })
 
   // the check above leaves the app in German: this one serves the profile in English again
-  await check('training status tabs at 360 px in English: five on one row, no word cut', async () => {
+  await check('training status tabs at 360 px in English: six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('en', '#/training-status/overview', async () => {
-      await tabsFit(['Today', 'My week', 'Load', 'Predictions', 'Fitness'], 'tabs 360 en')
+      await tabsFit(tabLabels('en'), 'tabs 360 en')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-en.png` })
     })
   })
 
-  await check('training status tabs at 360 px in Polish: five on one row, no word cut', async () => {
+  await check('training status tabs at 360 px in Polish: six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('pl', '#/training-status/overview', async () => {
-      await tabsFit(['Dziś', 'Mój tydzień', 'Obciążenie', 'Prognozy', 'Forma'], 'tabs 360 pl')
+      await tabsFit(tabLabels('pl'), 'tabs 360 pl')
     })
   })
 
@@ -6341,57 +6304,78 @@ try {
     }
   })
 
-  await check('training status tabs at 360 px in Finnish: five on one row, no word cut', async () => {
+  await check('training status tabs at 360 px in Finnish: six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('fi', '#/training-status/overview', async () => {
-      await tabsFit(['Tänään', 'Viikko', 'Kuormitus', 'Ennusteet', 'Kunto'], 'tabs 360 fi')
+      await tabsFit(tabLabels('fi'), 'tabs 360 fi')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-fi.png` })
     })
   })
 
-  await check('tabs 360 el: the training status tabs at 360 px in Greek, five on one row, no word cut', async () => {
+  await check('tabs 360 el: the training status tabs at 360 px in Greek, six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('el', '#/training-status/overview', async () => {
-      await tabsFit(['Σήμερα', 'Εβδομάδα', 'Φορτίο', 'Προβλέψεις', 'Φόρμα'], 'tabs 360 el')
+      await tabsFit(tabLabels('el'), 'tabs 360 el')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-el.png` })
     })
   })
 
-  await check('tabs 360 uk: the training status tabs at 360 px in Ukrainian, five on one row, no word cut', async () => {
+  await check('tabs 360 uk: the training status tabs at 360 px in Ukrainian, six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('uk', '#/training-status/overview', async () => {
-      await tabsFit(['Сьогодні', 'Тиждень', 'Навантаження', 'Прогнози', 'Форма'], 'tabs 360 uk')
+      await tabsFit(tabLabels('uk'), 'tabs 360 uk')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-uk.png` })
     })
   })
 
-  await check('tabs 360 bg: the training status tabs at 360 px in Bulgarian, five on one row, no word cut', async () => {
+  await check('tabs 360 bg: the training status tabs at 360 px in Bulgarian, six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('bg', '#/training-status/overview', async () => {
-      await tabsFit(['Днес', 'Седмица', 'Натоварване', 'Прогнози', 'Форма'], 'tabs 360 bg')
+      await tabsFit(tabLabels('bg'), 'tabs 360 bg')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-bg.png` })
     })
   })
 
-  await check('training status tabs at 360 px in European Portuguese: five on one row, no word cut', async () => {
+  await check('training status tabs at 360 px in European Portuguese: six on one row, no word cut', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     await inLanguage('pt-PT', '#/training-status/overview', async () => {
       await page.waitForFunction(() => document.documentElement.lang === 'pt-PT', null, { timeout: 10_000 }).catch(async () => {
         throw new Error(`the page is not in European Portuguese (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
       })
-      await tabsFit(['Hoje', 'Semana', 'Carga', 'Previsões', 'Forma'], 'tabs 360 pt-PT')
+      await tabsFit(tabLabels('pt-PT'), 'tabs 360 pt-PT')
       await page.locator('main nav[aria-label]').first().screenshot({ path: `${SHOTS}20-tabs-360-pt-PT.png` })
     })
   })
 
-  await check('block page: at 360 px in German, the chart of four weeks, the finished weeks and each session named, inside the screen and its cards', async () => {
+  await check('training status tabs at 360 px in every language: six on one row, no word cut', async () => {
+    const languages = siteLocales()
+    if (!languages.length) throw new Error('the site ships no language')
+    const faults = []
+    // the pinch of an earlier check survives the reloads: the tabs are measured unzoomed
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
+    await cdp.detach()
+    await page.setViewportSize({ width: 360, height: 760 })
+    try {
+      for (const language of languages) {
+        await servedLanguage(language)
+        await tabsFit(tabLabels(language), `tabs 360 ${language}`).catch((error) => faults.push(error.message))
+      }
+    } finally {
+      await servedLanguage('fr')
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+    if (faults.length) throw new Error(faults.join(' | '))
+  })
+
+  await check('planning tab: the address of a block at 360 px in German opens the tab on its week, each session of the block named and inside its card', async () => {
     await page.setViewportSize({ width: 360, height: 760 })
     try {
       await inLanguage('de', `#/training-status/block/${BLOCK_START}`, async () => {
         await page.waitForFunction(() => document.documentElement.lang === 'de', null, { timeout: 10_000 }).catch(async () => {
           throw new Error(`the page is not in German (lang "${await page.evaluate(() => document.documentElement.lang)}")`)
         })
-        await blockPageFits('de 360', BLOCK_WORDS.de)
+        await blockSessionsFit('de 360', BLOCK_WORDS.de)
       })
     } finally {
       await page.setViewportSize({ width: 390, height: 844 })

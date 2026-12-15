@@ -5,6 +5,8 @@
   "nav": {
     "label": "Treniruočių būsenos skiltys",
     "overview": "Šiandien",
+    "week": "Savaitė",
+    "planning": "Planavimas",
     "load": "Krūvis",
     "predictions": "Prognozės",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Peržiūrėti treniruotę",
     "openWeek": "Peržiūrėti savaitę",
-    "weekKm": "{done} iš ≈ {planned}",
+    "weekKm": "{done} iš {planned}",
     "planned": "Suplanuota: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "nuo {start} iki {end}",
     "km": "km",
     "load": "Krūvis",
-    "kmHint": "atlikta · ≈ {planned}, jei atliksite viską",
+    "kmHint": "atlikta · {planned}, jei atliksite viską",
     "loadHint": "bėgimo krūvis · tikslas {target}",
     "doneHint": "atlikta šią savaitę",
     "chartKm": "Kilometrai per dieną, atlikti ir suplanuoti",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Savaitės bėgimo krūvis",
     "target": "tikslas {target}",
-    "loadTargetHint": "bėgimo krūvio tikslas",
     "loadLine": "Atlikta: {done}. Jei atliksite likusią dalį: {projected}.",
     "why": "Iš kur šis tikslas?",
     "days": "Diena po dienos",
@@ -583,7 +584,7 @@
     "loadAhead": "suplanuotas krūvis",
     "loadAheadHint": "suplanuotas krūvis · tikslas {target}",
     "loadLineDone": "Atlikta: {done}.",
-    "loadLineAhead": "Suplanuota ≈ {projected}.",
+    "loadLineAhead": "Suplanuota {projected}.",
     "forecast": "Prognozė.",
     "notKept": "Šios savaitės plano nesilaikyta.",
     "pastOffline": "Ši savaitė dar neįkelta. Bandykite dar kartą, kai atsiras ryšys.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blokas: {block}",
-    "sessions": "Nubėgtos treniruotės",
-    "empty": "Šiame bloke dar nieko nenubėgta.",
-    "offline": "Šis blokas dar neįkeltas. Bandykite dar kartą, kai atsiras ryšys.",
     "error": "Blokas nepasiekiamas",
-    "chart": "Krūvis per savaitę",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Tikslas {target}.",
-    "columnAhead": "{period}: tikslas {target}.",
-    "finished": "Baigtos savaitės",
-    "load": "Krūvis {done}",
-    "loadFor": "Krūvis {done}, tikslas {target}",
-    "kmFor": "{done}, suplanuota {planned}",
     "repetitions": "Treniruotė: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Palaikymas",
+    "dates": "{start} – {end}",
+    "of": "iš {planned}",
+    "offline": "Planas dar neįkeltas. Bandykite dar kartą, kai atsiras ryšys.",
+    "sessionsOffline": "Šis blokas dar neįkeltas. Bandykite dar kartą, kai atsiras ryšys.",
+    "perWeek": "{range} per savaitę",
+    "loadPerWeek": "Krūvis {range} per savaitę",
+    "long": "ilgas bėgimas {km}",
+    "blocks": "Blokai"
   },
   "session": {
     "title": "Treniruotė",
@@ -702,12 +702,8 @@
     "ascent": "Pakilimas",
     "line": "{race}, {day}",
     "countdown": "Liko {days} diena | Liko {days} dienos | Liko {days} dienų",
-    "weekCount": "{n} savaitė | {n} savaitės | {n} savaičių",
-    "from": "nuo {day}",
-    "lightWeeks": "Lengvesnės savaitės: {days}",
     "openWeeks": "Savaitės iki varžybų: {line}",
     "openPast": "Žiūrėti šių varžybų savaites",
-    "specificSession": "Specialioji treniruotė",
     "facts": {
       "weekly": "Vidutiniškai per savaitę",
       "sessions": "Nubėgtos specialiosios treniruotės"

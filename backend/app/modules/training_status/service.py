@@ -5,7 +5,7 @@ import os
 import threading
 import uuid
 import zlib
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -590,6 +590,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
     recorded_goal_mains = {
         day: main for day, shown in recorded.items() if (main := suggest.recorded_goal_main(shown)) is not None
     }
+    kept_weeks = ts_crud.get_kept_weeks(user_id, suggest.planning_floor(today, goal), today - timedelta(days=1), db)
     body, summaries, context = compute_status(
         activities,
         health,
@@ -611,6 +612,7 @@ def build_status(user_id: uuid.UUID, db: Session) -> dict[str, Any]:
         declared=declarations_of(ts_crud.get_declared_level(user_id, db)),
         recorded_goal_mains=recorded_goal_mains,
         focus=ts_crud.get_running_focus(user_id, today, db),
+        kept_weeks=kept_weeks,
     )
     stamp_versions(body, summaries, versions)
     # published once versioned: the search, the activity page and the past weeks read them without the build lock
@@ -1202,6 +1204,7 @@ def compute_status(
     declared: Sequence[predict.Declaration] = (),
     recorded_goal_mains: dict[date, tuple[str, float]] | None = None,
     focus: suggest.Focus | None = None,
+    kept_weeks: Mapping[date, Mapping[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[uuid.UUID, dict[str, Any]], dict[str, Any]]:
     """Compute everything shown for one day from loaded inputs alone, without database or clock.
 
@@ -1227,6 +1230,7 @@ def compute_status(
         declared: Times and speeds the athlete gave; one after today or older than two years is left out.
         recorded_goal_mains: Type and seconds of each past day's recorded goal main session of a specific week.
         focus: The quality the athlete chose to work on, None when no choice is running on ``today``.
+        kept_weeks: What the planning reads of each suggestion kept, by day, as ``crud.get_kept_weeks`` gives it.
 
     Returns:
         The status body, the summary of each activity by id, and what the detail of one activity needs.
@@ -1639,7 +1643,8 @@ def compute_status(
     }
     week_start = suggest.monday(today)
     usual_easy = suggest.usual_easy_pace(suggest.gather(activities, summaries, week_start, days=56), week_start)
-    body["suggestion"] = suggest.build(
+    # Beside the suggestion, never in it: `record_suggestion` keeps the whole suggestion every day.
+    body["suggestion"], body["planning"] = suggest.build(
         comp,
         activities,
         summaries,
@@ -1667,6 +1672,7 @@ def compute_status(
         level_known=level is not None,
         endurance=comp.endurance_paces(index, level, usual_easy),
         focus=focus,
+        kept_weeks=kept_weeks,
     )
     return body, summaries, context
 
@@ -1998,6 +2004,81 @@ def read_block(user_id: uuid.UUID, start: date, db: Session) -> ts_schema.Block:
             "sessions": _block_sessions(user_id, runs, kept, db),
         }
     )
+
+
+#: The longest range of sessions read at once: `_block_sessions` reads the laps of every run in the range before a page
+#: is cut, and the screen asks for one block at a time.
+SESSIONS_MAX_WEEKS = 26
+
+
+def read_sessions(
+    user_id: uuid.UUID, start: date, end: date, db: Session, *, page_number: int, num_records: int
+) -> ts_schema.RunSessionPage:
+    """Return one page of the sessions run from one day to another, until today, oldest first.
+
+    Args:
+        user_id: The athlete.
+        start: First day, included.
+        end: Last day, included.
+        db: Database session.
+        page_number: Page number (1-indexed).
+        num_records: Records per page.
+
+    Returns:
+        The sessions on the page; ``total`` counts every session of the range.
+
+    Raises:
+        ValidationError: A suggestion kept in the range no longer reads as the schema says.
+    """
+    get_status(user_id, db)
+    context = _context.get(user_id, {})
+    activities = context.get("activities", [])
+    last = min(end, date.today())
+    lines: list[ts_schema.RepetitionSession | ts_schema.HardDaySession] = []
+    if start <= last:
+        kept = ts_crud.get_suggestions(user_id, start, last, db)
+        runs = [a for a in activities if a.sport == "running" and start <= a.day <= last]
+        before = last + timedelta(days=1)
+        days = suggest.gather(activities, context.get("summaries", {}), before, (before - start).days)
+        planned = {day: ts_schema.SuggestedDay.model_validate(row["days"][0]).kind for day, row in kept.items()}
+        lines = session_lines(_block_sessions(user_id, runs, kept, db), days, planned)
+    offset = (page_number - 1) * num_records
+    return ts_schema.RunSessionPage.build(lines[offset : offset + num_records], len(lines), page_number, num_records)
+
+
+def session_lines(
+    read: list[dict[str, Any]], days: Mapping[date, suggest.Day], planned: Mapping[date, str]
+) -> list[ts_schema.RepetitionSession | ts_schema.HardDaySession]:
+    """Return the runs read in one line beside the other days that count as a session, by day.
+
+    Args:
+        read: The runs that give repetitions, as `_block_sessions` gives them.
+        days: What was recorded on each day.
+        planned: The kind of the day kept for each day that kept a suggestion.
+
+    Returns:
+        The sessions, by day; the runs of one day keep their order.
+    """
+    on = {session["date"] for session in read}
+    lines: list[ts_schema.RepetitionSession | ts_schema.HardDaySession] = [
+        ts_schema.RepetitionSession.model_validate({**session, "kind": "repetitions"}) for session in read
+    ]
+    for day, d in days.items():
+        if day in on or not d.hard or d.activity_id is None:
+            continue
+        if planned.get(day) in ("long", "race"):
+            continue
+        done = suggest.done_day(d)
+        lines.append(
+            ts_schema.HardDaySession(
+                kind="hard_day",
+                activity_id=d.activity_id,
+                date=day,
+                duration_minutes=done["minutes"],
+                distance_km=done["km"],
+            )
+        )
+    return sorted(lines, key=lambda line: line.date)
 
 
 def _block_sessions(

@@ -5,6 +5,8 @@
   "nav": {
     "label": "訓練狀態各區塊",
     "overview": "今天",
+    "week": "本週",
+    "planning": "計畫",
     "load": "負荷",
     "predictions": "預測",
     "fitness": "體能",
@@ -516,7 +518,7 @@
     },
     "openSession": "查看這次訓練",
     "openWeek": "查看本週",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "計畫：{title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} 至 {end}",
     "km": "km",
     "load": "負荷",
-    "kmHint": "已完成 · 全部跑完則 ≈ {planned}",
+    "kmHint": "已完成 · 全部跑完則 {planned}",
     "loadHint": "跑步負荷 · 目標 {target}",
     "doneHint": "本週已完成",
     "chartKm": "每日公里數，已完成和計畫",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "該週跑步負荷",
     "target": "目標 {target}",
-    "loadTargetHint": "跑步負荷目標",
     "loadLine": "已完成 {done}。如果完成剩下的：{projected}。",
     "why": "目標是怎麼來的？",
     "days": "逐日",
@@ -583,7 +584,7 @@
     "loadAhead": "計畫負荷",
     "loadAheadHint": "計畫負荷 · 目標 {target}",
     "loadLineDone": "已完成 {done}。",
-    "loadLineAhead": "計畫 ≈ {projected}。",
+    "loadLineAhead": "計畫 {projected}。",
     "forecast": "這是預測。",
     "notKept": "這一週的計畫沒有保存下來。",
     "pastOffline": "這一週還沒有載入。網路恢復後請再試一次。",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "{block}週期",
-    "sessions": "已跑的訓練",
-    "empty": "這個週期還沒有跑過。",
-    "offline": "這個週期還沒有載入。網路恢復後請再試一次。",
     "error": "無法顯示該週期",
-    "chart": "每週負荷",
-    "column": "{period}：{line}",
-    "columnTarget": "{period}：{line} 目標 {target}。",
-    "columnAhead": "{period}：目標 {target}。",
-    "finished": "已結束的週",
-    "load": "負荷 {done}",
-    "loadFor": "負荷 {done}，目標 {target}",
-    "kmFor": "{done}，計畫 {planned}",
     "repetitions": "強度課：{reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "保持",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "計畫還沒有載入。網路恢復後請再試一次。",
+    "sessionsOffline": "這個週期還沒有載入。網路恢復後請再試一次。",
+    "perWeek": "每週 {range}",
+    "loadPerWeek": "每週負荷 {range}",
+    "long": "長距離跑 {km}",
+    "blocks": "週期"
   },
   "session": {
     "title": "訓練",
@@ -702,12 +702,8 @@
     "ascent": "爬升",
     "line": "{race}，{day}",
     "countdown": "還有 {days} 天",
-    "weekCount": "{n} 週",
-    "from": "{day} 起",
-    "lightWeeks": "減量週：{days}",
     "openWeeks": "距比賽的各週：{line}",
     "openPast": "查看本次比賽的各週",
-    "specificSession": "專項課",
     "facts": {
       "weekly": "每週平均",
       "sessions": "已跑的專項課"

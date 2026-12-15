@@ -25,7 +25,7 @@ vi.mock('@/services/http', async (importOriginal) => ({
 
 const TODAY = '2026-12-01'
 const STUB = { template: '<div />' }
-const TABS = ['overview', 'week', 'load', 'predictions', 'fitness']
+const TABS = ['overview', 'week', 'planning', 'load', 'predictions', 'fitness']
 
 const HALF: RaceGoal = {
   day: '2027-01-15',

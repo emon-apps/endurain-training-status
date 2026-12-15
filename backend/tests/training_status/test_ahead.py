@@ -28,7 +28,7 @@ SIGNS = {
 
 
 def projected(v: View, ran: Day | None = None) -> list[Week]:
-    return ahead.project(v, suggest.plan(v)[0], ran)
+    return ahead.project(v, suggest.plan(v)[0], ran, ahead.AHEAD_WEEKS)
 
 
 def mornings(v: View, ran: Day | None = None) -> list[tuple[View, Week]]:
@@ -153,7 +153,7 @@ def test_a_regular_history_projects_no_return_from_a_stop(today):
 def test_each_week_aims_within_the_bounds_of_the_weeks_supposed_before_it(today):
     v = view(today)
     week, _ = suggest.plan(v)
-    weeks = ahead.project(v, week, None)
+    weeks = ahead.project(v, week, None, ahead.AHEAD_WEEKS)
     load = {d: x.load for d, x in v.days.items()}
     load |= {s.day: s.load for s in [*week.values(), *all_days(weeks)]}
     assert weeks
@@ -221,7 +221,7 @@ def test_a_main_session_still_ahead_this_week_moves_the_table_on_in_the_weeks_ah
     v = morning(today, goal("marathon"), {**steady(today), **runs}, recorded_goal_mains=recorded)
     week, _ = suggest.plan(v)
     assert goal_main(week) == MARATHON_TABLE[2]
-    weeks = ahead.project(v, week, None)
+    weeks = ahead.project(v, week, None, ahead.AHEAD_WEEKS)
     first, second = (goal_main(days) for days, _ in weeks[:2])
     assert first == MARATHON_TABLE[3]
     # The second week ahead is a light one: it drops a repetition, never the length of one.
@@ -236,7 +236,7 @@ def test_a_main_session_missed_this_week_does_not_move_the_table_on_in_the_weeks
     v = morning(today, goal("marathon"), days, recorded_goal_mains={**recorded, missed: ("pace_marathon", PROPOSED_S)})
     week, _ = suggest.plan(v)
     assert goal_main(week) is None
-    assert goal_main(ahead.project(v, week, None)[0][0]) == MARATHON_TABLE[2]
+    assert goal_main(ahead.project(v, week, None, ahead.AHEAD_WEEKS)[0][0]) == MARATHON_TABLE[2]
 
 
 def test_a_race_three_weeks_ahead_is_run_tapered_for_and_recovered_from():
@@ -347,8 +347,8 @@ def test_a_run_recorded_today_stands_for_todays_suggestion():
     v = view(SUNDAY)
     week, _ = suggest.plan(v)
     long_run = Day(SUNDAY, 200.0, 0.0, 0.0, 130.0, 200.0, 25.0, 25.0, 130.0)
-    by_hand = ahead.project(replace(v, days={**v.days, SUNDAY: long_run}), {}, None)
-    assert_same(ahead.project(v, week, long_run), by_hand)
+    by_hand = ahead.project(replace(v, days={**v.days, SUNDAY: long_run}), {}, None, ahead.AHEAD_WEEKS)
+    assert_same(ahead.project(v, week, long_run, ahead.AHEAD_WEEKS), by_hand)
     assert by_hand[0][1]["long_km"] != pytest.approx(projected(v)[0][1]["long_km"]), "the run must show"
 
 
@@ -360,8 +360,8 @@ def test_a_ride_recorded_today_leaves_todays_run_as_proposed():
     week, _ = suggest.plan(v)
     ride = Day(sunday, 150.0, 60.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     assert not ride.ran
-    assert_same(ahead.project(v, week, ride), projected(v))
-    taken = ahead.project(replace(v, days={**v.days, sunday: ride}), {}, None)
+    assert_same(ahead.project(v, week, ride, ahead.AHEAD_WEEKS), projected(v))
+    taken = ahead.project(replace(v, days={**v.days, sunday: ride}), {}, None, ahead.AHEAD_WEEKS)
     assert taken[0][1]["long_km"] != pytest.approx(projected(v)[0][1]["long_km"]), "the ride must show if taken"
 
 
@@ -377,7 +377,7 @@ def page(ran_minutes: float | None = None, paused: frozenset[date] = frozenset()
         runs.append((0, MONDAY, "running", ran_minutes))
     activities, parts = outings(*runs)
     comp = SimpleNamespace(markers=lambda d: QUIET, resting={}, hrv_values={})
-    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused, **more)
+    return suggest.build(comp, activities, parts, 240.0, 250.0, 0.06, MONDAY, paused, **more)[0]
 
 
 def test_only_the_week_after_this_one_carries_figures_and_the_later_ones_their_target_alone():

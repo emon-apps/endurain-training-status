@@ -5,6 +5,8 @@
   "nav": {
     "label": "Antrenman durumu bölümleri",
     "overview": "Bugün",
+    "week": "Hafta",
+    "planning": "Planlama",
     "load": "Yük",
     "predictions": "Tahminler",
     "fitness": "Form",
@@ -516,7 +518,7 @@
     },
     "openSession": "Antrenmanı gör",
     "openWeek": "Haftayı gör",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "Planlanan: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} ile {end} arası",
     "km": "km",
     "load": "Yük",
-    "kmHint": "yapıldı · hepsini yaparsanız ≈ {planned}",
+    "kmHint": "yapıldı · hepsini yaparsanız {planned}",
     "loadHint": "koşu yükü · hedef {target}",
     "doneHint": "bu hafta yapıldı",
     "chartKm": "Günlük kilometre, yapılan ve planlanan",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Haftanın koşu yükü",
     "target": "hedef {target}",
-    "loadTargetHint": "koşu yükü hedefi",
     "loadLine": "{done} yapıldı. Kalanını yaparsanız: {projected}.",
     "why": "Hedef nereden geliyor?",
     "days": "Gün gün",
@@ -583,7 +584,7 @@
     "loadAhead": "planlanan yük",
     "loadAheadHint": "planlanan yük · hedef {target}",
     "loadLineDone": "{done} yapıldı.",
-    "loadLineAhead": "≈ {projected} planlandı.",
+    "loadLineAhead": "{projected} planlandı.",
     "forecast": "Bu bir tahmin.",
     "notKept": "Bu haftanın planı saklanmadı.",
     "pastOffline": "Bu hafta henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "{block} bloğu",
-    "sessions": "Koşulan antrenmanlar",
-    "empty": "Bu blokta henüz koşulan bir şey yok.",
-    "offline": "Bu blok henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
     "error": "Blok kullanılamıyor",
-    "chart": "Haftalık yük",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Hedef {target}.",
-    "columnAhead": "{period}: hedef {target}.",
-    "finished": "Biten haftalar",
-    "load": "Yük {done}",
-    "loadFor": "Yük {done}, hedef {target}",
-    "kmFor": "{done}, planlanan {planned}",
     "repetitions": "Antrenman: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Koruma",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "Plan henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
+    "sessionsOffline": "Bu blok henüz yüklenmedi. Ağ geri geldiğinde tekrar deneyin.",
+    "perWeek": "haftada {range}",
+    "loadPerWeek": "Haftalık yük {range}",
+    "long": "uzun koşu {km}",
+    "blocks": "Bloklar"
   },
   "session": {
     "title": "Antrenman",
@@ -702,12 +702,8 @@
     "ascent": "Tırmanış",
     "line": "{race}, {day}",
     "countdown": "{days} gün kaldı | {days} gün kaldı",
-    "weekCount": "{n} hafta | {n} hafta",
-    "from": "{day} itibarıyla",
-    "lightWeeks": "Daha hafif haftalar: {days}",
     "openWeeks": "Yarışa kadarki haftalar: {line}",
     "openPast": "Bu yarışın haftalarını gör",
-    "specificSession": "Özel antrenman",
     "facts": {
       "weekly": "Haftalık ortalama",
       "sessions": "Koşulan özel antrenmanlar"

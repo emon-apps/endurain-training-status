@@ -4560,6 +4560,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/training_status/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Sessions
+         * @description One page of the sessions run from one day to another until today, oldest first, over at most 26 weeks.
+         *
+         *     A run that gives repetitions is read in one line; another day that counts as a session gives its duration and
+         *     distance, unless the day kept a long run or a race.
+         */
+        get: operations["search_sessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/training_status/settings": {
         parameters: {
             query?: never;
@@ -8911,6 +8934,45 @@ export interface components {
             parts: {
                 [key: string]: number;
             };
+        };
+        /**
+         * HardDaySession
+         * @description A day that counts as a session though none of its runs gives repetitions.
+         *
+         *     Attributes:
+         *         kind: Always `hard_day`.
+         *         activity_id: The heaviest run of the day.
+         *         date: The local day.
+         *         duration_minutes: Duration of the day's running, in minutes.
+         *         distance_km: Distance of the day's running, in kilometres.
+         */
+        HardDaySession: {
+            /**
+             * Activity Id
+             * @description The heaviest run of the day
+             */
+            activity_id: string | number;
+            /**
+             * Date
+             * Format: date
+             * @description The local day
+             */
+            date: string;
+            /**
+             * Distance Km
+             * @description Distance of the day's running, in kilometres
+             */
+            distance_km: number;
+            /**
+             * Duration Minutes
+             * @description Duration of the day's running, in minutes
+             */
+            duration_minutes: number;
+            /**
+             * @description Always `hard_day` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "hard_day";
         };
         /**
          * HealthChartPoint
@@ -13877,6 +13939,108 @@ export interface components {
             last_day: string | null;
         };
         /**
+         * Planning
+         * @description The plan as a whole, week by week, beside the suggestion.
+         *
+         *     Attributes:
+         *         weeks: Each week, in order and without a gap.
+         */
+        Planning: {
+            /**
+             * Weeks
+             * @description Each week, in order and without a gap
+             */
+            weeks: components["schemas"]["PlanningWeek"][];
+        };
+        /**
+         * PlanningRace
+         * @description The race in its week, as suggested until it is run, then as run.
+         *
+         *     Attributes:
+         *         km: Kilometres of the race.
+         *         load: Running load of the race.
+         */
+        PlanningRace: {
+            /** Km */
+            km: number;
+            /** Load */
+            load: number;
+        };
+        /**
+         * PlanningWeek
+         * @description A week of the plan, from the block before this one to the race or to the end of the second block after this one.
+         *
+         *     Attributes:
+         *         start_date: Monday of the week.
+         *         block: Training block of the week.
+         *         block_week: Week of the block, from 1.
+         *         phase: Phase of the week toward the race, read as on its Monday; for a week behind, that of the last
+         *             suggestion kept in it, `race` when its race fell in the week; null without a race.
+         *         done_km: Kilometres run in the week, today included; null for a week ahead.
+         *         done_load: Running load recorded in the week, today included; null for a week ahead.
+         *         planned_km: Kilometres the plan has the week come to: for a week behind, as suggested on its Monday; for
+         *             this one, with today's run in place of today's suggestion. Null when there is none.
+         *         planned_load: Running load the plan has the week come to, read as `planned_km` is; null when there is none.
+         *         long_km: Distance of the week's long run; null for a week behind.
+         *         race: The race, in its week only; null elsewhere.
+         *         is_paused: Whether three days or more of the week are in a declared pause.
+         */
+        PlanningWeek: {
+            /**
+             * Block
+             * @enum {string}
+             */
+            block: "threshold" | "vo2max" | "hills";
+            /**
+             * Block Week
+             * @description Week of the block, from 1
+             */
+            block_week: number;
+            /**
+             * Done Km
+             * @description Kilometres run in the week, today included; null for a week ahead
+             */
+            done_km: number | null;
+            /**
+             * Done Load
+             * @description Running load recorded in the week, today included; null for a week ahead
+             */
+            done_load: number | null;
+            /**
+             * Is Paused
+             * @description Whether three days or more of the week are in a declared pause
+             */
+            is_paused: boolean;
+            /**
+             * Long Km
+             * @description Distance of the week's long run; null for a week behind
+             */
+            long_km: number | null;
+            /**
+             * Phase
+             * @description Phase of the week toward the race, read as on its Monday; for a week behind, that of the last suggestion kept in it, race when its race fell in the week; null without a race
+             */
+            phase: ("general" | "lead" | "specific" | "taper" | "race" | "recovery" | "after") | null;
+            /**
+             * Planned Km
+             * @description Kilometres the plan has the week come to: for a week behind, as suggested on its Monday; for this one, with today's run in place of today's suggestion. Null when there is none
+             */
+            planned_km: number | null;
+            /**
+             * Planned Load
+             * @description Running load the plan has the week come to, read as planned_km is; null when there is none
+             */
+            planned_load: number | null;
+            /** @description The race, in its week only; null elsewhere */
+            race: components["schemas"]["PlanningRace"] | null;
+            /**
+             * Start Date
+             * Format: date
+             * @description Monday of the week
+             */
+            start_date: string;
+        };
+        /**
          * PowerStreamRead
          * @description The power stream (`power`).
          */
@@ -14463,6 +14627,63 @@ export interface components {
             outgoing?: components["schemas"]["FollowRelationshipRead"] | null;
         };
         /**
+         * RepetitionSession
+         * @description A run that gives repetitions, read in one line on the laps the watch labelled.
+         *
+         *     Attributes:
+         *         kind: Always `repetitions`.
+         */
+        RepetitionSession: {
+            /** Activity Id */
+            activity_id: string | number;
+            /**
+             * Date
+             * Format: date
+             * @description Its local day
+             */
+            date: string;
+            /**
+             * @description Always `repetitions` (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            kind: "repetitions";
+            /**
+             * Longest Seconds
+             * @description Duration of the longest repetition, in seconds
+             */
+            longest_seconds: number;
+            /**
+             * Max Bpm
+             * @description Highest heart rate of the repetitions, in beats per minute; null when none was recorded
+             */
+            max_bpm: number | null;
+            /**
+             * Repetitions
+             * @description Repetitions run, cut short ones included
+             */
+            repetitions: number;
+            /**
+             * Shortest Seconds
+             * @description Duration of the shortest repetition, in seconds
+             */
+            shortest_seconds: number;
+            /**
+             * Type
+             * @description Kind of the quality session kept for its day; null unless the run followed it
+             */
+            type: ("threshold" | "vo2max" | "hills" | "pace_5k" | "pace_10k" | "pace_half" | "pace_marathon" | "pace_race" | "uphill_long" | "steady" | "surges") | null;
+            /**
+             * Work Metres
+             * @description Distance of all the repetitions, in metres, on the lane for a lap that crosses a locked track; null for hills
+             */
+            work_metres: number | null;
+            /**
+             * Work Seconds
+             * @description Duration of all the repetitions, in seconds
+             */
+            work_seconds: number;
+        };
+        /**
          * RequireMfa
          * @description Which accounts the server requires to have MFA.
          *
@@ -14498,6 +14719,22 @@ export interface components {
             recent: number;
             /** Sd */
             sd: number;
+        };
+        /**
+         * RunSessionPage
+         * @description One page of the sessions run between two days, oldest first.
+         */
+        RunSessionPage: {
+            /** Items */
+            items: (components["schemas"]["RepetitionSession"] | components["schemas"]["HardDaySession"])[];
+            /** Next */
+            next?: number | null;
+            /** Num Records */
+            num_records: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
         };
         /**
          * SentWorkoutRead
@@ -17133,6 +17370,7 @@ export interface components {
          *         races: Races, newest first.
          *         activities: Latest activities, newest first.
          *         suggestion: What to run until Sunday.
+         *         planning: The plan as a whole, week by week; null without a suggestion.
          *         pause: The declared pause, while it lasts.
          */
         TrainingStatus: {
@@ -17154,6 +17392,7 @@ export interface components {
             intensity?: components["schemas"]["Intensity"] | null;
             load?: components["schemas"]["Load"] | null;
             pause?: components["schemas"]["Pause"] | null;
+            planning?: components["schemas"]["Planning"] | null;
             predictions?: components["schemas"]["Predictions"] | null;
             quality?: components["schemas"]["Quality"] | null;
             /** Races */
@@ -43495,6 +43734,97 @@ export interface operations {
             };
             /** @description The `If-Match` header is missing. */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    search_sessions: {
+        parameters: {
+            query: {
+                /** @description First day to include (inclusive, `YYYY-MM-DD`). */
+                start_date: string;
+                /** @description Last day to include (inclusive, `YYYY-MM-DD`). */
+                end_date: string;
+                page_number?: number | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSessionPage"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

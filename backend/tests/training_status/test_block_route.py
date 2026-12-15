@@ -1,4 +1,5 @@
-"""A block of four weeks: its finished weeks as the week route gives them, and each session read in one line."""
+"""A block of four weeks: its finished weeks as the week route gives them, and each session read in one line; and
+the sessions run between two days."""
 
 import copy
 import dataclasses
@@ -20,7 +21,7 @@ import modules.auth.dependencies as auth_deps
 import modules.training_status.router as ts_router
 import modules.training_status.schema as ts_schema
 from modules.activities.activity_laps.contracts import ActivityLapRef
-from modules.training_status import block, status
+from modules.training_status import block, status, suggest
 from modules.training_status import service as ts_service
 from modules.training_status.track import Track
 from tests._helpers.auth import MOCK_USER_ID
@@ -133,7 +134,8 @@ def page():
     app = FastAPI()
     core_exceptions.register_exception_handlers(app)
     app.include_router(ts_router.router, prefix="/training_status")
-    app.dependency_overrides[auth_deps.get_current_user_id] = lambda: MOCK_USER_ID
+    caller = [MOCK_USER_ID]
+    app.dependency_overrides[auth_deps.get_current_user_id] = lambda: caller[0]
     app.dependency_overrides[auth_deps.check_scopes] = lambda: None
     app.dependency_overrides[core_database.get_db] = lambda: MagicMock()
     client = TestClient(app)
@@ -188,6 +190,12 @@ def page():
     def week(start: date) -> Any:
         return client.get(f"/training_status/weeks/{start}")
 
+    def sessions(start: date | None, end: date | None, **params: Any) -> Any:
+        days = {"start_date": start, "end_date": end}
+        return client.get(
+            "/training_status/sessions", params={**{k: str(v) for k, v in days.items() if v is not None}, **params}
+        )
+
     summaries, context, activities = _built()
     _Clock.now = TODAY
     with (
@@ -208,6 +216,8 @@ def page():
         yield {
             "get": get,
             "week": week,
+            "sessions": sessions,
+            "caller": caller,
             "rows": rows,
             "pauses": pauses,
             "readers": readers,
@@ -531,3 +541,197 @@ def test_an_unreadable_kept_row_is_a_fault(page, spoil, fault):
 
     with pytest.raises(fault):
         ts_service.read_block(MOCK_USER_ID, PAST, MagicMock())
+
+
+BLOCK_SESSIONS = [
+    (SESSION, "2026-04-22"),
+    (HILLS, "2026-04-29"),
+    (ON_TRACK, "2026-05-06"),
+    (MORNING, "2026-05-13"),
+    (EVENING, "2026-05-13"),
+]
+
+
+def _hard_days(page: dict[str, Any], start: date) -> dict[str, dict[str, Any]]:
+    """What the week route records on the days of the block from a Monday that count as a session with a run, by day,
+    the days of the block's lines left out."""
+    lines = {day for _, day in BLOCK_SESSIONS}
+    days = [d for monday in _mondays(start) for d in page["week"](monday).json()["days"]]
+    return {
+        d["date"]: d["done"]
+        for d in days
+        if d["done"]["hard"] and d["done"]["activity_id"] is not None and d["date"] not in lines
+    }
+
+
+def test_the_sessions_of_a_block_without_any_row_kept_are_its_lines_and_its_hard_days_oldest_first(page):
+    hard = _hard_days(page, PAST)
+
+    response = page["sessions"](PAST, PAST + timedelta(days=27))
+
+    assert hard
+    assert response.status_code == 200
+    body = response.json()
+    items = body["items"]
+    assert [(s["activity_id"], s["date"]) for s in items if s["kind"] == "repetitions"] == BLOCK_SESSIONS
+    assert {s["date"]: s for s in items if s["kind"] == "hard_day"} == {
+        day: {
+            "kind": "hard_day",
+            "activity_id": done["activity_id"],
+            "date": day,
+            "duration_minutes": done["minutes"],
+            "distance_km": done["km"],
+        }
+        for day, done in hard.items()
+    }
+    assert [s["date"] for s in items] == sorted(s["date"] for s in items)
+    assert body["total"] == len(items) == len(BLOCK_SESSIONS) + len(hard)
+
+
+def test_a_session_of_the_range_reads_as_on_the_block(page):
+    _keep_mondays(page["rows"], PAST)
+
+    block_lines = page["get"](PAST).json()["sessions"]
+    items = page["sessions"](PAST, PAST + timedelta(days=27)).json()["items"]
+
+    assert [s for s in items if s["kind"] == "repetitions"] == [{**s, "kind": "repetitions"} for s in block_lines]
+
+
+@pytest.mark.parametrize(
+    ("kind", "counted"),
+    [("long", False), ("race", False), ("easy", True), ("quality", True), ("rest", True), ("pause", True)],
+)
+def test_a_hard_day_is_a_session_unless_its_day_kept_a_long_run_or_a_race(page, kind, counted):
+    day = min(_hard_days(page, PAST))
+    _plan(page["rows"], date.fromisoformat(day), {**VO2MAX, "kind": kind})
+
+    items = page["sessions"](PAST, PAST + timedelta(days=27)).json()["items"]
+
+    assert any(s["date"] == day and s["kind"] == "hard_day" for s in items) is counted
+    assert {s["date"] for s in items} - {day} == {d for _, d in BLOCK_SESSIONS} | set(_hard_days(page, PAST)) - {day}
+
+
+def test_the_rule_of_a_session_is_read_on_each_day():
+    days = [date(2026, 4, 20) + timedelta(days=i) for i in range(6)]
+    ran = {day: suggest.Day(day, high=1e4, all_minutes=48.6, run_km=10.04, activity_id=uuid.uuid4()) for day in days}
+    ran[days[3]] = suggest.Day(days[3], all_minutes=40.0, run_km=8.0, activity_id=uuid.uuid4())
+    ran[days[4]] = suggest.Day(days[4], high=1e4, all_minutes=40.0, run_km=8.0)
+    read = [
+        {**dict.fromkeys(ts_schema.BlockSession.model_fields), "activity_id": 2, "date": days[1], "repetitions": 6},
+        {**dict.fromkeys(ts_schema.BlockSession.model_fields), "activity_id": 1, "date": days[1], "repetitions": 4},
+    ]
+    for line in read:
+        line.update(shortest_seconds=60.0, longest_seconds=60.0, work_seconds=360.0)
+    planned = {days[0]: "long", days[2]: "race", days[5]: "easy"}
+
+    lines = ts_service.session_lines(read, dict(reversed(ran.items())), planned)
+
+    assert all(ran[day].hard for day in days if day not in (days[3],))
+    assert not ran[days[3]].hard
+    assert [(line.kind, line.date, line.activity_id) for line in lines] == [
+        ("repetitions", days[1], 2),
+        ("repetitions", days[1], 1),
+        ("hard_day", days[5], ran[days[5]].activity_id),
+    ]
+    assert (lines[2].duration_minutes, lines[2].distance_km) == (49, 10.0)
+
+
+def test_the_sessions_stop_at_today(page):
+    _Clock.now = date(2026, 5, 27)
+
+    items = page["sessions"](CURRENT, CURRENT + timedelta(days=27)).json()["items"]
+
+    assert [s["activity_id"] for s in items if s["kind"] == "repetitions"] == [THIS_WEEK]
+    assert all(s["date"] <= "2026-05-27" for s in items)
+
+
+def _ran(page: dict[str, Any], start: date, end: date) -> dict[str, dict[str, Any]]:
+    """What the week route records on each day of a range of the block from `PAST` that has a run, by day."""
+    days = [d for monday in _mondays(PAST) for d in page["week"](monday).json()["days"]]
+    return {
+        d["date"]: d["done"]
+        for d in days
+        if start.isoformat() <= d["date"] <= end.isoformat() and d["done"]["activity_id"] is not None
+    }
+
+
+def test_a_range_without_any_session_is_an_empty_page(page):
+    first, last = date(2026, 4, 23), date(2026, 4, 26)
+    ran = _ran(page, first, last)
+
+    body = page["sessions"](first, last).json()
+
+    assert len(ran) >= 2
+    assert not any(done["hard"] for done in ran.values())
+    assert (body["items"], body["total"], body["next"]) == ([], 0, None)
+
+
+def test_a_range_from_mid_week_to_mid_week_keeps_its_first_and_last_days(page):
+    first, last = date(2026, 4, 22), date(2026, 5, 5)
+    hard = {day for day in _hard_days(page, PAST) if first.isoformat() <= day <= last.isoformat()}
+
+    items = page["sessions"](first, last).json()["items"]
+
+    assert (first.weekday(), last.weekday()) == (2, 1)
+    assert last.isoformat() in hard
+    assert [(s["kind"], s["date"]) for s in items if s["kind"] == "repetitions"] == [
+        ("repetitions", "2026-04-22"),
+        ("repetitions", "2026-04-29"),
+    ]
+    assert {s["date"] for s in items if s["kind"] == "hard_day"} == hard
+
+
+def test_a_range_leaves_out_the_eve_of_its_first_day_and_the_morrow_of_its_last(page):
+    first, last = date(2026, 4, 23), date(2026, 4, 28)
+    hard = {day for day in _hard_days(page, PAST) if first.isoformat() <= day <= last.isoformat()}
+
+    items = page["sessions"](first, last).json()["items"]
+
+    assert (DAYS[SESSION], DAYS[HILLS]) == (first - timedelta(days=1), last + timedelta(days=1))
+    assert "2026-04-27" in hard
+    assert [(s["kind"], s["date"]) for s in items] == [("hard_day", day) for day in sorted(hard)]
+
+
+def test_the_sessions_come_page_by_page(page):
+    whole = page["sessions"](PAST, PAST + timedelta(days=27)).json()
+    pages = [page["sessions"](PAST, PAST + timedelta(days=27), page_number=n, num_records=2).json() for n in (1, 2)]
+
+    assert whole["total"] > 4
+    assert [p["total"] for p in pages] == [whole["total"]] * 2
+    assert pages[0]["items"] + pages[1]["items"] == whole["items"][:4]
+    assert pages[0]["next"] == 2
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "code"),
+    [
+        (PAST, PAST - timedelta(days=1), 422),
+        (PAST, PAST + timedelta(days=26 * 7 - 1), 200),
+        (PAST, PAST + timedelta(days=26 * 7), 422),
+    ],
+    ids=["reversed", "26 weeks", "a day more"],
+)
+def test_a_range_is_forward_and_at_most_26_weeks(page, start, end, code):
+    assert page["sessions"](start, end).status_code == code
+
+
+def test_a_range_needs_both_days(page):
+    assert page["sessions"](PAST, None).status_code == 422
+    assert page["sessions"](None, PAST).status_code == 422
+
+
+def test_the_sessions_of_another_user_are_never_read(page):
+    rows = page["rows"]
+    day = min(_hard_days(page, PAST))
+    long_run = copy.deepcopy(_row(PAST))
+    long_run["days"][0] = {**VO2MAX, "kind": "long", "day": day}
+    rows[OTHER] = {date.fromisoformat(day): long_run}
+
+    own = page["sessions"](PAST, PAST + timedelta(days=27)).json()
+    page["caller"][0] = OTHER
+    theirs = page["sessions"](PAST, PAST + timedelta(days=27)).json()
+
+    assert any(s["date"] == day and s["kind"] == "hard_day" for s in own["items"])
+    assert (theirs["items"], theirs["total"]) == ([], 0)
+    own_ids = {a.activity_id for a in _built()[2]}
+    assert all(set(ids) <= own_ids for ids in page["calls"]["laps"])

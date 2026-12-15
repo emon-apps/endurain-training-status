@@ -5,6 +5,8 @@
   "nav": {
     "label": "Afsnit i træningsstatus",
     "overview": "I dag",
+    "week": "Uge",
+    "planning": "Planlægning",
     "load": "Belastning",
     "predictions": "Prognoser",
     "fitness": "Form",
@@ -516,7 +518,7 @@
     },
     "openSession": "Se passet",
     "openWeek": "Se ugen",
-    "weekKm": "{done} af ≈ {planned}",
+    "weekKm": "{done} af {planned}",
     "planned": "Planlagt: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} til og med {end}",
     "km": "km",
     "load": "Belastning",
-    "kmHint": "gennemført · ≈ {planned}, hvis du gør det hele",
+    "kmHint": "gennemført · {planned}, hvis du gør det hele",
     "loadHint": "løbebelastning · mål {target}",
     "doneHint": "gennemført denne uge",
     "chartKm": "Kilometer pr. dag, gennemført og planlagt",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Ugens løbebelastning",
     "target": "mål {target}",
-    "loadTargetHint": "mål for løbebelastning",
     "loadLine": "{done} gennemført. Hvis du gør resten: {projected}.",
     "why": "Hvor kommer målet fra?",
     "days": "Dag for dag",
@@ -583,7 +584,7 @@
     "loadAhead": "planlagt belastning",
     "loadAheadHint": "planlagt belastning · mål {target}",
     "loadLineDone": "{done} gennemført.",
-    "loadLineAhead": "≈ {projected} planlagt.",
+    "loadLineAhead": "{projected} planlagt.",
     "forecast": "En prognose.",
     "notKept": "Ugens plan blev ikke fulgt.",
     "pastOffline": "Denne uge er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blok: {block}",
-    "sessions": "Løbne træninger",
-    "empty": "Intet løbet i denne blok endnu.",
-    "offline": "Denne blok er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
     "error": "Blokken er ikke tilgængelig",
-    "chart": "Belastning pr. uge",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Mål {target}.",
-    "columnAhead": "{period}: mål {target}.",
-    "finished": "Afsluttede uger",
-    "load": "Belastning {done}",
-    "loadFor": "Belastning {done}, mål {target}",
-    "kmFor": "{done}, planlagt {planned}",
     "repetitions": "Kvalitetspas: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Vedligehold",
+    "dates": "{start} – {end}",
+    "of": "af {planned}",
+    "offline": "Planen er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
+    "sessionsOffline": "Denne blok er ikke hentet endnu. Prøv igen, når netværket er tilbage.",
+    "perWeek": "{range} pr. uge",
+    "loadPerWeek": "Belastning {range} pr. uge",
+    "long": "langtur {km}",
+    "blocks": "Blokke"
   },
   "session": {
     "title": "Pas",
@@ -702,12 +702,8 @@
     "ascent": "Stigning",
     "line": "{race} den {day}",
     "countdown": "{days} dag tilbage | {days} dage tilbage",
-    "weekCount": "{n} uge | {n} uger",
-    "from": "fra {day}",
-    "lightWeeks": "Lettere uger: {days}",
     "openWeeks": "Ugerne frem til løbet: {line}",
     "openPast": "Se ugerne til dette løb",
-    "specificSession": "Specifikt pas",
     "facts": {
       "weekly": "Gennemsnit pr. uge",
       "sessions": "Løbne specifikke pas"

@@ -5,6 +5,8 @@
   "nav": {
     "label": "Secções do estado de treino",
     "overview": "Hoje",
+    "week": "Semana",
+    "planning": "Planeamento",
     "load": "Carga",
     "predictions": "Previsões",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Ver a sessão",
     "openWeek": "Ver a semana",
-    "weekKm": "{done} de ≈ {planned}",
+    "weekKm": "{done} de {planned}",
     "planned": "Planeado: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} a {end}",
     "km": "km",
     "load": "Carga",
-    "kmHint": "feitos · ≈ {planned} se fizeres tudo",
+    "kmHint": "feitos · {planned} se fizeres tudo",
     "loadHint": "carga de corrida · alvo {target}",
     "doneHint": "até agora esta semana",
     "chartKm": "Quilómetros por dia, feitos e planeados",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Carga de corrida da semana",
     "target": "alvo {target}",
-    "loadTargetHint": "alvo de carga de corrida",
     "loadLine": "{done} feita. Se fizeres o resto: {projected}.",
     "why": "De onde vem a carga-alvo?",
     "days": "Dia a dia",
@@ -583,7 +584,7 @@
     "loadAhead": "carga planeada",
     "loadAheadHint": "carga planeada · alvo {target}",
     "loadLineDone": "{done} feita.",
-    "loadLineAhead": "≈ {projected} planeada.",
+    "loadLineAhead": "{projected} planeada.",
     "forecast": "Uma estimativa.",
     "notKept": "O plano desta semana não foi guardado.",
     "pastOffline": "Esta semana ainda não foi carregada. Tenta novamente quando a rede voltar.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Bloco {block}",
-    "sessions": "Sessões corridas",
-    "empty": "Ainda nada corrido neste bloco.",
-    "offline": "Este bloco ainda não foi carregado. Tenta novamente quando a rede voltar.",
     "error": "Bloco indisponível",
-    "chart": "Carga por semana",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Alvo {target}.",
-    "columnAhead": "{period}: alvo {target}.",
-    "finished": "Semanas terminadas",
-    "load": "Carga {done}",
-    "loadFor": "Carga {done}, alvo {target}",
-    "kmFor": "{done}, planeado {planned}",
     "repetitions": "Sessão: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Manutenção",
+    "dates": "{start} – {end}",
+    "of": "de {planned}",
+    "offline": "O plano ainda não foi carregado. Tenta novamente quando a rede voltar.",
+    "sessionsOffline": "Este bloco ainda não foi carregado. Tenta novamente quando a rede voltar.",
+    "perWeek": "{range} por semana",
+    "loadPerWeek": "Carga {range} por semana",
+    "long": "corrida longa {km}",
+    "blocks": "Blocos"
   },
   "session": {
     "title": "Sessão",
@@ -702,12 +702,8 @@
     "ascent": "Desnível positivo",
     "line": "{race} a {day}",
     "countdown": "Falta {days} dia | Faltam {days} dias",
-    "weekCount": "{n} semana | {n} semanas",
-    "from": "a partir de {day}",
-    "lightWeeks": "Semanas mais leves: {days}",
     "openWeeks": "As semanas até à prova: {line}",
     "openPast": "Ver as semanas desta prova",
-    "specificSession": "Sessão específica",
     "facts": {
       "weekly": "Média por semana",
       "sessions": "Sessões específicas corridas"

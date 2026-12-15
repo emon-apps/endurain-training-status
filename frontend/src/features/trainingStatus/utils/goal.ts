@@ -1,8 +1,5 @@
 import type {
   GoalKind,
-  GoalWeek,
-  GoalWeekDone,
-  GoalWeekPhase,
   RaceGoal,
   RaceGoalFields,
   RaceKey,
@@ -238,46 +235,6 @@ export function canSendToWatch(
  */
 export function opensRaceDay(day: SuggestedDay, goal: SuggestionGoal | null | undefined): boolean {
   return day.kind === 'race' && !day.is_done && goal?.pace != null
-}
-
-/** A phase of the race's weeks; `day` is null when it is the first and starts this week. */
-export interface RacePhaseLine {
-  phase: GoalWeekPhase
-  weeks: number
-  day: string | null
-}
-
-/** The phases of `goal.weeks` in order, `monday` opening this week. The taper's first day and race day need no Monday. */
-export function racePhaseLines(goal: SuggestionGoal, monday: string): RacePhaseLine[] {
-  const lines: RacePhaseLine[] = []
-  ;(goal.weeks ?? []).forEach((week, i) => {
-    const line = lines[lines.length - 1]
-    if (line?.phase === week.phase) line.weeks += 1
-    else
-      lines.push({
-        phase: week.phase,
-        weeks: 1,
-        day: i === 0 && week.start_date === monday ? null : week.start_date,
-      })
-  })
-  for (const line of lines) {
-    if (line.phase === 'taper' && line.day && goal.taper_start_date)
-      line.day = goal.taper_start_date
-    if (line.phase === 'race') line.day = goal.day
-  }
-  return lines
-}
-
-/** The Mondays of the light weeks of the cycle on the way to the race. */
-export function lightMondays(goal: SuggestionGoal): string[] {
-  return (goal.weeks ?? []).filter((week) => week.is_light).map((week) => week.start_date)
-}
-
-/** The weeks of the preparation run so far, the latest first. */
-export function preparationWeeks(goal: SuggestionGoal): (GoalWeek & { done: GoalWeekDone })[] {
-  return (goal.weeks ?? [])
-    .flatMap(({ done, ...week }) => (done ? [{ ...week, done }] : []))
-    .reverse()
 }
 
 /**

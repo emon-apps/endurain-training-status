@@ -5,6 +5,8 @@
   "nav": {
     "label": "Sekcje statusu treningowego",
     "overview": "Dziś",
+    "week": "Tydzień",
+    "planning": "Planowanie",
     "load": "Obciążenie",
     "predictions": "Prognozy",
     "fitness": "Forma",
@@ -516,7 +518,7 @@
     },
     "openSession": "Zobacz trening",
     "openWeek": "Zobacz tydzień",
-    "weekKm": "{done} z ≈ {planned}",
+    "weekKm": "{done} z {planned}",
     "planned": "Plan: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "od {start} do {end}",
     "km": "km",
     "load": "Obciążenie",
-    "kmHint": "zrobione · ≈ {planned}, jeśli zrobisz wszystko",
+    "kmHint": "zrobione · {planned}, jeśli zrobisz wszystko",
     "loadHint": "obciążenie biegowe · cel {target}",
     "doneHint": "zrobione w tym tygodniu",
     "chartKm": "Kilometry na dzień, zrobione i zaplanowane",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Obciążenie biegowe tygodnia",
     "target": "cel {target}",
-    "loadTargetHint": "cel obciążenia biegowego",
     "loadLine": "Zrobione: {done}. Jeśli zrobisz resztę: {projected}.",
     "why": "Skąd się bierze cel?",
     "days": "Dzień po dniu",
@@ -583,7 +584,7 @@
     "loadAhead": "obciążenie zaplanowane",
     "loadAheadHint": "obciążenie zaplanowane · cel {target}",
     "loadLineDone": "Zrobione: {done}.",
-    "loadLineAhead": "Zaplanowane: ≈ {projected}.",
+    "loadLineAhead": "Zaplanowane: {projected}.",
     "forecast": "Prognoza.",
     "notKept": "Plan tego tygodnia nie został zrealizowany.",
     "pastOffline": "Ten tydzień nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blok: {block}",
-    "sessions": "Przebiegnięte treningi",
-    "empty": "W tym bloku nic jeszcze nie przebiegnięto.",
-    "offline": "Ten blok nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
     "error": "Blok niedostępny",
-    "chart": "Obciążenie tygodniowe",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Cel {target}.",
-    "columnAhead": "{period}: cel {target}.",
-    "finished": "Zakończone tygodnie",
-    "load": "Obciążenie {done}",
-    "loadFor": "Obciążenie {done}, cel {target}",
-    "kmFor": "{done}, plan {planned}",
     "repetitions": "Mocny trening: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Podtrzymanie",
+    "dates": "{start} – {end}",
+    "of": "z {planned}",
+    "offline": "Plan nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
+    "sessionsOffline": "Ten blok nie został jeszcze pobrany. Spróbuj ponownie, gdy wróci sieć.",
+    "perWeek": "{range} tygodniowo",
+    "loadPerWeek": "Obciążenie {range} tygodniowo",
+    "long": "długie wybieganie {km}",
+    "blocks": "Bloki"
   },
   "session": {
     "title": "Trening",
@@ -702,12 +702,8 @@
     "ascent": "Przewyższenie",
     "line": "{race}, {day}",
     "countdown": "Został {days} dzień | Zostały {days} dni | Zostało {days} dni",
-    "weekCount": "{n} tydzień | {n} tygodnie | {n} tygodni",
-    "from": "od {day}",
-    "lightWeeks": "Lżejsze tygodnie: {days}",
     "openWeeks": "Tygodnie do startu: {line}",
     "openPast": "Zobacz tygodnie tego startu",
-    "specificSession": "Trening specjalny",
     "facts": {
       "weekly": "Średnio na tydzień",
       "sessions": "Przebiegnięte treningi specjalne"

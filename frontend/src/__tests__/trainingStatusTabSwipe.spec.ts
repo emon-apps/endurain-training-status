@@ -233,13 +233,13 @@ function besides() {
 
 describe('swiping the tabs', () => {
   it('opens the next tab to the left and the previous one to the right, in place of the page', async () => {
-    const { wrapper, router, replace, push } = await shell('/training-status/week')
+    const { wrapper, router, replace, push } = await shell('/training-status/planning')
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
     await swipe(wrapper, 120)
     await swipe(wrapper, 120)
-    expect(router.currentRoute.value.name).toBe('training-status-overview')
+    expect(router.currentRoute.value.name).toBe('training-status-week')
 
     expect(replace).toHaveBeenCalledTimes(3)
     expect(push).not.toHaveBeenCalled()
@@ -291,27 +291,27 @@ describe('swiping the tabs', () => {
     ['an editable block', 'editable'],
     ['a chart with a cursor', 'chart'],
   ])('leaves a drag that starts in %s to it', async (_what, on) => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
 
     await swipe(wrapper, -120, { on })
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
   })
 
   it.each(['mouse', 'pen'])('leaves a %s drag to text selection', async (pointerType) => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
 
     await swipe(wrapper, -120, { pointerType })
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
   })
 
   it('does not change tab when another finger goes down outside the page meanwhile', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     const second = () => {
       const init = { bubbles: true, pointerId: 2, isPrimary: false, pointerType: 'touch' }
       document.body.dispatchEvent(new PointerEvent('pointerdown', init))
@@ -319,14 +319,14 @@ describe('swiping the tabs', () => {
     }
 
     await swipe(wrapper, -120, { midway: second })
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
   })
 
   it('stops watching for other fingers when the trace ends and when the page leaves', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
     const add = vi.spyOn(window, 'addEventListener')
     const remove = vi.spyOn(window, 'removeEventListener')
     // In capture both ways: a listener added in one phase is only removed in the same phase.
@@ -350,7 +350,7 @@ describe('swiping the tabs', () => {
   })
 
   it('drops a trace the browser cancelled, even if the same finger comes up after', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     const cancel = (target: Element) => {
       target.dispatchEvent(
         new PointerEvent('pointercancel', { bubbles: true, pointerId: 1, pointerType: 'touch' }),
@@ -358,18 +358,18 @@ describe('swiping the tabs', () => {
     }
 
     await swipe(wrapper, -120, { midway: cancel })
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
 
     await swipe(wrapper, -120)
     expect(router.currentRoute.value.name).toBe('training-status-load')
   })
 
   it('does not change tab under a row the finger lifted', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     const lift = (target: Element) => target.setAttribute('data-lifted', '')
 
     await swipe(wrapper, -120, { on: 'row', midway: lift })
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
 
     wrapper.find('[data-test="row"]').element.removeAttribute('data-lifted')
     await swipe(wrapper, -120, { on: 'row' })
@@ -379,8 +379,8 @@ describe('swiping the tabs', () => {
 
 describe('the band of pages under the finger', () => {
   it('draws the tab the finger heads for beside the page, either way, and keeps both once back at rest', async () => {
-    const { wrapper, router, replace } = await shell('/training-status/week')
-    expect(drawn()).toEqual(['training-status-week'])
+    const { wrapper, router, replace } = await shell('/training-status/planning')
+    expect(drawn()).toEqual(['training-status-planning'])
     expect(shift()).toBe('')
 
     const f = finger(wrapper)
@@ -390,15 +390,15 @@ describe('the band of pages under the finger', () => {
     await f.move(-40)
     expect(shift()).toBe('translateX(-40px)')
     expect(besides()).toEqual(['training-status-load'])
-    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    expect(drawn()).toEqual(['training-status-planning', 'training-status-load'])
     await f.move(30)
     expect(shift()).toBe('translateX(30px)')
     // The tab the finger left stays drawn: turning back draws nothing twice.
-    expect(besides()).toEqual(['training-status-overview', 'training-status-load'])
+    expect(besides()).toEqual(['training-status-week', 'training-status-load'])
     await f.move(-40)
     expect(mounts).toEqual({
-      'training-status-overview': 1,
       'training-status-week': 1,
+      'training-status-planning': 1,
       'training-status-load': 1,
     })
 
@@ -406,19 +406,19 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('translateX(0px)')
     await land()
     expect(shift()).toBe('')
-    expect(shown()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-planning'])
     expect(drawn()).toHaveLength(3)
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
     expect(replace).not.toHaveBeenCalled()
   })
 
   it.each([
     [-120, 'training-status-load', 'translateX(-100%)'],
-    [120, 'training-status-overview', 'translateX(100%)'],
+    [120, 'training-status-week', 'translateX(100%)'],
   ])(
     'after a swipe of %i, slides the tab into place and only then opens it',
     async (dx, name, landed) => {
-      const { wrapper, router, replace, push } = await shell('/training-status/week')
+      const { wrapper, router, replace, push } = await shell('/training-status/planning')
 
       const f = finger(wrapper)
       await f.move(dx / 2)
@@ -431,7 +431,7 @@ describe('the band of pages under the finger', () => {
       await land('transform', wrapper.find('[data-test="plain"]').element)
       await land('opacity')
       expect(replace).not.toHaveBeenCalled()
-      expect(router.currentRoute.value.name).toBe('training-status-week')
+      expect(router.currentRoute.value.name).toBe('training-status-planning')
 
       await land()
       expect(replace).toHaveBeenCalledTimes(1)
@@ -447,7 +447,7 @@ describe('the band of pages under the finger', () => {
   )
 
   it('ends the slide at once under a finger that goes down while the band still slides, and swipes on from the tab it reached', async () => {
-    const { wrapper, router, replace, push } = await shell('/training-status/week')
+    const { wrapper, router, replace, push } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     await f.move(-60)
@@ -464,7 +464,7 @@ describe('the band of pages under the finger', () => {
     await g.move(-60)
     // The tab beside the load, not beside the week.
     expect(shift()).toBe('translateX(-60px)')
-    expect(besides()).toEqual(['training-status-week', 'training-status-predictions'])
+    expect(besides()).toEqual(['training-status-planning', 'training-status-predictions'])
     await g.up(-120)
     await land()
 
@@ -478,7 +478,7 @@ describe('the band of pages under the finger', () => {
   })
 
   it('puts the band back at once under a finger that goes down while it still comes back, and swipes from there', async () => {
-    const { wrapper, router, replace } = await shell('/training-status/week')
+    const { wrapper, router, replace } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     await f.move(-40)
@@ -504,7 +504,7 @@ describe('the band of pages under the finger', () => {
         holding ? new Promise<boolean>((resolve) => releases.push(() => resolve(true))) : true,
       )
     }
-    const { wrapper, router, replace, push } = await shell('/training-status/week', {}, hold)
+    const { wrapper, router, replace, push } = await shell('/training-status/planning', {}, hold)
     await settle()
     holding = true
 
@@ -516,10 +516,10 @@ describe('the band of pages under the finger', () => {
     // On the load already, its address still on its way.
     expect(shift()).toBe('')
     expect(shown()).toEqual(['training-status-load'])
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
     await g.move(-60)
     expect(shift()).toBe('translateX(-60px)')
-    expect(besides()).toEqual(['training-status-week', 'training-status-predictions'])
+    expect(besides()).toEqual(['training-status-planning', 'training-status-predictions'])
     await g.up(-120)
     await land()
     expect(shown()).toEqual(['training-status-predictions'])
@@ -545,16 +545,16 @@ describe('the band of pages under the finger', () => {
     const refuse = (r: Router) => {
       r.beforeEach((to) => to.name !== 'training-status-load')
     }
-    const { wrapper, router } = await shell('/training-status/week', {}, refuse)
+    const { wrapper, router } = await shell('/training-status/planning', {}, refuse)
 
     await swipe(wrapper, -120)
-    expect(router.currentRoute.value.name).toBe('training-status-week')
-    expect(shown()).toEqual(['training-status-week'])
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
+    expect(shown()).toEqual(['training-status-planning'])
     expect(shift()).toBe('')
   })
 
   it('ends the slide under a finger on a chart of the tab sliding in, and leaves the chart to it', async () => {
-    const { wrapper, router, replace } = await shell('/training-status/week')
+    const { wrapper, router, replace } = await shell('/training-status/planning')
     await settle()
     const f = finger(wrapper)
     await f.move(-60)
@@ -584,7 +584,7 @@ describe('the band of pages under the finger', () => {
   })
 
   it('takes a finger that goes down after a slide whose end never came', async () => {
-    const { wrapper, router, replace, push } = await shell('/training-status/week')
+    const { wrapper, router, replace, push } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     await f.move(-60)
@@ -599,7 +599,7 @@ describe('the band of pages under the finger', () => {
   })
 
   it('drops the slide when a tab is opened by its link meanwhile', async () => {
-    const { wrapper, router, replace } = await shell('/training-status/week')
+    const { wrapper, router, replace } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     await f.move(-60)
@@ -616,14 +616,14 @@ describe('the band of pages under the finger', () => {
 
   it('with reduced motion, opens the tab as the finger lets go, and drops a short one at once', async () => {
     reducedMotion = true
-    const { wrapper, router, replace } = await shell('/training-status/week')
+    const { wrapper, router, replace } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     await f.move(-40)
     expect(besides()).toEqual(['training-status-load'])
     await f.up(-40)
     expect(shift()).toBe('')
-    expect(shown()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-planning'])
     expect(replace).not.toHaveBeenCalled()
 
     const g = finger(wrapper)
@@ -641,14 +641,14 @@ describe('the band of pages under the finger', () => {
     const loading = new Promise((resolve) => {
       loaded = resolve
     })
-    const { wrapper, router, replace } = await shell('/training-status/week', {
+    const { wrapper, router, replace } = await shell('/training-status/planning', {
       'training-status-load': () => loading,
     })
 
     const f = finger(wrapper)
     await f.move(-40)
     expect(shift()).toBe('translateX(-40px)')
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(drawn()).toEqual(['training-status-planning'])
     await f.up(-40)
     await land()
     expect(shift()).toBe('')
@@ -667,7 +667,7 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('')
 
     await swipe(wrapper, 120)
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
     const k = finger(wrapper)
     await k.move(-40)
     expect(besides()).toEqual(['training-status-load'])
@@ -689,7 +689,7 @@ describe('the band of pages under the finger', () => {
         vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(pinned)
         document.body.prepend(header)
       }
-      const { wrapper } = await shell('/training-status/week')
+      const { wrapper } = await shell('/training-status/planning')
       const scrolled = { top, bottom: top + 900 } as DOMRect
       vi.spyOn(band() as HTMLElement, 'getBoundingClientRect').mockReturnValue(scrolled)
 
@@ -724,7 +724,7 @@ describe('the band of pages under the finger', () => {
     ['a text box', 'text-box'],
     ['a chart with a cursor', 'chart'],
   ])('stays put under a drag that starts in %s', async (_what, on) => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
 
     await swipe(wrapper, -120, {
       on,
@@ -736,7 +736,7 @@ describe('the band of pages under the finger', () => {
   })
 
   it('goes back once another finger goes down, and when the browser takes the finger', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     const f = finger(wrapper)
     await f.move(-40)
     expect(shift()).toBe('translateX(-40px)')
@@ -748,7 +748,7 @@ describe('the band of pages under the finger', () => {
     await f.up(-60)
     await land()
     expect(shift()).toBe('')
-    expect(shown()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-planning'])
 
     const g = finger(wrapper)
     await g.move(-40)
@@ -760,12 +760,12 @@ describe('the band of pages under the finger', () => {
     expect(shift()).toBe('translateX(0px)')
     await land()
     expect(shift()).toBe('')
-    expect(shown()).toEqual(['training-status-week'])
-    expect(router.currentRoute.value.name).toBe('training-status-week')
+    expect(shown()).toEqual(['training-status-planning'])
+    expect(router.currentRoute.value.name).toBe('training-status-planning')
   })
 
   it('goes back under a row the finger lifts', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
     const f = finger(wrapper, { on: 'row' })
     await f.move(-40)
     expect(shift()).toBe('translateX(-40px)')
@@ -776,7 +776,7 @@ describe('the band of pages under the finger', () => {
     await f.up(-80)
     await land()
     expect(shift()).toBe('')
-    expect(shown()).toEqual(['training-status-week'])
+    expect(shown()).toEqual(['training-status-planning'])
   })
 })
 
@@ -795,7 +795,7 @@ describe('the week drawn beside', () => {
 
   it('reads its own address, and writes nothing in the address of the tab beside it', async () => {
     // An address the week would clear, were it the week's.
-    const { wrapper, router, replace, push } = await shell('/training-status/load?week=nonsense', {
+    const { wrapper, router, replace, push } = await shell('/training-status/planning?week=nope', {
       'training-status-week': WEEK,
     })
 
@@ -811,20 +811,20 @@ describe('the week drawn beside', () => {
 
     expect(replace).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/training-status/load?week=nonsense')
+    expect(router.currentRoute.value.fullPath).toBe('/training-status/planning?week=nope')
   })
 })
 
 describe('the tabs drawn beside, ahead of the finger', () => {
   const ALL_ONCE = {
-    'training-status-overview': 1,
     'training-status-week': 1,
+    'training-status-planning': 1,
     'training-status-load': 1,
   }
 
   it('draws the tab alone, then the tabs either side one at a time once the browser is idle', async () => {
-    await shell('/training-status/week')
-    expect(drawn()).toEqual(['training-status-week'])
+    await shell('/training-status/planning')
+    expect(drawn()).toEqual(['training-status-planning'])
     // Positioned from the start: the tabs drawn later change nothing of the page's layout.
     expect(band()?.classList.contains('relative')).toBe(true)
     // At most 500 ms, should the browser never be idle.
@@ -835,8 +835,8 @@ describe('the tabs drawn beside, ahead of the finger', () => {
     expect(asked()).toEqual([500])
     await whenIdle()
     expect(drawn()).toEqual([
-      'training-status-overview',
       'training-status-week',
+      'training-status-planning',
       'training-status-load',
     ])
     expect(asked()).toEqual([])
@@ -846,8 +846,8 @@ describe('the tabs drawn beside, ahead of the finger', () => {
   it('without idle callbacks, draws the tabs either side within 500 ms each', async () => {
     vi.stubGlobal('requestIdleCallback', undefined)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await shell('/training-status/week')
-    expect(drawn()).toEqual(['training-status-week'])
+    await shell('/training-status/planning')
+    expect(drawn()).toEqual(['training-status-planning'])
 
     await vi.advanceTimersByTimeAsync(500)
     await flushPromises()
@@ -858,7 +858,7 @@ describe('the tabs drawn beside, ahead of the finger', () => {
   })
 
   it('opens a tab by its link alone, and draws the tabs either side after it', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     await settle()
 
     await wrapper.find('a[href="/training-status/fitness"]').trigger('click')
@@ -874,7 +874,7 @@ describe('the tabs drawn beside, ahead of the finger', () => {
   })
 
   it('mounts no page between the finger going down and lifting, the tabs either side drawn before', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
     await settle()
     expect(mounts).toEqual(ALL_ONCE)
 
@@ -888,34 +888,34 @@ describe('the tabs drawn beside, ahead of the finger', () => {
   })
 
   it('draws no tab ahead while a finger is down or the band moves, past the deadline, and draws it at rest', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     // The deadline passes with the finger down.
     await whenIdle()
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(drawn()).toEqual(['training-status-planning'])
     // The tab the finger heads for is drawn at once, as the finger gets there first.
     await f.move(-40)
-    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    expect(drawn()).toEqual(['training-status-planning', 'training-status-load'])
     await whenIdle()
-    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    expect(drawn()).toEqual(['training-status-planning', 'training-status-load'])
     await f.up(-40)
     expect(shift()).toBe('translateX(0px)')
     await whenIdle()
-    expect(drawn()).toEqual(['training-status-week', 'training-status-load'])
+    expect(drawn()).toEqual(['training-status-planning', 'training-status-load'])
 
     await land()
     await settle()
     expect(drawn()).toEqual([
-      'training-status-overview',
       'training-status-week',
+      'training-status-planning',
       'training-status-load',
     ])
     expect(mounts).toEqual(ALL_ONCE)
   })
 
   it('mounts nothing ahead under a finger the browser took to scroll, until it lifts', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
 
     const f = finger(wrapper)
     f.target.dispatchEvent(
@@ -923,7 +923,7 @@ describe('the tabs drawn beside, ahead of the finger', () => {
     )
     await nextTick()
     await whenIdle()
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(drawn()).toEqual(['training-status-planning'])
 
     await f.up(0)
     await settle()
@@ -934,11 +934,11 @@ describe('the tabs drawn beside, ahead of the finger', () => {
     ['a chart with a cursor', 'chart'],
     ['a text box', 'text-box'],
   ])('mounts nothing ahead under a finger down on %s, until it lifts', async (_what, on) => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
 
     const f = finger(wrapper, { on })
     await whenIdle()
-    expect(drawn()).toEqual(['training-status-week'])
+    expect(drawn()).toEqual(['training-status-planning'])
 
     await f.up(0)
     await settle()
@@ -946,7 +946,7 @@ describe('the tabs drawn beside, ahead of the finger', () => {
   })
 
   it('hides the tabs drawn beside at rest, and shows the one the finger heads for', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
     await settle()
     const hidden = () =>
       Object.fromEntries(
@@ -956,19 +956,22 @@ describe('the tabs drawn beside, ahead of the finger', () => {
         ]),
       )
 
-    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': true })
+    expect(hidden()).toEqual({ 'training-status-week': true, 'training-status-load': true })
     const f = finger(wrapper)
     await f.move(-40)
-    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': false })
+    expect(hidden()).toEqual({ 'training-status-week': true, 'training-status-load': false })
     await f.up(-120)
-    expect(hidden()).toEqual({ 'training-status-overview': true, 'training-status-load': false })
+    expect(hidden()).toEqual({ 'training-status-week': true, 'training-status-load': false })
     await land()
     await settle()
-    expect(hidden()).toEqual({ 'training-status-week': true, 'training-status-predictions': true })
+    expect(hidden()).toEqual({
+      'training-status-planning': true,
+      'training-status-predictions': true,
+    })
   })
 
   it('keeps the tabs drawn beside inert and hidden, and the tab shown within reach', async () => {
-    const { wrapper } = await shell('/training-status/week')
+    const { wrapper } = await shell('/training-status/planning')
     await settle()
     const reach = () =>
       Object.fromEntries(
@@ -984,15 +987,15 @@ describe('the tabs drawn beside, ahead of the finger', () => {
     const within = { inert: false, hidden: false }
 
     expect(reach()).toEqual({
-      'training-status-overview': out,
-      'training-status-week': within,
+      'training-status-week': out,
+      'training-status-planning': within,
       'training-status-load': out,
     })
 
     await swipe(wrapper, -120)
     await settle()
     expect(reach()).toEqual({
-      'training-status-week': out,
+      'training-status-planning': out,
       'training-status-load': within,
       'training-status-predictions': out,
     })
@@ -1001,7 +1004,7 @@ describe('the tabs drawn beside, ahead of the finger', () => {
 
 describe('the tab beside that becomes the tab', () => {
   it('after a whole swipe, is the page the finger slid in, each tab mounted once', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     await settle()
 
     const f = finger(wrapper)
@@ -1013,8 +1016,8 @@ describe('the tab beside that becomes the tab', () => {
     await settle()
 
     expect(mounts).toEqual({
-      'training-status-overview': 1,
       'training-status-week': 1,
+      'training-status-planning': 1,
       'training-status-load': 1,
       'training-status-predictions': 1,
     })
@@ -1022,7 +1025,7 @@ describe('the tab beside that becomes the tab', () => {
   })
 
   it('after a tap on its link, is the page drawn beside, each tab mounted once', async () => {
-    const { wrapper, router } = await shell('/training-status/week')
+    const { wrapper, router } = await shell('/training-status/planning')
     await settle()
     expect(mounts['training-status-load']).toBe(1)
     const beside = document.querySelector('[data-page="training-status-load"]')
@@ -1032,8 +1035,8 @@ describe('the tab beside that becomes the tab', () => {
     expect(router.currentRoute.value.name).toBe('training-status-load')
 
     expect(mounts).toEqual({
-      'training-status-overview': 1,
       'training-status-week': 1,
+      'training-status-planning': 1,
       'training-status-load': 1,
     })
     expect(document.querySelector('[data-page="training-status-load"]') === beside).toBe(true)
@@ -1078,7 +1081,7 @@ describe('the tab kept beside, once open', () => {
       })
     }
     const pages = { 'training-status-load': load }
-    const { wrapper, router } = await shell('/training-status/week', pages, hook)
+    const { wrapper, router } = await shell('/training-status/planning', pages, hook)
     router.afterEach(() => {
       log.push('address, hooked once mounted')
     })
@@ -1120,7 +1123,7 @@ describe('the tab opened, once its read is under way or from further away', () =
     let reads = 0
     const answer = () => (++reads === 1 ? Promise.resolve('read') : new Promise<string>(() => {}))
     const pages = { 'training-status-load': reading('training-status-load', log, 0, answer) }
-    const { wrapper, router, queryClient } = await shell('/training-status/week', pages)
+    const { wrapper, router, queryClient } = await shell('/training-status/planning', pages)
     await settle()
     void queryClient.refetchQueries({ queryKey: ['reading', 'training-status-load'] })
     await flushPromises()
@@ -1137,12 +1140,12 @@ describe('the tab opened, once its read is under way or from further away', () =
     const now = async () => 'read'
     const pages = {
       // Stale at once, and still shown as the link is tapped.
-      'training-status-week': reading('training-status-week', log, 0, now),
+      'training-status-planning': reading('training-status-planning', log, 0, now),
       'training-status-fitness': reading('training-status-fitness', log, 60_000, now),
     }
-    const { wrapper, router } = await shell('/training-status/week', pages)
+    const { wrapper, router } = await shell('/training-status/planning', pages)
     await settle()
-    expect(log).toEqual(['read training-status-week'])
+    expect(log).toEqual(['read training-status-planning'])
     log.splice(0)
 
     await wrapper.find('a[href="/training-status/fitness"]').trigger('click')

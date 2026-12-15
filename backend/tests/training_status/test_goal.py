@@ -990,8 +990,9 @@ def test_the_time_shown_is_read_again_each_week_from_the_level_of_the_day():
     assert later == tuple(slower["half"].values())
 
 
-def outside_the_suggestion(body: dict) -> dict:
-    return frozen.as_json({k: v for k, v in body.items() if k != "suggestion"})
+def outside_the_plan(body: dict) -> dict:
+    """The status less the suggestion and the planning, the two the race reshapes."""
+    return frozen.as_json({k: v for k, v in body.items() if k not in ("suggestion", "planning")})
 
 
 # A race week holds its race-pace session alone: no threshold or VO2max session to read a training pace on.
@@ -1009,7 +1010,7 @@ def test_a_goal_without_a_time_aimed_at_moves_neither_the_level_nor_the_predicti
     nights = histories.health(day)
     with_goal, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day, goal=race)
     without, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day)
-    assert outside_the_suggestion(with_goal) == outside_the_suggestion(without)
+    assert outside_the_plan(with_goal) == outside_the_plan(without)
     paces = without["suggestion"]["paces"]
     assert with_goal["suggestion"]["paces"] == paces
     training = {"threshold": (paces["threshold"],) * 2, "vo2max": (paces["vo2max_slow"], paces["vo2max_fast"])}
@@ -1022,8 +1023,8 @@ def test_a_goal_without_a_time_aimed_at_moves_neither_the_level_nor_the_predicti
 
 
 # Kilometres are read off the session pace, so a faster race pace makes its session, its week and the long run
-# projected from that week a little longer in kilometres; minutes and loads do not move.
-KM_FIGURES = frozenset({"km", "projected_km", "long_km", "cap_km", "recent_km"})
+# projected from that week a little longer in kilometres; minutes and loads do not move, but in a taper.
+KM_FIGURES = frozenset({"km", "projected_km", "long_km", "cap_km", "recent_km", "planned_km"})
 
 
 def without_km(x):
@@ -1060,8 +1061,21 @@ def test_a_time_aimed_at_moves_only_the_paces_of_the_race_pace_sessions(kind, da
     target = round(without["predictions"]["races"][kind]["seconds"] * 0.9)
     aimed = replace(automatic, target_seconds=target)
     with_time, _, _ = service.compute_status(activities, nights, 190.0, "profile", "male", day, goal=aimed)
-    assert outside_the_suggestion(with_time) == outside_the_suggestion(without)
+    assert outside_the_plan(with_time) == outside_the_plan(without)
     assert without_the_race_pace(with_time["suggestion"]) == without_the_race_pace(without["suggestion"])
+
+    # The taper drops easy runs by the week's kilometres, so the loads of its weeks, the one it starts in included,
+    # follow the time aimed at.
+    def planning(body: dict) -> list:
+        weeks = body["planning"]["weeks"]
+        tapered = [any(w["phase"] in ("taper", "race") for w in weeks[i : i + 2]) for i in range(len(weeks))]
+        return [
+            {k: v for k, v in without_km(w).items() if k != "planned_load" or not taper}
+            for w, taper in zip(weeks, tapered, strict=True)
+        ]
+
+    found = frozen.differences(planning(without), planning(with_time))
+    assert not found, "\n".join(found[:40])
     moved = [
         (a["session"]["pace_slow"], b["session"]["pace_slow"])
         for a, b in zip(with_time["suggestion"]["days"], without["suggestion"]["days"], strict=True)

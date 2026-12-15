@@ -44,6 +44,7 @@ import {
   roundPredicted,
   withUnit,
 } from '@/features/trainingStatus/utils/format'
+import { mondayOf } from '@/features/trainingStatus/utils/weeks'
 import { isStaleWrite, rowVersion } from '@/services/ifMatch'
 
 /**
@@ -68,6 +69,10 @@ const past = computed(() => {
   return read?.day && read.kind && !goal.value ? read.day : null
 })
 const pastWeeks = computed(() => opensPastRace(query.data.value, props.today, props.shown))
+const pastLink = computed(() => {
+  if (!past.value) return null
+  return { name: 'training-status-planning', query: { week: mondayOf(past.value) } }
+})
 
 const draft = ref<GoalDraft>(goalDraft(null))
 const editing = ref(false)
@@ -250,8 +255,8 @@ const official = computed(() => {
         {{ t('trainingStatus.raceGoal.past', { day: formatDay(past, locale, true) }) }}
       </p>
       <RouterLink
-        v-if="pastWeeks"
-        :to="{ name: 'training-status-race' }"
+        v-if="pastWeeks && pastLink"
+        :to="pastLink"
         data-test="past-race-weeks"
         class="flex min-h-11 items-center self-start text-body text-foreground underline underline-offset-4"
       >

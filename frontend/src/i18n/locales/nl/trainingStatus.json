@@ -5,6 +5,8 @@
   "nav": {
     "label": "Onderdelen van de trainingsstatus",
     "overview": "Vandaag",
+    "week": "Week",
+    "planning": "Planning",
     "load": "Belasting",
     "predictions": "Prognoses",
     "fitness": "Vorm",
@@ -516,7 +518,7 @@
     },
     "openSession": "Bekijk de training",
     "openWeek": "Bekijk de week",
-    "weekKm": "{done} van ≈ {planned}",
+    "weekKm": "{done} van {planned}",
     "planned": "Gepland: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} t/m {end}",
     "km": "km",
     "load": "Belasting",
-    "kmHint": "gedaan · ≈ {planned} als je alles doet",
+    "kmHint": "gedaan · {planned} als je alles doet",
     "loadHint": "loopbelasting · doel {target}",
     "doneHint": "gedaan deze week",
     "chartKm": "Kilometers per dag, gedaan en gepland",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Loopbelasting van de week",
     "target": "doel {target}",
-    "loadTargetHint": "doel voor loopbelasting",
     "loadLine": "{done} gedaan. Als je de rest doet: {projected}.",
     "why": "Waar komt het doel vandaan?",
     "days": "Dag voor dag",
@@ -583,7 +584,7 @@
     "loadAhead": "belasting gepland",
     "loadAheadHint": "belasting gepland · doel {target}",
     "loadLineDone": "{done} gedaan.",
-    "loadLineAhead": "≈ {projected} gepland.",
+    "loadLineAhead": "{projected} gepland.",
     "forecast": "Een voorspelling.",
     "notKept": "Het plan van deze week is niet bewaard.",
     "pastOffline": "Deze week is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "Blok {block}",
-    "sessions": "Gelopen trainingen",
-    "empty": "Nog niets gelopen in dit blok.",
-    "offline": "Dit blok is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
     "error": "Blok niet beschikbaar",
-    "chart": "Belasting per week",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Doel {target}.",
-    "columnAhead": "{period}: doel {target}.",
-    "finished": "Afgeronde weken",
-    "load": "Belasting {done}",
-    "loadFor": "Belasting {done}, doel {target}",
-    "kmFor": "{done}, gepland {planned}",
     "repetitions": "Training: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Onderhoud",
+    "dates": "{start} – {end}",
+    "of": "van {planned}",
+    "offline": "Het plan is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
+    "sessionsOffline": "Dit blok is nog niet geladen. Probeer het opnieuw zodra het netwerk terug is.",
+    "perWeek": "{range} per week",
+    "loadPerWeek": "Belasting {range} per week",
+    "long": "lange duurloop {km}",
+    "blocks": "Blokken"
   },
   "session": {
     "title": "Training",
@@ -702,12 +702,8 @@
     "ascent": "Hoogtemeters",
     "line": "{race} op {day}",
     "countdown": "Nog {days} dag | Nog {days} dagen",
-    "weekCount": "{n} week | {n} weken",
-    "from": "vanaf {day}",
-    "lightWeeks": "Lichtere weken: {days}",
     "openWeeks": "De weken tot de wedstrijd: {line}",
     "openPast": "Bekijk de weken van deze wedstrijd",
-    "specificSession": "Specifieke training",
     "facts": {
       "weekly": "Gemiddeld per week",
       "sessions": "Gelopen specifieke trainingen"

@@ -5,6 +5,8 @@
   "nav": {
     "label": "训练状态各部分",
     "overview": "今天",
+    "week": "本周",
+    "planning": "计划",
     "load": "负荷",
     "predictions": "预测",
     "fitness": "体能",
@@ -516,7 +518,7 @@
     },
     "openSession": "查看这次训练",
     "openWeek": "查看本周",
-    "weekKm": "{done} / ≈ {planned}",
+    "weekKm": "{done} / {planned}",
     "planned": "计划：{title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} 至 {end}",
     "km": "km",
     "load": "负荷",
-    "kmHint": "已完成 · 全部跑完则 ≈ {planned}",
+    "kmHint": "已完成 · 全部跑完则 {planned}",
     "loadHint": "跑步负荷 · 目标 {target}",
     "doneHint": "本周已完成",
     "chartKm": "每日公里数，已完成和计划",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "该周跑步负荷",
     "target": "目标 {target}",
-    "loadTargetHint": "跑步负荷目标",
     "loadLine": "已完成 {done}。如果完成剩下的：{projected}。",
     "why": "目标是怎么来的？",
     "days": "逐日",
@@ -583,7 +584,7 @@
     "loadAhead": "计划负荷",
     "loadAheadHint": "计划负荷 · 目标 {target}",
     "loadLineDone": "已完成 {done}。",
-    "loadLineAhead": "计划 ≈ {projected}。",
+    "loadLineAhead": "计划 {projected}。",
     "forecast": "这是预测。",
     "notKept": "这一周的计划没有保存下来。",
     "pastOffline": "这一周还没有加载。网络恢复后请重试。",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "{block}周期",
-    "sessions": "已跑的训练",
-    "empty": "这个周期还没有跑过。",
-    "offline": "这个周期还没有加载。网络恢复后请重试。",
     "error": "该周期不可用",
-    "chart": "每周负荷",
-    "column": "{period}：{line}",
-    "columnTarget": "{period}：{line} 目标 {target}。",
-    "columnAhead": "{period}：目标 {target}。",
-    "finished": "已结束的周",
-    "load": "负荷 {done}",
-    "loadFor": "负荷 {done}，目标 {target}",
-    "kmFor": "{done}，计划 {planned}",
     "repetitions": "强度课：{reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "保持",
+    "dates": "{start} – {end}",
+    "of": "/ {planned}",
+    "offline": "计划还没有加载。网络恢复后请重试。",
+    "sessionsOffline": "这个周期还没有加载。网络恢复后请重试。",
+    "perWeek": "每周 {range}",
+    "loadPerWeek": "每周负荷 {range}",
+    "long": "长距离跑 {km}",
+    "blocks": "周期"
   },
   "session": {
     "title": "训练",
@@ -702,12 +702,8 @@
     "ascent": "爬升",
     "line": "{race}，{day}",
     "countdown": "还有 {days} 天",
-    "weekCount": "{n} 周",
-    "from": "{day} 起",
-    "lightWeeks": "减量周：{days}",
     "openWeeks": "距比赛的各周：{line}",
     "openPast": "查看本次比赛的各周",
-    "specificSession": "专项课",
     "facts": {
       "weekly": "每周平均",
       "sessions": "已跑的专项课"

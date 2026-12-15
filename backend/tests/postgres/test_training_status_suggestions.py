@@ -567,6 +567,65 @@ def test_after_the_race_the_suggestions_are_read_from_the_race(pg_factory, scene
     assert firsts == [race - timedelta(days=suggest.RECORDED_GOAL_DAYS)]
 
 
+def test_the_kept_weeks_read_what_each_suggestion_said_of_its_week_and_race(pg_factory):
+    ensure_user(pg_factory, _USER)
+    ensure_user(pg_factory, _NEIGHBOUR)
+    monday = date(2026, 11, 30)
+    race = monday + timedelta(days=13)
+    row = _goal_main_row(monday, "specific")
+    row["goal"] = {"day": race.isoformat(), "phase": "specific"}
+    paused = {"day": monday.isoformat(), "week": {"start": monday.isoformat()}, "days": [{"kind": "pause"}]}
+    with pg_factory() as db:
+        ts_crud.save_suggestion(_USER, monday, row, db)
+        ts_crud.save_suggestion(_USER, monday + timedelta(days=1), paused, db)
+        ts_crud.save_suggestion(_USER, monday + timedelta(days=2), row, db)
+        ts_crud.save_suggestion(_NEIGHBOUR, monday, row, db)
+        db.commit()
+
+    with pg_factory() as db:
+        kept = ts_crud.get_kept_weeks(_USER, monday, monday + timedelta(days=1), db)
+
+    week = row["week"]
+    assert kept == {
+        monday: {
+            "kind": "quality",
+            "block": week["block"],
+            "block_week": week["block_week"],
+            "projected": week["projected"],
+            "projected_km": week["projected_km"],
+            "phase": "specific",
+            "race_day": race,
+        },
+        monday + timedelta(days=1): {
+            "kind": "pause",
+            "block": None,
+            "block_week": None,
+            "projected": None,
+            "projected_km": None,
+            "phase": None,
+            "race_day": None,
+        },
+    }
+
+
+def test_a_past_week_of_the_planning_is_planned_as_its_monday_kept_it(pg_factory, scene, clock):
+    back = date.today().weekday()
+    clock(-back)
+    last = date.today() - timedelta(days=back, weeks=1)
+    with pg_factory() as db:
+        for day, load, km in ((last, 400.0, 60.0), (last + timedelta(days=3), 250.0, 40.0)):
+            row = _recorded_week(day, {})
+            row["week"].update(projected=load, projected_km=km)
+            ts_crud.save_suggestion(_USER, day, row, db)
+        db.commit()
+
+    training_status = _status(pg_factory)
+
+    assert "planning" not in training_status["suggestion"]
+    week = next(w for w in training_status["planning"]["weeks"] if w["start_date"] == last.isoformat())
+    assert (week["planned_km"], week["planned_load"]) == (60.0, 400.0)
+
+
 def test_the_pass_records_each_athlete_with_activities(pg_factory, scene):
     ensure_user(pg_factory, _NEIGHBOUR)
 

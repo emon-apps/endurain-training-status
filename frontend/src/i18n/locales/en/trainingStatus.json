@@ -5,6 +5,8 @@
   "nav": {
     "label": "Training status sections",
     "overview": "Today",
+    "week": "Week",
+    "planning": "Planning",
     "load": "Load",
     "predictions": "Predictions",
     "fitness": "Fitness",
@@ -516,7 +518,7 @@
     },
     "openSession": "See the session",
     "openWeek": "See the week",
-    "weekKm": "{done} of ≈ {planned}",
+    "weekKm": "{done} of {planned}",
     "planned": "Planned: {title}"
   },
   "week": {
@@ -525,7 +527,7 @@
     "range": "{start} to {end}",
     "km": "km",
     "load": "Load",
-    "kmHint": "done · ≈ {planned} if you do it all",
+    "kmHint": "done · {planned} if you do it all",
     "loadHint": "running load · target {target}",
     "doneHint": "done this week",
     "chartKm": "Kilometres per day, done and planned",
@@ -542,7 +544,6 @@
     },
     "loadTitle": "Running load of the week",
     "target": "target {target}",
-    "loadTargetHint": "running load target",
     "loadLine": "{done} done. If you do the rest: {projected}.",
     "why": "Where does the target come from?",
     "days": "Day by day",
@@ -583,7 +584,7 @@
     "loadAhead": "load planned",
     "loadAheadHint": "load planned · target {target}",
     "loadLineDone": "{done} done.",
-    "loadLineAhead": "≈ {projected} planned.",
+    "loadLineAhead": "{projected} planned.",
     "forecast": "A forecast.",
     "notKept": "The plan of this week was not kept.",
     "pastOffline": "This week has not been loaded yet. Try again once the network is back.",
@@ -593,20 +594,19 @@
     }
   },
   "block": {
-    "title": "{block} block",
-    "sessions": "Sessions run",
-    "empty": "Nothing run in this block yet.",
-    "offline": "This block has not been loaded yet. Try again once the network is back.",
     "error": "Block unavailable",
-    "chart": "Weekly load",
-    "column": "{period}: {line}",
-    "columnTarget": "{period}: {line} Target {target}.",
-    "columnAhead": "{period}: target {target}.",
-    "finished": "Finished weeks",
-    "load": "Load {done}",
-    "loadFor": "Load {done} for {target}",
-    "kmFor": "{done} for {planned}",
     "repetitions": "Session: {reps} × {rep}"
+  },
+  "planning": {
+    "upkeep": "Maintenance",
+    "dates": "{start} – {end}",
+    "of": "of {planned}",
+    "offline": "The plan has not been loaded yet. Try again once the network is back.",
+    "sessionsOffline": "This block has not been loaded yet. Try again once the network is back.",
+    "perWeek": "{range} per week",
+    "loadPerWeek": "Load {range} per week",
+    "long": "long run {km}",
+    "blocks": "Blocks"
   },
   "session": {
     "title": "Session",
@@ -702,12 +702,8 @@
     "ascent": "Climb",
     "line": "{race} on {day}",
     "countdown": "{days} day to go | {days} days to go",
-    "weekCount": "{n} week | {n} weeks",
-    "from": "from {day}",
-    "lightWeeks": "Lighter weeks: {days}",
     "openWeeks": "The weeks to the race: {line}",
     "openPast": "See the weeks of this race",
-    "specificSession": "Specific session",
     "facts": {
       "weekly": "Average per week",
       "sessions": "Specific sessions run"
