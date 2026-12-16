@@ -20,9 +20,9 @@ The rest is Endurain as João wrote it, apart from the few places where these tw
 
 ## Screenshots
 
-| Today | My week | A session | Predictions | Recovery |
-|:---:|:---:|:---:|:---:|:---:|
-| ![The Today page](docs/assets/training-status/today.png) | ![The week](docs/assets/training-status/week.png) | ![A planned session](docs/assets/training-status/session.png) | ![Predicted race times](docs/assets/training-status/predictions.png) | ![Recovery from the nights](docs/assets/training-status/recovery.png) |
+| Today | Week | Planning | A session | Predictions | Recovery |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| ![The Today page](docs/assets/training-status/today.png) | ![The week](docs/assets/training-status/week.png) | ![The plan, week by week](docs/assets/training-status/planning.png) | ![A planned session](docs/assets/training-status/session.png) | ![Predicted race times](docs/assets/training-status/predictions.png) | ![Recovery from the nights](docs/assets/training-status/recovery.png) |
 
 These are the app's screens, taken in a browser at phone size. The runner is invented: the figures come from the real engine, fed with made-up training.
 
@@ -36,7 +36,8 @@ These are the app's screens, taken in a browser at phone size. The runner is inv
 It's made for runners. It reads the activities and the nights you already have in Endurain, and a recent race time or your VMA if you give them. Your runs need heart rate.
 
 - **Today**: one verdict on your form, the figures behind it, and a session for the day.
-- **My week**: what's done and what's planned until Sunday. You can move a session to another day, and look at past and coming weeks.
+- **Week**: what's done and what's planned until Sunday. You can move a session to another day, and look at past and coming weeks.
+- **Planning**: the whole plan, week by week, up to your goal race or over the blocks ahead. Each week shows the kilometres or the load planned beside what you ran, and each block lists its sessions.
 - **Sessions**: a planned run opens part by part, with its paces. With Garmin Connect linked, you can send it to your watch. Once run, it reads beside what was planned.
 - **Track runs**: a run on an athletics track can be laid on the lane you ran, for its distance, pace and laps.
 - **Strength training**: two sessions a week, built from the equipment you have. You can switch it off.
