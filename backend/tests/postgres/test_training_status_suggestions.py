@@ -52,6 +52,7 @@ def _isolated_status():
     for state in (ts_service._cache, ts_service._summaries, ts_service._context, ts_service._building):
         state.clear()
     ts_service._running.clear()
+    ts_service._passing.clear()
 
 
 @pytest.fixture

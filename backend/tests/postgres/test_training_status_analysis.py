@@ -74,6 +74,7 @@ _PRIVACY_FLAGS = (
 def _not_running():
     yield
     ts_service._running.clear()
+    ts_service._passing.clear()
 
 
 def _start(days_ago: int, hour: int = 10) -> datetime:
@@ -536,6 +537,44 @@ def test_without_a_profile_maximum_the_heart_rate_comes_from_the_age(pg_factory)
     expected, source = ts_service.hr_max_for(SimpleNamespace(max_heart_rate=None, birthdate=born))
     assert source == "age"
     assert seen["hr_max"] == [expected]
+
+
+def test_a_second_pass_during_the_search_of_the_first_is_left_out(pg_factory, athlete):
+    activity_id = _activity(pg_factory, _USER, _start(1))
+    searches: list[uuid.UUID] = []
+    stored: list[uuid.UUID] = []
+    search = ts_service.pending_ids
+    store = ts_service.store_analysis
+
+    def searching(user_id: uuid.UUID, db: Any) -> list[uuid.UUID]:
+        searches.append(user_id)
+        if len(searches) == 1:
+            ts_service.analyse_pending(_USER)
+        return search(user_id, db)
+
+    def storing(activity: Any, *args: Any, **kwargs: Any) -> None:
+        stored.append(activity.id)
+        store(activity, *args, **kwargs)
+
+    with patch.object(ts_service, "pending_ids", searching), patch.object(ts_service, "store_analysis", storing):
+        _analyse(pg_factory, {})
+
+    assert searches == [_USER]
+    assert stored == [activity_id]
+
+
+def test_a_pass_leaves_the_next_one_free_to_start(pg_factory, athlete):
+    _analyse(pg_factory, {})
+    assert _USER not in ts_service._running
+
+    first = _activity(pg_factory, _USER, _start(1))
+    _analyse(pg_factory, {})
+    assert _USER not in ts_service._running
+    assert set(_rows(pg_factory)) == {first}
+
+    second = _activity(pg_factory, _USER, _start(2))
+    _analyse(pg_factory, {})
+    assert set(_rows(pg_factory)) == {first, second}
 
 
 def test_an_unknown_user_is_left_alone(pg_factory):

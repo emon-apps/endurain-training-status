@@ -115,6 +115,9 @@ HR_MAX_MARGIN = 2  # beats above the profile value before suggesting to raise it
 SPIKE_RATIO = 1.1
 SPIKE_DAYS = 30
 
+# `_passing` guards a whole pass of `analyse_pending`, its pending search included. `_running` is raised only once
+# the pass has an activity to analyse: the status cache key and `analysing` read it.
+_passing: set[uuid.UUID] = set()
 _running: set[uuid.UUID] = set()
 _lock = threading.Lock()
 _cache: dict[uuid.UUID, tuple[tuple[object, ...], dict[str, Any]]] = {}
@@ -310,9 +313,9 @@ def pending_ids(user_id: uuid.UUID, db: Session) -> list[uuid.UUID]:
 def analyse_pending(user_id: uuid.UUID) -> None:
     """Analyse every activity that has no up to date analysis. Runs in the background."""
     with _lock:
-        if user_id in _running:
+        if user_id in _passing:
             return
-        _running.add(user_id)
+        _passing.add(user_id)
     try:
         with SessionLocal() as db:
             user = users_integration.get_user(user_id, db)
@@ -321,6 +324,9 @@ def analyse_pending(user_id: uuid.UUID) -> None:
             hr_max, _ = hr_max_for(user)
             files = fit_index()
             ids = pending_ids(user_id, db)
+            if ids:
+                with _lock:
+                    _running.add(user_id)
             locks = activity_track_integration.get_lock_ids(user_id, db)
             for position, activity_id in enumerate(ids):
                 activity = activity_integration.get_owned_activity_for_analysis(activity_id, user_id, db)
@@ -350,6 +356,7 @@ def analyse_pending(user_id: uuid.UUID) -> None:
             db.commit()
     finally:
         with _lock:
+            _passing.discard(user_id)
             _running.discard(user_id)
 
 

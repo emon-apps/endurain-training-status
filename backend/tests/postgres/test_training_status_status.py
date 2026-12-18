@@ -143,6 +143,7 @@ def recorder():
     for state in (ts_service._cache, ts_service._summaries, ts_service._context, ts_service._building):
         state.clear()
     ts_service._running.clear()
+    ts_service._passing.clear()
 
 
 def _day(days_ago: int) -> date:
@@ -980,6 +981,47 @@ def test_an_analysis_starting_builds_the_cached_status_again(pg_factory, scene):
     again = _status(pg_factory)
     assert again is not first
     assert again["analysing"] is True
+
+
+def _status_during(pg_factory, name: str) -> list[dict[str, Any]]:
+    """Run an analysis pass that reads the status of the athlete right after its first call to ``name``.
+
+    The status read calls ``pending_ids`` itself; only the call made by the pass reads it.
+    """
+    seen: list[dict[str, Any]] = []
+    hooked_once = False
+    original = getattr(ts_service, name)
+
+    def hooked(*args: Any) -> Any:
+        nonlocal hooked_once
+        result = original(*args)
+        if not hooked_once:
+            hooked_once = True
+            seen.append(_status(pg_factory))
+        return result
+
+    with patch.object(ts_service, "SessionLocal", pg_factory), patch.object(ts_service, name, hooked):
+        ts_service.analyse_pending(_USER)
+    return seen
+
+
+def test_a_pass_with_nothing_to_analyse_keeps_the_cached_status(pg_factory, scene, recorder):
+    first = _status(pg_factory)
+
+    (during,) = _status_during(pg_factory, "pending_ids")
+
+    assert during is first
+    assert _status(pg_factory) is first
+    assert len(recorder.calls) == 1
+
+
+def test_the_status_read_while_an_activity_is_analysed_says_so(pg_factory, scene):
+    _status(pg_factory)
+    _activity(pg_factory, _USER, 0, "Not analysed yet")
+
+    (during,) = _status_during(pg_factory, "load_track")
+
+    assert during["analysing"] is True
 
 
 def _recorded_run(pg_factory, activity_id: uuid.UUID, days_ago: int) -> list[uuid.UUID]:
